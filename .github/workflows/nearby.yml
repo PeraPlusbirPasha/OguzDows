@@ -34,7 +34,7 @@ jobs:
       - name: Gerçek GTK cihaz kartı / tek kabul / otomatik gönderim ve kalıcı kayıt
         run: |
           for screen in 1024x768 360x800; do
-            xvfb-run -a -s "-screen 0 ${screen}x24 -nolisten tcp" python3 tests/smoke-nearby.py --output "test-results/nearby-$screen"
+            python3 scripts/ci-run.py --title "Yakın cihaz GTK $screen" -- xvfb-run -a -s "-screen 0 ${screen}x24 -nolisten tcp" python3 tests/smoke-nearby.py --output "test-results/nearby-$screen"
           done
       - uses: actions/upload-artifact@v4
         if: always()

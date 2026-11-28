@@ -109,6 +109,6 @@ data class NearbyIdentity(val id: String, val name: String, val os: String, val 
 }
 data class NearbyPeer(val device: NearbyIdentity, val host: String, val port: Int, val pin: String, val seen: Long)
 data class NearbyIncoming(val id: String, val sender: NearbyIdentity, val item: BridgeItem, var status: String, var progress: Long,
-                          var until: Long, val capabilityHash: String, var savedTo: String = "")
+                          var until: Long, val capabilityHash: String, var savedTo: String = "", var savedUri: String = "")
 data class NearbyOutgoing(val id: String, val name: String, val target: String, var status: String = "Dosya hazırlanıyor",
                           var current: Long = 0, var total: Long = 0, var done: Boolean = false, @Volatile var cancelled: Boolean = false)

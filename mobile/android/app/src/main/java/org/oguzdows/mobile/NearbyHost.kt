@@ -90,7 +90,7 @@ class NearbyHost(private val context: Context, @Volatile var device: NearbyIdent
             synchronized(guard) {
                 live(); if (row.status != "receiving") throw BridgeDenied(410)
                 check(resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null) == 1)
-                row.status = "completed"; row.savedTo = "İndirilenler/OguzKopru · ${row.item.name}"
+                row.status = "completed"; row.savedUri = uri.toString(); row.savedTo = "İndirilenler/OguzKopru · ${row.item.name}"
             }
             return uri.toString()
         } catch (error: Exception) { resolver.delete(uri, null, null); throw error }

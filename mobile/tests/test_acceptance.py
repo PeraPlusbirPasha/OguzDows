@@ -26,7 +26,16 @@ def synthetic_device():
     peer = dict(protocol=1, native_host_python_client=True, python_host_native_client=True,
                 pinned_tls=True, sha256_verified=True, physical_devices=False, files_verified=4,
                 file_sha256={name: acceptance.sha256(data) for name, data in acceptance.INTEROP_PAYLOADS.items()})
-    return {'source_sha': 'a' * 40, 'sdk': '35', 'abi': 'x86_64', 'emulator_only': True,
+    nearby = dict(protocol=2, python_to_native=True, native_to_python=True, one_recipient_accept=True,
+                  automatic_upload_and_persistent_save=True, pinned_tls=True, sha256_verified=True,
+                  files_verified=2, physical_devices=False,
+                  file_sha256={name: acceptance.sha256(data) for name,data in acceptance.NEARBY_PAYLOADS.items()})
+    return {'nearby_device_bridge': copy.deepcopy(nearby), 'nearby_native_device_bridge': copy.deepcopy(nearby),
+            'nearby_native': dict(protocol=2, real_udp_discovery=True, device_name_and_os=True, pinned_tls=True,
+                wrong_pin_rejected_before_metadata=True, one_recipient_accept=True, automatic_upload_and_persistent_save=True, physical_devices=False),
+            'nearby_background': dict(protocol=2, real_accept_button=True, real_activity_stop=True, foreground_notification=True,
+                transfer_continues_in_background=True, explicit_stop_tested=True, permanent_file_survives_stop=True, physical_devices=False),
+            'source_sha': 'a' * 40, 'sdk': '35', 'abi': 'x86_64', 'emulator_only': True,
             'physical_sim_tested': False, 'emergency_calls_tested': False, 'gms_certification_tested': False,
             'mms_rcs_supported': False, 'product_anr_detected': False, 'product_crash_detected': False,
             'tests': [dict(name=name, passed=True, test_cases=cases, seconds=1.25) for name, cases in acceptance.SELECTIONS.items()],
@@ -43,13 +52,13 @@ class AcceptanceRulesTests(unittest.TestCase):
         report, frame = synthetic_device()
         acceptance.validate_build(synthetic_build(), 'a' * 40)
         acceptance.validate_emulator(report, 'a' * 40, frame)
-        self.assertEqual((len(acceptance.SELECTIONS), sum(acceptance.SELECTIONS.values())), (15, 24))
+        self.assertEqual((len(acceptance.SELECTIONS), sum(acceptance.SELECTIONS.values())), (18, 27))
         self.assertEqual(sum(acceptance.UNIT_CLASSES.values()), 20)
 
     def test_assembly_and_previous_17_case_baseline_cannot_pass_connected_gate(self):
         report, frame = synthetic_device()
         report['tests'] = [test for test in report['tests'] if not test['name'].startswith(('ConnectedDeviceTest.', 'BridgeDeviceTest.'))]
-        with self.assertRaisesRegex(ValueError, '15 unique'):
+        with self.assertRaisesRegex(ValueError, '18 unique'):
             acceptance.validate_emulator(report, 'a' * 40, frame)
         build = synthetic_build(); build['java_test_classes'].pop('org.oguzdows.mobile.ConnectedRulesTest')
         with self.assertRaises(ValueError): acceptance.validate_build(build, 'a' * 40)
@@ -175,7 +184,7 @@ class AcceptanceRulesTests(unittest.TestCase):
             with contextlib.redirect_stdout(output): harness.evidence_notice(report)
             detail = output.getvalue().strip().split('::', 2)[2]
             decoded = json.loads(detail.replace('%0A', '\n').replace('%0D', '\r').replace('%25', '%'))
-            self.assertEqual(len(decoded['tests']), 15)
+            self.assertEqual(len(decoded['tests']), 18)
             self.assertLessEqual(len(detail.encode()), 3500)
         self.assertEqual(len(report['device_bridge']['file_sha256']), 4, 'Summary cannot mutate the complete receipt')
         self.assertIn('main_thread_stall', report['tests'][0], 'Complete diagnostic remains in the artifact')

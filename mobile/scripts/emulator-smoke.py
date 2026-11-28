@@ -12,6 +12,7 @@ import time
 import xml.etree.ElementTree as ET
 
 import bridge_fixture
+import nearby_fixture
 from acceptance import SELECTIONS, validate_emulator
 from android_diagnostics import anr_threads, main_stall
 from emulator_preflight import snapshot as preflight_snapshot
@@ -38,8 +39,11 @@ def evidence_notice(evidence):
             if key in item:
                 item[key] = item[key][:100]
     # Independent hashes have separate notices and remain in evidence.json.
-    for key in ('device_bridge', 'native_device_bridge'):
+    for key in ('device_bridge', 'native_device_bridge', 'nearby_device_bridge', 'nearby_native_device_bridge'):
         summary.get(key, {}).pop('file_sha256', None)
+    # Complete nearby receipts stay in evidence.json and have dedicated bounded notices.
+    for key in ('nearby_device_bridge', 'nearby_native_device_bridge', 'nearby_native', 'nearby_background'):
+        if key in summary: summary[key] = {'protocol': summary[key].get('protocol'), 'present': True}
     detail = json.dumps(summary, ensure_ascii=False, separators=(',', ':'))
     if len(detail.encode('utf-8')) > 3400:
         for item in summary.get('tests', []):
@@ -175,6 +179,7 @@ def main():
         started = time.monotonic()
         selection = f'{PACKAGE}.{klass}' + (f'#{name}' if name else '')
         if fixture == 'device-bridge': bridge_fixture.clean(adb)
+        if fixture == 'nearby-bridge': nearby_fixture.clean(adb)
         marker = {'incoming-call': 'incoming-ready', 'incoming-sms': 'incoming-sms-ready'}.get(fixture)
         marker_path = f'/sdcard/Android/data/{PACKAGE}/files/{marker}' if marker else None
         if marker_path:
@@ -199,6 +204,9 @@ def main():
             if fixture == 'device-bridge':
                 evidence['device_bridge'] = bridge_fixture.exercise(adb, process)
                 annotation('notice', 'Mobile runner peer evidence', json.dumps(evidence['device_bridge'], separators=(',', ':')))
+            if fixture == 'nearby-bridge':
+                evidence['nearby_device_bridge'] = nearby_fixture.exercise(adb, process)
+                annotation('notice', 'Nearby runner peer evidence', json.dumps(evidence['nearby_device_bridge'], separators=(',', ':')))
             output, _ = process.communicate(timeout=timeout)
             (OUT / f'{klass}-{name or "suite"}.txt').write_text(output)
             observed_stall = main_stall(output, PACKAGE)
@@ -278,6 +286,12 @@ def main():
                     if 'BRIDGE_INTEROP_EVIDENCE ' in line:
                         evidence['native_device_bridge'] = json.loads(line.split('BRIDGE_INTEROP_EVIDENCE ', 1)[1])
                         annotation('notice', 'Mobile native peer evidence', json.dumps(evidence['native_device_bridge'], separators=(',', ':')))
+            if klass == 'NearbyDeviceTest':
+                for line in output.splitlines():
+                    for marker, key in (('NEARBY_NATIVE_EVIDENCE ', 'nearby_native'), ('NEARBY_INTEROP_EVIDENCE ', 'nearby_native_device_bridge'), ('NEARBY_BACKGROUND_EVIDENCE ', 'nearby_background')):
+                        if marker in line:
+                            evidence[key] = json.loads(line.split(marker, 1)[1])
+                            annotation('notice', 'Nearby native ' + key, json.dumps(evidence[key], separators=(',', ':')))
             if klass == 'LiveRepositoryTest':
                 for line in output.splitlines():
                     if 'LIVE_REPO_EVIDENCE ' in line:
@@ -317,6 +331,9 @@ def main():
     run_test('nativeTls', klass='BridgeDeviceTest')
     run_test('pcArmInterop', klass='BridgeDeviceTest', fixture='device-bridge', timeout=240)
     run_test('systemProjection', klass='BridgeDeviceTest', timeout=240)
+    run_test('nativeTransfer', klass='NearbyDeviceTest', timeout=180)
+    run_test('pcArmInterop', klass='NearbyDeviceTest', fixture='nearby-bridge', timeout=240)
+    run_test('oneAcceptAndBackground', klass='NearbyDeviceTest', timeout=180)
     for permission in ('READ_CONTACTS', 'WRITE_CONTACTS'):
         adb('shell', 'pm', 'revoke', PACKAGE, 'android.permission.' + permission)
     run_test('', klass='RepositorySecurityTest')
