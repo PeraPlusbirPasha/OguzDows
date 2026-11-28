@@ -257,13 +257,41 @@ class MobileReleaseAssetsTests(unittest.TestCase):
                 return ''
             output = io.StringIO()
             with patch.object(release, 'command', side_effect=command), patch.object(release, 'api', return_value=draft), \
-                    patch.object(release, 'inspect_apk', side_effect=self.inspector), contextlib.redirect_stdout(output):
+                    patch.object(release, 'inspect_apk', side_effect=self.inspector), \
+                    patch.object(release, 'reinspect_downloaded_images', return_value=identities) as reinspect, contextlib.redirect_stdout(output):
                 audited = release.audit_release(draft, root / 'audit', repository=REPOSITORY, run_id=123, pi_run_id=789,
                                                 mobile_run_id=999, release_id=456, revision=REVISION, tag='v2.1', notes=draft['body'])
             self.assertEqual(audited, expected)
+            reinspect.assert_called_once()
+            self.assertIn('\"all_four_images_reinspected_read_only\": true', output.getvalue())
             self.assertLessEqual(len(output.getvalue().splitlines()), 10)
             self.assertIn('"evidence_json_count": 26', output.getvalue())
             self.assertIn('"all_release_assets_redownloaded_and_hashed": true', output.getvalue())
+            # A contents:read auditor receives only asset-scoped GET capabilities.
+            # It must not call the write-gated draft API or pretend its snapshot is live.
+            grant = dict(release=draft, snapshot_sha256='c' * 64)
+            downloader = lambda _grant, dest: shutil.copytree(root / 'output', dest)
+            output = io.StringIO()
+            with patch.object(release, 'command', side_effect=command), \
+                    patch.object(release, 'api', side_effect=AssertionError('No live draft API in the GET-only auditor')), \
+                    patch.object(release, 'draft_read_tools', return_value={'download': downloader}), \
+                    patch.object(release, 'inspect_apk', side_effect=self.inspector), \
+                    patch.object(release, 'reinspect_downloaded_images', return_value=identities), contextlib.redirect_stdout(output):
+                audited = release.audit_release(draft, root / 'grant-audit', repository=REPOSITORY, run_id=123, pi_run_id=789,
+                                                mobile_run_id=999, release_id=456, revision=REVISION, tag='v2.1',
+                                                notes=draft['body'], read_grant=grant)
+            self.assertEqual(audited, expected)
+            receipt = release.read_json(root / 'grant-audit/download-audit.json')
+            self.assertFalse(receipt['metadata_rechecked_live_by_auditor'])
+            self.assertTrue(receipt['publication_collector_must_recheck_live_metadata'])
+            self.assertEqual(receipt['metadata_snapshot_sha256'], grant['snapshot_sha256'])
+            self.assertTrue(receipt['mobile_nearby_and_background_acceptance_revalidated'])
+            with patch.object(release, 'command', side_effect=command), patch.object(release, 'api', return_value=draft), \
+                    patch.object(release, 'inspect_apk', side_effect=self.inspector), \
+                    patch.object(release, 'reinspect_downloaded_images', return_value={}), contextlib.redirect_stdout(io.StringIO()), \
+                    self.assertRaisesRegex(ValueError, 'reinspection differs'):
+                release.audit_release(draft, root / 'bad-reinspection', repository=REPOSITORY, run_id=123, pi_run_id=789,
+                                      mobile_run_id=999, release_id=456, revision=REVISION, tag='v2.1', notes=draft['body'])
             for remove in (release.mobile_product('v2.1')['mobile_apk'], 'BAGLANTI-REHBERI.md'):
                 broken = copy.deepcopy(draft); broken['assets'] = [item for item in broken['assets'] if item['name'] != remove]
                 with self.subTest(remove=remove), self.assertRaises(ValueError): release.check_remote(broken, expected, complete=True)

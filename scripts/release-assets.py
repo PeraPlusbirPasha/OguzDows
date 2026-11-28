@@ -112,7 +112,7 @@ def validate_changes(paths):
     for path in paths:
         mobile_evidence = re.fullmatch(r'mobile/android/evidence/(?:sdk|emulator|acceptance|package)-[0-9a-f]{7,40}\.json', path)
         if not (path.startswith(('.github/', 'docs/', 'tests/')) or path in mobile_docs or mobile_evidence
-                or path in ('README.md', 'raspberrypi/README.md', 'build.yml', 'scripts/release-assets.py')):
+                or path in ('README.md', 'raspberrypi/README.md', 'build.yml', 'scripts/release-assets.py', 'scripts/release-draft-read.py')):
             raise ValueError('ISO sonrasında ürün/derleme içeriği değişmiş; yeni ISO gerekir: ' + path)
 
 
@@ -176,6 +176,29 @@ def validate_identity(build, text, arch, revision, version, *, pi=False):
         raise ValueError('İmaj içindeki kaynak/mimari/ürün sürümü eşleşmiyor: ' + arch)
 
 
+NEARBY_CONTENT = {
+    **{'usr/lib/oguzdows/' + name: ROOT / 'system/usr/lib/oguzdows' / name for name in
+       ('bridge.py', 'bridge_core.py', 'bridge_nearby.py', 'bridge_legacy.py', 'product_info.py')},
+    'usr/share/oguzdows/product.json': ROOT / 'system/usr/share/oguzdows/product.json',
+    'usr/local/bin/oguzdows-bridge': ROOT / 'system/usr/local/bin/oguzdows-bridge',
+    'usr/share/applications/oguzdows-bridge.desktop': ROOT / 'system/usr/share/applications/oguzdows-bridge.desktop',
+    'usr/share/doc/oguzdows/AKINCI-BAGLANTI.md': ROOT / 'docs/AKINCI-BAGLANTI.md',
+}
+
+
+def pi_source_contract(arch, revision, directory):
+    # Trusted checkout recipe; NEVER import Python from a downloaded image.
+    runpy.run_path(str(ROOT / 'scripts/configure-pi.py'))['configure'](arch, directory)
+    path = directory / 'stage-oguzdows/00-desktop/files/overlay/usr/share/oguzdows/pi-contract.json'
+    expected = read_json(path)
+    expected['source_revision'] = revision
+    if (expected.get('appearance_runtime_schema') != 1 or expected.get('xfconf_locale_runtime_schema') != 1
+            or len(expected.get('asset_hashes', {})) != 77
+            or not set(NEARBY_CONTENT).issubset(expected['asset_hashes'])):
+        raise ValueError('2.1 Pi recipe must retain all 77 exact sources and the Turkish appearance gates.')
+    return expected
+
+
 def inspect_pc(image, arch, revision, version, work):
     squash = work / (arch + '.squashfs')
     try:
@@ -183,7 +206,16 @@ def inspect_pc(image, arch, revision, version, work):
         build = json.loads(command('unsquashfs', '-cat', str(squash), 'usr/share/oguzdows/build-info.json'))
         lsb = command('unsquashfs', '-cat', str(squash), 'etc/lsb-release')
         validate_identity(build, lsb, arch, revision, version)
-        return {'scope': 'read-only-ISO-squashfs-identity-not-physical-boot', 'build': build, 'version': version}
+        identity = {'scope': 'read-only-ISO-squashfs-identity-not-physical-boot', 'build': build, 'version': version}
+        if version == '2.1':
+            hashes = {}
+            for relative, source in NEARBY_CONTENT.items():
+                payload = command_bytes('unsquashfs', '-cat', str(squash), relative)
+                hashes[relative] = hashlib.sha256(payload).hexdigest()
+                if hashes[relative] != sha256(source):
+                    raise ValueError('ISO nearby code/guide differs from the reviewed source: ' + relative)
+            identity['nearby_content_sha256'] = hashes
+        return identity
     finally:
         squash.unlink(missing_ok=True)
 
@@ -255,11 +287,39 @@ def inspect_images(inputs, revision, tag, runtime):
         identities[arch] = inspect_pc(inputs / arch / f'OguzDows-{arch}.iso', arch, revision, tag[1:], work)
     for arch in PI_ARCHES:
         print('Pi ham imajı salt okunur inceleniyor: ' + arch, flush=True)
+        expected = None
+        if tag == 'v2.1':
+            with tempfile.TemporaryDirectory(prefix='source-contract-', dir=work) as temporary:
+                expected = pi_source_contract(arch, revision, Path(temporary) / 'config')
         identities['rpi-' + arch] = inspect_pi(inputs / ('rpi-' + arch) / f'OguzDows-rpi-{arch}.img.xz',
-                                              arch, revision, tag[1:], work, runtime[arch])
+                                              arch, revision, tag[1:], work, runtime[arch], **({'expected_contract': expected} if expected is not None else {}))
     work.rmdir()  # Ancak bütün salt-okunur bağlar başarıyla bırakıldıktan sonra.
     for arch, identity in identities.items():
         print('::notice title=Salt okunur imaj kimliği::' + json.dumps({'arch': arch, **identity}, ensure_ascii=True), flush=True)
+    return identities
+
+
+def reinspect_downloaded_images(downloaded, revision, tag, evidence, work):
+    identities = {}
+    scratch = work / 'read-only-image-reinspection'
+    scratch.mkdir()
+    for arch in ARCHES:
+        identities[arch] = inspect_pc(downloaded / f'OguzDows-{arch}.iso', arch, revision, tag[1:], scratch)
+        target = read_json(evidence / ('target-os-result-' + arch + '.json'))
+        if (target.get('build') != identities[arch]['build'] or target.get('source_revision') != revision
+                or target.get('arch') != arch or target.get('error')
+                or target.get('modes') != (['bios', 'efi'] if arch == 'amd64' else ['bios'])):
+            raise ValueError('Redownloaded target boot evidence differs from the independently inspected ISO.')
+        validate_memory(read_json(evidence / ('desktop-idle-' + arch + '.json')), arch, revision)
+        for ram in (512, 1024):
+            validate_memory(read_json(evidence / f'low-ram-idle-{arch}-{ram}.json'), arch, revision, ram)
+    for arch in PI_ARCHES:
+        runtime = read_json(evidence / ('pi-runtime-report-' + arch + '.json'))
+        with tempfile.TemporaryDirectory(prefix='source-contract-', dir=scratch) as temporary:
+            expected = pi_source_contract(arch, revision, Path(temporary) / 'config')
+        identities['rpi-' + arch] = inspect_pi(downloaded / f'OguzDows-rpi-{arch}.img.xz', arch, revision,
+                                              tag[1:], scratch, runtime, expected_contract=expected)
+    scratch.rmdir()  # Never recursively remove a possibly still-mounted image.
     return identities
 
 
@@ -671,7 +731,22 @@ def emit_files(expected):
         print(f'::notice title=Release doğrulanmış dosyalar {offset // 8 + 1}::' + text, flush=True)
 
 
-def audit_release(release, work, *, repository, run_id, pi_run_id, release_id, revision, tag, notes, mobile_run_id=None):
+def release_asset_names(tag, *, mobile=False):
+    names = {'INDIRME-REHBERI.md', 'SHA256SUMS', 'test-evidence.tar.gz', 'pi-gen.lock.json',
+             'desktop-idle-amd64.json', 'desktop-idle-i386.json', 'release-manifest.json'}
+    images = [f'OguzDows-{arch}.iso' for arch in ARCHES] + [f'OguzDows-rpi-{arch}.img.xz' for arch in PI_ARCHES]
+    names.update(images); names.update(name + '.sha256' for name in images)
+    names.update(f'OguzDows-rpi-{arch}.packages.txt' for arch in PI_ARCHES)
+    if mobile:
+        names.update(mobile_assets(mobile_product(tag)))
+    return names
+
+
+def draft_read_tools():
+    return runpy.run_path(str(ROOT / 'scripts/release-draft-read.py'))
+
+
+def audit_release(release, work, *, repository, run_id, pi_run_id, release_id, revision, tag, notes, mobile_run_id=None, read_grant=None):
     """Yüklenmiş tüm dosyaları tekrar indir/hash'le; release'e hiçbir şey YAZMA."""
     if not pi_run_id:
         raise ValueError('Dört imajlı release denetiminde Pi kaynak çalışması gerekli.')
@@ -679,9 +754,13 @@ def audit_release(release, work, *, repository, run_id, pi_run_id, release_id, r
         raise ValueError('Akıncı denetiminde tam kabul edilmiş mobil kaynak çalışması gerekli.')
     work.mkdir(parents=True, exist_ok=False)
     metadata, downloaded = work / 'metadata', work / 'download'
-    command('gh', 'release', 'download', tag, '--repo', repository,
-            '--pattern', 'release-manifest.json', '--dir', str(metadata))
-    path = regular(metadata / 'release-manifest.json')
+    if read_grant is not None:
+        draft_read_tools()['download'](read_grant, downloaded)
+        path = regular(downloaded / 'release-manifest.json')
+    else:
+        command('gh', 'release', 'download', tag, '--repo', repository,
+                '--pattern', 'release-manifest.json', '--dir', str(metadata))
+        path = regular(metadata / 'release-manifest.json')
     manifest = read_json(path)
     allowed = {'INDIRME-REHBERI.md', 'SHA256SUMS', 'test-evidence.tar.gz', 'pi-gen.lock.json',
                'desktop-idle-amd64.json', 'desktop-idle-i386.json'}
@@ -708,7 +787,8 @@ def audit_release(release, work, *, repository, run_id, pi_run_id, release_id, r
     validate_draft(release, release_id, tag, revision, notes)
     check_remote(release, expected, complete=True)
     # Manifestten yol/kalıp alınmaz; yalnız doğrulanmış sabit isimler indirilir.
-    command('gh', 'release', 'download', tag, '--repo', repository, '--pattern', '*', '--dir', str(downloaded))
+    if read_grant is None:
+        command('gh', 'release', 'download', tag, '--repo', repository, '--pattern', '*', '--dir', str(downloaded))
     if inventory(downloaded) != expected:
         raise ValueError('Release yeniden indirme SHA-256/boyut doğrulaması başarısız.')
     evidence = manifest.get('evidence_files', {})
@@ -741,22 +821,33 @@ def audit_release(release, work, *, repository, run_id, pi_run_id, release_id, r
         raise ValueError('Tüm imaj/APK/web birleşik SHA256SUMS listesi eşleşmiyor.')
     if (downloaded / 'INDIRME-REHBERI.md').read_text() != notes:
         raise ValueError('İndirilen rehber taslağın sürüm notlarıyla eşleşmiyor.')
-    current = api(f'repos/{repository}/releases/{release_id}')
+    current = read_grant['release'] if read_grant is not None else api(f'repos/{repository}/releases/{release_id}')
     validate_draft(current, release_id, tag, revision, notes)
     check_remote(current, expected, complete=True)
     emit_files(expected)
     identities = manifest.get('image_identity', {})
     if set(identities) != set(ARCHES) | {'rpi-' + arch for arch in PI_ARCHES}:
         raise ValueError('Yüklü manifestte dört iç imaj kimliği gerekli.')
+    if tag == 'v2.1':
+        actual = reinspect_downloaded_images(downloaded, revision, tag, evidence_dir, work)
+        if actual != identities:
+            raise ValueError('Independent read-only image reinspection differs from the transfer manifest.')
     for arch, identity in identities.items():
         print('::notice title=Salt okunur imaj kimliği::' + json.dumps({'arch': arch, **identity}, ensure_ascii=True), flush=True)
-    print('::notice title=Release yeniden indirme doğrulaması::' + json.dumps(
-        {'release_id': release_id, 'tag': tag, 'source_revision': revision,
-         'publisher_revision': manifest['publisher_revision'], 'asset_count': len(expected),
-         'evidence_json_count': sum(name.endswith('.json') for name in evidence),
-         'evidence_file_count': len(evidence), 'mobile_source_run_id': mobile_run_id,
-         'all_release_assets_redownloaded_and_hashed': True,
-         'release_modified': False, 'draft': True}), flush=True)
+    result = {'release_id': release_id, 'tag': tag, 'source_revision': revision,
+              'publisher_revision': manifest['publisher_revision'], 'asset_count': len(expected),
+              'evidence_json_count': sum(name.endswith('.json') for name in evidence),
+              'evidence_file_count': len(evidence), 'mobile_source_run_id': mobile_run_id,
+              'all_release_assets_redownloaded_and_hashed': True,
+              'release_modified': False, 'draft': True,
+              'all_four_images_reinspected_read_only': tag == 'v2.1',
+              'nearby_source_bytes_and_77_pi_hashes_matched': tag == 'v2.1',
+              'mobile_nearby_and_background_acceptance_revalidated': tag == 'v2.1' and bool(mobile_run_id),
+              'metadata_rechecked_live_by_auditor': read_grant is None,
+              'publication_collector_must_recheck_live_metadata': read_grant is not None,
+              'metadata_snapshot_sha256': read_grant['snapshot_sha256'] if read_grant is not None else None}
+    (work / 'download-audit.json').write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n')
+    print('::notice title=Release yeniden indirme doğrulaması::' + json.dumps(result), flush=True)
     return expected
 
 
@@ -766,6 +857,10 @@ def command(*args):
     except subprocess.CalledProcessError as error:
         print((error.stderr or '')[-2000:], file=sys.stderr, flush=True)
         raise
+
+
+def command_bytes(*args):
+    return subprocess.check_output(args)
 
 
 def api(path):
@@ -779,6 +874,8 @@ def main():
     parser.add_argument('--mobile-run', type=int, help='Aynı kaynak/dalın tam kabul edilmiş mobil APK/emülatör çalışması')
     parser.add_argument('--release-id', type=int, required=True)
     parser.add_argument('--audit', action='store_true', help='Mevcut taslağı yeniden indir/doğrula; hiçbir dosya yükleme veya değiştirme')
+    parser.add_argument('--create-read-grant', type=Path, help='GET-only short-lived asset URLs; never exports a GitHub token')
+    parser.add_argument('--read-grant', type=Path, help='Independent contents:read auditor input; requires --audit')
     parser.add_argument('--tag', required=True)
     parser.add_argument('--work', type=Path, default=Path('.cache/release'))
     args = parser.parse_args()
@@ -787,6 +884,8 @@ def main():
             or args.mobile_run is not None and args.mobile_run <= 0
             or not TAG.fullmatch(args.tag) or not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repository)):
         parser.error('Yayın etiketi / çalışma / release kimliği geçersiz.')
+    if args.create_read_grant and (args.audit or args.read_grant) or args.read_grant and not args.audit:
+        parser.error('Create a GET grant OR independently audit it, never mix write/read modes.')
     notes = (ROOT / 'docs/releases' / (args.tag + '.md')).read_text()
     revision = validate_run(api(f'repos/{repository}/actions/runs/{args.run}'), args.run, repository, branch)
     if revision not in notes or f'actions/runs/{args.run}' not in notes:
@@ -807,11 +906,23 @@ def main():
     if command('git', 'status', '--porcelain', '--untracked-files=no').strip():
         raise ValueError('Yayın aracı çalışma ağacı değiştirilmiş; kaynak denetimi atlanmadı.')
     endpoint = f'repos/{repository}/releases/{args.release_id}'
-    release = api(endpoint)
+    grant = None
+    if args.read_grant:
+        grant = draft_read_tools()['load_grant'](args.read_grant, repository=repository,
+                                                names=release_asset_names(args.tag, mobile=bool(args.mobile_run)))
+    release = grant['release'] if grant is not None else api(endpoint)
     validate_draft(release, args.release_id, args.tag, revision, notes)
+    if args.create_read_grant:
+        grant = draft_read_tools()['create_grant'](release, args.create_read_grant, repository=repository,
+                                                  names=release_asset_names(args.tag, mobile=bool(args.mobile_run)))
+        print('::notice title=Full release GET-only draft access::' + json.dumps(
+            dict(release_id=args.release_id, source_revision=revision, asset_count=len(release['assets']),
+                 snapshot_sha256=grant['snapshot_sha256'], github_token_exported=False, release_modified=False)))
+        return
     if args.audit:
         audit_release(release, args.work, repository=repository, run_id=args.run, pi_run_id=args.pi_run,
-                      release_id=args.release_id, revision=revision, tag=args.tag, notes=notes, mobile_run_id=args.mobile_run)
+                      release_id=args.release_id, revision=revision, tag=args.tag, notes=notes, mobile_run_id=args.mobile_run,
+                      read_grant=grant)
         return
     sources = [(args.run, ['OguzDows-' + arch for arch in ARCHES]
                 + ['OguzDows-ISO-hedef-test-' + arch for arch in ARCHES])]

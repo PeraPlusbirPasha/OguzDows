@@ -75,7 +75,7 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends python3 python3-yaml python3-pil \
             python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-3.0 shellcheck fonts-inter fonts-noto-core \
-            fonts-dejavu-core adwaita-icon-theme xauth xvfb dbus-x11 pciutils usbutils rfkill \
+            fonts-dejavu-core adwaita-icon-theme xauth xvfb dbus-x11 pciutils usbutils rfkill openssl iproute2 \
             gsettings-desktop-schemas dconf-gsettings-backend xdg-desktop-portal xdg-desktop-portal-gtk gir1.2-gtk-4.0 gir1.2-adw-1 \
             calamares thunar xfce4-terminal xfce4-screenshooter x11-utils xfconf xfwm4 picom xfce4-panel xfce4-settings xfce4-whiskermenu-plugin \
             xfce4-pulseaudio-plugin xfce4-power-manager xfce4-power-manager-plugins libxcursor1 python3-apt python3-xlib \
@@ -135,6 +135,14 @@ jobs:
               python3 tests/smoke-workbench.py --appearance "$appearance" --output "test-results/workbench-$screen"
           done
           sh scripts/test-native-files.sh
+
+      - name: Yakın cihazlar · gerçek GTK / UDP / TLS / tek kabul / kalıcı kayıt
+        run: |
+          for screen in 1024x768 360x800; do
+            python3 scripts/ci-run.py --title "OğuzKöprü 2 GTK $screen · ${{ matrix.suite }}" -- \
+              xvfb-run -a -s "-screen 0 ${screen}x24 -nolisten tcp" \
+              python3 tests/smoke-nearby.py --output "test-results/nearby-$screen"
+          done
 
       - name: Yerel C mağazasını derle ve gerçek GTK ile aç
         run: |
@@ -595,7 +603,7 @@ jobs:
 
   release:
     name: Doğrulanmış PC / Pi / mobil → Release taslağı (derlemez)
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.target == 'pc-release'
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.target == 'pc-release' && inputs.release_audit_only != true
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -633,6 +641,98 @@ jobs:
           if [ "$AUDIT_ONLY" = true ]; then extra+=(--audit); fi
           python3 scripts/ci-run.py --title 'Release imaj aktarımı / denetimi' -- \
             python3 scripts/release-assets.py --run "$SOURCE_RUN" --release-id "$RELEASE_ID" --tag "$RELEASE_TAG" "${extra[@]}"
+
+  full-release-audit-access:
+    name: Tam taslak GET-only dosya erişimi (token aktarmaz)
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'pc-release' && inputs.release_audit_only == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # GitHub requires this even for GET of a private draft.
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: GET yardımcısının negatif ve bütünlük testleri
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-yaml
+          python3 scripts/ci-run.py --title 'Full-release GET-only regression' -- \
+            python3 -W error::ResourceWarning -m unittest discover -s tests -p 'test_release*.py' -v
+      - name: 26 sabit dosyaya kısa ömürlü GET URL’leri ve üstveri snapshot’ı
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ inputs.evidence_run }}
+          PI_SOURCE_RUN: ${{ inputs.pi_evidence_run }}
+          MOBILE_SOURCE_RUN: ${{ inputs.mobile_evidence_run }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          RELEASE_ID: ${{ inputs.release_id }}
+        run: |
+          python3 scripts/ci-run.py --title 'Full-release GET-only draft access' -- \
+            python3 scripts/release-assets.py --create-read-grant .cache/full-read-access/grant.json \
+              --run "$SOURCE_RUN" --pi-run "$PI_SOURCE_RUN" --mobile-run "$MOBILE_SOURCE_RUN" \
+              --release-id "$RELEASE_ID" --tag "$RELEASE_TAG"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Full-draft-expiring-GET-access
+          path: .cache/full-read-access/grant.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  full-release-audit:
+    name: Tam taslağı bağımsız yeniden indir / dört imajı salt okunur doğrula
+    needs: full-release-audit-access
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'pc-release' && inputs.release_audit_only == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    permissions:
+      contents: read
+      actions: read
+    concurrency:
+      group: oguzdows-release-${{ github.repository }}-${{ inputs.release_id }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Yalnız geçici runner’ın ilgisiz SDK’larını kaldır / inceleme araçları
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-yaml xorriso squashfs-tools xz-utils fdisk e2fsprogs udev aapt apksigner
+      - name: Bağımsız denetim negatif ve bütünlük testleri
+        run: |
+          python3 scripts/ci-run.py --title 'Full-release independent audit regression' -- \
+            python3 -W error::ResourceWarning -m unittest discover -s tests -p 'test_release*.py' -v
+      - uses: actions/download-artifact@v4
+        with:
+          name: Full-draft-expiring-GET-access
+          path: .cache/full-read-access
+      - name: Tüm baytlar / SHA-256 / salt okunur ISO ve Pi / native APK kabulü
+        env:
+          GH_TOKEN: ${{ github.token }} # Contents:read; cannot upload/edit/publish a Release.
+          SOURCE_RUN: ${{ inputs.evidence_run }}
+          PI_SOURCE_RUN: ${{ inputs.pi_evidence_run }}
+          MOBILE_SOURCE_RUN: ${{ inputs.mobile_evidence_run }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          RELEASE_ID: ${{ inputs.release_id }}
+        run: |
+          python3 scripts/ci-run.py --title 'Full-release independent complete-byte audit' -- \
+            python3 scripts/release-assets.py --audit --read-grant .cache/full-read-access/grant.json \
+              --run "$SOURCE_RUN" --pi-run "$PI_SOURCE_RUN" --mobile-run "$MOBILE_SOURCE_RUN" \
+              --release-id "$RELEASE_ID" --tag "$RELEASE_TAG"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: Full-release-independent-audit
+          path: .cache/release/download-audit.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
 
   arm-release:
     name: İki yeni ARM imajı → ayrı düzeltme taslağı (derlemez)
