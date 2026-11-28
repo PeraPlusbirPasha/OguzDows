@@ -17,7 +17,7 @@ data class BridgePair(val id:String,val name:String,val nonce:String,val code:St
 data class BridgeReply(val status:Int=200,val mime:String="application/json",val bytes:ByteArray=ByteArray(0),val file:File?=null)
 
 /** Memory-only peers/tokens. A short-lived session exposes only explicitly staged private copies. */
-class BridgeHost(context:Context, val name:String) : AutoCloseable {
+class BridgeHost(context:Context, val name:String) : BridgeEndpoint {
     val root=File(context.cacheDir,"kopru-${BridgeRules.token(16)}").apply{check(mkdirs())}
     val started=SystemClock.elapsedRealtime()
     private val guard=Any()
@@ -34,7 +34,7 @@ class BridgeHost(context:Context, val name:String) : AutoCloseable {
     @Volatile var viewer:String?=null;private set
     val server=BridgeServer(context,this)
     fun start():BridgeHost {try {server.start();return this} catch(error:Exception){close();throw error}}
-    fun live(){if(closed || SystemClock.elapsedRealtime()-started>BridgeRules.TTL)throw BridgeDenied(410)}
+    override fun live(){if(closed || SystemClock.elapsedRealtime()-started>BridgeRules.TTL)throw BridgeDenied(410)}
     fun snapshot():Triple<List<BridgePair>,List<BridgePeer>,List<BridgeItem>> = synchronized(guard) {
         Triple(pairs.values.map{it.copy()},peers.values.toList(),inbox.values.map{it.copy()})
     }
@@ -65,9 +65,9 @@ class BridgeHost(context:Context, val name:String) : AutoCloseable {
         if(!peers.containsKey(hash))throw BridgeDenied(401)
         return hash
     }
-    fun ensureAuthorized(header:String) { synchronized(guard) { auth(header) } }
+    override fun ensureAuthorized(header:String) { synchronized(guard) { auth(header) } }
     private fun json(value:JSONObject,status:Int=200)=BridgeReply(status,bytes=value.toString().toByteArray(Charsets.UTF_8))
-    fun route(method:String,path:String,headers:Map<String,String>,input:InputStream):BridgeReply {
+    override fun route(method:String,path:String,headers:Map<String,String>,input:InputStream):BridgeReply {
         val length=headers["content-length"]?.toLongOrNull()?:0L
         fun body():JSONObject {
             if(length !in 0..8192)throw BridgeDenied(413)

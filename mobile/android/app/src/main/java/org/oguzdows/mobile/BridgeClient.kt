@@ -34,7 +34,9 @@ data class BridgeInvitation(val host: String, val port: Int, val pin: String, va
 data class BridgeRemoteState(val name: String, val files: List<BridgeItem>, val mirror: Boolean)
 
 class BridgeClient(val invitation: BridgeInvitation) {
-    @Volatile private var bearer: String? = null
+    @Volatile internal var bearer: String? = null
+    internal var cancelled: () -> Boolean = { false }
+    internal var progress: (Long, Long) -> Unit = { _, _ -> }
     private var pending: JSONObject? = null
     @Volatile private var closed = false
     private val active = mutableSetOf<HttpsURLConnection>()
@@ -49,10 +51,10 @@ class BridgeClient(val invitation: BridgeInvitation) {
         }), SecureRandom())
     }
 
-    private fun request(method: String, path: String, value: JSONObject? = null, source: File? = null,
+    internal fun request(method: String, path: String, value: JSONObject? = null, source: File? = null,
                         target: File? = null, limit: Long = 65536): ByteArray {
         check(!closed) { "Oturum kapalı" }
-        require(path.matches(Regex("/v1/[A-Za-z0-9/-]+")))
+        require(path.matches(Regex("/v[12]/[A-Za-z0-9/-]+")))
         val connection = URL("https://${invitation.host}:${invitation.port}$path").openConnection(Proxy.NO_PROXY) as HttpsURLConnection
         connection.sslSocketFactory = tls.socketFactory
         connection.hostnameVerifier = javax.net.ssl.HostnameVerifier { host, session ->
@@ -70,12 +72,20 @@ class BridgeClient(val invitation: BridgeInvitation) {
             if (method == "POST" || method == "PUT") {
                 val body = value?.toString()?.toByteArray(Charsets.UTF_8) ?: ByteArray(0)
                 val length = source?.length() ?: body.size.toLong()
-                require(length in 0..BridgeRules.MAX_FILE)
+                require(length in 0..(if (path.startsWith("/v2/")) NearbyRules.MAX_FILE else BridgeRules.MAX_FILE))
                 connection.doOutput = true
                 connection.setFixedLengthStreamingMode(length)
                 connection.setRequestProperty("Content-Type", if (source != null) "application/octet-stream" else "application/json")
                 connection.outputStream.use { output ->
-                    if (source != null) source.inputStream().use { BridgeRules.copy(it, output, length) }
+                    if (source != null) source.inputStream().use { input ->
+                        val buffer = ByteArray(65536); var sent = 0L
+                        while (true) {
+                            if (cancelled()) throw java.io.InterruptedIOException("Gönderim iptal edildi")
+                            val n = input.read(buffer); if (n < 0) break
+                            sent += n; require(sent <= length); output.write(buffer, 0, n); progress(sent, length)
+                        }
+                        require(sent == length)
+                    }
                     else output.write(body)
                 }
             }

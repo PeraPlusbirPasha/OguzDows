@@ -47,7 +47,7 @@ class LauncherActivity : ComponentActivity() {
         try {
             when (route) {
                 "contacts" -> startActivity(Intent(this, ContactsActivity::class.java))
-                "files" -> startActivity(Intent(this, BridgeActivity::class.java))
+                "files" -> startActivity(Intent(this, NearbyActivity::class.java))
                 "store" -> startActivity(Intent(this, SourceStoreActivity::class.java))
                 else -> startActivity(Intent(this, HomeActivity::class.java).putExtra("screen", route)
                     .putExtra("fromLauncher", true).putExtra("launcherTheme", if (model.ui.value.dark) "dark" else "light"))
@@ -73,7 +73,7 @@ class LauncherActivity : ComponentActivity() {
             "notifications" -> Settings.ACTION_APP_NOTIFICATION_SETTINGS
             "defaults" -> Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS
             "lock" -> { startActivity(Intent(this, LockActivity::class.java)); return }
-            "bridge" -> { startActivity(Intent(this, BridgeActivity::class.java)); return }
+            "bridge" -> { startActivity(Intent(this, NearbyActivity::class.java)); return }
             "contacts" -> { startActivity(Intent(this, ContactsActivity::class.java)); return }
             else -> return
         }

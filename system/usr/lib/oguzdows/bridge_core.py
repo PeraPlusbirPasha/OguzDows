@@ -366,9 +366,11 @@ class Server:
     def _accept(self):
         while not self.closed:
             try:
-                connection,_=self.socket.accept()
+                connection,address=self.socket.accept()
+                if getattr(self.session, 'local_only', False) and not local_address(address[0]):
+                    connection.close(); continue
             except socket.timeout:
-                if self.session.clock()-self.session.started>TTL:
+                if self.session.clock()-self.session.started>getattr(self.session, 'visibility_ttl', TTL):
                     self.close()
                 continue
             except OSError:
@@ -398,7 +400,7 @@ class Server:
             stream=sock.makefile('rb')
             line=stream.readline(2049)
             if len(line)>2048:raise Denied(413)
-            match=re.fullmatch(rb'(GET|POST|PUT) (/v1/[A-Za-z0-9/-]+) HTTP/1\.[01]\r\n',line)
+            match=re.fullmatch(rb'(GET|POST|PUT) (/v[12]/[A-Za-z0-9/-]+) HTTP/1\.[01]\r\n',line)
             if not match:raise Denied(400)
             method,path=match[1].decode(),match[2].decode()
             headers={}; size=len(line)
@@ -412,7 +414,7 @@ class Server:
                 headers[k]=v.strip()
             if 'origin' in headers or 'transfer-encoding' in headers or not re.fullmatch(r'\d{1,10}',headers.get('content-length','0')):
                 raise Denied(400)
-            if int(headers.get('content-length','0'))>MAX_FILE:raise Denied(413)
+            if int(headers.get('content-length','0'))>getattr(self.session, 'max_file', MAX_FILE):raise Denied(413)
             code,mime,data=self.session.route(method,path,headers,stream)
             length=data.stat().st_size if isinstance(data,Path) else len(data)
             sock.sendall(f'HTTP/1.1 {code} Response\r\nContent-Type: {mime}\r\nContent-Length: {length}\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n\r\n'.encode())
@@ -451,7 +453,7 @@ class Client:
         self.invite=parse_invitation(code);self.bearer=None;self.pending=None
 
     def request(self,method,path,value=None,source=None,destination=None,limit=65536):
-        if not re.fullmatch(r'/v1/[A-Za-z0-9/-]+',path):raise ValueError('Sabit protokol yolu gerekli')
+        if not re.fullmatch(r'/v[12]/[A-Za-z0-9/-]+',path):raise ValueError('Sabit protokol yolu gerekli')
         cfg=self.invite
         context=ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT);context.check_hostname=False;context.verify_mode=ssl.CERT_NONE
         context.minimum_version=ssl.TLSVersion.TLSv1_2
@@ -460,13 +462,18 @@ class Client:
             if not hmac.compare_digest(digest(sock.getpeercert(binary_form=True)),cfg['pin']):raise ssl.SSLError('Sertifika parmak izi eşleşmedi')
             body=json.dumps(value,separators=(',',':')).encode() if value is not None else b''
             length=Path(source).stat().st_size if source else len(body)
-            if not 0 <= length <= MAX_FILE: raise ValueError('Dosya boyut sınırı')
+            if not 0 <= length <= getattr(self, 'max_file', MAX_FILE): raise ValueError('Dosya boyut sınırı')
+            if getattr(self, 'cancelled', lambda: False)(): raise InterruptedError('Gönderim iptal edildi')
             headers=f'{method} {path} HTTP/1.1\r\nHost: {cfg["host"]}:{cfg["port"]}\r\nContent-Length: {length}\r\nConnection: close\r\n'
             if self.bearer:headers+='Authorization: Bearer '+self.bearer+'\r\n'
             sock.sendall((headers+'\r\n').encode())
             if source:
                 with Path(source).open('rb') as src:
-                    while chunk:=src.read(65536):sock.sendall(chunk)
+                    sent=0
+                    while chunk:=src.read(65536):
+                        if getattr(self, 'cancelled', lambda: False)(): raise InterruptedError('Gönderim iptal edildi')
+                        sock.sendall(chunk); sent+=len(chunk)
+                        getattr(self, 'progress', lambda current,total: None)(sent,length)
             else:sock.sendall(body)
             line=stream.readline(2048)
             match=re.fullmatch(rb'HTTP/1\.[01] (\d{3}) [^\r\n]*\r\n',line)

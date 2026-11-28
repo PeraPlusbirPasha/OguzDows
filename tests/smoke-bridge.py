@@ -37,7 +37,7 @@ def child(directory):
     import gi
     gi.require_version('Gtk','3.0');gi.require_version('Gdk','3.0')
     from gi.repository import Gdk, Gtk
-    import bridge
+    import bridge_legacy as bridge
     import bridge_core as core
     from bridge_capture import jpeg_dimensions
     import ui_theme

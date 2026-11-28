@@ -20,8 +20,16 @@ import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocket
 import javax.security.auth.x500.X500Principal
 
+interface BridgeEndpoint : AutoCloseable {
+    fun live()
+    fun route(method: String, path: String, headers: Map<String, String>, input: java.io.InputStream): BridgeReply
+    fun ensureAuthorized(header: String)
+    fun maxRequest(path: String): Long = BridgeRules.MAX_FILE
+    val localOnly: Boolean get() = false
+}
+
 /** Bounded native TLS server. The certificate is pinned out of band, not trusted globally. */
-class BridgeServer(@Suppress("UNUSED_PARAMETER") context: Context, private val host: BridgeHost) : AutoCloseable {
+class BridgeServer(@Suppress("UNUSED_PARAMETER") context: Context, private val host: BridgeEndpoint) : AutoCloseable {
     private val alias = "oguzkopru-${BridgeRules.token(16)}"
     private val keys = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
     private val workers = Executors.newFixedThreadPool(4)
@@ -75,6 +83,7 @@ class BridgeServer(@Suppress("UNUSED_PARAMETER") context: Context, private val h
             try {
                 host.live()
                 val socket = listener?.accept() as? SSLSocket ?: break
+                if (host.localOnly && !BridgeRules.localAddress(socket.inetAddress.hostAddress ?: "")) { socket.close(); continue }
                 if (!slots.tryAcquire()) { socket.close(); continue }
                 synchronized(active) { active.add(socket) }
                 try { workers.execute { handle(socket) } }
@@ -114,7 +123,7 @@ class BridgeServer(@Suppress("UNUSED_PARAMETER") context: Context, private val h
             }
             val input = BufferedInputStream(socket.inputStream, 65536)
             val request = line(input)
-            val match = Regex("(GET|POST|PUT) (/v1/[A-Za-z0-9/-]+) HTTP/1\\.[01]").matchEntire(request) ?: throw BridgeDenied(400)
+            val match = Regex("(GET|POST|PUT) (/v[12]/[A-Za-z0-9/-]+) HTTP/1\\.[01]").matchEntire(request) ?: throw BridgeDenied(400)
             val headers = linkedMapOf<String, String>()
             var count = request.length
             while (true) {
@@ -129,7 +138,7 @@ class BridgeServer(@Suppress("UNUSED_PARAMETER") context: Context, private val h
             }
             val length = headers["content-length"] ?: "0"
             if (headers.containsKey("origin") || headers.containsKey("transfer-encoding") || !length.matches(Regex("[0-9]{1,10}"))) throw BridgeDenied(400)
-            if (length.toLong() > BridgeRules.MAX_FILE) throw BridgeDenied(413)
+            if (length.toLong() > host.maxRequest(match.groupValues[2])) throw BridgeDenied(413)
             val reply = host.route(match.groupValues[1], match.groupValues[2], headers, input)
             val size = reply.file?.length() ?: reply.bytes.size.toLong()
             val output = socket.outputStream

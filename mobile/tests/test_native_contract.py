@@ -20,7 +20,7 @@ class NativeSourceContracts(unittest.TestCase):
     def test_permissions_are_explicit_contacts_and_projection_are_scoped_no_microphone_root_or_all_files(self):
         actual = {p.attrib[NS + 'name'].removeprefix('android.permission.')
                   for p in self.manifest.findall('uses-permission')}
-        self.assertEqual(actual, {'INTERNET', 'MODIFY_AUDIO_SETTINGS', 'REQUEST_INSTALL_PACKAGES',
+        self.assertEqual(actual, {'INTERNET', 'ACCESS_NETWORK_STATE', 'ACCESS_WIFI_STATE', 'CHANGE_WIFI_MULTICAST_STATE', 'FOREGROUND_SERVICE_DATA_SYNC', 'MODIFY_AUDIO_SETTINGS', 'REQUEST_INSTALL_PACKAGES',
             'CALL_PHONE', 'READ_PHONE_STATE', 'SEND_SMS', 'RECEIVE_SMS', 'READ_SMS', 'RECEIVE_MMS',
             'RECEIVE_WAP_PUSH', 'POST_NOTIFICATIONS', 'USE_FULL_SCREEN_INTENT',
             'READ_CONTACTS', 'WRITE_CONTACTS', 'FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_MEDIA_PROJECTION'})
