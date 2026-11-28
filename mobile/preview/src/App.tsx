@@ -932,8 +932,8 @@ export default function App() {
                     </h3>
                     <p>
                       {inNativeApp
-                        ? "Yerel Telefon / SMS / Mağaza test APK’sı · 0.2.0"
-                        : "Etkileşimli tasarım önizlemesi · 0.1.0"}
+                        ? "Yerel Telefon / SMS / Mağaza · native APK"
+                        : "Etkileşimli tasarım laboratuvarı · 2.1"}
                     </p>
                   </div>
                   <Notice icon="Smartphone">
@@ -977,8 +977,8 @@ export default function App() {
                   </dl>
                   <p className="fine-print">
                     Platformun teknik kimliği, üçüncü taraf lisansları, güvenlik
-                    uyarıları ve izin ekranları gizlenmez. Masaüstü/Pi yayınları
-                    ve sürüm numaraları değiştirilmedi.
+                    uyarıları ve izin ekranları gizlenmez. Geçmiş masaüstü/Pi
+                    yayınları korunur; yeni kaynak eski imajı güncellemez.
                   </p>
                   <p className="fine-print">
                     Mağaza marka simgeleri: Simple Icons 15.22.0, çoğu CC0;
@@ -1170,12 +1170,12 @@ export default function App() {
       </section>
       <footer className="lab-footer">
         <span>
-          OĞUZDOWS 2.0 <i>—</i> AKINCI. AYNI RUH. YENİ BİR DÜNYA.
+          OĞUZDOWS 2.1 <i>—</i> AKINCI. AYNI RUH. YENİ BİR DÜNYA.
         </span>
         <p>
           Tarayıcı tasarımıdır, ROM değildir. Durum göstergeleri örnektir.{" "}
           <a
-            href="https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v2.0"
+            href="https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v2.1"
             target="_blank"
             rel="noreferrer"
           >

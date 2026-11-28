@@ -277,25 +277,35 @@ def application():
             if selected['id'] not in live or live[selected['id']]['pin'] != selected['pin']:
                 self.tell('Seçtiğin cihaz artık görünür değil. Yenile ve yeniden seç.')
                 return
-            for source in paths:
+            try:
+                selections = [(source, nearby.selected_size(source)) for source in paths]
+                reserved = sum(j['reserved'] for j in self.jobs.values() if not j['done'])
+                if reserved + sum(size for _, size in selections) > nearby.BUDGET:
+                    raise core.Denied(413)
+            except (OSError, ValueError, core.Denied) as error:
+                self.tell(nearby.error_message(error))
+                return
+            for source, expected_size in selections:
                 ident = core.token()
                 cancel = threading.Event()
-                row = dict(name=Path(source).name, target=selected['name'], status='Dosya hazırlanıyor', current=0, total=0, done=False, cancel=cancel)
+                row = dict(name=Path(source).name, target=selected['name'], status='Dosya hazırlanıyor', current=0, total=expected_size, reserved=expected_size, done=False, cancel=cancel, client=None)
                 self.jobs[ident] = row
                 def update(status, current, total, item=row):
                     def apply():
                         item.update(status=status, current=current, total=total)
                         return False
                     GLib.idle_add(apply)
-                def work(source=source, target=dict(selected), row=row, update=update, cancel=cancel):
+                def work(source=source, target=dict(selected), row=row, update=update, cancel=cancel, expected_size=expected_size):
                     try:
                         if cancel.is_set():
                             raise InterruptedError('Gönderim iptal edildi')
-                        with nearby.StagedFile(source) as staged:
-                            nearby.NearbyClient(target).send(self.device, staged, update, cancel.is_set)
+                        with nearby.StagedFile(source, expected_size=expected_size, cancelled=cancel.is_set) as staged:
+                            row['client'] = nearby.NearbyClient(target)
+                            row['client'].send(self.device, staged, update, cancel.is_set)
                     except Exception as error:
                         update(nearby.error_message(error), row['current'], row['total'])
                     finally:
+                        row['client'] = None
                         GLib.idle_add(lambda item=row: item.update(done=True) or False)
                 self.pool.submit(work)
             # Bounded UI history; active jobs are never dropped.
@@ -336,7 +346,7 @@ def application():
                     self.tell('Bir saatlik görünürlük doldu. Devam etmek için görünürlüğü aç.')
             devices = self.discovery.directory.snapshot() if self.discovery else []
             incoming = self.session.snapshot() if self.session else []
-            signature = repr((devices, incoming, [{k: v for k, v in row.items() if k != 'cancel'} for row in self.jobs.values()], self.selected))
+            signature = repr((devices, incoming, [{k: v for k, v in row.items() if k not in {'cancel', 'client'}} for row in self.jobs.values()], self.selected))
             if signature == self.signature:
                 return True
             self.signature = signature
@@ -392,7 +402,7 @@ def application():
                     bar = Gtk.ProgressBar()
                     bar.set_fraction(item['current'] / max(1, item['total']))
                     card.pack_start(bar, False, False, 0)
-                    card.pack_start(self.button('İptal et', item['cancel'].set), False, False, 0)
+                    card.pack_start(self.button('İptal et', lambda row=item: self.cancel_job(row)), False, False, 0)
                 self.transfers_box.pack_start(card, False, False, 0)
             if not incoming and not self.jobs:
                 self.transfers_box.pack_start(self.label('Henüz aktarım yok.', 'nearby-muted'), False, False, 0)
@@ -403,10 +413,16 @@ def application():
             subprocess.Popen([sys.executable, '-I', str(Path(__file__).resolve()), '--legacy-screen'],
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
+        @staticmethod
+        def cancel_job(row):
+            row['cancel'].set()
+            if row['client']:
+                row['client'].abort()
+
         def stop_network(self):
             self.generation += 1
             for row in self.jobs.values():
-                row['cancel'].set()
+                self.cancel_job(row)
             discovery, server = self.discovery, self.server
             self.discovery = self.server = self.session = None
             self.selected = None
@@ -417,7 +433,7 @@ def application():
                     discovery.close()
                 if server:
                     server.close()
-            self.pool.submit(close)
+            threading.Thread(target=close, name='oguzkopru-stop', daemon=True).start()
 
         def shutdown(self, *_args):
             if self.closed:

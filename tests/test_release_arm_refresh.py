@@ -119,16 +119,13 @@ class ArmRefreshTests(unittest.TestCase):
             with self.subTest(path=path), self.assertRaises(ValueError):
                 arm.validate_changes([path])
 
-    def test_source_contract_recreates_75_exact_current_asset_hashes_for_both_arches(self):
+    def test_historical_arm2_tool_refuses_new_77_hash_nearby_recipe(self):
+        # The completed 2.0 ARM2 tool is deliberately pinned to its historical
+        # 75-file scope. Do not let a 2.1 recipe masquerade as a new ARM2 audit.
         for arch in arm.base.PI_ARCHES:
             with self.subTest(arch=arch), tempfile.TemporaryDirectory() as directory:
-                contract = arm.source_contract(arch, REVISION, Path(directory) / 'config')
-                self.assertEqual(contract['appearance_runtime_schema'], 1)
-                self.assertEqual(contract['xfconf_locale_runtime_schema'], 1)
-                self.assertEqual(contract['source_revision'], REVISION)
-                self.assertEqual(len(contract['asset_hashes']), 75)
-                self.assertEqual(contract['asset_hashes']['usr/lib/oguzdows/wallpapers.py'],
-                                 arm.base.sha256(ROOT / 'system/usr/lib/oguzdows/wallpapers.py'))
+                with self.assertRaisesRegex(ValueError, '75'):
+                    arm.source_contract(arch, REVISION, Path(directory) / 'config')
 
     def test_native_evidence_requires_both_suites_exact_runtime_bytes_and_real_turkish_callbacks(self):
         good = self.native_fixture()

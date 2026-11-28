@@ -138,7 +138,7 @@ def configure(arch: str, output: Path) -> None:
         'welcome.py', 'desktop_center.py',
         'workbench.py', 'workbench_core.py', 'app_catalog.py', 'store_core.py',
         'store_service.py', 'store.py', 'store_lifecycle.py', 'maintenance.py',
-        'bridge.py', 'bridge_core.py', 'bridge_capture.py', 'product_info.py')]
+        'bridge.py', 'bridge_core.py', 'bridge_nearby.py', 'bridge_legacy.py', 'bridge_capture.py', 'product_info.py')]
     desktop_content += ['usr/share/oguzdows/ui/' + name for name in ('modern.css', 'window-geometry.css', 'shell.css')]
     desktop_content += ['usr/share/oguzdows/product.json', 'usr/share/doc/oguzdows/AKINCI-BAGLANTI.md',
                         'usr/local/bin/oguzdows-bridge', 'usr/share/applications/oguzdows-bridge.desktop']

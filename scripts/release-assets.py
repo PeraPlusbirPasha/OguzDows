@@ -290,8 +290,8 @@ MOBILE_EVIDENCE = {
 def mobile_product(tag):
     product = read_json(ROOT / 'system/usr/share/oguzdows/product.json')
     if (tag != product.get('release_tag') or product.get('version') != tag[1:]
-            or product.get('bridge_protocol') != 1 or product.get('codename') != 'Akıncı'
-            or product.get('mobile_version_code') != 20 or product.get('mobile_version_name') != '2.0.0-akinci'):
+            or product.get('bridge_protocol') != 2 or product.get('codename') != 'Akıncı'
+            or product.get('mobile_version_code') != 21 or product.get('mobile_version_name') != '2.1.0-akinci'):
         raise ValueError('Mobil yayın gerçek ortak Akıncı ürün kimliğiyle eşleşmeli.')
     for key in ('mobile_apk', 'mobile_tests_apk', 'web_bundle'):
         if not re.fullmatch(r'[A-Za-z0-9_.-]+', product.get(key, '')):
@@ -387,13 +387,15 @@ def verify_mobile_files(paths, revision, tag):
     rules['validate_build'](build, revision)
     rules['validate_emulator'](device, revision, frame.read_bytes())
     if (device.get('passed') is not True or accepted.get('source_sha') != revision or accepted.get('passed') is not True
-            or accepted.get('native_cases') != 24 or accepted.get('jvm_cases') != 20
-            or accepted.get('interop_files') != 4 or accepted.get('real_capture_sha256') != sha256(frame)
+            or accepted.get('native_cases') != 27 or accepted.get('jvm_cases') != 20
+            or accepted.get('interop_files') != 4 or accepted.get('nearby_interop_files') != 2
+            or accepted.get('nearby_protocol') != 2 or accepted.get('nearby_native_and_background_accepted') is not True
+            or accepted.get('real_capture_sha256') != sha256(frame)
             or accepted.get('physical_devices_tested') is not False or accepted.get('rom_or_gms_certification') is not False):
         raise ValueError('Tam/same-source mobil kabul makbuzu gerekli.')
     if (package.get('source_sha') != revision or package.get('version') != product['mobile_version_name']
             or package.get('version_code') != product['mobile_version_code'] or package.get('release_tag') != tag
-            or package.get('bridge_protocol') != 1 or package.get('apksigner_verified') is not True
+            or package.get('bridge_protocol') != 2 or package.get('apksigner_verified') is not True
             or package.get('production_signing') is not False or package.get('physical_devices_tested') is not False):
         raise ValueError('Mobil paket makbuzu kaynak/sürüm/kapsam eşleşmesi başarısız.')
     originals = {item['file']: item for item in build['assembled']}
@@ -437,7 +439,7 @@ def verify_mobile_files(paths, revision, tag):
         raise ValueError('Web demeti kabulden sonra değişmiş.')
     validate_web_bundle(path, revision, build_text)
     return {'source_revision': revision, 'version': product['mobile_version_name'], 'version_code': product['mobile_version_code'],
-            'bridge_protocol': 1, 'acceptance': accepted, 'package': package, 'apk_identity': identities,
+            'bridge_protocol': 2, 'acceptance': accepted, 'package': package, 'apk_identity': identities,
             'production_signing': False, 'rom': False, 'physical_devices_tested': False}
 
 
@@ -569,7 +571,7 @@ def prepare_pi(inputs, output, revision, checksums, evidence):
 
 def prepare(inputs, output, *, repository, run_id, release_id, revision, publisher_revision, tag,
             pi_run_id=None, mobile_run_id=None, source_artifacts=None):
-    if tag == 'v2.0' and not (pi_run_id and mobile_run_id):
+    if tag in {'v2.0', 'v2.1'} and not (pi_run_id and mobile_run_id):
         raise ValueError('Akıncı yayını aynı kaynaklı PC + iki Pi + tam kabul edilmiş mobil paket gerektirir.')
     if mobile_run_id and not pi_run_id:
         raise ValueError('Birleşik mobil yayında iki Pi imajı da gerekli.')
@@ -673,7 +675,7 @@ def audit_release(release, work, *, repository, run_id, pi_run_id, release_id, r
     """Yüklenmiş tüm dosyaları tekrar indir/hash'le; release'e hiçbir şey YAZMA."""
     if not pi_run_id:
         raise ValueError('Dört imajlı release denetiminde Pi kaynak çalışması gerekli.')
-    if tag == 'v2.0' and not mobile_run_id:
+    if tag in {'v2.0', 'v2.1'} and not mobile_run_id:
         raise ValueError('Akıncı denetiminde tam kabul edilmiş mobil kaynak çalışması gerekli.')
     work.mkdir(parents=True, exist_ok=False)
     metadata, downloaded = work / 'metadata', work / 'download'
@@ -793,7 +795,7 @@ def main():
         pi_revision = validate_run(api(f'repos/{repository}/actions/runs/{args.pi_run}'), args.pi_run, repository, branch, pi=True)
         if pi_revision != revision or f'actions/runs/{args.pi_run}' not in notes:
             raise ValueError('PC/Pi imajları aynı kaynaktan gelmeli ve Pi çalışması notlarda bulunmalı.')
-    if args.tag == 'v2.0' and not (args.pi_run and args.mobile_run):
+    if args.tag in {'v2.0', 'v2.1'} and not (args.pi_run and args.mobile_run):
         raise ValueError('Akıncı için PC/Pi/mobil kaynakları birlikte zorunlu.')
     if args.mobile_run:
         mobile_revision = validate_run(api(f'repos/{repository}/actions/runs/{args.mobile_run}'),

@@ -28,7 +28,9 @@ class NearbyDiscovery(context: Context, @Volatile var device: NearbyIdentity, pr
     fun start(): NearbyDiscovery {
         try {
             multicastLock = wifi?.createMulticastLock("oguzkopru-visible")?.apply { setReferenceCounted(false); acquire() }
-            socket = MulticastSocket(null).apply {
+            val opened = MulticastSocket(null)
+            socket = opened
+            opened.apply {
                 reuseAddress = true; broadcast = true; timeToLive = 1; soTimeout = 500
                 bind(InetSocketAddress("0.0.0.0", discoveryPort))
                 var joined = false

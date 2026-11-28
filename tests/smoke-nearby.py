@@ -7,6 +7,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -32,6 +33,9 @@ def pump(condition, timeout=20):
 def child(directory):
     if os.getuid() == 0 or Path.home() != directory/'home' or not directory.name.startswith('oguzdows-nearby-ci-'):
         raise RuntimeError('Disposable nonroot private home only')
+    revision = os.environ.get('OGUZDOWS_NEARBY_TEST_SOURCE', '')
+    if not re.fullmatch('[a-f0-9]{40}', revision):
+        raise RuntimeError('Parent-verified CI source revision required')
     sys.path.insert(0, str(ROOT/'system/usr/lib/oguzdows'))
     import gi
     gi.require_version('Gtk', '3.0'); gi.require_version('Gdk', '3.0')
@@ -105,7 +109,7 @@ def child(directory):
         app.visible.set_active(False)
         pump(lambda: remote_session is not None and app.server is None)
         assert saved.read_bytes() == incoming_source.read_bytes()
-        report = dict(schema=1, protocol=2, source_revision=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
+        report = dict(schema=1, protocol=2, source_revision=revision,
                       real_gtk_buttons=True, real_udp_discovery=True, device_name_and_os_visible=True,
                       no_manual_invitation_or_code=True, one_recipient_accept=True, automatic_send_and_persistent_save=True,
                       two_direction_sha256_verified=True, saved_file_survives_visibility_stop=True,
@@ -132,7 +136,8 @@ def main():
         (directory/'runtime').mkdir(mode=0o700)
         authority = directory/'Xauthority'; shutil.copy2(os.environ['XAUTHORITY'], authority); authority.chmod(0o600)
         env = {key:value for key,value in os.environ.items() if key != 'DBUS_SESSION_BUS_ADDRESS'}
-        env.update(HOME=str(home), XDG_CONFIG_HOME=str(home/'.config'), XDG_CACHE_HOME=str(home/'.cache'),
+        revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+        env.update(OGUZDOWS_NEARBY_TEST_SOURCE=revision, HOME=str(home), XDG_CONFIG_HOME=str(home/'.config'), XDG_CACHE_HOME=str(home/'.cache'),
                    XDG_RUNTIME_DIR=str(directory/'runtime'), XAUTHORITY=str(authority), GSETTINGS_BACKEND='memory', NO_AT_BRIDGE='1')
         command = ['/usr/bin/dbus-run-session', '--', sys.executable, str(Path(__file__).resolve()), '--child', str(directory)]
         if os.getuid() == 0:

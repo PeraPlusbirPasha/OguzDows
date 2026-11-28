@@ -494,9 +494,22 @@ class NearbySession:
         shutil.rmtree(self.root, ignore_errors=True)
 
 
+def selected_size(source):
+    source = Path(source)
+    file_metadata(dict(name=source.name, bytes=0, sha256='0'*64))
+    fd = os.open(source, os.O_RDONLY | os.O_NONBLOCK | getattr(os, 'O_NOFOLLOW', 0))
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or not 0 <= info.st_size <= MAX_FILE:
+            raise ValueError('Yalnız seçilmiş normal dosya; en çok 4 GiB')
+        return info.st_size
+    finally:
+        os.close(fd)
+
+
 class StagedFile:
     """Immutable bounded snapshot, not an open-ended remote filesystem permission."""
-    def __init__(self, source):
+    def __init__(self, source, *, expected_size=None, cancelled=lambda: False):
         source = Path(source)
         core.safe_name(source.name)
         self.root = Path(tempfile.mkdtemp(prefix='oguzkopru-send-'))
@@ -508,12 +521,20 @@ class StagedFile:
             info = os.fstat(fd)
             if not stat.S_ISREG(info.st_mode) or not 0 <= info.st_size <= MAX_FILE:
                 raise ValueError('Yalnız seçilmiş normal dosya; en çok 4 GiB')
+            if expected_size is not None and info.st_size != expected_size:
+                raise ValueError('Seçilen dosyanın boyutu değişti; yeniden seç.')
+            if cancelled():
+                raise InterruptedError('Gönderim iptal edildi')
             if shutil.disk_usage(self.root).free < info.st_size + 16 * 1024**2:
                 raise core.Denied(507)
             hasher, size = hashlib.sha256(), 0
             with os.fdopen(fd, 'rb') as input_file, self.path.open('xb') as output:
                 fd = -1
                 while chunk := input_file.read(65536):
+                    if cancelled():
+                        raise InterruptedError('Gönderim iptal edildi')
+                    if size % (4 * 1024**2) == 0 and shutil.disk_usage(self.root).free < 16 * 1024**2:
+                        raise core.Denied(507)
                     size += len(chunk)
                     if size > info.st_size:
                         raise ValueError('Seçilen dosya değişti')
@@ -550,8 +571,20 @@ class NearbyClient(core.Client):
         self.invite = {key: device[key] for key in ('host', 'port', 'pin')}
         self.bearer = None
         self.pending = None
+        self.active_socket = None
+        self.response_timeout = TRANSFER_TTL
+
+    def abort(self):
+        sock = self.active_socket
+        if sock:
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
 
     def send(self, sender, staged, update=lambda status, current, total: None, cancelled=lambda: False):
+        if cancelled():
+            raise InterruptedError('Gönderim iptal edildi')
         self.cancelled = cancelled
         self.progress = lambda current, total: update('Gönderiliyor', current, total)
         value = self.request('POST', '/v2/transfers', dict(sender=descriptor(sender), file=staged.metadata))

@@ -69,6 +69,32 @@ class NearbyDeviceTest {
                 try { wrong.send(other, meta(source), source); fail("wrong pin") } catch (_: Exception) { }
             }
             assertTrue(host.snapshot().isEmpty())
+            // Exercise actual authorization/integrity gates without granting a reusable pair.
+            val gates = NearbyHost(context, identity("İzin kapısı")).start()
+            try {
+                val transport = BridgeClient(BridgeInvitation("127.0.0.1", gates.server.port, gates.server.pin, ""))
+                try {
+                    fun offer(hash: String = meta(source).sha256): JSONObject = NearbyRules.decode(transport.request("POST", "/v2/transfers",
+                        JSONObject().put("sender", other.json()).put("file", NearbyRules.fileJson(meta(source).copy(sha256 = hash)))))
+                    val first = offer(); transport.bearer = first.getString("token")
+                    try { transport.request("PUT", "/v2/transfers/${first.getString("id")}", source = source); fail("unconsented write") } catch (denied: BridgeDenied) { assertEquals(403, denied.status) }
+                    assertTrue(gates.root.listFiles()!!.isEmpty())
+                    gates.approve(first.getString("id"), false)
+                    assertEquals("rejected", gates.snapshot().single().status)
+                    transport.bearer = null
+                    val bad = offer("0".repeat(64)); gates.approve(bad.getString("id"), true)
+                    transport.bearer = first.getString("token")
+                    try { transport.request("GET", "/v2/transfers/${bad.getString("id")}"); fail("capability crossed transfers") } catch (denied: BridgeDenied) { assertEquals(403, denied.status) }
+                    transport.bearer = bad.getString("token")
+                    try { transport.request("PUT", "/v2/transfers/${bad.getString("id")}", source = source); fail("wrong content hash published") } catch (denied: BridgeDenied) { assertEquals(400, denied.status) }
+                    assertTrue(gates.snapshot().all { it.savedUri.isEmpty() }); assertTrue(gates.root.listFiles()!!.isEmpty())
+                    transport.bearer = null
+                    val cancelled = offer(); gates.approve(cancelled.getString("id"), true); gates.cancel(cancelled.getString("id"))
+                    transport.bearer = cancelled.getString("token")
+                    try { transport.request("PUT", "/v2/transfers/${cancelled.getString("id")}", source = source); fail("cancelled upload") } catch (denied: BridgeDenied) { assertEquals(403, denied.status) }
+                    assertTrue(gates.snapshot().all { it.savedUri.isEmpty() }); assertTrue(gates.root.listFiles()!!.isEmpty())
+                } finally { transport.forget() }
+            } finally { gates.close() }
             val error = AtomicReference<Throwable?>()
             val result = AtomicReference<JSONObject?>()
             val thread = Thread { try { NearbyClient(peer(host)).use { result.set(it.send(other, meta(source), source)) } } catch (failure: Throwable) { error.set(failure) } }.apply { start() }
@@ -150,8 +176,9 @@ class NearbyDeviceTest {
             continueSend.countDown()
             thread.join(15000); assertFalse(thread.isAlive); assertNull(error.get())
             received = host.snapshot().single(); assertEquals("completed", received?.status)
-            context.stopService(Intent(context, NearbyService::class.java))
-            waitFor("explicit stop ends visible service") { NearbyService.current == null }
+            val notice = context.getSystemService(android.app.NotificationManager::class.java).activeNotifications.single { it.id == 709 }
+            notice.notification.actions.single().actionIntent.send()
+            waitFor("actual notification Stop action ends visible service") { NearbyService.current == null }
             assertArrayEquals(source.readBytes(), saved(requireNotNull(received)))
             instrumentation.sendStatus(0, Bundle().apply { putString("stream", "\nNEARBY_BACKGROUND_EVIDENCE " + JSONObject().put("protocol", 2)
                 .put("real_accept_button", true).put("real_activity_stop", true).put("foreground_notification", true)

@@ -15,6 +15,7 @@ import android.os.SystemClock
 import android.provider.OpenableColumns
 import java.io.File
 import java.io.InterruptedIOException
+import java.io.InputStream
 import java.security.MessageDigest
 import java.util.concurrent.Executors
 
@@ -32,6 +33,9 @@ class NearbyService : Service() {
     @Volatile private var closed = false
     private val guard = Any()
     private val jobs = linkedMapOf<String, NearbyOutgoing>()
+    private val activeClients = mutableMapOf<String, NearbyClient>()
+    private val activeSources = mutableMapOf<String, InputStream>()
+    private var selecting = false
     private val workers = Executors.newFixedThreadPool(3)
     private val handler = Handler(Looper.getMainLooper())
     private val expires = Runnable { status = "Bir saatlik görünürlük doldu."; stopSelf() }
@@ -84,21 +88,34 @@ class NearbyService : Service() {
     fun peers() = discovery?.snapshot() ?: emptyList()
     fun incoming() = host?.snapshot() ?: emptyList()
     fun outgoing(): List<NearbyOutgoing> = synchronized(guard) { jobs.values.map { it.copy() } }
-    fun refresh() { workers.execute { discovery?.announce() } }
+    fun refresh() { if (!closed) try { workers.execute { discovery?.announce() } } catch (_: java.util.concurrent.RejectedExecutionException) { } }
     fun accept(id: String, allow: Boolean) {
         try { requireNotNull(host).approve(id, allow); status = if (allow) "Kabul edildi. Alım ve kalıcı kayıt otomatik." else "Dosya reddedildi." }
         catch (error: Exception) { status = NearbyRules.error(error) }
     }
     fun cancelIncoming(id: String) { host?.cancel(id) }
-    fun cancelOutgoing(id: String) { synchronized(guard) { jobs[id]?.cancelled = true } }
+    fun cancelOutgoing(id: String) {
+        val handles = synchronized(guard) { jobs[id]?.cancelled = true; activeClients[id] to activeSources[id] }
+        Thread({ handles.first?.close(); try { handles.second?.close() } catch (_: Exception) { } }, "oguzkopru-cancel").start()
+    }
     fun send(peer: NearbyPeer, uris: List<Uri>) {
         if (closed || host == null || peers().none { it.device.id == peer.device.id && it.pin == peer.pin && it.host == peer.host }) {
             status = "Seçtiğin cihaz artık görünür değil. Yenile ve tekrar seç."; return
         }
         if (uris.size !in 1..NearbyRules.MAX_ITEMS) { status = "En çok 8 dosya seç."; return }
+        synchronized(guard) {
+            if (selecting || closed) { status = "Seçilen dosyalar hazırlanıyor; kısa bir süre bekle."; return }
+            selecting = true
+        }
+        // A document provider query may block. Never perform it on the Activity/UI thread.
+        try { workers.execute { try { enqueue(peer, uris.toList()) } finally { synchronized(guard) { selecting = false } } } }
+        catch (_: java.util.concurrent.RejectedExecutionException) { synchronized(guard) { selecting = false } }
+    }
+    private fun enqueue(peer: NearbyPeer, uris: List<Uri>) {
         // Only user-selected SAF content URIs. No arbitrary file paths, permissions or persisted document grants.
         for (uri in uris) {
             try {
+                if (closed) throw InterruptedIOException("Görünürlük kapalı")
                 require(uri.scheme == "content")
                 var name = "Seçilen dosya"; var expected = -1L
                 contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
@@ -121,6 +138,7 @@ class NearbyService : Service() {
             } catch (error: Exception) { status = NearbyRules.error(error); return }
         }
     }
+
     private fun sendOne(peer: NearbyPeer, uri: Uri, expected: Long, row: NearbyOutgoing) {
         val folder = File(cacheDir, "kopru-send-${row.id}")
         val file = File(folder, "selected")
@@ -129,7 +147,9 @@ class NearbyService : Service() {
             val estimate = if (expected >= 0) expected else 0L
             if (folder.usableSpace < estimate + 16L * 1024 * 1024) throw BridgeDenied(507)
             val digest = MessageDigest.getInstance("SHA-256"); var size = 0L
-            requireNotNull(contentResolver.openInputStream(uri)).use { input -> file.outputStream().use { output ->
+            requireNotNull(contentResolver.openInputStream(uri)).use { input ->
+                synchronized(guard) { if (closed || row.cancelled) { input.close(); throw InterruptedIOException("İptal edildi") }; activeSources[row.id] = input }
+                file.outputStream().use { output ->
                 val buffer = ByteArray(65536)
                 while (true) {
                     if (closed || row.cancelled) throw InterruptedIOException("İptal edildi")
@@ -139,27 +159,33 @@ class NearbyService : Service() {
                     output.write(buffer, 0, n); digest.update(buffer, 0, n)
                 }
             } }
+            synchronized(guard) { activeSources.remove(row.id) }
             require(expected < 0 || expected == size)
             val hash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
             synchronized(guard) { row.total = size }
             val own = identity ?: throw InterruptedIOException("Görünürlük kapalı")
             NearbyClient(peer).use { client ->
+                synchronized(guard) { if (closed || row.cancelled) throw InterruptedIOException("İptal edildi"); activeClients[row.id] = client }
                 client.send(own, BridgeItem(row.id, row.name, size, hash), file,
                     update = { message, current, total -> synchronized(guard) { row.status = message; row.current = current; row.total = total } },
                     cancelled = { closed || row.cancelled })
             }
         } catch (error: Exception) { synchronized(guard) { row.status = NearbyRules.error(error) } }
-        finally { folder.deleteRecursively(); synchronized(guard) { row.done = true } }
+        finally { folder.deleteRecursively(); synchronized(guard) { activeClients.remove(row.id); activeSources.remove(row.id); row.done = true } }
     }
     override fun onBind(intent: Intent?): IBinder? = null
     override fun onTimeout(startId: Int, fgsType: Int) { stopSelf() }
     override fun onDestroy() {
         handler.removeCallbacks(expires)
         synchronized(guard) { closed = true; jobs.values.forEach { it.cancelled = true } }
+        val handles = synchronized(guard) { activeClients.values.toList() to activeSources.values.toList() }
         val found = discovery; val opened = host
         discovery = null; host = null
         if (current === this) current = null
-        Thread({ found?.close(); opened?.close() }, "oguzkopru-stop").start()
+        Thread({
+            handles.first.forEach { it.close() }; handles.second.forEach { try { it.close() } catch (_: Exception) { } }
+            found?.close(); opened?.close()
+        }, "oguzkopru-stop").start()
         workers.shutdown() // Accepted tasks observe cancellation and always clean their private snapshots.
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()

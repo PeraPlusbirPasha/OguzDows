@@ -17,11 +17,11 @@ on:
         type: string
         default: ""
       mobile_evidence_run:
-        description: v2.0 için zorunlu; aynı kaynaklı başarılı mobil APK / tam emülatör kabulü
+        description: v2.1 için zorunlu; aynı kaynaklı başarılı mobil APK / tam emülatör kabulü
         type: string
         default: ""
       release_tag:
-        description: pc-release için mevcut taslağın etiketi (ör. v1.1 veya v2.0)
+        description: pc-release için mevcut taslağın etiketi (ör. v2.1)
         type: string
         default: ""
       release_id:

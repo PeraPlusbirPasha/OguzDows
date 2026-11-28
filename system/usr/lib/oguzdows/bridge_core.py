@@ -458,54 +458,60 @@ class Client:
         context=ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT);context.check_hostname=False;context.verify_mode=ssl.CERT_NONE
         context.minimum_version=ssl.TLSVersion.TLSv1_2
         with socket.create_connection((cfg['host'],cfg['port']),timeout=15) as raw, context.wrap_socket(raw,server_hostname=cfg['host']) as sock, sock.makefile('rb') as stream:
-            # Verify the exact out-of-band pin BEFORE sending invitation, bearer, name or file bytes.
-            if not hmac.compare_digest(digest(sock.getpeercert(binary_form=True)),cfg['pin']):raise ssl.SSLError('Sertifika parmak izi eşleşmedi')
-            body=json.dumps(value,separators=(',',':')).encode() if value is not None else b''
-            length=Path(source).stat().st_size if source else len(body)
-            if not 0 <= length <= getattr(self, 'max_file', MAX_FILE): raise ValueError('Dosya boyut sınırı')
-            if getattr(self, 'cancelled', lambda: False)(): raise InterruptedError('Gönderim iptal edildi')
-            headers=f'{method} {path} HTTP/1.1\r\nHost: {cfg["host"]}:{cfg["port"]}\r\nContent-Length: {length}\r\nConnection: close\r\n'
-            if self.bearer:headers+='Authorization: Bearer '+self.bearer+'\r\n'
-            sock.sendall((headers+'\r\n').encode())
-            if source:
-                with Path(source).open('rb') as src:
-                    sent=0
-                    while chunk:=src.read(65536):
-                        if getattr(self, 'cancelled', lambda: False)(): raise InterruptedError('Gönderim iptal edildi')
-                        sock.sendall(chunk); sent+=len(chunk)
-                        getattr(self, 'progress', lambda current,total: None)(sent,length)
-            else:sock.sendall(body)
-            line=stream.readline(2048)
-            match=re.fullmatch(rb'HTTP/1\.[01] (\d{3}) [^\r\n]*\r\n',line)
-            if not match:raise ValueError('Geçersiz yanıt')
-            code=int(match[1]);headers={};count=0
-            while True:
-                line=stream.readline(2049);count+=len(line)
-                if count>8192 or not line or len(line)>2048:raise ValueError('Yanıt başlık sınırı')
-                if line==b'\r\n':break
-                k,_,v=line.decode('ascii').partition(':');k=k.lower()
-                if k in headers:raise ValueError('Yinelenen başlık')
-                headers[k]=v.strip()
-            if not 200<=code<300:raise Denied(code)
-            n=int(headers['content-length'])
-            if n<0 or n>limit:raise ValueError('Yanıt boyut sınırı')
-            if destination:
-                target=Path(destination)
-                try:
-                    with target.open('xb') as out:
-                        remaining=n
-                        while remaining:
-                            chunk=stream.read(min(65536,remaining))
-                            if not chunk:raise ValueError('Eksik yanıt')
-                            out.write(chunk);remaining-=len(chunk)
-                    return None
-                except Exception:
-                    # Do not unlink an existing file if exclusive creation failed.
-                    if 'out' in locals():target.unlink(missing_ok=True)
-                    raise
-            data=stream.read(n)
-            if len(data)!=n:raise ValueError('Eksik yanıt')
-            return data if headers.get('content-type')!='application/json' else json.loads(data)
+            self.active_socket = sock
+            try:
+                # Verify the exact out-of-band pin BEFORE sending invitation, bearer, name or file bytes.
+                if not hmac.compare_digest(digest(sock.getpeercert(binary_form=True)),cfg['pin']):raise ssl.SSLError('Sertifika parmak izi eşleşmedi')
+                body=json.dumps(value,separators=(',',':')).encode() if value is not None else b''
+                length=Path(source).stat().st_size if source else len(body)
+                if not 0 <= length <= getattr(self, 'max_file', MAX_FILE): raise ValueError('Dosya boyut sınırı')
+                if getattr(self, 'cancelled', lambda: False)(): raise InterruptedError('Gönderim iptal edildi')
+                headers=f'{method} {path} HTTP/1.1\r\nHost: {cfg["host"]}:{cfg["port"]}\r\nContent-Length: {length}\r\nConnection: close\r\n'
+                if self.bearer:headers+='Authorization: Bearer '+self.bearer+'\r\n'
+                sock.sendall((headers+'\r\n').encode())
+                if source:
+                    with Path(source).open('rb') as src:
+                        sent=0
+                        while chunk:=src.read(65536):
+                            if getattr(self, 'cancelled', lambda: False)(): raise InterruptedError('Gönderim iptal edildi')
+                            sock.sendall(chunk); sent+=len(chunk)
+                            getattr(self, 'progress', lambda current,total: None)(sent,length)
+                else:sock.sendall(body)
+                if source:
+                    sock.settimeout(getattr(self, 'response_timeout', 15))
+                line=stream.readline(2048)
+                match=re.fullmatch(rb'HTTP/1\.[01] (\d{3}) [^\r\n]*\r\n',line)
+                if not match:raise ValueError('Geçersiz yanıt')
+                code=int(match[1]);headers={};count=0
+                while True:
+                    line=stream.readline(2049);count+=len(line)
+                    if count>8192 or not line or len(line)>2048:raise ValueError('Yanıt başlık sınırı')
+                    if line==b'\r\n':break
+                    k,_,v=line.decode('ascii').partition(':');k=k.lower()
+                    if k in headers:raise ValueError('Yinelenen başlık')
+                    headers[k]=v.strip()
+                if not 200<=code<300:raise Denied(code)
+                n=int(headers['content-length'])
+                if n<0 or n>limit:raise ValueError('Yanıt boyut sınırı')
+                if destination:
+                    target=Path(destination)
+                    try:
+                        with target.open('xb') as out:
+                            remaining=n
+                            while remaining:
+                                chunk=stream.read(min(65536,remaining))
+                                if not chunk:raise ValueError('Eksik yanıt')
+                                out.write(chunk);remaining-=len(chunk)
+                        return None
+                    except Exception:
+                        # Do not unlink an existing file if exclusive creation failed.
+                        if 'out' in locals():target.unlink(missing_ok=True)
+                        raise
+                data=stream.read(n)
+                if len(data)!=n:raise ValueError('Eksik yanıt')
+                return data if headers.get('content-type')!='application/json' else json.loads(data)
+            finally:
+                self.active_socket = None
 
     def pair(self,name):
         safe_name(name)

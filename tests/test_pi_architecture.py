@@ -40,17 +40,17 @@ def elf(expected, hard_float=True):
 
 
 class PiIdentityTests(unittest.TestCase):
-    def test_current_2_0_product_version_preserves_both_pi_base_identities(self):
+    def test_current_2_1_product_version_preserves_both_pi_base_identities(self):
         product = identity.read_release(ROOT / 'system/usr/share/oguzdows/os-release')
-        self.assertEqual(product['VERSION_ID'], '2.0')
+        self.assertEqual(product['VERSION_ID'], '2.1')
         for native_id in ('raspbian', 'debian'):
             with self.subTest(native_id=native_id), tempfile.TemporaryDirectory() as directory:
                 base = {'ID': native_id, 'VERSION_ID': '12', 'VERSION_CODENAME': 'bookworm'}
                 expected = {'os_id': native_id, 'base_version_id': '12', 'suite': 'bookworm'}
                 path = write(Path(directory), 'os-release', identity.render(base, product, expected))
                 result = identity.read_release(path)
-                self.assertEqual(result['OGUZDOWS_VERSION_ID'], '2.0')
-                self.assertEqual(result['PRETTY_NAME'], 'OğuzDows 2.0 · Akıncı')
+                self.assertEqual(result['OGUZDOWS_VERSION_ID'], '2.1')
+                self.assertEqual(result['PRETTY_NAME'], 'OğuzDows 2.1 · Akıncı')
                 for key, value in base.items():
                     self.assertEqual(result[key], value)
 
@@ -189,9 +189,11 @@ class PiAbiAndFeatureTests(unittest.TestCase):
                 if arch == 'armhf':
                     self.assertTrue({'firefox-esr', 'firefox-esr-l10n-tr'}.isdisjoint(contract['required_packages']))
                     self.assertIn('netsurf-gtk', contract['required_packages'])
-                self.assertEqual(len(contract['asset_hashes']), 75)  # 69 existing + 6 exact appearance runtime / callback sources
+                self.assertEqual(len(contract['asset_hashes']), 77)  # 75 previous + 2 exact nearby/legacy modules
                 bridge_files = contract['features']['pc-phone-arm-bridge']['files']
-                self.assertEqual(len(bridge_files), 8)
+                self.assertEqual(len(bridge_files), 10)
+                for module in ('bridge_nearby', 'bridge_legacy'):
+                    self.assertIn('usr/lib/oguzdows/' + module + '.py', bridge_files)
                 for relative in bridge_files:
                     self.assertEqual(contract['asset_hashes'][relative], hashlib.sha256((overlay / relative).read_bytes()).hexdigest())
                 self.assertIn('file_manager', contract['python_modules'])

@@ -196,6 +196,15 @@ class NearbySessionTests(unittest.TestCase):
         for name in ('../x', 'a/b', '\u202e.txt', 'ğ'*101):
             with self.assertRaises(ValueError): near.file_metadata(dict(name=name, bytes=0, sha256='0'*64))
 
+    def test_aggregate_eight_gib_budget_is_reserved_before_any_write(self):
+        offer = dict(sender=device(), file=dict(name='selected.iso', bytes=near.MAX_FILE, sha256='a'*64))
+        first = self.session.offer(offer); second = self.session.offer(offer)
+        with self.assertRaises(core.Denied) as caught: self.offer()
+        self.assertEqual(caught.exception.code, 413)
+        self.assertFalse(self.session.destination.exists())
+        self.session.approve(first['id'], False); self.session.approve(second['id'], False)
+        self.assertEqual(self.offer()['status'], 'pending')
+
     def test_request_rate_and_history_are_bounded(self):
         for i in range(80):
             self.now += 4
@@ -268,6 +277,45 @@ class NearbyTlsTests(unittest.TestCase):
         with near.StagedFile(source) as staged:
             source.write_bytes(b'changed')
             self.assertEqual(staged.path.read_bytes(), b'original')
+
+    def test_selected_snapshot_size_race_and_mid_copy_cancellation_clean_up(self):
+        source = self.directory/'large-snapshot'; source.write_bytes(b'x'*200000)
+        self.assertEqual(near.selected_size(source), 200000)
+        with self.assertRaises(ValueError): near.StagedFile(source, expected_size=200001)
+        staging = self.directory/'cancelled-stage'; staging.mkdir()
+        calls = []
+        def cancelled():
+            calls.append(True)
+            return len(calls) >= 2
+        with patch.object(near.tempfile, 'mkdtemp', return_value=str(staging)), self.assertRaises(InterruptedError):
+            near.StagedFile(source, cancelled=cancelled)
+        self.assertFalse(staging.exists())
+
+    def test_cancellation_interrupts_a_blocked_real_tls_poll(self):
+        source = self.directory/'cancel-file'; source.write_bytes(b'cancel actual TLS wait')
+        blocked, release, cancelled = threading.Event(), threading.Event(), threading.Event()
+        original = self.session.route
+        def route(method, path, headers, body):
+            if method == 'GET':
+                blocked.set(); release.wait(5)
+            return original(method, path, headers, body)
+        self.session.route = route
+        errors = []
+        client = near.NearbyClient(self.target)
+        with near.StagedFile(source) as staged:
+            def send():
+                try: client.send(device(), staged, cancelled=cancelled.is_set)
+                except Exception as error: errors.append(error)
+            thread = threading.Thread(target=send); thread.start()
+            try:
+                self.assertTrue(blocked.wait(5))
+                cancelled.set(); client.abort(); thread.join(3)
+                self.assertFalse(thread.is_alive(), 'cancel must not wait for the 30-minute receipt deadline')
+                self.assertTrue(errors)
+                self.assertEqual(self.session.snapshot()[0]['status'], 'cancelled')
+                self.assertFalse(self.session.destination.exists())
+            finally:
+                release.set(); thread.join(5)
 
     def test_large_file_limit_is_streamed_not_the_legacy_128_mib_gate(self):
         self.assertEqual(self.session.max_file, 4*1024**3)

@@ -97,6 +97,11 @@ jobs:
           python3 scripts/ci-run.py --title 'Pi GTK görünümü' -- \
             xvfb-run -a -s '-screen 0 1024x768x24' dbus-run-session -- \
             python3 tests/smoke-welcome.py --pi --output test-results/pi-ui
+      - name: Ortak yakın cihaz arayüzü / tek kabul / kalıcı kayıt (host, Wi-Fi/kart değil)
+        run: |
+          python3 scripts/ci-run.py --title 'Pi ortak OğuzKöprü 2 GTK / UDP / TLS (host only)' -- \
+            xvfb-run -a -s '-screen 0 1024x768x24 -nolisten tcp' \
+            python3 tests/smoke-nearby.py --output test-results/pi-ui/nearby
       - name: Ortak Thunar maskesi ve kaynak bütçesi (host, fiziksel Pi değil)
         run: |
           sudo install -Dm644 scripts/render-assets.py /usr/lib/oguzdows/render-assets.py

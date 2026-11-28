@@ -62,7 +62,7 @@ class BridgeClient(val invitation: BridgeInvitation) {
                 BridgeRules.sha(session.peerCertificates[0].encoded) == invitation.pin
         }
         connection.instanceFollowRedirects = false
-        connection.connectTimeout = 15000; connection.readTimeout = 15000
+        connection.connectTimeout = 15000; connection.readTimeout = if (source != null && path.startsWith("/v2/")) NearbyRules.TRANSFER_TTL.toInt() else 15000
         connection.requestMethod = method
         connection.setRequestProperty("Connection", "close")
         bearer?.let { connection.setRequestProperty("Authorization", "Bearer $it") }

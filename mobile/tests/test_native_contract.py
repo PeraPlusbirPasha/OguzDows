@@ -52,6 +52,27 @@ class NativeSourceContracts(unittest.TestCase):
             activity = self.manifest.find("application/activity[@" + NS + "name='" + name + "']")
             self.assertEqual(activity.attrib[NS + 'exported'], 'false')
 
+    def test_nearby_is_nonexported_explicit_stop_foreground_and_not_activity_owned(self):
+        service = self.manifest.find("application/service[@" + NS + "name='.NearbyService']")
+        self.assertEqual(service.attrib[NS + 'exported'], 'false')
+        self.assertEqual(service.attrib[NS + 'foregroundServiceType'], 'dataSync')
+        activity = self.manifest.find("application/activity[@" + NS + "name='.NearbyActivity']")
+        self.assertEqual(activity.attrib[NS + 'exported'], 'false')
+        runtime = (JAVA / 'NearbyService.kt').read_text()
+        for token in ('startForeground(709', 'START_NOT_STICKY', 'onTimeout', 'stopSelf()', 'handler.removeCallbacks', 'activeClients', 'activeSources'):
+            self.assertIn(token, runtime)
+        ui = (JAVA / 'NearbyActivity.kt').read_text()
+        self.assertNotIn('override fun onStop', ui)
+        for token in ('Kabul et', 'Reddet', 'Dosya seç ve gönder', 'testTagsAsResourceId', 'İndirilenler/OguzKopru'):
+            self.assertIn(token, ui)
+        host = (JAVA / 'NearbyHost.kt').read_text()
+        for token in ('IS_PENDING, 1', 'IS_PENDING, 0', 'resolver.delete(uri', 'MessageDigest.isEqual', 'row.status != "approved"'):
+            self.assertIn(token, host)
+        for forbidden in ('TelecomManager', 'SmsManager', 'REQUEST_INSTALL_PACKAGES', 'ACTION_VIEW', 'Runtime.getRuntime'):
+            self.assertNotIn(forbidden, host)
+        for launcher in ('LauncherActivity.kt', 'HomeActivity.java'):
+            self.assertIn('NearbyActivity', (JAVA / launcher).read_text())
+
     def test_receivers_are_system_permission_protected_and_receipts_are_not_exported(self):
         receivers = {node.attrib[NS + 'name']: node for node in self.manifest.findall('application/receiver')}
         self.assertEqual(receivers['.SmsDeliverReceiver'].attrib[NS + 'permission'], 'android.permission.BROADCAST_SMS')

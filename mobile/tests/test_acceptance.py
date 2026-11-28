@@ -94,6 +94,20 @@ class AcceptanceRulesTests(unittest.TestCase):
             report[key]['file_sha256']['native-upload.txt'] = '0' * 64
             with self.assertRaises(ValueError): acceptance.validate_emulator(report, 'a' * 40, frame)
 
+    def test_nearby_v2_two_independent_hashes_udp_consent_and_actual_background_cannot_be_waived(self):
+        for key in ('nearby_device_bridge', 'nearby_native_device_bridge', 'nearby_native', 'nearby_background'):
+            report, frame = synthetic_device()
+            for field in tuple(report[key]):
+                broken = copy.deepcopy(report); broken[key].pop(field)
+                with self.subTest(receipt=key, field=field), self.assertRaises(ValueError):
+                    acceptance.validate_emulator(broken, 'a'*40, frame)
+            for field in ('protocol', 'physical_devices'):
+                broken = copy.deepcopy(report); broken[key][field] = 1 if field == 'protocol' else True
+                with self.assertRaises(ValueError): acceptance.validate_emulator(broken, 'a'*40, frame)
+        for key in ('nearby_device_bridge', 'nearby_native_device_bridge'):
+            report, frame = synthetic_device(); report[key]['file_sha256']['nearby-native-to-python.txt'] = '0'*64
+            with self.assertRaises(ValueError): acceptance.validate_emulator(report, 'a'*40, frame)
+
     def test_app_crash_anr_physical_claims_and_wrong_commit_are_not_waived(self):
         for field in ('product_anr_detected', 'product_crash_detected', 'physical_sim_tested', 'gms_certification_tested', 'emergency_calls_tested'):
             report, frame = synthetic_device(); report[field] = True

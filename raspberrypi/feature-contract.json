@@ -301,6 +301,8 @@
       "files": [
         "usr/lib/oguzdows/bridge.py",
         "usr/lib/oguzdows/bridge_core.py",
+        "usr/lib/oguzdows/bridge_nearby.py",
+        "usr/lib/oguzdows/bridge_legacy.py",
         "usr/lib/oguzdows/bridge_capture.py",
         "usr/lib/oguzdows/product_info.py",
         "usr/share/oguzdows/product.json",

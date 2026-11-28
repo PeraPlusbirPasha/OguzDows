@@ -149,7 +149,7 @@ MODE_CONTENT = {relative: ROOT / 'system' / relative for relative in (
     'usr/lib/oguzdows/file_manager.py', 'usr/lib/oguzdows/resource_policy.py',
     'usr/lib/oguzdows/desktop_appearance.py', 'usr/lib/oguzdows/desktop_shortcuts.py',
     'usr/lib/oguzdows/screenshot.py', 'usr/share/oguzdows/ui/shell.css',
-    'usr/lib/oguzdows/bridge.py', 'usr/lib/oguzdows/bridge_core.py', 'usr/lib/oguzdows/bridge_capture.py',
+    'usr/lib/oguzdows/bridge.py', 'usr/lib/oguzdows/bridge_core.py', 'usr/lib/oguzdows/bridge_nearby.py', 'usr/lib/oguzdows/bridge_legacy.py', 'usr/lib/oguzdows/bridge_capture.py',
     'usr/lib/oguzdows/product_info.py', 'usr/share/oguzdows/product.json',
     'usr/local/bin/oguzdows-bridge', 'usr/share/applications/oguzdows-bridge.desktop',
     'usr/lib/oguzdows/session.sh', 'usr/lib/oguzdows/wallpapers.py',

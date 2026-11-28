@@ -9,6 +9,10 @@
 - Yayın aracı hem yeni `v2.0` biçimini hem mevcut `v1.0.0` biçimini kabul eder. Bir etiket biçiminin kabul edilmesi o sürümün yayımlandığı anlamına gelmez.
 - Bu düzen bir yayın takvimi, otomatik yükseltme sistemi veya henüz tamamlanmamış özellik taahhüdü değildir. Yeni bir ISO mevcut kurulumları kendiliğinden değiştirmez.
 
+## 2.1 · Akıncı — OğuzKöprü 2 hazırlığı
+
+`v2.1`, kullanıcı isteğiyle bağlantı mantığını değiştiren tam ara sürümdür: ad/OS bilgisiyle otomatik yerel keşif, cihaz/dosya seçimi ve tek alıcı kabulü. Ürün 2.1, APK `2.1.0-akinci` / kod 21, protokol 2 olur. **Henüz yayımlanmış sayılmaz:** dört imaj ve APK aynı temiz kaynaktan yeniden derlenmeli; gerçek GTK, native Android/arka plan/MediaStore ve iki yönlü Python↔Android kapıları korunmalı; bağımsız tam indirme/salt-okunur denetim sonrası GitHub ve site birlikte güncellenmelidir. [Hazırlık notu](releases/v2.1.md). Eski 2.0/ARM2 makbuzları ve baytları değiştirilmez; eski bağlantı rehberi [ayrı arşivlenir](releases/v2.0-BAGLANTI-REHBERI.md).
+
 ## 2.0 · Akıncı — güncel ana yayın
 
 **[v2.0 · OğuzDows 2.0 “Akıncı”](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v2.0) yayımlandı ve son sürüm olarak doğrulandı.** Kullanıcı isteğiyle **amd64/i386 PC ISO + Pi armhf/arm64 IMG.XZ + gerçek native launcher APK** aynı **`5a44de0dde676d901a32be40d631d481e213439d`** kaynağından yeniden derlendi. İmajların iç ürün sürümü **2.0**, ana APK **`2.0.0-akinci` / versionCode20**; eski 1.2 imajları veya 0.4 APK yeniden etiketlenmedi. APK debug imzalı normal uygulamadır, ROM/OTA/GSI değildir; statik web tasarım arşivi ayrıca etiketlidir. [Sürüm notları / indirmeler](releases/v2.0.md) · [Yayın kaydı](releases/v2.0-release.json).
