@@ -5,13 +5,19 @@ on:
     branches: [arena/2d796713-o-uzdows]
     paths: ['.github/workflows/nearby.yml']
   workflow_dispatch:
+    inputs:
+      scope:
+        description: İlgili önkontrolü seç (tam emülatör kabulü ayrı mobil işindedir)
+        type: choice
+        options: [gtk, sdk, both]
+        default: gtk
 
 permissions:
   contents: read
 
 jobs:
   gtk:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.scope != 'sdk'
     name: Gerçek yakın cihaz GTK · ${{ matrix.suite }}
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -28,7 +34,7 @@ jobs:
       - name: Yalnız tek kullanımlık GTK/TLS/UDP araçları
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends python3 python3-gi gir1.2-gtk-3.0 python3-yaml openssl iproute2 git xvfb xauth dbus-x11 adwaita-icon-theme fonts-dejavu-core util-linux
+          apt-get install -y --no-install-recommends python3 python3-pil python3-gi gir1.2-gtk-3.0 python3-yaml openssl iproute2 git xvfb xauth dbus-x11 adwaita-icon-theme fonts-dejavu-core util-linux
       - name: Gerçek UDP/TLS protokol testleri
         run: python3 -W error::ResourceWarning -m unittest discover -s tests -p 'test_bridge*.py' -v
       - name: Gerçek GTK cihaz kartı / tek kabul / otomatik gönderim ve kalıcı kayıt
@@ -36,6 +42,9 @@ jobs:
           for screen in 1024x768 360x800; do
             python3 scripts/ci-run.py --title "Yakın cihaz GTK $screen" -- xvfb-run -a -s "-screen 0 ${screen}x24 -nolisten tcp" python3 tests/smoke-nearby.py --output "test-results/nearby-$screen"
           done
+      - name: Gerçek GTK fixture önizlemesi (fiziksel cihaz değildir)
+        if: always()
+        run: python3 scripts/ci-preview.py test-results/nearby-1024x768/nearby-gtk.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -43,7 +52,7 @@ jobs:
           path: test-results/
           retention-days: 14
   sdk:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.scope != 'gtk'
     name: Native Android SDK / JVM / lint (emülatör kabulü değildir)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
