@@ -33,7 +33,7 @@ class ReadmeTests(unittest.TestCase):
     def test_local_markdown_html_images_and_explicit_navigation_anchors_resolve(self):
         for name in ('README.md', 'docs/TEKNIK-REHBER.md', 'docs/SURUM-POLITIKASI.md', 'docs/assets/README.md',
                      'docs/releases/v1.1.md', 'docs/releases/v1.2.md', 'docs/releases/v2.0.md',
-                     'docs/releases/v2.0-arm1.md', 'docs/releases/v2.0-arm2.md',
+                     'docs/releases/v2.1.md', 'docs/releases/v2.0-arm1.md', 'docs/releases/v2.0-arm2.md',
                      'docs/ARM-GORUNUM-TESHIS.md', 'docs/WEB-VE-GORUNURLUK.md',
                      'docs/AKINCI-BAGLANTI.md', 'mobile/INSTALL.md', 'raspberrypi/README.md', 'docs/ELEMENTARY-HABER.md',
                      'docs/V1.1-TEST-KANITI.md', 'docs/V1.1-GELISTIRME.md', 'docs/YEREL-MASAUSTU.md',
@@ -58,8 +58,11 @@ class ReadmeTests(unittest.TestCase):
                     self.assertTrue(destination.is_relative_to(ROOT))
                     self.assertTrue(destination.is_file(), destination)
 
-    def test_current_downloads_preserve_v20_pc_mobile_and_use_only_a_published_pi_overlay(self):
+    def test_current_downloads_require_complete_public_v21_or_preserve_historical_per_platform_mapping(self):
         text = (ROOT / 'README.md').read_text()
+        full_path = ROOT / 'docs/releases/v2.1-release.json'
+        full = json.loads(full_path.read_text()) if full_path.is_file() else None
+        version = '2.1' if full else '2.0'
         links = re.findall(r'https://github\.com/PeraPlusbirPasha/OguzDows/releases/download/([^/]+)/([^\s)"<>]+)', text)
         # Exact platform/tag mapping; historical receipts stay pinned. An ARM
         # supplement never relabels PC/APK bytes or replaces the old checksum list.
@@ -75,7 +78,21 @@ class ReadmeTests(unittest.TestCase):
         # label; the arm1 assertions below remain the immutable historical test.
         tag = 'v2.0-arm2' if (ROOT / 'docs/releases/v2.0-arm2-release.json').is_file() else 'v2.0-arm1'
         path = ROOT / ('docs/releases/' + tag + '-release.json')
-        if path.is_file():
+        if full:
+            validator = load('readme_v21_receipt', 'website/release21.py')
+            historical = json.loads((ROOT / 'docs/releases/v2.0-release.json').read_text())['files']
+            if path.is_file():
+                historical.update(json.loads(path.read_text())['files'])
+            validator.validate_receipt(full, 'https://github.com/PeraPlusbirPasha/OguzDows', historical=historical)
+            expected = {('v2.1', name.replace('Mobile-2.0-', 'Mobile-2.1-').replace('Web-2.0-', 'Web-2.1-'))
+                        for _, name in expected}
+            self.assertIn('docs/releases/v2.1-release.json', text)
+            self.assertIn('77 birebir kaynak/varlık', text)
+            self.assertIn('otomatik güncellenmez', text)
+            for step in ('Kabul et / Reddet', 'kalıcı kayıt otomatiktir', 'kendi beyanıdır', '27 native +20 JVM'):
+                self.assertIn(step, text)
+            self.assertNotIn('**OğuzKöprü/1**', text)
+        elif path.is_file():
             receipt = json.loads(path.read_text())
             self.assertIs(receipt['published'], True)
             self.assertEqual(receipt['tag'], tag)
@@ -88,7 +105,7 @@ class ReadmeTests(unittest.TestCase):
         self.assertEqual(set(links), expected)
         self.assertIn('mobile/INSTALL.md', text)
         self.assertIn('docs/AKINCI-BAGLANTI.md', text)
-        self.assertIn('<h1 align="center">OğuzDows 2.0 · Akıncı</h1>', text)
+        self.assertIn(f'<h1 align="center">OğuzDows {version} · Akıncı</h1>', text)
         self.assertIn('https://peraplusbirpasha.github.io/OguzDows/', text[:2200])
         self.assertIn('https://peraplusbirpasha.github.io/OguzDows/indir/', text[:2200])
         self.assertIn('debug uygulamasıdır, ROM/OTA/GSI değildir', text)
@@ -107,6 +124,89 @@ class ReadmeTests(unittest.TestCase):
         self.assertIn('masaüstü ekran görüntüsü değil', text)
         self.assertIn('Debian trixie', text)
         self.assertIn('Debian bookworm', text)
+
+    def test_v21_publication_keeps_same_source_full_byte_read_only_image_and_background_gates(self):
+        path = ROOT / 'docs/releases/v2.1-release.json'
+        if not path.is_file():
+            self.assertNotIn('/releases/download/v2.1/', (ROOT / 'README.md').read_text())
+            return  # Preparing, building or uploading is not publication acceptance.
+        record = json.loads(path.read_text())
+        source = '1f20d0f95c9c7863d913dd1b4d3b1f2a3c573fe2'
+        self.assertEqual(record['source_revision'], source)
+        self.assertEqual(record['tag_target'], source)
+        self.assertEqual(record['release_id'], 461926570)
+        self.assertEqual(record['tag'], 'v2.1')
+        self.assertEqual(record['asset_count'], 26)
+        self.assertEqual(record['successful_source_job_count'], 23)
+        self.assertEqual(record['nearby_gtk_report_count'], 9)
+        self.assertIs(record['published'], True)
+        self.assertIs(record['draft'], False)
+        self.assertIs(record['all_four_images_and_mobile_rebuilt'], True)
+        for field in ('historical_release_assets_modified', 'images_or_apks_repacked_or_rebuilt_during_transfer',
+                      'physical_pc_pi_phone_or_wifi_acceptance', 'pi_performance_measured',
+                      'full_product_bytes_downloaded_or_independently_hashed_in_local_sandbox'):
+            self.assertIs(record[field], False)
+        self.assertEqual({key: value['run_id'] for key, value in record['source_runs'].items()},
+                         {'pc': 46197875406, 'pi': 46197877667, 'mobile': 46197879937,
+                          'desktop': 46197882275, 'portable': 46197884750})
+        self.assertTrue(all(run['source_revision'] == source and run['conclusion'] == 'success'
+                            for run in record['source_runs'].values()))
+        audit = record['release_download_audit']
+        self.assertNotEqual(audit['run_id'], record['release_transfer']['run']['id'])
+        self.assertEqual(audit['auditor_permissions'], {'contents': 'read', 'actions': 'read'})
+        for field in ('all_release_assets_redownloaded_and_hashed', 'all_four_images_reinspected_read_only',
+                      'nearby_source_bytes_and_77_pi_hashes_matched', 'mobile_nearby_and_background_acceptance_revalidated',
+                      'metadata_snapshot_matched_immediately_before_publish', 'postpublish_remote_metadata_matches'):
+            self.assertIs(audit[field], True)
+        self.assertIs(audit['release_modified'], False)
+        self.assertIs(audit['metadata_rechecked_live_by_auditor'], False)
+        self.assertIs(audit['publication_collector_must_recheck_live_metadata'], True)
+        self.assertEqual(audit['evidence_json_count'], 26)
+        self.assertEqual(audit['evidence_file_count'], 27)
+        self.assertEqual(set(record['image_identity']), {'amd64', 'i386', 'rpi-armhf', 'rpi-arm64'})
+        for image in record['image_identity'].values():
+            self.assertEqual(image['build']['source_revision'], source)
+            self.assertEqual(image['version'], '2.1')
+        mobile = record['mobile_acceptance']
+        self.assertEqual(mobile['native_cases'], 27)
+        self.assertEqual(mobile['jvm_cases'], 20)
+        self.assertEqual(mobile['interop_files'], 4)
+        self.assertEqual(mobile['nearby_interop_files'], 2)
+        self.assertIs(mobile['nearby_native_and_background_accepted'], True)
+        self.assertIs(mobile['physical_devices_tested'], False)
+        for field in ('real_accept_button', 'real_activity_stop', 'foreground_notification',
+                      'transfer_continues_in_background', 'explicit_stop_tested', 'permanent_file_survives_stop'):
+            self.assertIs(record['nearby_background'][field], True)
+        self.assertEqual(record['mobile_observed_main_thread_stall']['main_delay_ms'], 2247)
+        self.assertEqual(len(record['public_download_checks']), 26)
+        self.assertTrue(all(check['unauthenticated'] and check['status'] in (200, 302, 307)
+                            and not check['full_bytes_downloaded_by_this_head_check']
+                            for check in record['public_download_checks']))
+        self.assertEqual(set(record['previous_releases_preserved']),
+                         {'v2.0', 'v2.0-arm1', 'v2.0-arm2', 'v1.2', 'v1.1', 'v1.0.0'})
+        self.assertTrue(all(item['tag_body_asset_ids_sizes_hashes_unchanged']
+                            for item in record['previous_releases_preserved'].values()))
+        host = ROOT / record['host_evidence']['path']
+        self.assertEqual(hashlib.sha256(host.read_bytes()).hexdigest(), record['host_evidence']['sha256'])
+        self.assertEqual(json.loads(host.read_text())['native_unique_selections'], 18)
+
+    def test_nearby_preview_is_bound_to_actual_accepted_emulator_not_a_mock_or_hardware_claim(self):
+        record = json.loads((ROOT / 'docs/evidence/nearby-native-ui.json').read_text())
+        self.assertEqual(record['source_revision'], '1f20d0f95c9c7863d913dd1b4d3b1f2a3c573fe2')
+        self.assertEqual(record['source_run'], 46197879937)
+        self.assertEqual(record['reader_run_id'], 46199029213)
+        self.assertEqual(record['filename'], 'nearby-modern-ui.png')
+        self.assertEqual(record['artifact_id'], 15284986101)
+        self.assertIs(record['emulator_only'], True)
+        for field in ('physical_device', 'generated_or_mock_image', 'release_modified',
+                      'release_images_or_publication_proved_by_this_record'):
+            self.assertIs(record[field], False)
+        path = ROOT / record['preview_file']
+        self.assertEqual(path.stat().st_size, record['preview_bytes'])
+        self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), record['preview_sha256'])
+        with Image.open(path) as image:
+            self.assertEqual(image.format, 'WEBP')
+            self.assertEqual(list(image.size), record['preview_pixels'])
 
     def test_arm_receipt_never_claims_rebuilt_pc_mobile_historical_mutation_or_physical_acceptance(self):
         path = ROOT / 'docs/releases/v2.0-arm1-release.json'
@@ -360,8 +460,9 @@ class ReadmeTests(unittest.TestCase):
         self.assertEqual(root.attrib['viewBox'], '0 0 1600 560')
         self.assertLess(banner.stat().st_size, 20_000)
         banner_text = ' '.join(root.itertext())
-        self.assertIn('OğuzDows 2.0 · Akıncı', banner_text)
-        self.assertIn('AKINCI · 2.0', banner_text)
+        version = '2.1' if (ROOT / 'docs/releases/v2.1-release.json').is_file() else '2.0'
+        self.assertIn(f'OğuzDows {version} · Akıncı', banner_text)
+        self.assertIn(f'AKINCI · {version}', banner_text)
         self.assertNotIn('AY YILDIZ · 1.0', banner_text)
         for element in root.iter():
             self.assertNotIn(element.tag.rsplit('}', 1)[-1], ('script', 'foreignObject', 'image'))
