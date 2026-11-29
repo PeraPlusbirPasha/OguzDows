@@ -1,6 +1,41 @@
-# OğuzDows 2.0 · Akıncı — OğuzKöprü/1
+# OğuzDows 2.1 · Akıncı — OğuzKöprü 2
 
-**Güncel APK: `2.0.0-akinci` / kod 20**, kaynak **`5a44de0dde676d901a32be40d631d481e213439d`**. [46092350348](https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/46092350348): **24/24 native / 15 seçim ve 20/20 JVM**, bağımsız iki yönlü dosya hash’leri, gerçek MediaProjection/iptal/FGS/JPEG/durdurma ve paket/imza geçti. [APK kurulumu](INSTALL.md) · [PC/Pi/telefon adım adım bağlantı](../docs/AKINCI-BAGLANTI.md) · [2.0 birleşik yayın](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v2.0).
+**Güncel akış:** aynı güvenilir yerel ağdaki uyumlu görünür cihazlar kendi adları, OğuzDows sürümleri ve PC/Pi/Android varyantlarıyla otomatik listelenir. **Davet, parola veya karşılaştırma kodu yoktur.** Cihaz adları/OS duyuruları kendi beyanıdır, doğrulanmış kimlik değildir; yalnız güvenilir LAN’da kullan.
+
+APK **`2.1.0-akinci` / kod21**, kaynak **`1f20d0f95c9c7863d913dd1b4d3b1f2a3c573fe2`**. [Güncel APK kurulumu](INSTALL.md) · [Tüm PC/Pi/telefon adımları](../docs/AKINCI-BAGLANTI.md) · [Public 26 dosya/dört imaj denetimi](../docs/releases/v2.1-release.json) · [2.1 tam yayın](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v2.1).
+
+## Gör, seç, gönder
+
+1. Her iki cihazda OğuzKöprü 2’yi aç, yerel ağ görünürlüğünü etkinleştir.
+2. Kendi adı/OS varyantıyla görünen cihazı seç. Eski protokol1 cihazı yeni dosya akışına uyumlu sayılmaz.
+3. Dosyanı sistem seçicisinden seç veya PC/Pi’de seçili cihaza sürükle.
+4. Alıcı bir kez **Kabul et / Reddet** seçsin. Kabulden sonra aktarım, SHA-256 doğrulaması ve **kalıcı kayıt otomatiktir**; ayrı Gönder/Kaydet adımı yoktur.
+
+PC/Pi’de **İndirilenler/OguzKopru** veya seçilmiş klasör; Android’de MediaStore üzerinden **İndirilenler/OguzKopru**. Dosya kendiliğinden açılmaz/kurulmaz/çalıştırılmaz; eski dosya ezilmez. Alıcı onayı olmadan kayıt yoktur. TLS seçilen duyurunun sertifikasına sabitlenir; ad/OS/sertifika duyurusu sahte yerel duyurulara karşı doğrulanmış kimlik garantisi vermez.
+
+## Android arka planı ve sınırlar
+
+Aktarım görünür bildirimli foreground servise aittir; Activity `onStop` veya uygulama değiştirmek bağlantıyı bilerek kesmez. Bildirimdeki **Durdur**, görünürlüğü ve etkin işleri kapatır; tamamlanmış dosyalar kalır. Android süreç öldürmesi/ağ/provider/disk hatası yine aktarımı kesebilir.
+
+**4 GiB/dosya, 8 etkin dosya/8 GiB kuyruk**; bekleyen istek 2 dakika, kabul edilmiş aktarım 30 dakika, görünürlük en çok 1 saat. Yeterli geçici ve kalıcı alan gerekir. Bunlar fiziksel çok-GiB hız/kararlılık ölçümü değildir. Genel ağ/alt ağ taraması, WAN rölesi veya router portu açma yoktur; güvenlik duvarını topluca kapatma.
+
+Eski salt-ekran aracı **gelişmiş bölümde, ayrı sistem izinleriyle** korunur; yeni dosya akışının bir adımı değildir. Android her başlangıçta taze MediaProjection sistem izni/foreground bildirim/durdurma ister; PC/Pi kaynağı doğrulanabilir kilitsiz X11 gerektirir. Ses/mikrofon/uzaktan girdi, rehber/SMS/kurulum yetkisi vermez.
+
+## Gerçek kabul, açık sınırlar
+
+[46197879937](https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/46197879937) tek koşuda **18 seçim /27 native +20 JVM**, önceki dört ve yeni iki bağımsız dosya hash’i, gerçek UDP/cihaz kartı/pin reddi/Kabul et/MediaStore/Activity arka planı/bildirimden Durdur ve kalıcı dosyayı doğruladı. Dokuz gerçek GTK raporu ve aynı kaynaklı dört imaj ayrıca geçti; ayrı [46211034484 denetimi](https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/46211034484) 26 dosyanın tamamını yeniden indirip hash’ledi, dört imajı salt okunur tekrar açtı.
+
+Fiziksel PC/Pi/telefon/gerçek Wi-Fi/SIM veya performans kabulü değildir. Ürün ANR/çökmesi yok, **2247 ms HWUI beklemesi** gözlendi; kalıcı kararlılık iddiası yoktur. Pi Zero hesap sonrası siyahlık bildirimi açıktır. [Kabul ve eski başarısızlıklar](VERIFICATION.md).
+
+---
+
+## Tarihsel 2.0 / protokol1 belgesi — güncel dosya akışı değildir
+
+Aşağıdaki özgün 2.0/0.x protokol1, eski dosya limitleri ve çıkışta kapanan Activity akışı tarihsel olarak korunur. **2.1’in varsayılan dosya aktarımına uygulanmaz.** Eski kabul raporları 2.1 kanıtı diye yeniden etiketlenmez. Güncel kullanım için yukarıdaki adımları veya [2.1 rehberini](../docs/AKINCI-BAGLANTI.md) izle.
+
+### Tarihsel OğuzDows 2.0 · Akıncı — OğuzKöprü/1
+
+**O tarihte güncel APK: `2.0.0-akinci` / kod 20**, kaynak **`5a44de0dde676d901a32be40d631d481e213439d`**. [46092350348](https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/46092350348): **24/24 native / 15 seçim ve 20/20 JVM**, bağımsız iki yönlü dosya hash’leri, gerçek MediaProjection/iptal/FGS/JPEG/durdurma ve paket/imza geçti. [APK kurulumu](INSTALL.md) · [PC/Pi/telefon adım adım bağlantı](../docs/AKINCI-BAGLANTI.md) · [2.0 birleşik yayın](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v2.0).
 
 PC/Pi **2.0 imajları** köprü kodunu ve bağlantı rehberini taşır; eski 1.2’ye otomatik eklenmez. TLS protokolü hâlâ **1**’dir; ürün sürümü 2.0 olması protokolü keyfî değiştirmez. Salt görüntü/yerel onay sınırı ve aşağıdaki güvenlik kuralları korunur.
 

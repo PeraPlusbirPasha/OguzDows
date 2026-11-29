@@ -82,14 +82,20 @@ class CiReportReadTests(unittest.TestCase):
         self.assertEqual(workflow['permissions'], {'contents': 'read', 'actions': 'read'})
         job = workflow['jobs']['read']
         self.assertNotIn('permissions', job)
-        self.assertEqual(len(job['steps']), 2)
+        self.assertEqual(len(job['steps']), 3)
         self.assertFalse(job['steps'][0]['with']['persist-credentials'])
+        dependency = job['steps'][1]
+        self.assertEqual(dependency['if'], "inputs.kind == 'mobile-nearby-ui'")
+        self.assertIn('python3-pil', dependency['run'])
+        self.assertIn('read-ci-reports.py --run', job['steps'][2]['run'])
+        self.assertIn('read-nearby-ui.py --run', job['steps'][2]['run'])
         script = (ROOT / '.github/scripts/read-ci-reports.py').read_text()
         self.assertIn("'--name', name", script)
         self.assertIn('base64.b64encode(zlib.compress(content', script)
         for forbidden in ('gh release', 'git push', 'chroot', 'build-pi.sh', 'shell=True', 'os.system(', 'exec(', 'eval('):
             self.assertNotIn(forbidden, script)
-        self.assertNotIn('${{ inputs.', job['steps'][1]['run'])
+        for step in job['steps'][1:]:
+            self.assertNotIn('${{ inputs.', step['run'])
 
 
 if __name__ == '__main__':

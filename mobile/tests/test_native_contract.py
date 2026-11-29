@@ -20,7 +20,7 @@ class NativeSourceContracts(unittest.TestCase):
     def test_permissions_are_explicit_contacts_and_projection_are_scoped_no_microphone_root_or_all_files(self):
         actual = {p.attrib[NS + 'name'].removeprefix('android.permission.')
                   for p in self.manifest.findall('uses-permission')}
-        self.assertEqual(actual, {'INTERNET', 'MODIFY_AUDIO_SETTINGS', 'REQUEST_INSTALL_PACKAGES',
+        self.assertEqual(actual, {'INTERNET', 'ACCESS_NETWORK_STATE', 'ACCESS_WIFI_STATE', 'CHANGE_WIFI_MULTICAST_STATE', 'FOREGROUND_SERVICE_DATA_SYNC', 'MODIFY_AUDIO_SETTINGS', 'REQUEST_INSTALL_PACKAGES',
             'CALL_PHONE', 'READ_PHONE_STATE', 'SEND_SMS', 'RECEIVE_SMS', 'READ_SMS', 'RECEIVE_MMS',
             'RECEIVE_WAP_PUSH', 'POST_NOTIFICATIONS', 'USE_FULL_SCREEN_INTENT',
             'READ_CONTACTS', 'WRITE_CONTACTS', 'FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_MEDIA_PROJECTION'})
@@ -51,6 +51,27 @@ class NativeSourceContracts(unittest.TestCase):
         for name in ('.CallActivity', '.SourceStoreActivity', '.InstalledAppsActivity', '.InstallReviewActivity'):
             activity = self.manifest.find("application/activity[@" + NS + "name='" + name + "']")
             self.assertEqual(activity.attrib[NS + 'exported'], 'false')
+
+    def test_nearby_is_nonexported_explicit_stop_foreground_and_not_activity_owned(self):
+        service = self.manifest.find("application/service[@" + NS + "name='.NearbyService']")
+        self.assertEqual(service.attrib[NS + 'exported'], 'false')
+        self.assertEqual(service.attrib[NS + 'foregroundServiceType'], 'dataSync')
+        activity = self.manifest.find("application/activity[@" + NS + "name='.NearbyActivity']")
+        self.assertEqual(activity.attrib[NS + 'exported'], 'false')
+        runtime = (JAVA / 'NearbyService.kt').read_text()
+        for token in ('startForeground(709', 'START_NOT_STICKY', 'onTimeout', 'stopSelf()', 'handler.removeCallbacks', 'activeClients', 'activeSources'):
+            self.assertIn(token, runtime)
+        ui = (JAVA / 'NearbyActivity.kt').read_text()
+        self.assertNotIn('override fun onStop', ui)
+        for token in ('Kabul et', 'Reddet', 'Dosya seç ve gönder', 'testTagsAsResourceId', 'İndirilenler/OguzKopru'):
+            self.assertIn(token, ui)
+        host = (JAVA / 'NearbyHost.kt').read_text()
+        for token in ('IS_PENDING, 1', 'IS_PENDING, 0', 'resolver.delete(uri', 'MessageDigest.isEqual', 'row.status != "approved"'):
+            self.assertIn(token, host)
+        for forbidden in ('TelecomManager', 'SmsManager', 'REQUEST_INSTALL_PACKAGES', 'ACTION_VIEW', 'Runtime.getRuntime'):
+            self.assertNotIn(forbidden, host)
+        for launcher in ('LauncherActivity.kt', 'HomeActivity.java'):
+            self.assertIn('NearbyActivity', (JAVA / launcher).read_text())
 
     def test_receivers_are_system_permission_protected_and_receipts_are_not_exported(self):
         receivers = {node.attrib[NS + 'name']: node for node in self.manifest.findall('application/receiver')}

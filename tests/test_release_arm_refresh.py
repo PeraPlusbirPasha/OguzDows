@@ -1,7 +1,9 @@
 """ARM-only draft transfer/audit negatives; synthetic files, NOT image acceptance."""
 from datetime import datetime, timezone
 import copy
+import errno
 import hashlib
+import http.client
 import io
 import json
 import lzma
@@ -10,7 +12,8 @@ import shutil
 import tarfile
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import call as mock_call, patch
+import urllib.error
 
 import yaml
 
@@ -119,16 +122,13 @@ class ArmRefreshTests(unittest.TestCase):
             with self.subTest(path=path), self.assertRaises(ValueError):
                 arm.validate_changes([path])
 
-    def test_source_contract_recreates_75_exact_current_asset_hashes_for_both_arches(self):
+    def test_historical_arm2_tool_refuses_new_77_hash_nearby_recipe(self):
+        # The completed 2.0 ARM2 tool is deliberately pinned to its historical
+        # 75-file scope. Do not let a 2.1 recipe masquerade as a new ARM2 audit.
         for arch in arm.base.PI_ARCHES:
             with self.subTest(arch=arch), tempfile.TemporaryDirectory() as directory:
-                contract = arm.source_contract(arch, REVISION, Path(directory) / 'config')
-                self.assertEqual(contract['appearance_runtime_schema'], 1)
-                self.assertEqual(contract['xfconf_locale_runtime_schema'], 1)
-                self.assertEqual(contract['source_revision'], REVISION)
-                self.assertEqual(len(contract['asset_hashes']), 75)
-                self.assertEqual(contract['asset_hashes']['usr/lib/oguzdows/wallpapers.py'],
-                                 arm.base.sha256(ROOT / 'system/usr/lib/oguzdows/wallpapers.py'))
+                with self.assertRaisesRegex(ValueError, '75'):
+                    arm.source_contract(arch, REVISION, Path(directory) / 'config')
 
     def test_native_evidence_requires_both_suites_exact_runtime_bytes_and_real_turkish_callbacks(self):
         good = self.native_fixture()
@@ -337,6 +337,23 @@ class DraftReadTests(unittest.TestCase):
             with patch.object(arm.draft_read.time, 'time', return_value=self.NOW + 4000), self.assertRaises(ValueError):
                 arm.draft_read.load_grant(path, repository=REPOSITORY, names={'test.txt'})
 
+    def test_get_helper_asks_only_validated_api_asset_for_uncached_redirect_without_following_it(self):
+        asset = self.release()['assets'][0]
+        redirect = urllib.error.HTTPError(asset['url'], 302, 'Found', {'Location': self.url()}, io.BytesIO())
+        with patch.dict(arm.draft_read.os.environ, {'GH_TOKEN': 'SYNTHETIC-TEST-ONLY'}), \
+                patch.object(arm.draft_read.time, 'time', return_value=self.NOW), \
+                patch.object(arm.draft_read.time, 'time_ns', return_value=123456789), \
+                patch.object(arm.draft_read.urllib.request, 'build_opener') as build:
+            build.return_value.open.side_effect = redirect
+            self.assertEqual(arm.draft_read.asset_read_url(asset), self.url())
+            request = build.return_value.open.call_args.args[0]
+            self.assertEqual(request.full_url, asset['url'] + '?read_nonce=123456789')
+            self.assertEqual(request.get_method(), 'GET')
+            self.assertEqual(request.get_header('Cache-control'), 'no-cache')
+            self.assertEqual(request.get_header('Authorization'), 'Bearer SYNTHETIC-TEST-ONLY')
+            self.assertIs(build.call_args.args[0], arm.draft_read.NoRedirect)
+            self.assertTrue(redirect.closed)
+
     def test_private_draft_untagged_routes_are_allowed_but_not_mistaken_for_published_tag_urls(self):
         release = self.release()
         published_hash = arm.draft_read.snapshot_hash(release)
@@ -401,6 +418,123 @@ class DraftReadTests(unittest.TestCase):
                     request = build.return_value.open.call_args.args[0]
                     self.assertEqual(request.get_method(), 'GET')
                     self.assertFalse(request.has_header('Authorization'))
+                response.close()
+
+    def test_transient_get_errors_retry_same_capability_without_auth_then_still_hash_all_bytes(self):
+        factories = (
+            lambda: TimeoutError(self.url()),
+            lambda: ConnectionResetError(self.url()),
+            lambda: http.client.IncompleteRead(b'SYNTHETIC', 123),
+            lambda: urllib.error.URLError(TimeoutError(self.url())),
+            lambda: urllib.error.HTTPError(self.url(), 503, self.url(), {}, io.BytesIO()),
+            lambda: urllib.error.HTTPError(self.url(), 429, self.url(), {}, io.BytesIO()),
+        )
+        for factory in factories:
+            with self.subTest(factory=factory), tempfile.TemporaryDirectory() as directory:
+                grant = {'release': self.release(), 'urls': {'test.txt': self.url()}}
+                response = io.BytesIO(self.CONTENT); response.status = 200
+                with patch.object(arm.draft_read.time, 'time', return_value=self.NOW), \
+                        patch.object(arm.draft_read.time, 'sleep') as sleep, \
+                        patch.object(arm.draft_read.urllib.request, 'build_opener') as build, \
+                        patch('sys.stdout', io.StringIO()) as stdout:
+                    build.return_value.open.side_effect = [factory(), response]
+                    destination = Path(directory) / 'download'
+                    arm.draft_read.download(grant, destination)
+                    self.assertEqual((destination / 'test.txt').read_bytes(), self.CONTENT)
+                    self.assertEqual(build.return_value.open.call_count, 2)
+                    sleep.assert_called_once_with(1)
+                    for attempt in build.return_value.open.call_args_list:
+                        request = attempt.args[0]
+                        self.assertEqual(request.full_url, self.url())
+                        self.assertEqual(request.get_method(), 'GET')
+                        self.assertFalse(request.has_header('Authorization'))
+                        self.assertFalse(request.has_header('Range'))
+                    # Only the original runner mask command may contain a capability.
+                    public = '\n'.join(line for line in stdout.getvalue().splitlines() if not line.startswith('::add-mask::'))
+                    self.assertNotIn('sig=', public)
+                    self.assertNotIn(self.url(), public)
+                response.close()
+
+    def test_retry_deletes_partially_streamed_bytes_before_restarting_from_zero(self):
+        class Interrupted(io.BytesIO):
+            def read(self, size=-1):
+                chunk = super().read(4)
+                if not chunk:
+                    raise http.client.IncompleteRead(b'not-a-full-image', 100)
+                return chunk
+        with tempfile.TemporaryDirectory() as directory:
+            first = Interrupted(self.CONTENT[:4]); first.status = 200
+            good = io.BytesIO(self.CONTENT); good.status = 200
+            with patch.object(arm.draft_read.time, 'time', return_value=self.NOW), \
+                    patch.object(arm.draft_read.time, 'sleep') as sleep, \
+                    patch.object(arm.draft_read.urllib.request, 'build_opener') as build, patch('sys.stdout', io.StringIO()):
+                build.return_value.open.side_effect = [first, good]
+                destination = Path(directory) / 'download'
+                arm.draft_read.download({'release': self.release(), 'urls': {'test.txt': self.url()}}, destination)
+                self.assertEqual((destination / 'test.txt').read_bytes(), self.CONTENT)
+                self.assertTrue(first.closed)
+                sleep.assert_called_once_with(1)
+            first.close(); good.close()
+
+    def test_permanent_http_and_local_disk_errors_are_not_retried_or_disclosed(self):
+        errors = (
+            urllib.error.HTTPError(self.url(), 403, self.url(), {}, io.BytesIO()),
+            urllib.error.HTTPError(self.url(), 404, self.url(), {}, io.BytesIO()),
+            urllib.error.HTTPError(self.url(), 302, self.url(), {}, io.BytesIO()),
+            OSError(errno.ENOSPC, self.url()), OSError(errno.EACCES, self.url()),
+            urllib.error.URLError(OSError(errno.EACCES, self.url())),
+            ValueError(self.url()),
+        )
+        for error in errors:
+            with self.subTest(kind=type(error).__name__), tempfile.TemporaryDirectory() as directory:
+                with patch.object(arm.draft_read.time, 'time', return_value=self.NOW), \
+                        patch.object(arm.draft_read.time, 'sleep') as sleep, \
+                        patch.object(arm.draft_read.urllib.request, 'build_opener') as build, patch('sys.stdout', io.StringIO()):
+                    build.return_value.open.side_effect = error
+                    destination = Path(directory) / 'download'
+                    with self.assertRaises(ValueError) as raised:
+                        arm.draft_read.download({'release': self.release(), 'urls': {'test.txt': self.url()}}, destination)
+                    self.assertNotIn(self.url(), str(raised.exception))
+                    self.assertNotIn('sig=', str(raised.exception))
+                    self.assertFalse((destination / 'test.txt').exists())
+                    self.assertEqual(build.return_value.open.call_count, 1)
+                    sleep.assert_not_called()
+
+    def test_repeated_transient_error_stops_at_three_and_never_keeps_partial_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(arm.draft_read.time, 'time', return_value=self.NOW), \
+                    patch.object(arm.draft_read.time, 'sleep') as sleep, \
+                    patch.object(arm.draft_read.urllib.request, 'build_opener') as build, patch('sys.stdout', io.StringIO()):
+                build.return_value.open.side_effect = urllib.error.URLError(TimeoutError(self.url()))
+                destination = Path(directory) / 'download'
+                with self.assertRaises(ValueError) as raised:
+                    arm.draft_read.download({'release': self.release(), 'urls': {'test.txt': self.url()}}, destination)
+                self.assertIn('deneme 3', str(raised.exception))
+                self.assertNotIn(self.url(), str(raised.exception))
+                self.assertFalse((destination / 'test.txt').exists())
+                self.assertEqual(build.return_value.open.call_count, 3)
+                self.assertEqual(sleep.call_args_list, [mock_call(1), mock_call(2)])
+
+    def test_retry_checks_expiry_again_and_cannot_bypass_hash_or_size_failure(self):
+        for kind in ('expired', 'changed-hash', 'short', 'long'):
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as directory:
+                content = self.CONTENT
+                if kind == 'changed-hash': content = b'x' * len(content)
+                if kind == 'short': content = content[:-1]
+                if kind == 'long': content += b'x'
+                response = io.BytesIO(content); response.status = 200
+                times = [self.NOW, self.NOW + 1801] if kind == 'expired' else [self.NOW, self.NOW]
+                with patch.object(arm.draft_read.time, 'time', side_effect=times), \
+                        patch.object(arm.draft_read.time, 'sleep') as sleep, \
+                        patch.object(arm.draft_read.urllib.request, 'build_opener') as build, patch('sys.stdout', io.StringIO()):
+                    build.return_value.open.side_effect = [TimeoutError(self.url()), response]
+                    destination = Path(directory) / 'download'
+                    with self.assertRaises(ValueError) as raised:
+                        arm.draft_read.download({'release': self.release(), 'urls': {'test.txt': self.url()}}, destination)
+                    self.assertEqual(build.return_value.open.call_count, 1 if kind == 'expired' else 2)
+                    self.assertNotIn(self.url(), str(raised.exception))
+                    self.assertFalse((destination / 'test.txt').exists())
+                    sleep.assert_called_once_with(1)
                 response.close()
 
 

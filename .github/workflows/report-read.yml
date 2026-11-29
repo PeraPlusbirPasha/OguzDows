@@ -19,7 +19,7 @@ on:
       kind:
         description: Yalnız sabit, herkese açık CI rapor dosyaları
         type: choice
-        options: [native-arm64-appearance, pi-runtime]
+        options: [native-arm64-appearance, pi-runtime, mobile-nearby-ui]
         required: true
 
 permissions:
@@ -29,19 +29,28 @@ permissions:
 jobs:
   read:
     if: github.event_name == 'workflow_dispatch'
-    name: İki sabit raporun gerçek baytları · GET / download only
+    name: Sabit CI raporu / emülatör fixture görseli · GET / download only
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Artefakt kodu çalıştırmadan sınırlı JSON → ASCII byte relay
+      - name: Yalnız kabul edilmiş emülatör UI fixture görseli için Pillow
+        if: inputs.kind == 'mobile-nearby-ui'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-pil
+      - name: Artefakt kodu çalıştırmadan sınırlı JSON / emülatör görseli → ASCII byte relay
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_RUN: ${{ inputs.source_run }}
           SOURCE_REVISION: ${{ inputs.source_revision }}
           REPORT_KIND: ${{ inputs.kind }}
         run: |
-          python3 .github/scripts/read-ci-reports.py --run "$SOURCE_RUN" \
-            --source "$SOURCE_REVISION" --kind "$REPORT_KIND"
+          if [ "$REPORT_KIND" = mobile-nearby-ui ]; then
+            python3 .github/scripts/read-nearby-ui.py --run "$SOURCE_RUN" --source "$SOURCE_REVISION"
+          else
+            python3 .github/scripts/read-ci-reports.py --run "$SOURCE_RUN" \
+              --source "$SOURCE_REVISION" --kind "$REPORT_KIND"
+          fi

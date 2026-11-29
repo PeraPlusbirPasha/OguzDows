@@ -26,6 +26,8 @@ SELECTIONS = {
     'LauncherDeviceTest.suite': 5, 'ConnectedDeviceTest.suite': 4,
     'BridgeDeviceTest.nativeTls': 1, 'BridgeDeviceTest.pcArmInterop': 1,
     'BridgeDeviceTest.systemProjection': 1,
+    'NearbyDeviceTest.nativeTransfer': 1, 'NearbyDeviceTest.pcArmInterop': 1,
+    'NearbyDeviceTest.oneAcceptAndBackground': 1,
     'RepositorySecurityTest.suite': 3, 'LiveRepositoryTest.suite': 1,
 }
 # Inert fixture bytes, never selected user files. Both implementations independently
@@ -35,6 +37,10 @@ INTEROP_PAYLOADS = {
     'desktop-upload.txt': b'desktop-client to native-host fixture\n',
     'desktop-to-native.txt': b'desktop-host to native-client fixture\n',
     'native-upload.txt': b'native-client to desktop-host fixture\n',
+}
+NEARBY_PAYLOADS = {
+    'nearby-python-to-native.txt': b'Python protocol2 to native\n',
+    'nearby-native-to-python.txt': b'native protocol2 to Python\n',
 }
 APK_PATHS = (
     'app/build/outputs/apk/debug/app-debug.apk',
@@ -78,7 +84,7 @@ def validate_emulator(report, source_sha, frame):
         require(report.get(key) is False, 'missing / unexpected scope or app health: ' + key)
     tests = report.get('tests', [])
     require(len(tests) == len(SELECTIONS) and {item.get('name') for item in tests} == set(SELECTIONS),
-            'all 15 unique native selections are mandatory')
+            'all 18 unique native selections are mandatory')
     for item in tests:
         require(item.get('passed') is True and type(item.get('test_cases')) is int
                 and item['test_cases'] == SELECTIONS[item['name']] and not item.get('failure') and not item.get('error'),
@@ -92,6 +98,24 @@ def validate_emulator(report, source_sha, frame):
         require(peer.get('physical_devices') is False and type(peer.get('files_verified')) is int
                 and peer['files_verified'] == 4 and peer.get('file_sha256') == expected_hashes,
                 'four independent inert-file hashes / virtual transport scope: ' + key)
+    nearby_hashes = {name: sha256(data) for name, data in NEARBY_PAYLOADS.items()}
+    for key in ('nearby_device_bridge', 'nearby_native_device_bridge'):
+        peer = report.get(key, {})
+        require(type(peer.get('protocol')) is int and peer['protocol'] == 2, 'nearby protocol 2 receipt: ' + key)
+        for flag in ('python_to_native', 'native_to_python', 'one_recipient_accept', 'automatic_upload_and_persistent_save', 'pinned_tls', 'sha256_verified'):
+            require(peer.get(flag) is True, 'missing nearby transfer gate: ' + key + '.' + flag)
+        require(peer.get('physical_devices') is False and type(peer.get('files_verified')) is int and peer['files_verified'] == 2
+                and peer.get('file_sha256') == nearby_hashes, 'two independent nearby persistent-file hashes: ' + key)
+    nearby = report.get('nearby_native', {})
+    for flag in ('real_udp_discovery', 'device_name_and_os', 'pinned_tls', 'wrong_pin_rejected_before_metadata',
+                 'one_recipient_accept', 'automatic_upload_and_persistent_save'):
+        require(nearby.get(flag) is True, 'native nearby UDP/TLS gate: ' + flag)
+    require(type(nearby.get('protocol')) is int and nearby['protocol'] == 2 and nearby.get('physical_devices') is False, 'native nearby scope')
+    background = report.get('nearby_background', {})
+    for flag in ('real_accept_button', 'real_activity_stop', 'foreground_notification', 'transfer_continues_in_background',
+                 'explicit_stop_tested', 'permanent_file_survives_stop'):
+        require(background.get(flag) is True, 'actual nearby lifecycle gate: ' + flag)
+    require(type(background.get('protocol')) is int and background['protocol'] == 2 and background.get('physical_devices') is False, 'nearby background scope')
     capture = report.get('screen_capture', {})
     for key in ('media_projection_consent', 'cancel_tested', 'foreground_service', 'fixture_only', 'stop_tested'):
         require(capture.get(key) is True, 'missing real capture proof: ' + key)
@@ -124,7 +148,8 @@ def main():
             digest = hashlib.file_digest(stream, 'sha256').hexdigest()
         require(path.stat().st_size == item['bytes'] and digest == item['sha256'], 'APK changed after SDK tests')
     receipt = {'source_sha': head, 'passed': True, 'native_cases': sum(SELECTIONS.values()),
-               'jvm_cases': sum(UNIT_CLASSES.values()), 'interop_files': 4, 'real_capture_sha256': sha256(frame),
+               'jvm_cases': sum(UNIT_CLASSES.values()), 'interop_files': 4, 'nearby_interop_files': 2,
+               'nearby_protocol': 2, 'nearby_native_and_background_accepted': True, 'real_capture_sha256': sha256(frame),
                'physical_devices_tested': False, 'rom_or_gms_certification': False}
     (folder / 'acceptance.json').write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + '\n')
     print('::notice title=Mobile complete acceptance::' + json.dumps(receipt, separators=(',', ':')))

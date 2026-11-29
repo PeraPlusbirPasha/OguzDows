@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "scope": "accepted-API35-emulator-nearby-UI-fixture-not-physical-or-release-image-proof",
+  "source_run": 46197879937,
+  "source_revision": "1f20d0f95c9c7863d913dd1b4d3b1f2a3c573fe2",
+  "artifact_id": 15284986101,
+  "artifact_digest": "sha256:9b1aa0e2e91ce704551b034a3fab25157ababd658707094e40a9ef3604365b59",
+  "original_sha256": "4b34ce0beb0b698870022d8d3e5167b52eb38f52a7f5fe6057cdc434796643ef",
+  "original_bytes": 118952,
+  "filename": "nearby-modern-ui.png",
+  "emulator_only": true,
+  "physical_device": false,
+  "generated_or_mock_image": false,
+  "release_modified": false,
+  "reader_run_id": 46199029213,
+  "reader_run_url": "https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/46199029213",
+  "preview_file": "docs/assets/oguzkopru-mobile-v21.webp",
+  "preview_sha256": "2f5ece45551dacab0a37df84d9f316baba345b8be7985c4bb4bf1d30d0a4f53c",
+  "preview_bytes": 15716,
+  "preview_pixels": [
+    315,
+    700
+  ],
+  "transformation": "scripts/ci-preview.py; bounded downsample and lossy WebP, original PNG remains in Actions artifact",
+  "release_images_or_publication_proved_by_this_record": false
+}

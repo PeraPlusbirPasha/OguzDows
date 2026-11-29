@@ -11,7 +11,9 @@ a snapshot is explicitly NOT a second live API read by the read-only auditor.
 from __future__ import annotations
 
 from datetime import datetime
+import errno
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -69,9 +71,12 @@ def asset_read_url(asset):
     token = os.environ.get('GH_TOKEN') or os.environ.get('GITHUB_TOKEN')
     if not token:
         raise ValueError('Taslak üstverisini GET eden yardımcı için GitHub token gerekli.')
-    request = urllib.request.Request(asset['url'], headers={
+    # A cached 302 may carry an already-expired JWT even while its SAS se= is
+    # still in the future. Ask the SAME validated asset endpoint for a fresh
+    # redirect; no new scope, token export or write operation is introduced.
+    request = urllib.request.Request(asset['url'] + '?read_nonce=' + str(time.time_ns()), headers={
         'Accept': 'application/octet-stream', 'Authorization': 'Bearer ' + token,
-        'User-Agent': 'OguzDows-GET-only-draft-bridge'})
+        'Cache-Control': 'no-cache', 'User-Agent': 'OguzDows-GET-only-draft-bridge'})
     try:
         try:
             response = urllib.request.build_opener(NoRedirect).open(request, timeout=60)
@@ -150,30 +155,62 @@ def load_grant(path, *, repository, names):
     return grant
 
 
+def transient_get_error(error):
+    """Classify without ever stringifying a URL/capability-bearing exception."""
+    if isinstance(error, urllib.error.HTTPError):
+        return error.code in (408, 429, 500, 502, 503, 504)
+    if isinstance(error, urllib.error.URLError):
+        return transient_get_error(error.reason)
+    return (isinstance(error, (TimeoutError, ConnectionError, http.client.IncompleteRead,
+                              http.client.RemoteDisconnected))
+            or isinstance(error, OSError) and error.errno in (
+                errno.ECONNRESET, errno.ECONNABORTED, errno.ECONNREFUSED, errno.ETIMEDOUT,
+                errno.ENETUNREACH, errno.EHOSTUNREACH, errno.ENETDOWN))
+
+
 def download(grant, destination):
-    """GET all exact assets, with no Authorization header and no API writes."""
+    """GET exact assets; bounded network retries, never a hash/size exemption.
+
+    Restart a transiently interrupted GET at byte zero with the SAME expiring
+    capability and metadata. Permanent HTTP errors, changed/truncated bytes,
+    expired grants and local disk errors fail closed. No bearer or API writes.
+    """
     destination.mkdir(parents=True, exist_ok=False)
     for item in grant['release']['assets']:
         url = grant['urls'][item['name']]
-        signed_url_expiry(url, time.time())
         # Defence in depth for Actions debug/error output, never a durable notice.
         print('::add-mask::' + url, flush=True)
-        request = urllib.request.Request(url, headers={'User-Agent': 'OguzDows-read-only-image-audit'})
         path = destination / item['name']
-        try:
-            with urllib.request.build_opener(NoRedirect).open(request, timeout=180) as response, path.open('xb') as output:
-                if response.status != 200:
-                    raise ValueError('Dosya GET yanıtı başarılı değil.')
-                digest, count = hashlib.sha256(), 0
-                while chunk := response.read(1024 * 1024):
-                    count += len(chunk)
-                    if count > item['size']:
-                        raise ValueError('Dosya beklenen üstveri boyutunu aşıyor.')
-                    digest.update(chunk)
-                    output.write(chunk)
-            if count != item['size'] or 'sha256:' + digest.hexdigest() != item['digest']:
-                raise ValueError('GET dosyası beklenen hash / boyutla eşleşmiyor.')
-        except (OSError, ValueError):
-            path.unlink(missing_ok=True)
-            raise ValueError('Bağımsız taslak dosyası GET / hash doğrulaması başarısız: ' + item['name']) from None
+        for attempt in range(3):
+            signed_url_expiry(url, time.time())  # Recheck before EVERY attempt.
+            request = urllib.request.Request(url, headers={'User-Agent': 'OguzDows-read-only-image-audit'})
+            try:
+                with urllib.request.build_opener(NoRedirect).open(request, timeout=180) as response, path.open('xb') as output:
+                    if response.status != 200:
+                        raise ValueError('Dosya GET yanıtı başarılı değil.')
+                    digest, count = hashlib.sha256(), 0
+                    while chunk := response.read(1024 * 1024):
+                        count += len(chunk)
+                        if count > item['size']:
+                            raise ValueError('Dosya beklenen üstveri boyutunu aşıyor.')
+                        digest.update(chunk)
+                        output.write(chunk)
+                if count != item['size'] or 'sha256:' + digest.hexdigest() != item['digest']:
+                    raise ValueError('GET dosyası beklenen hash / boyutla eşleşmiyor.')
+            except (OSError, ValueError, http.client.HTTPException) as error:
+                path.unlink(missing_ok=True)
+                retry = transient_get_error(error)
+                # A numeric HTTP status is safe diagnostic context; never log
+                # the exception text, response body, reason, headers or URL.
+                detail = 'HTTP ' + str(error.code) if isinstance(error, urllib.error.HTTPError) else type(error).__name__
+                if isinstance(error, urllib.error.HTTPError):
+                    error.close()
+                if not retry or attempt == 2:
+                    raise ValueError('Bağımsız taslak dosyası GET / hash doğrulaması başarısız: '
+                                     + item['name'] + ' (' + detail + ', deneme ' + str(attempt + 1) + ')') from None
+                print('Geçici GET hatası; kısmi dosya silindi, aynı hash ile yeniden denenecek: '
+                      + item['name'] + ' (' + detail + ', deneme ' + str(attempt + 1) + '/3)', flush=True)
+                time.sleep(2**attempt)
+            else:
+                break
         print('Salt okunur GET / hash tamam: ' + item['name'], flush=True)

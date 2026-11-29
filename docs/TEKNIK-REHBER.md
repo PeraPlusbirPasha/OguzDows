@@ -1,6 +1,6 @@
 # OğuzDows · Teknik rehber
 
-> **Güncel paketler:** [PC + APK · 2.0](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v2.0) · [Pi · Türkçe tema/dizi düzeltmesi 2](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v2.0-arm2). [Tüm güncel indirmeler](https://peraplusbirpasha.github.io/OguzDows/indir/) mimariye özgü doğru dosya ve checksum’a gider. Aşağıdaki 1.0/1.1 bağlantıları **tarihsel teknik kayıttır**; güncel paket sanılmamalıdır. Ortak masaüstünün [kullanım ve doğrulama sınırları](YEREL-MASAUSTU.md) ayrıca açıklanır.
+> **Güncel paketler:** [PC + Pi + APK · 2.1 Akıncı](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v2.1); yeni OğuzKöprü 2 ile aynı kaynaklı dört imaj ve native launcher. [Güncel indirmeler](https://peraplusbirpasha.github.io/OguzDows/indir/) doğru dosya/checksum’a gider. Önceki [ARM2 onarımı](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v2.0-arm2) korunur; aşağıdaki 1.0/1.1 teknik bağlantıları tarihseldir. [2.1 yayın kaydı](releases/v2.1-release.json) · [Yeni bağlantı akışı](AKINCI-BAGLANTI.md).
 
 [← Proje vitrini](../README.md) · [Güncel indir](https://peraplusbirpasha.github.io/OguzDows/indir/) · [ARM tema teşhisi](ARM-GORUNUM-TESHIS.md)
 

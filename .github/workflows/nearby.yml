@@ -1,0 +1,95 @@
+name: OğuzKöprü 2 · GTK ve SDK önkontrol
+
+on:
+  push:
+    branches: [arena/2d796713-o-uzdows]
+    paths: ['.github/workflows/nearby.yml']
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: İlgili önkontrolü seç (tam emülatör kabulü ayrı mobil işindedir)
+        type: choice
+        options: [gtk, sdk, both]
+        default: gtk
+
+permissions:
+  contents: read
+
+jobs:
+  gtk:
+    if: github.event_name == 'workflow_dispatch' && inputs.scope != 'sdk'
+    name: Gerçek yakın cihaz GTK · ${{ matrix.suite }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [bookworm, trixie]
+    container:
+      image: debian:${{ matrix.suite }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Yalnız tek kullanımlık GTK/TLS/UDP araçları
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3 python3-pil python3-gi gir1.2-gtk-3.0 python3-yaml openssl iproute2 git xvfb xauth dbus-x11 adwaita-icon-theme fonts-dejavu-core util-linux
+      - name: Gerçek UDP/TLS protokol testleri
+        run: python3 -W error::ResourceWarning -m unittest discover -s tests -p 'test_bridge*.py' -v
+      - name: Gerçek GTK cihaz kartı / tek kabul / otomatik gönderim ve kalıcı kayıt
+        run: |
+          for screen in 1024x768 360x800; do
+            python3 scripts/ci-run.py --title "Yakın cihaz GTK $screen" -- xvfb-run -a -s "-screen 0 ${screen}x24 -nolisten tcp" python3 tests/smoke-nearby.py --output "test-results/nearby-$screen"
+          done
+      - name: Gerçek GTK fixture önizlemesi (fiziksel cihaz değildir)
+        if: always()
+        run: python3 scripts/ci-preview.py test-results/nearby-1024x768/nearby-gtk.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nearby-gtk-${{ matrix.suite }}
+          path: test-results/
+          retention-days: 14
+  sdk:
+    if: github.event_name == 'workflow_dispatch' && inputs.scope != 'gtk'
+    name: Native Android SDK / JVM / lint (emülatör kabulü değildir)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: mobile/preview/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: UI kaynak testleri ve paketleme
+        working-directory: mobile/preview
+        run: |
+          npm ci
+          npm run test:native
+          npm test
+          npm run build
+      - name: Native SDK / JVM / lint · yayımlama yok
+        working-directory: mobile/android
+        run: |
+          python3 ../scripts/ci-command.py -- "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
+          python3 ../scripts/ci-command.py -- ./gradlew --no-daemon --max-workers=2 :fixture:assembleDebug
+          python3 ../scripts/generate-test-fixtures.py
+          python3 ../scripts/ci-command.py -- ./gradlew --no-daemon --max-workers=2 :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :app:lintDebug
+          python3 ../scripts/report-build.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nearby-sdk-preflight
+          path: |
+            test-results/mobile/build.json
+            mobile/android/app/build/reports/
+          retention-days: 14

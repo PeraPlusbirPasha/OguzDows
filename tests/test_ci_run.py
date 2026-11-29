@@ -40,6 +40,23 @@ class CIRunTests(unittest.TestCase):
         self.assertIn('ACTUAL-LAST-ERROR', annotation)
         self.assertLess(len(annotation), 4096)
 
+    def test_mask_commands_are_passed_once_but_never_reescaped_into_failure_notices(self):
+        # Synthetic capability only. A percent-encoded URL would no longer match
+        # the runner's secret mask after escape_data changes % into %25.
+        secret = 'https://example.invalid/file?sig=SYNTHETIC%2Fsecret&jwt=TEST-ONLY'
+        for prefix in ('', 'progress '):
+            with self.subTest(prefix=prefix):
+                result = self.command('--', sys.executable, '-c',
+                                      'import sys; print(' + repr(prefix + '::add-mask::' + secret)
+                                      + "); print('ACTUAL-ERROR'); sys.exit(1)")
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout.count(secret), 1)
+                annotation = result.stdout.split('::error ', 1)[1]
+                self.assertNotIn('SYNTHETIC', annotation)
+                self.assertNotIn('::add-mask::', annotation)
+                self.assertIn('ACTUAL-ERROR', annotation)
+                self.assertIn('[secret mask registered]', annotation)
+
     def test_workflow_command_escaping(self):
         self.assertEqual(ci.escape_data("%\r\n::x"), "%25%0D%0A::x")
 

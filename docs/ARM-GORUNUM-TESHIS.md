@@ -1,5 +1,7 @@
 # ARM: tema ve duvar kâğıdı teşhisi
 
+> **Güncel tam sürüm [2.1 Akıncı](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v2.1):** iki Pi imajında Türkçe Xfconf onarımı ve yeni OğuzKöprü 2 birlikte bulunur; PC ve APK da aynı kaynaktan yeniden derlendi. [2.1 makbuzu](releases/v2.1-release.json). Aşağıdaki ARM2 kaynak/iş kayıtları onarımın tarihsel kanıtıdır; eski dosyalar değiştirilmez. Mevcut kartlar otomatik yükselmez, Zero siyahlığı/fiziksel kabul açık kalır.
+
 ## Durum ve yayın sınırı
 
 Düzeltme, ayrı **[2.0 Akıncı · ARM düzeltmesi 2](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v2.0-arm2)**
@@ -11,7 +13,7 @@ boyutlarını, SHA-256’ları, kaynak koşusunu ve bağımsız denetimi bağlar
 Özgün **v2.0 / `5a44de0dde676d901a32be40d631d481e213439d`** armhf/arm64
 dosyaları değiştirilmedi; bu düzeltmeler o eski dosyalarda yoktur.
 Etiket, SHA-256 listesi ve [özgün 2.0 yayın kaydı](releases/v2.0-release.json)
-korunur. PC ISO ve mobil APK da özgün 2.0’da kalır.
+korunur. ARM2’nin o tarihsel yayımında PC ISO ve APK özgün 2.0’da kalmıştı; güncel 2.1 tam yayını bunları da yeniden derler.
 
 ### Doğrulanan Türkçe Xfconf dizi / tema hatası
 
@@ -148,7 +150,7 @@ LANGUAGE=C oguzdows-desktop --apply --appearance dark
 # Açık görünüm için aynı komutta dark yerine light kullan.
 ```
 
-Bu, yalnız o komutun çocuk süreçlerini etkiler; `export` yapmaz, sistem dilini veya kişisel dosyaları silmez. **Kurulu program dosyalarını onarmaz:** eski GUI yeniden açıldığında aynı hata dönebilir. Kalıcı onarımı yeni `v2.0-arm2` imajı içerir. Başka hata çıkarsa bu yöntemi çözüm sayma; tam hata metnini bildir.
+Bu, yalnız o komutun çocuk süreçlerini etkiler; `export` yapmaz, sistem dilini veya kişisel dosyaları silmez. **Kurulu program dosyalarını onarmaz:** eski GUI yeniden açıldığında aynı hata dönebilir. Kalıcı onarım `v2.0-arm2` ve yeni `v2.1` imajlarında bulunur. Başka hata çıkarsa bu yöntemi çözüm sayma; tam hata metnini bildir.
 
 ### 3. Karşılayıcıdaki seçim ile uygulama farkı
 

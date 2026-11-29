@@ -56,7 +56,7 @@ def package():
         files.append({'file': name, 'bytes': target.stat().st_size, 'sha256': digest})
     (output / 'APK-SIGNATURE.txt').write_text('\n'.join(signatures))
     (output / 'SHA256SUMS').write_text(''.join(item['sha256'] + '  ' + item['file'] + '\n' for item in files))
-    (output / 'BUILD.txt').write_text('SOURCE_SHA=' + head + '\nPRODUCT=OğuzDows 2.0 Akıncı\nDEBUG APK / API35 emulator acceptance; not a ROM, production signature, physical SIM or GMS certification.\n')
+    (output / 'BUILD.txt').write_text('SOURCE_SHA=' + head + f'\nPRODUCT=OğuzDows {product["version"]} Akıncı\nDEBUG APK / API35 emulator acceptance; not a ROM, production signature, physical SIM or GMS certification.\n')
     web = ROOT / 'mobile/preview/dist'
     if not (web / 'index.html').is_file():
         raise ValueError('Actual built web assets required')

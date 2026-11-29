@@ -30,7 +30,7 @@ class MobileReleaseAssetsTests(unittest.TestCase):
     def fixture(self, root):
         directory = root / 'input/mobile'
         directory.mkdir(parents=True)
-        product = release.mobile_product('v2.0')
+        product = release.mobile_product('v2.1')
         build = fixtures['synthetic_build']()
         device, frame = fixtures['synthetic_device']()
         build['source_sha'] = device['source_sha'] = REVISION
@@ -55,11 +55,12 @@ class MobileReleaseAssetsTests(unittest.TestCase):
             for name, content in contents.items():
                 info = tarfile.TarInfo(name); info.size = len(content)
                 archive.addfile(info, io.BytesIO(content))
-        package = dict(source_sha=REVISION, version=product['mobile_version_name'], version_code=20,
-                       release_tag='v2.0', bridge_protocol=1, apksigner_verified=True, production_signing=False,
+        package = dict(source_sha=REVISION, version=product['mobile_version_name'], version_code=21,
+                       release_tag='v2.1', bridge_protocol=2, apksigner_verified=True, production_signing=False,
                        files=files, certificate_sha256={name: 'c' * 64 for name in names}, physical_devices_tested=False,
                        web_bundle=dict(file=web.name, bytes=web.stat().st_size, sha256=release.sha256(web)))
-        accepted = dict(source_sha=REVISION, passed=True, native_cases=24, jvm_cases=20, interop_files=4,
+        accepted = dict(source_sha=REVISION, passed=True, native_cases=27, jvm_cases=20, interop_files=4, nearby_interop_files=2,
+                        nearby_protocol=2, nearby_native_and_background_accepted=True,
                         real_capture_sha256=release.sha256(directory / names[0]),
                         physical_devices_tested=False, rom_or_gms_certification=False)
         accepted['real_capture_sha256'] = hashlib.sha256(frame).hexdigest()
@@ -77,20 +78,20 @@ class MobileReleaseAssetsTests(unittest.TestCase):
     def prepare(self, root):
         with patch.object(release, 'inspect_apk', side_effect=self.inspector):
             checksums, evidence = [], {}
-            report = release.prepare_mobile(root / 'input', root / 'output', REVISION, 'v2.0', checksums, evidence)
+            report = release.prepare_mobile(root / 'input', root / 'output', REVISION, 'v2.1', checksums, evidence)
         return report, checksums, evidence
 
     def test_three_apks_web_guide_raw_acceptance_and_exact_bytes_are_kept(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp); directory = self.fixture(root); (root / 'output').mkdir()
             report, checksums, evidence = self.prepare(root)
-            product = release.mobile_product('v2.0')
+            product = release.mobile_product('v2.1')
             self.assertEqual(set(release.inventory(root / 'output')), release.mobile_assets(product))
             self.assertEqual(len(checksums), 4)
             self.assertEqual(len(evidence), 6)
             self.assertFalse(report['production_signing'])
             self.assertFalse(report['physical_devices_tested'])
-            self.assertEqual(report['acceptance']['native_cases'], 24)
+            self.assertEqual(report['acceptance']['native_cases'], 27)
             for name in [product['mobile_apk'], product['mobile_tests_apk'], product['web_bundle']]:
                 self.assertEqual((root / 'output' / name).stat().st_ino, (directory / name).stat().st_ino)
             self.assertEqual((root / 'output/BAGLANTI-REHBERI.md').read_bytes(), (ROOT / 'docs/AKINCI-BAGLANTI.md').read_bytes())
@@ -114,7 +115,7 @@ class MobileReleaseAssetsTests(unittest.TestCase):
                 with self.assertRaises(ValueError): self.prepare(root)
 
     def test_modified_apk_signature_manifest_web_and_missing_real_frame_fail_closed(self):
-        product = release.mobile_product('v2.0')
+        product = release.mobile_product('v2.1')
         for name in (product['mobile_apk'], product['web_bundle'], 'APK-SIGNATURE.txt', 'SHA256SUMS',
                      'BUILD.txt', 'connected-real-mediaprojection.jpg'):
             with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
@@ -147,17 +148,17 @@ class MobileReleaseAssetsTests(unittest.TestCase):
                 with self.assertRaises(ValueError): self.prepare(root)
 
     def test_apk_data_readers_check_real_version_and_signer_without_installing(self):
-        data = "package: name='org.oguzdows.mobile' versionCode='20' versionName='2.0.0-akinci' platformBuildVersionName='15'\n"
+        data = "package: name='org.oguzdows.mobile' versionCode='21' versionName='2.1.0-akinci' platformBuildVersionName='15'\n"
         signature = 'Signer #1 certificate SHA-256 digest: ' + 'c' * 64 + '\n'
         with patch.object(release, 'command', side_effect=[data, signature]) as command:
-            identity = release.inspect_apk(Path('test.apk'), 'org.oguzdows.mobile', version='2.0.0-akinci', code=20)
-        self.assertEqual(identity['version_code'], 20)
+            identity = release.inspect_apk(Path('test.apk'), 'org.oguzdows.mobile', version='2.1.0-akinci', code=21)
+        self.assertEqual(identity['version_code'], 21)
         self.assertEqual([call.args[:3] for call in command.call_args_list], [('aapt', 'dump', 'badging'), ('apksigner', 'verify', '--verbose')])
-        for badging, signer in [(data.replace("'20'", "'4'"), signature),
-                                 (data.replace('2.0.0-akinci', '0.4.0-connected'), signature),
+        for badging, signer in [(data.replace("'21'", "'4'"), signature),
+                                 (data.replace('2.1.0-akinci', '0.4.0-connected'), signature),
                                  (data.replace('org.oguzdows.mobile', 'lookalike'), signature), (data, 'no verified signer')]:
             with self.subTest(badging=badging, signer=signer), patch.object(release, 'command', side_effect=[badging, signer]), self.assertRaises(ValueError):
-                release.inspect_apk(Path('test.apk'), 'org.oguzdows.mobile', version='2.0.0-akinci', code=20)
+                release.inspect_apk(Path('test.apk'), 'org.oguzdows.mobile', version='2.1.0-akinci', code=21)
 
     def test_instrumentation_apk_omits_version_but_must_bind_to_the_real_runner_and_app(self):
         # Actual AGP/aapt shape observed by read-only run 46099111876.
@@ -185,7 +186,7 @@ class MobileReleaseAssetsTests(unittest.TestCase):
     def test_missing_versions_are_never_accepted_in_main_or_fixture_apk(self):
         signature = 'Signer #1 certificate SHA-256 digest: ' + 'c' * 64 + '\n'
         for package in ('org.oguzdows.mobile', 'org.oguzdows.fixture'):
-            for code, version in (('', ''), ('', '2.0.0-akinci'), ('20', '')):
+            for code, version in (('', ''), ('', '2.1.0-akinci'), ('21', '')):
                 data = f"package: name='{package}' versionCode='{code}' versionName='{version}'\n"
                 with self.subTest(package=package, code=code, version=version), \
                         patch.object(release, 'command', side_effect=[data, signature]), self.assertRaises(ValueError):
@@ -215,7 +216,7 @@ class MobileReleaseAssetsTests(unittest.TestCase):
             with self.subTest(options=options), tempfile.TemporaryDirectory() as tmp, self.assertRaises(ValueError):
                 root = Path(tmp)
                 release.prepare(root / 'input', root / 'output', repository=REPOSITORY, run_id=123, release_id=456,
-                                revision=REVISION, publisher_revision='b' * 40, tag='v2.0', **options)
+                                revision=REVISION, publisher_revision='b' * 40, tag='v2.1', **options)
         run = dict(id=999, status='completed', conclusion='success', repository=dict(full_name=REPOSITORY),
                    head_repository=dict(full_name=REPOSITORY), head_branch='arena/test', head_sha=REVISION,
                    path='.github/workflows/mobile-emulator.yml')
@@ -230,19 +231,19 @@ class MobileReleaseAssetsTests(unittest.TestCase):
             root = Path(tmp); all_tests.AllReleaseAssetsTests().fixture(root); self.fixture(root)
             host = root / 'host.json'; write_json(host, dict(source_revision=REVISION, conclusion='success'))
             identities = all_tests.AllReleaseAssetsTests().identities(root / 'input')
-            for identity in identities.values(): identity['version'] = '2.0'
+            for identity in identities.values(): identity['version'] = '2.1'
             with patch.object(release, 'inspect_images', return_value=identities), patch.object(release, 'host_evidence', return_value=host), \
                     patch.object(release, 'inspect_apk', side_effect=self.inspector):
                 expected = release.prepare(root / 'input', root / 'output', repository=REPOSITORY, run_id=123, pi_run_id=789,
-                                           mobile_run_id=999, release_id=456, revision=REVISION, publisher_revision='b' * 40, tag='v2.0')
+                                           mobile_run_id=999, release_id=456, revision=REVISION, publisher_revision='b' * 40, tag='v2.1')
             self.assertEqual(len(expected), 26)
             manifest = release.read_json(root / 'output/release-manifest.json')
             self.assertEqual(manifest['format'], 3)
             self.assertEqual(manifest['mobile_source_run_id'], 999)
             self.assertEqual(len(manifest['evidence_files']), 27)
             self.assertEqual(len((root / 'output/SHA256SUMS').read_text().splitlines()), 8)
-            draft = dict(id=456, draft=True, tag_name='v2.0', target_commitish=REVISION,
-                         body=(ROOT / 'docs/releases/v2.0.md').read_text(),
+            draft = dict(id=456, draft=True, tag_name='v2.1', target_commitish=REVISION,
+                         body=(ROOT / 'docs/releases/v2.1.md').read_text(),
                          assets=[dict(name=name, size=item['size'], digest='sha256:' + item['sha256'], state='uploaded')
                                  for name, item in expected.items()])
             def command(*args):
@@ -256,14 +257,42 @@ class MobileReleaseAssetsTests(unittest.TestCase):
                 return ''
             output = io.StringIO()
             with patch.object(release, 'command', side_effect=command), patch.object(release, 'api', return_value=draft), \
-                    patch.object(release, 'inspect_apk', side_effect=self.inspector), contextlib.redirect_stdout(output):
+                    patch.object(release, 'inspect_apk', side_effect=self.inspector), \
+                    patch.object(release, 'reinspect_downloaded_images', return_value=identities) as reinspect, contextlib.redirect_stdout(output):
                 audited = release.audit_release(draft, root / 'audit', repository=REPOSITORY, run_id=123, pi_run_id=789,
-                                                mobile_run_id=999, release_id=456, revision=REVISION, tag='v2.0', notes=draft['body'])
+                                                mobile_run_id=999, release_id=456, revision=REVISION, tag='v2.1', notes=draft['body'])
             self.assertEqual(audited, expected)
+            reinspect.assert_called_once()
+            self.assertIn('\"all_four_images_reinspected_read_only\": true', output.getvalue())
             self.assertLessEqual(len(output.getvalue().splitlines()), 10)
             self.assertIn('"evidence_json_count": 26', output.getvalue())
             self.assertIn('"all_release_assets_redownloaded_and_hashed": true', output.getvalue())
-            for remove in (release.mobile_product('v2.0')['mobile_apk'], 'BAGLANTI-REHBERI.md'):
+            # A contents:read auditor receives only asset-scoped GET capabilities.
+            # It must not call the write-gated draft API or pretend its snapshot is live.
+            grant = dict(release=draft, snapshot_sha256='c' * 64)
+            downloader = lambda _grant, dest: shutil.copytree(root / 'output', dest)
+            output = io.StringIO()
+            with patch.object(release, 'command', side_effect=command), \
+                    patch.object(release, 'api', side_effect=AssertionError('No live draft API in the GET-only auditor')), \
+                    patch.object(release, 'draft_read_tools', return_value={'download': downloader}), \
+                    patch.object(release, 'inspect_apk', side_effect=self.inspector), \
+                    patch.object(release, 'reinspect_downloaded_images', return_value=identities), contextlib.redirect_stdout(output):
+                audited = release.audit_release(draft, root / 'grant-audit', repository=REPOSITORY, run_id=123, pi_run_id=789,
+                                                mobile_run_id=999, release_id=456, revision=REVISION, tag='v2.1',
+                                                notes=draft['body'], read_grant=grant)
+            self.assertEqual(audited, expected)
+            receipt = release.read_json(root / 'grant-audit/download-audit.json')
+            self.assertFalse(receipt['metadata_rechecked_live_by_auditor'])
+            self.assertTrue(receipt['publication_collector_must_recheck_live_metadata'])
+            self.assertEqual(receipt['metadata_snapshot_sha256'], grant['snapshot_sha256'])
+            self.assertTrue(receipt['mobile_nearby_and_background_acceptance_revalidated'])
+            with patch.object(release, 'command', side_effect=command), patch.object(release, 'api', return_value=draft), \
+                    patch.object(release, 'inspect_apk', side_effect=self.inspector), \
+                    patch.object(release, 'reinspect_downloaded_images', return_value={}), contextlib.redirect_stdout(io.StringIO()), \
+                    self.assertRaisesRegex(ValueError, 'reinspection differs'):
+                release.audit_release(draft, root / 'bad-reinspection', repository=REPOSITORY, run_id=123, pi_run_id=789,
+                                      mobile_run_id=999, release_id=456, revision=REVISION, tag='v2.1', notes=draft['body'])
+            for remove in (release.mobile_product('v2.1')['mobile_apk'], 'BAGLANTI-REHBERI.md'):
                 broken = copy.deepcopy(draft); broken['assets'] = [item for item in broken['assets'] if item['name'] != remove]
                 with self.subTest(remove=remove), self.assertRaises(ValueError): release.check_remote(broken, expected, complete=True)
 

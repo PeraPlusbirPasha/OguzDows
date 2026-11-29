@@ -224,7 +224,7 @@ public final class HomeActivity extends Activity {
                 }
                 case "messages.clearPendingReply": getSharedPreferences("pending-reply", MODE_PRIVATE).edit().clear().apply(); reply.ok(true); break;
                 case "contacts.open": startActivity(new Intent(this, ContactsActivity.class)); reply.ok(true); break;
-                case "bridge.open": startActivity(new Intent(this, BridgeActivity.class)); reply.ok(true); break;
+                case "bridge.open": startActivity(new Intent(this, NearbyActivity.class)); reply.ok(true); break;
                 case "contacts.list": {
                     Reply target = reply;
                     worker.execute(() -> { try { target.ok(SystemContacts.json(this)); }

@@ -70,7 +70,7 @@ class ReleaseV20Tests(unittest.TestCase):
             self.assertEqual(item['url'], PREFIX + 'releases/download/v2.0/' + name)
         for name, (size, digest) in {**IMAGES, **PRODUCTS}.items():
             self.assertEqual((record['files'][name]['size'], record['files'][name]['sha256']), (size, digest))
-        guide = ROOT / 'docs/AKINCI-BAGLANTI.md'
+        guide = ROOT / 'docs/releases/v2.0-BAGLANTI-REHBERI.md'
         self.assertEqual(record['files']['BAGLANTI-REHBERI.md']['sha256'], hashlib.sha256(guide.read_bytes()).hexdigest())
         self.assertEqual(record['files']['INDIRME-REHBERI.md']['sha256'], hashlib.sha256((ROOT / 'docs/releases/v2.0.md').read_bytes()).hexdigest())
 

@@ -2,10 +2,10 @@
 
 **Cebinde, senden bir dünya.**
 
-**2.0 · Akıncı**, PC/Pi ve launcher’ı aynı kaynak kimliğiyle birleştiren yayındır. APK’nın gerçek sürümü **`2.0.0-akinci` / kod 20**; OğuzKöprü/1 onaylı yerel dosya ve salt ekran protokolüdür. [Birleşik yayın](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v2.0) · [PC–telefon–ARM bağlantı rehberi](../docs/AKINCI-BAGLANTI.md).
+**2.1 · Akıncı yayımlandı:** PC/Pi ve native launcher aynı **`1f20d0f95c9c7863d913dd1b4d3b1f2a3c573fe2`** kaynağından yeniden derlendi. APK **`2.1.0-akinci` / kod21**, varsayılan bağlantı **OğuzKöprü 2**: aynı güvenilir LAN’daki cihazları adları/OS varyantlarıyla gör, cihazı ve dosyayı seç, alıcı bir kez **Kabul et / Reddet** seçsin. Davet, parola veya karşılaştırma kodu yoktur; kabulden sonra aktarım/SHA-256/kalıcı kayıt otomatiktir. Ad/OS duyurusu doğrulanmış kimlik değildir.
 
-> **[Akıncı launcher APK’sını indir ve emülatörde dene →](INSTALL.md)**
-> [`5a44de0` / 46092350348](https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/46092350348): **24/24 native / 15 seçim + 20/20 JVM**, lint **0 hata / 47 uyarı / 1 bilgi**, bağımsız TLS/gerçek MediaProjection ve paket/imza geçti. Yayın taslağının imaj/indirme denetimi ayrıca tamamlanır. **Debug uygulamasıdır; ROM/OTA/GSI, fiziksel SIM veya GMS kabulü değildir.**
+> **[2.1 launcher APK’sını indir ve önce boş emülatörde dene →](INSTALL.md)**
+> [46197879937](https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/46197879937): tek koşuda **27/27 native / 18 seçim +20/20 JVM**, lint **0 hata / 50 uyarı / 1 bilgi**. Eski dört ve yeni iki bağımsız dosya hash’i, gerçek Kabul et/MediaStore/arka plan/bildirimden Durdur ve MediaProjection geçti. [26 dosya/dört imaj bağımsız yayın denetimi](../docs/releases/v2.1-release.json) · [Güncel bağlantı adımları](../docs/AKINCI-BAGLANTI.md). **Debug uygulamasıdır; ROM/OTA/GSI, fiziksel SIM veya GMS kabulü değildir.**
 
 **Kotlin + Jetpack Compose native launcher.** Gerçek HOME/LAUNCHER, Aero/cam kişiliği, nazar kimliği, gerçek kurulu uygulamalar, kalıcı masaüstü ve etkileşimli yerel Rıfkı; Telefon/SMS/Mağaza ile aynı APK’da. Ana ekran WebView değildir; günlük modüllerin bir kısmı çevrimdışı paketlidir.
 
@@ -14,14 +14,22 @@
 - **Altı masaüstü ailesi, mobile uyarlanmış:** OğuzDows, Plasma, GNOME/Ubuntu, Xfce, Windows 11 esintisi ve macOS iskelesi; seçim/kalıcılık ve gerçek OS HOME yeniden yaratma sınandı. Bu masaüstü işletim sistemleri telefonda çalıştırılmaz.
 - **Tam ekran yukarı/aşağı yüzeyler ve gerçek Ayarlar:** uygulama çekmecesi, denetim, gerçek medya sesi ve pencere parlaklığı; sistemin kendi Ayarlar ekranına açık geçiş. Kendi pencere immersive’dir, sistem perdesi/keyguard cihaz genelinde kapatılmaz.
 - **Gerçek rehber ve kilit eşlikçisi:** ayrı okuma/yazma izinleriyle sistem kişileri, son onayla gerçek yerel kişi ve Telefon/SMS taslakları. Nazar kilit/karşılama yüzeyi sistem PIN/biyometrik kilidinin yerine geçmez.
-- **OğuzKöprü:** telefon ve Python/GTK PC/ARM eşleri için kod karşılaştırmalı, alıcı onaylı yerel TLS dosya masası; native/Python arasında dört gerçek dosya/hash doğrulandı. Her başlatmada sistem izniyle salt görüntü paylaşımı, iptal/foreground bildirim/durdurma sınandı; ses/uzaktan girdi yoktur. Fiziksel cihazlar arası drag-drop/performans matrisi hâlâ açıktır.
-- **Dürüst performans sınırı:** kabul edilen 2.0 koşusunda ANR/çökme yok, fakat **2205 ms HWUI beklemesi** örneklendi. Aynı kaynaklı manuel 46092349811 launcher otomasyonunda stale nesne/menü hatalarıyla reddedildi ve paketlenmedi; kalıcı kararlılık/ANR çözümü veya fiziksel pil/FPS iddia edilmez. [Korunan başarısızlıklar](VERIFICATION.md).
+- **OğuzKöprü 2:** kendi adı ve OS/varyantıyla otomatik görünen cihazı/dosyayı seç, tek alıcı onayıyla TLS aktarımı ve kalıcı kayıt. Android’de görünür foreground servis uygulama değiştirince bilerek kesilmez; bildirimdeki **Durdur** açık çıkıştır. Dosya kendiliğinden açılmaz/kurulmaz. Eski salt-ekran aracı gelişmiş bölümde ayrı sistem izinleriyle korunur; ses/uzaktan girdi yoktur. [Akış ve sınırlar](CONNECTED.md). Fiziksel Wi-Fi/drag-drop/performans matrisi hâlâ açıktır.
+- **Dürüst performans sınırı:** kabul edilen 2.1 koşusunda ürün ANR/çökmesi yok, fakat **2247 ms HWUI beklemesi** gözlendi. Önceki 2.0’ın 2205 ms gözlemi ve reddedilen manuel 46092349811 koşusu ayrı tarihsel kayıttır; kalıcı kararlılık/ANR çözümü veya fiziksel pil/FPS iddia edilmez. [Güncel kabul ve korunan başarısızlıklar](VERIFICATION.md).
+
+### Yeni OğuzKöprü 2 arayüzü
+
+![2.1 OğuzKöprü gerçek native API35 emülatör fixture’ı; fiziksel telefon veya tasarım maketi değildir](../docs/assets/oguzkopru-mobile-v21.webp)
+
+315×700 WebP, 15.716 bayt; başarılı aynı kaynaklı emülatörün gerçek PNG’sinden elde edilip yerelde açılarak incelendi. [Salt-okunur okuma/hash/köken kaydı](../docs/evidence/nearby-native-ui.json). MediaProjection karesi değildir; APK/tam JPEG yerel sandbox’ta çalıştırılmış veya bağımsız hash’lenmiş sayılmaz.
+
+### Tarihsel 2.0 ana ekran kaydı — yeni sürüm görüntüsü değildir
 
 ![2.0 Akıncı gerçek native API35 emülatör launcher’ı; fiziksel telefon değildir](../docs/assets/oguzdows-mobile-v2.jpg)
 
 Üstteki **234×519**, kabul edilen **5a44de0 / 46092350348** koşusunun gerçek native thumbnail’idir; eksiksiz altı checks parçası yerelde JPEG olarak doğrulandı (**12.959 bayt**, SHA-256 `2f532a28e17c2df84030c0169a44878479b4e6df51cf9ed4d4b6e7699bff6876`). Web tasarımı veya MediaProjection karesi değildir. Tam PNG ve gerçek fixture paylaşım JPEG’i [Actions artifact’ında](https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/46092350348/artifacts/15241623587); APK **24.434.944 bayt**, debug imzalıdır. APK/tam yakalama bu sandbox’ta bağımsız indirilip hash’lenmedi; [CI kökeni ve kurulum](INSTALL.md) bunu ayrı tutar.
 
-**Tarih korunur:** [0.4 / 7244164](android/evidence/package-7244164.json), [0.3 / fb6cad5](android/evidence/package-fb6cad5.json), eski [0.3 ekranı](screenshots/launcher-native-emulator.jpg). Eski resim/hash 2.0 diye yeniden etiketlenmedi. `feature-parity.json` önceki 0.4 kabulünün özellik eşlemesidir; yeni 2.0 makbuzları [doğrulama kaydında](VERIFICATION.md) ayrıca bağlıdır.
+**Tarih korunur:** [0.4 / 7244164](android/evidence/package-7244164.json), [0.3 / fb6cad5](android/evidence/package-fb6cad5.json), eski [0.3 ekranı](screenshots/launcher-native-emulator.jpg). Eski resim/hash 2.1 diye yeniden etiketlenmedi. `feature-parity.json` önceki 0.4 kabulünün özellik eşlemesidir; ayrı 2.0/2.1 makbuzları [doğrulama kaydında](VERIFICATION.md) ayrıca bağlıdır.
 
 ## Native launcher’da çalışanlar
 

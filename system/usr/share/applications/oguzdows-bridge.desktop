@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=OğuzKöprü · Cihazlar Aynı Masada
-Comment=Onaylı yerel TLS oturumunda PC / telefon / ARM dosyaları ve salt ekran paylaşımı
+Name=OğuzKöprü · Yakındaki Cihazlar
+Comment=Aynı ağdaki PC / telefon / Raspberry Pi’yi adı ve sürümüyle bul; tek alıcı onayıyla dosya gönder
 Exec=/usr/local/bin/oguzdows-bridge
 Icon=network-workgroup
 Terminal=false
