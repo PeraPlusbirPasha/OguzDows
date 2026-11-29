@@ -335,6 +335,432 @@ test(
           assert.match(await page.locator("main").innerText(), /Türkçe oturum/);
         },
       );
+      if (currentFull) {
+        await t.test(
+          "real PC and native phone screens, restrained release note and bounded frames at every width",
+          async () => {
+            for (const width of [320, 390, 768, 1024, 1440, 1920]) {
+              await page.setViewportSize({ width, height: 1000 });
+              await page.goto(BASE, { waitUntil: "networkidle" });
+              assert.equal(
+                await page.locator(".device-showcase .screen-link").count(),
+                2,
+              );
+              const layout = await page.evaluate(() => {
+                const figure = document
+                  .querySelector(".device-showcase")
+                  .getBoundingClientRect();
+                const caption = document
+                  .querySelector(".device-showcase figcaption")
+                  .getBoundingClientRect();
+                return {
+                  overflow: document.documentElement.scrollWidth > innerWidth,
+                  font: getComputedStyle(
+                    document.querySelector(".release-note"),
+                  ).fontSize,
+                  featureFont: getComputedStyle(
+                    document.querySelector(".feature p"),
+                  ).fontSize,
+                  frames: [
+                    ...document.querySelectorAll(
+                      ".device-showcase .screen-link",
+                    ),
+                  ].map((el) => {
+                    const box = el.getBoundingClientRect();
+                    return (
+                      box.left >= figure.left - 1 &&
+                      box.right <= figure.right + 1
+                    );
+                  }),
+                  labelsClear: [
+                    ...document.querySelectorAll(".device-caption"),
+                  ].every(
+                    (el) =>
+                      el.getBoundingClientRect().bottom <= caption.top - 5,
+                  ),
+                  capturesLoaded: [
+                    ...document.querySelectorAll(
+                      ".device-showcase .screen-link img",
+                    ),
+                  ].every((el) => el.complete && el.naturalWidth > 0),
+                };
+              });
+              assert.equal(layout.overflow, false, `${width}px overflow`);
+              assert.equal(
+                layout.font,
+                layout.featureFont,
+                `${width}px release note typography`,
+              );
+              assert.deepEqual(
+                layout.frames,
+                [true, true],
+                `${width}px frame containment`,
+              );
+              assert.equal(
+                layout.labelsClear,
+                true,
+                `${width}px device labels clear of caption`,
+              );
+              assert.equal(layout.capturesLoaded, true);
+            }
+            assert.match(
+              await page.locator(".release-note").innerText(),
+              /Yayın ve doğrulama ayrıntıları/,
+            );
+            assert.doesNotMatch(
+              await page.locator(".release-note").innerText(),
+              /1f20d0f|Tarihsel/,
+            );
+            for (const [selector, file] of [
+              [".pc-shell", "oguzkopru-desktop-v21.webp"],
+              [".phone-shell", "oguzkopru-mobile-v21.webp"],
+            ]) {
+              assert.equal(
+                await page.locator(selector).getAttribute("href"),
+                new URL(BASE).pathname + "assets/" + file,
+              );
+            }
+          },
+        );
+        await t.test(
+          "sarman turns only its head toward a real pointer; steam moves; pause, resume and close are effective",
+          async () => {
+            await page.addInitScript(() => {
+              const request = window.requestAnimationFrame.bind(window);
+              window.__decorationFrames = 0;
+              window.requestAnimationFrame = (callback) => {
+                window.__decorationFrames += 1;
+                return request(callback);
+              };
+            });
+            await page.setViewportSize({ width: 1568, height: 1000 });
+            await page.emulateMedia({ reducedMotion: "no-preference" });
+            await page.goto(BASE, { waitUntil: "networkidle" });
+            await page.waitForSelector('[data-cat][data-onstage="true"]');
+            assert.equal(
+              await page
+                .locator("[data-atmosphere]")
+                .getAttribute("data-motion"),
+              "running",
+            );
+            await page.mouse.move(220, 500);
+            await page.waitForFunction(() =>
+              document
+                .querySelector("[data-cat-head]")
+                .style.transform.includes("rotateY"),
+            );
+            const left = await page
+              .locator("[data-cat-head]")
+              .evaluate((el) => el.style.transform);
+            await page.mouse.move(1450, 120);
+            await page.waitForFunction(
+              () =>
+                parseFloat(
+                  document
+                    .querySelector("[data-cat-head]")
+                    .style.transform.match(/rotateY\(([-.\d]+)/)?.[1],
+                ) > 10,
+            );
+            const right = await page
+              .locator("[data-cat-head]")
+              .evaluate((el) => el.style.transform);
+            assert.notEqual(left, right);
+            assert.equal(
+              await page
+                .locator(".cat-body")
+                .evaluate((el) => el.style.transform),
+              "",
+            );
+            const steam = page.locator(".pot-steam path").first();
+            assert.equal(
+              await steam.evaluate((el) => getComputedStyle(el).animationName),
+              "tea-brew",
+            );
+            const initial = await steam.evaluate(
+              (el) => getComputedStyle(el).transform,
+            );
+            await page.waitForFunction(
+              (value) =>
+                getComputedStyle(document.querySelector(".pot-steam path"))
+                  .transform !== value,
+              initial,
+            );
+            const corner = await page.locator("[data-tea]").boundingBox();
+            assert.ok(
+              corner.x > 1394 && corner.y > 700,
+              "tea uses the empty right gutter",
+            );
+            assert.equal(
+              await page
+                .locator("[data-tea]")
+                .evaluate((el) => getComputedStyle(el).pointerEvents),
+              "none",
+            );
+            await page
+              .getByRole("button", { name: "Hareketi durdur", exact: true })
+              .click();
+            assert.equal(
+              await page
+                .locator("[data-atmosphere]")
+                .getAttribute("data-motion"),
+              "still",
+            );
+            assert.equal(
+              await page
+                .locator("[data-cat-head]")
+                .evaluate((el) => el.style.transform),
+              "none",
+            );
+            assert.equal(
+              await steam.evaluate((el) => getComputedStyle(el).animationName),
+              "none",
+            );
+            const count = await page.evaluate(() => window.__decorationFrames);
+            await page.mouse.move(800, 300);
+            await page.waitForTimeout(180);
+            assert.equal(
+              await page.evaluate(() => window.__decorationFrames),
+              count,
+              "paused pointer starts no frames",
+            );
+            await page
+              .getByRole("button", { name: "Hareketi başlat", exact: true })
+              .click();
+            assert.equal(
+              await page
+                .locator("[data-atmosphere]")
+                .getAttribute("data-motion"),
+              "running",
+            );
+            // Lifecycle suspension is separate from the visitor's pause choice.
+            await page.evaluate(() =>
+              dispatchEvent(new PageTransitionEvent("pagehide")),
+            );
+            assert.equal(
+              await page
+                .locator("[data-atmosphere]")
+                .getAttribute("data-motion"),
+              "still",
+            );
+            await page.evaluate(() =>
+              dispatchEvent(new PageTransitionEvent("pageshow")),
+            );
+            assert.equal(
+              await page
+                .locator("[data-atmosphere]")
+                .getAttribute("data-motion"),
+              "running",
+            );
+            await page
+              .getByRole("button", { name: "Kedi ve çay süslemelerini gizle" })
+              .click();
+            assert.equal(
+              await page.locator("[data-atmosphere]").isVisible(),
+              false,
+            );
+            assert.equal(
+              await page.evaluate(() => {
+                const active = document.activeElement;
+                const box = active.getBoundingClientRect();
+                return (
+                  !active.closest("[data-atmosphere]") &&
+                  box.top >= 0 &&
+                  box.bottom <= innerHeight
+                );
+              }),
+              true,
+            );
+            const closedCount = await page.evaluate(
+              () => window.__decorationFrames,
+            );
+            await page.mouse.move(1100, 600);
+            await page.waitForTimeout(150);
+            assert.equal(
+              await page.evaluate(() => window.__decorationFrames),
+              closedCount,
+              "closed scene has no pointer listener",
+            );
+          },
+        );
+        await t.test(
+          "reduced motion is static at load and on preference changes; offscreen art does no JS frame work",
+          async () => {
+            await page.emulateMedia({ reducedMotion: "reduce" });
+            await page.goto(BASE, { waitUntil: "networkidle" });
+            assert.equal(
+              await page
+                .locator("[data-atmosphere]")
+                .getAttribute("data-motion"),
+              "still",
+            );
+            assert.equal(
+              await page
+                .getByRole("button", { name: "Hareket azaltıldı" })
+                .isDisabled(),
+              true,
+            );
+            await page.mouse.move(1450, 50);
+            assert.equal(
+              await page
+                .locator("[data-cat-head]")
+                .evaluate((el) => el.style.transform),
+              "none",
+            );
+            assert.deepEqual(
+              await page
+                .locator(".tea-steam path, .cat-breath")
+                .evaluateAll((els) => [
+                  ...new Set(
+                    els.map((el) => getComputedStyle(el).animationName),
+                  ),
+                ]),
+              ["none"],
+            );
+            await page.emulateMedia({ reducedMotion: "no-preference" });
+            await page.waitForSelector(
+              '[data-atmosphere][data-motion="running"]',
+            );
+            await page.emulateMedia({ reducedMotion: "reduce" });
+            await page.waitForSelector(
+              '[data-atmosphere][data-motion="still"]',
+            );
+            await page.emulateMedia({ reducedMotion: "no-preference" });
+            await page.setViewportSize({ width: 1024, height: 768 });
+            await page.evaluate(() => scrollTo(0, 0));
+            await page.waitForSelector('[data-cat][data-onstage="false"]', {
+              state: "attached",
+            });
+            assert.equal(
+              await page
+                .locator(".cat-breath")
+                .evaluate((el) => getComputedStyle(el).animationPlayState),
+              "paused",
+            );
+            assert.equal(
+              await page
+                .locator(".pot-steam path")
+                .first()
+                .evaluate((el) => getComputedStyle(el).animationPlayState),
+              "paused",
+            );
+            const before = await page.evaluate(() => window.__decorationFrames);
+            await page.mouse.move(950, 400);
+            await page.waitForTimeout(150);
+            assert.equal(
+              await page.evaluate(() => window.__decorationFrames),
+              before,
+            );
+          },
+        );
+        await t.test(
+          "touch and narrow screens keep the cat and tea in the footer, never over downloads",
+          async () => {
+            const touch = await browser.newContext({
+              viewport: { width: 390, height: 844 },
+              isMobile: true,
+              hasTouch: true,
+            });
+            await touch.route("**/*", (route) =>
+              new URL(route.request().url()).origin === new URL(BASE).origin
+                ? route.continue()
+                : route.abort(),
+            );
+            const tab = await touch.newPage();
+            tab.on("pageerror", (error) => errors.push(error.message));
+            try {
+              for (const width of [320, 390, 768, 1568]) {
+                await tab.setViewportSize({ width, height: 844 });
+                await tab.goto(BASE + "indir/", { waitUntil: "networkidle" });
+                assert.equal(await tab.locator(".download-card").count(), 5);
+                assert.equal(
+                  await tab
+                    .locator("[data-tea]")
+                    .evaluate((el) => getComputedStyle(el).position),
+                  "relative",
+                );
+                await tab.locator("[data-cat]").scrollIntoViewIfNeeded();
+                const catBox = await tab.locator("[data-cat]").boundingBox();
+                await tab.touchscreen.tap(
+                  catBox.x + catBox.width / 2,
+                  catBox.y + catBox.height / 3,
+                );
+                assert.equal(
+                  await tab
+                    .locator("[data-cat-head]")
+                    .evaluate((el) => el.style.transform),
+                  "none",
+                );
+                assert.equal(
+                  await tab.evaluate(
+                    () => document.documentElement.scrollWidth <= innerWidth,
+                  ),
+                  true,
+                );
+                for (const selector of [
+                  "[data-cat]",
+                  "[data-tea]",
+                  "[data-atmosphere-controls]",
+                ]) {
+                  const box = await tab.locator(selector).boundingBox();
+                  assert.ok(
+                    box.x >= -1 && box.x + box.width <= width + 1,
+                    `${width}px ${selector} is in flow`,
+                  );
+                }
+              }
+            } finally {
+              await touch.close();
+            }
+          },
+        );
+        await t.test(
+          "without JavaScript both real screen links work and the decorative scene stays static",
+          async () => {
+            const nojs = await browser.newContext({
+              javaScriptEnabled: false,
+              viewport: { width: 390, height: 844 },
+            });
+            const tab = await nojs.newPage();
+            try {
+              await tab.goto(BASE, { waitUntil: "networkidle" });
+              assert.equal(
+                await tab.locator("[data-atmosphere-controls]").isVisible(),
+                false,
+              );
+              assert.equal(
+                await tab
+                  .locator("[data-cat]")
+                  .evaluate((el) => getComputedStyle(el).position),
+                "relative",
+              );
+              assert.equal(
+                await tab
+                  .locator(".pot-steam path")
+                  .first()
+                  .evaluate((el) => getComputedStyle(el).animationName),
+                "none",
+              );
+              await tab
+                .getByRole("link", { name: "PC arayüzünü tam boy aç" })
+                .click();
+              assert.equal(
+                tab.url(),
+                BASE + "assets/oguzkopru-desktop-v21.webp",
+              );
+              await tab.goto(BASE);
+              await tab
+                .getByRole("link", { name: "Telefon arayüzünü tam boy aç" })
+                .click();
+              assert.equal(
+                tab.url(),
+                BASE + "assets/oguzkopru-mobile-v21.webp",
+              );
+            } finally {
+              await nojs.close();
+            }
+          },
+        );
+      }
       await t.test(
         "copy hash/announcement succeeds or offers an accessible manual fallback",
         async () => {

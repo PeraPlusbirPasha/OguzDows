@@ -87,7 +87,7 @@ class FullReleaseWebsiteTests(unittest.TestCase):
 
     def test_seven_turkish_static_pages_have_current_links_actual_hash_fields_and_no_pairing_code_flow(self):
         receipt = synthetic_receipt(); outputs = self.render(receipt)
-        self.assertEqual(len(outputs), 15)
+        self.assertEqual(len(outputs), 20)
         for path in new['PAGES']:
             text = outputs[path + 'index.html'].decode()
             parsed = legacy_tests.Document(text)

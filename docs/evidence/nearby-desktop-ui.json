@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "scope": "real GTK application fixture screenshot, not physical PC or a full desktop screenshot",
+  "source_revision": "48aa7a336b9ede153e9dbf1e33e724aab0ff334e",
+  "source_job": 141140135383,
+  "source_url": "https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/46196922376",
+  "source_annotation_title": "CI fixture preview nearby-gtk.png 1/7 through 7/7",
+  "runtime_matches_release_source": "1f20d0f95c9c7863d913dd1b4d3b1f2a3c573fe2",
+  "runtime_sha256": {
+    "bridge.py": "c8bffc1d795ee2adeda865a38b0aaaecb7e9b259a727ec336cebb030e32f41a6",
+    "bridge_core.py": "b9e50d2a3c40c5dd84d05ab44a11c1c25e1ef07fe2ab4ae1ff9fcc9d38150da3",
+    "bridge_nearby.py": "789d192a0271fa020f8eb99fcc1d798d7ca690d2943943082cc41ad808a5add8",
+    "bridge_legacy.py": "cba1365b1205f79b200ae4b11711a2de8678551fe2aa0a2a13e3cf2fab6e4f88"
+  },
+  "source_screen": [
+    1024,
+    768
+  ],
+  "source_window": [
+    820,
+    744
+  ],
+  "preview_file": "docs/assets/oguzkopru-desktop-v21.webp",
+  "preview_sha256": "6262fb1fa1b32d0c813cbbe6c491cd3cf04bf6ac6b24c7cc4466865eb7285d47",
+  "preview_bytes": 16566,
+  "preview_pixels": [
+    722,
+    700
+  ],
+  "transformation": "Exact bounded scripts/ci-preview.py WebP reconstructed from seven ordered public job annotations; no repainting or invented product pixels.",
+  "generated_or_mock_image": false,
+  "physical_device": false,
+  "release_modified": false
+}
