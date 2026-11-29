@@ -40,7 +40,10 @@ def main(argv: list[str] | None = None) -> int:
             for line in process.stdout:
                 sys.stdout.write(line)
                 sys.stdout.flush()
-                tail.append(line)
+                # Pass mask registration through to the Actions runner ONCE.
+                # Re-escaping it into an error annotation changes % in signed
+                # URLs, defeats exact-value masking and can leak capabilities.
+                tail.append('[secret mask registered]\n' if '::add-mask::' in line else line)
             returncode = process.wait()
     except OSError as error:
         emit_error(args.title, str(error))

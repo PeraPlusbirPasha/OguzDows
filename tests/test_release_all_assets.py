@@ -335,9 +335,11 @@ class AllReleaseAssetsTests(unittest.TestCase):
                 release.deterministic_bundle({'../escape.json': original}, root / 'unsafe.tar.gz')
 
     def test_pi_readme_only_exception_does_not_allow_recipe_lock_or_other_product_edits(self):
-        release.validate_changes(['raspberrypi/README.md', 'scripts/release-assets.py', 'tests/test_release_all_assets.py'])
+        release.validate_changes(['raspberrypi/README.md', 'scripts/release-assets.py', 'scripts/ci-run.py',
+                                  'scripts/release-draft-read.py', 'tests/test_release_all_assets.py'])
         for name in ('raspberrypi/pi-gen.lock.json', 'raspberrypi/stage/00-desktop/01-run.sh',
-                     'raspberrypi/evil.md', 'scripts/verify-pi.py', 'packages/raspberrypi.list'):
+                     'raspberrypi/evil.md', 'scripts/verify-pi.py', 'scripts/smoke-image.py',
+                     'website/build.py', 'packages/raspberrypi.list'):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 release.validate_changes([name])
 

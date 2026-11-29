@@ -1,0 +1,1420 @@
+{
+  "schema": 1,
+  "scope": "exact-raw-2.1-Pi-runtime-JSON-from-successful-same-source-artifacts-not-physical-acceptance",
+  "source_revision": "1f20d0f95c9c7863d913dd1b4d3b1f2a3c573fe2",
+  "source_run": 46197877667,
+  "reader_run_id": 46205066550,
+  "reader_revision": "d640062eecde73cc6f29975834c12bc48a86a798",
+  "reader_job_id": 141165753837,
+  "reader_permissions": {
+    "contents": "read",
+    "actions": "read"
+  },
+  "artifact_code_executed": false,
+  "physical_device_or_wifi_acceptance": false,
+  "release_modified": false,
+  "reports": {
+    "OguzDows-Pi-gunluk-arm64": {
+      "identity": {
+        "source_run": 46197877667,
+        "source_revision": "1f20d0f95c9c7863d913dd1b4d3b1f2a3c573fe2",
+        "kind": "pi-runtime",
+        "artifact_id": 15286136134,
+        "artifact": "OguzDows-Pi-gunluk-arm64",
+        "artifact_digest": "sha256:31e38a5a23c65c249d5d4cb9f2707615f10977233c9c4305cdcfb1958d3e5700",
+        "filename": "pi-runtime-report.json",
+        "encoding": "zlib-base64",
+        "bytes": 16825,
+        "sha256": "6f720c4587d68b9b33671cc00426805a2a7fe2cb2b5cd1cec4b78d41eded2aa6",
+        "parts": 3
+      },
+      "report": {
+        "schema": 1,
+        "scope": "ARM-qemu-user-with-host-Xvfb",
+        "physical_boot": false,
+        "hardware_gpu": false,
+        "performance_measurement": false,
+        "real_package_transactions": false,
+        "real_audio_playback": false,
+        "errors": [],
+        "arch": "arm64",
+        "minimum_cpu": "cortex-a53",
+        "source_revision": "1f20d0f95c9c7863d913dd1b4d3b1f2a3c573fe2",
+        "pi_gen_commit": "3a7eeb9bd49278375b8871b284c1aacf54a31b34",
+        "abi": {
+          "/usr/bin/python3": {
+            "bits": 64,
+            "machine": 183,
+            "hard_float": null
+          },
+          "/usr/lib/oguzdows/oguzdows-store-native": {
+            "bits": 64,
+            "machine": 183,
+            "hard_float": null
+          },
+          "/usr/lib/oguzdows/oguzdows-news-native": {
+            "bits": 64,
+            "machine": 183,
+            "hard_float": null
+          }
+        },
+        "python_modules": [
+          "hardware",
+          "pi_support",
+          "welcome_model",
+          "profiles",
+          "culture_core",
+          "compat_core",
+          "device_support",
+          "rifki_speech",
+          "resource_policy",
+          "resource_tune",
+          "file_manager",
+          "session_start",
+          "desktop_sessions",
+          "news_core",
+          "effects",
+          "workbench_core",
+          "bridge_core",
+          "bridge_capture",
+          "product_info"
+        ],
+        "feature_presence": {
+          "groups": [
+            "desktop-start-menu",
+            "welcome-rifki-narration",
+            "independent-light-dark-and-xp",
+            "cultural-wallpapers-and-tools",
+            "native-store",
+            "device-and-file-inspection",
+            "web-office-media",
+            "network-bluetooth-audio",
+            "pi-kms-camera-gpio",
+            "lightweight-news",
+            "original-icons-and-budgeted-transitions",
+            "offline-workbench",
+            "pc-phone-arm-bridge"
+          ],
+          "asset_hashes": 77,
+          "wallpapers": 20,
+          "selected_narration": 11,
+          "speech_contexts": 25
+        },
+        "packages": {
+          "adwaita-icon-theme": {
+            "architecture": "all",
+            "version": "43-1"
+          },
+          "alsa-utils": {
+            "architecture": "arm64",
+            "version": "1.2.8-1+rpt1"
+          },
+          "blueman": {
+            "architecture": "arm64",
+            "version": "2.3.5-2+b1"
+          },
+          "bluez": {
+            "architecture": "arm64",
+            "version": "5.66-1+rpt2+deb12u2"
+          },
+          "build-essential": {
+            "architecture": "arm64",
+            "version": "12.9"
+          },
+          "ca-certificates": {
+            "architecture": "all",
+            "version": "20250419~deb12u2"
+          },
+          "console-setup": {
+            "architecture": "all",
+            "version": "1.221rpt1"
+          },
+          "dbus-user-session": {
+            "architecture": "arm64",
+            "version": "1.14.10-1~deb12u1"
+          },
+          "dbus-x11": {
+            "architecture": "arm64",
+            "version": "1.14.10-1~deb12u1"
+          },
+          "dconf-gsettings-backend": {
+            "architecture": "arm64",
+            "version": "0.40.0-4"
+          },
+          "desktop-file-utils": {
+            "architecture": "arm64",
+            "version": "0.26-1"
+          },
+          "dosfstools": {
+            "architecture": "arm64",
+            "version": "4.2-1"
+          },
+          "e2fsprogs": {
+            "architecture": "arm64",
+            "version": "1.47.0-2+b2"
+          },
+          "ethtool": {
+            "architecture": "arm64",
+            "version": "1:6.1-1"
+          },
+          "file-roller": {
+            "architecture": "arm64",
+            "version": "43.0-1"
+          },
+          "firefox-esr": {
+            "architecture": "arm64",
+            "version": "153.8.0esr-1~deb12u1"
+          },
+          "firefox-esr-l10n-tr": {
+            "architecture": "all",
+            "version": "153.8.0esr-1~deb12u1"
+          },
+          "firmware-atheros": {
+            "architecture": "all",
+            "version": "1:20240709-2~bpo12+1+rpt4"
+          },
+          "firmware-brcm80211": {
+            "architecture": "all",
+            "version": "1:20240709-2~bpo12+1+rpt4"
+          },
+          "firmware-libertas": {
+            "architecture": "all",
+            "version": "1:20240709-2~bpo12+1+rpt4"
+          },
+          "firmware-realtek": {
+            "architecture": "all",
+            "version": "1:20240709-2~bpo12+1+rpt4"
+          },
+          "flatpak": {
+            "architecture": "arm64",
+            "version": "1.14.10-1~deb12u2"
+          },
+          "fontconfig": {
+            "architecture": "arm64",
+            "version": "2.14.1-4"
+          },
+          "fonts-dejavu-core": {
+            "architecture": "all",
+            "version": "2.37-6"
+          },
+          "fonts-inter": {
+            "architecture": "all",
+            "version": "4.0~beta7+ds-1"
+          },
+          "fonts-noto-color-emoji": {
+            "architecture": "all",
+            "version": "2.042-0+deb12u1"
+          },
+          "fonts-noto-core": {
+            "architecture": "all",
+            "version": "20201225-1"
+          },
+          "gir1.2-flatpak-1.0": {
+            "architecture": "arm64",
+            "version": "1.14.10-1~deb12u2"
+          },
+          "gir1.2-gtk-3.0": {
+            "architecture": "arm64",
+            "version": "1:3.24.38-2~deb12u3+rpi1+rpt1"
+          },
+          "gnome-themes-extra": {
+            "architecture": "arm64",
+            "version": "3.28-2"
+          },
+          "gpiod": {
+            "architecture": "arm64",
+            "version": "1.6.3-1+b3"
+          },
+          "gsettings-desktop-schemas": {
+            "architecture": "all",
+            "version": "43.0-1+rpt1"
+          },
+          "gtk2-engines-murrine": {
+            "architecture": "arm64",
+            "version": "0.98.2-3+b1"
+          },
+          "gvfs": {
+            "architecture": "arm64",
+            "version": "1.50.3-1+deb12u1"
+          },
+          "gvfs-backends": {
+            "architecture": "arm64",
+            "version": "1.50.3-1+deb12u1"
+          },
+          "initramfs-tools": {
+            "architecture": "all",
+            "version": "0.142+rpt4+deb12u3"
+          },
+          "iproute2": {
+            "architecture": "arm64",
+            "version": "6.1.0-3"
+          },
+          "iw": {
+            "architecture": "arm64",
+            "version": "5.19-1"
+          },
+          "keyboard-configuration": {
+            "architecture": "all",
+            "version": "1.221rpt1"
+          },
+          "libgl1-mesa-dri": {
+            "architecture": "arm64",
+            "version": "24.2.8-1~bpo12+rpt5"
+          },
+          "libglib2.0-bin": {
+            "architecture": "arm64",
+            "version": "2.74.6-2+deb12u9"
+          },
+          "libglx-mesa0": {
+            "architecture": "arm64",
+            "version": "24.2.8-1~bpo12+rpt5"
+          },
+          "libgtk-3-bin": {
+            "architecture": "arm64",
+            "version": "1:3.24.38-2~deb12u3+rpi1+rpt1"
+          },
+          "libgtk-3-dev": {
+            "architecture": "arm64",
+            "version": "1:3.24.38-2~deb12u3+rpi1+rpt1"
+          },
+          "libjson-glib-1.0-0": {
+            "architecture": "arm64",
+            "version": "1.6.6-1"
+          },
+          "libjson-glib-dev": {
+            "architecture": "arm64",
+            "version": "1.6.6-1"
+          },
+          "libpam-systemd": {
+            "architecture": "arm64",
+            "version": "252.39-1~deb12u2"
+          },
+          "libreoffice-calc": {
+            "architecture": "arm64",
+            "version": "4:7.4.7-1+deb12u14"
+          },
+          "libreoffice-gtk3": {
+            "architecture": "arm64",
+            "version": "4:7.4.7-1+deb12u14"
+          },
+          "libreoffice-impress": {
+            "architecture": "arm64",
+            "version": "4:7.4.7-1+deb12u14"
+          },
+          "libreoffice-l10n-tr": {
+            "architecture": "all",
+            "version": "4:7.4.7-1+deb12u14"
+          },
+          "libreoffice-writer": {
+            "architecture": "arm64",
+            "version": "4:7.4.7-1+deb12u14"
+          },
+          "librsvg2-common": {
+            "architecture": "arm64",
+            "version": "2.54.7+dfsg-1~deb12u2"
+          },
+          "libwnck-3-dev": {
+            "architecture": "arm64",
+            "version": "43.0-3"
+          },
+          "libxfce4panel-2.0-dev": {
+            "architecture": "arm64",
+            "version": "4.18.2-1"
+          },
+          "libxfce4ui-2-dev": {
+            "architecture": "arm64",
+            "version": "4.18.2-2"
+          },
+          "libxfconf-0-dev": {
+            "architecture": "arm64",
+            "version": "4.18.0-2"
+          },
+          "light-locker": {
+            "architecture": "arm64",
+            "version": "1.8.0-3"
+          },
+          "lightdm": {
+            "architecture": "arm64",
+            "version": "1.26.0-8+rpt5+deb12u1"
+          },
+          "lightdm-gtk-greeter": {
+            "architecture": "arm64",
+            "version": "2.0.8-2+b1"
+          },
+          "locales": {
+            "architecture": "all",
+            "version": "2.36-9+rpt2+deb12u14"
+          },
+          "lsb-release": {
+            "architecture": "all",
+            "version": "12.0-1"
+          },
+          "mate-polkit": {
+            "architecture": "arm64",
+            "version": "1.26.1-3+rpt3"
+          },
+          "mesa-utils": {
+            "architecture": "arm64",
+            "version": "8.5.0-1"
+          },
+          "mesa-vulkan-drivers": {
+            "architecture": "arm64",
+            "version": "24.2.8-1~bpo12+rpt5"
+          },
+          "mousepad": {
+            "architecture": "arm64",
+            "version": "0.5.10-2"
+          },
+          "netsurf-gtk": {
+            "architecture": "arm64",
+            "version": "3.10-1+b3"
+          },
+          "network-manager": {
+            "architecture": "arm64",
+            "version": "1.42.4-1+rpt1+deb12u1"
+          },
+          "network-manager-gnome": {
+            "architecture": "arm64",
+            "version": "1.30.0-2"
+          },
+          "ntfs-3g": {
+            "architecture": "arm64",
+            "version": "1:2022.10.3-1+deb12u4"
+          },
+          "openssl": {
+            "architecture": "arm64",
+            "version": "3.0.22-1~deb12u2+rpt1"
+          },
+          "parted": {
+            "architecture": "arm64",
+            "version": "3.5-3+deb12u1"
+          },
+          "pavucontrol": {
+            "architecture": "arm64",
+            "version": "5.0-2"
+          },
+          "pciutils": {
+            "architecture": "arm64",
+            "version": "1:3.9.0-4"
+          },
+          "pi-bluetooth": {
+            "architecture": "all",
+            "version": "0.1.20"
+          },
+          "picom": {
+            "architecture": "arm64",
+            "version": "9.1-1"
+          },
+          "pkg-config": {
+            "architecture": "arm64",
+            "version": "1.8.1-1"
+          },
+          "plymouth": {
+            "architecture": "arm64",
+            "version": "22.02.122-3+rpt1"
+          },
+          "plymouth-label": {
+            "architecture": "arm64",
+            "version": "22.02.122-3+rpt1"
+          },
+          "plymouth-themes": {
+            "architecture": "arm64",
+            "version": "22.02.122-3+rpt1"
+          },
+          "policykit-1": {
+            "architecture": "arm64",
+            "version": "122-3"
+          },
+          "procps": {
+            "architecture": "arm64",
+            "version": "2:4.0.2-3"
+          },
+          "pulseaudio": {
+            "architecture": "arm64",
+            "version": "16.1+dfsg1-2+rpt1.1"
+          },
+          "pulseaudio-utils": {
+            "architecture": "arm64",
+            "version": "16.1+dfsg1-2+rpt1.1"
+          },
+          "python3": {
+            "architecture": "arm64",
+            "version": "3.11.2-1+b1"
+          },
+          "python3-apt": {
+            "architecture": "arm64",
+            "version": "2.6.0"
+          },
+          "python3-gi": {
+            "architecture": "arm64",
+            "version": "3.42.2-3+b1"
+          },
+          "python3-gpiozero": {
+            "architecture": "all",
+            "version": "2.0.1-0+rpt1"
+          },
+          "python3-libgpiod": {
+            "architecture": "arm64",
+            "version": "1.6.3-1+b3"
+          },
+          "python3-pil": {
+            "architecture": "arm64",
+            "version": "9.4.0-1.1+deb12u1"
+          },
+          "python3-rpi-lgpio": {
+            "architecture": "all",
+            "version": "0.6-0~rpt1"
+          },
+          "python3-smbus2": {
+            "architecture": "arm64",
+            "version": "0.4.2-1"
+          },
+          "python3-spidev": {
+            "architecture": "arm64",
+            "version": "20200602~200721-1+bookworm"
+          },
+          "qt5-gtk-platformtheme": {
+            "architecture": "arm64",
+            "version": "5.15.8+dfsg-11+deb12u3"
+          },
+          "raspberrypi-sys-mods": {
+            "architecture": "arm64",
+            "version": "20250930~bookworm"
+          },
+          "raspi-config": {
+            "architecture": "all",
+            "version": "20250813"
+          },
+          "raspi-utils": {
+            "architecture": "all",
+            "version": "20251002-1~bookworm"
+          },
+          "rfkill": {
+            "architecture": "arm64",
+            "version": "2.38.1-5+deb12u3"
+          },
+          "ristretto": {
+            "architecture": "arm64",
+            "version": "0.12.4-1"
+          },
+          "rpicam-apps-lite": {
+            "architecture": "all",
+            "version": "1.9.0-1~bpo12+1"
+          },
+          "rsync": {
+            "architecture": "arm64",
+            "version": "3.5.0+ds1-0+deb12u1"
+          },
+          "shared-mime-info": {
+            "architecture": "arm64",
+            "version": "2.2-1"
+          },
+          "sudo": {
+            "architecture": "arm64",
+            "version": "1.9.13p3-1+deb12u4"
+          },
+          "thunar": {
+            "architecture": "arm64",
+            "version": "4.18.4-1"
+          },
+          "thunar-volman": {
+            "architecture": "arm64",
+            "version": "4.18.0-1"
+          },
+          "tzdata": {
+            "architecture": "all",
+            "version": "2026f-0+deb12u1"
+          },
+          "usb-modeswitch": {
+            "architecture": "arm64",
+            "version": "2.6.1-3+b1"
+          },
+          "usbutils": {
+            "architecture": "arm64",
+            "version": "1:014-1+deb12u1"
+          },
+          "vlc": {
+            "architecture": "arm64",
+            "version": "1:3.0.24-0+deb12u1+rpt1"
+          },
+          "wireless-regdb": {
+            "architecture": "all",
+            "version": "2026.05.30-1~deb12u1"
+          },
+          "wpasupplicant": {
+            "architecture": "arm64",
+            "version": "2:2.10-12+deb12u3"
+          },
+          "x11-xserver-utils": {
+            "architecture": "arm64",
+            "version": "7.7+9+b1"
+          },
+          "xdg-desktop-portal": {
+            "architecture": "arm64",
+            "version": "1.16.0-2"
+          },
+          "xdg-desktop-portal-gtk": {
+            "architecture": "arm64",
+            "version": "1.14.1-1"
+          },
+          "xdg-user-dirs": {
+            "architecture": "arm64",
+            "version": "0.18-1"
+          },
+          "xdg-utils": {
+            "architecture": "all",
+            "version": "1.1.3-4.1"
+          },
+          "xfce4": {
+            "architecture": "all",
+            "version": "4.18"
+          },
+          "xfce4-notifyd": {
+            "architecture": "arm64",
+            "version": "0.7.3-1"
+          },
+          "xfce4-power-manager": {
+            "architecture": "arm64",
+            "version": "4.18.1-1"
+          },
+          "xfce4-power-manager-plugins": {
+            "architecture": "arm64",
+            "version": "4.18.1-1"
+          },
+          "xfce4-pulseaudio-plugin": {
+            "architecture": "arm64",
+            "version": "0.4.5-1"
+          },
+          "xfce4-screenshooter": {
+            "architecture": "arm64",
+            "version": "1.10.3-1"
+          },
+          "xfce4-session": {
+            "architecture": "arm64",
+            "version": "4.18.1-1"
+          },
+          "xfce4-settings": {
+            "architecture": "arm64",
+            "version": "4.18.2-1"
+          },
+          "xfce4-terminal": {
+            "architecture": "arm64",
+            "version": "1.0.4-1"
+          },
+          "xfce4-whiskermenu-plugin": {
+            "architecture": "arm64",
+            "version": "2.7.2-1"
+          },
+          "xinit": {
+            "architecture": "arm64",
+            "version": "1.4.0-1"
+          },
+          "xserver-xorg": {
+            "architecture": "arm64",
+            "version": "1:7.7+23"
+          },
+          "xserver-xorg-input-evdev": {
+            "architecture": "arm64",
+            "version": "1:2.10.6-2+b1"
+          },
+          "xserver-xorg-input-libinput": {
+            "architecture": "arm64",
+            "version": "1.2.1-1+b1"
+          },
+          "xserver-xorg-video-fbdev": {
+            "architecture": "arm64",
+            "version": "1:0.5.0-2"
+          },
+          "zram-tools": {
+            "architecture": "all",
+            "version": "0.3.3.1-1.1"
+          }
+        },
+        "suite": "bookworm",
+        "gui": {
+          "gtk_window": true,
+          "gtk_version": [
+            3,
+            24,
+            38
+          ],
+          "xfce_version": "xfce4-session 4.18.1 (Xfce 4.18)",
+          "native_store_version": "OğuzDows Mağaza · GTK 3.24.38",
+          "native_news_version": "OğuzDows Haber · GTK 3.24.38"
+        },
+        "full_session": {
+          "scope": "non-root-Xfce-on-host-Xvfb",
+          "uid": 65534,
+          "lightdm_pam": false,
+          "physical_boot": false,
+          "performance_measurement": false,
+          "errors": [],
+          "xfwm4": true,
+          "xfce4-panel": true,
+          "xfdesktop": true,
+          "x11_window_manager": "Xfwm4",
+          "stable_samples": 5,
+          "panel_configuration": "Değer, 1 ögeden oluşan dizidir:\n\n1",
+          "startup_profile": "full",
+          "appearance": {
+            "schema": 1,
+            "scope": "target-user-QEMU-real-Xfce-appearance",
+            "xfconf_locale": {
+              "schema": 1,
+              "environment": {
+                "LANG": "tr_TR.UTF-8",
+                "LANGUAGE": "tr:en",
+                "LC_ALL": "tr_TR.UTF-8"
+              },
+              "raw_turkish_header": "Değer, 2 ögeden oluşan dizidir:",
+              "unfixed_reader_error_reproduced": true,
+              "unfixed_reader_header": "Değer, 4 ögeden oluşan dizidir:",
+              "runners": [
+                "profiles",
+                "desktop_runtime",
+                "wallpapers"
+              ],
+              "typed_arrays": [
+                "int-array",
+                "double-array"
+              ],
+              "single_item_array": true,
+              "utf8_value_roundtrip": true,
+              "array_read_write_readback": true,
+              "typed_backup": true,
+              "compare_rollback": true,
+              "persistence_failure_rollback": true,
+              "personal_panel_arrays_unchanged": true,
+              "persistence_failure_injected": true,
+              "settings_backend_mocked": false
+            },
+            "gtk3_dark_light_reloaded": true,
+            "gtk_themes": {
+              "dark": "OguzDowsXPDarkUser-64d1e089f51915c4",
+              "light": "OguzDowsXPUser-55f765198363859e"
+            },
+            "wallpaper_ids": [
+              "kackar-sisi",
+              "bogaz-sabahi"
+            ],
+            "wallpaper_pixel_sha256": [
+              "da9fc1519075a321f6480f390e091087dfa7dc2a81615540635106c113e257fd",
+              "298fe369ec337a08125cffc0476d751195e9acebc4df525fa70cc66a8ea80e4b"
+            ],
+            "wallpaper_pixels_changed": true,
+            "settings_backend_mocked": false,
+            "packaged_wallpapers": true,
+            "welcome_callbacks_tested": false,
+            "gtk4_portal_tested": false,
+            "physical_device": false,
+            "performance_measurement": false
+          },
+          "news": {
+            "native_process_alive": true,
+            "worker_exited": true,
+            "cached_fixture_preserved": true,
+            "network_tested": false,
+            "performance_measurement": false,
+            "window_pixels_verified": false
+          }
+        }
+      }
+    },
+    "OguzDows-Pi-gunluk-armhf": {
+      "identity": {
+        "source_run": 46197877667,
+        "source_revision": "1f20d0f95c9c7863d913dd1b4d3b1f2a3c573fe2",
+        "kind": "pi-runtime",
+        "artifact_id": 15287018369,
+        "artifact": "OguzDows-Pi-gunluk-armhf",
+        "artifact_digest": "sha256:f30f8764f9f7b8e3530720747e45d9a4e1385f718e3f57c75dbe41d34d151394",
+        "filename": "pi-runtime-report.json",
+        "encoding": "zlib-base64",
+        "bytes": 16615,
+        "sha256": "324afedbf7d1afaa15d74c75957e926011efde425892d8f9cf1556345428f66c",
+        "parts": 3
+      },
+      "report": {
+        "schema": 1,
+        "scope": "ARM-qemu-user-with-host-Xvfb",
+        "physical_boot": false,
+        "hardware_gpu": false,
+        "performance_measurement": false,
+        "real_package_transactions": false,
+        "real_audio_playback": false,
+        "errors": [],
+        "arch": "armhf",
+        "minimum_cpu": "arm1176",
+        "source_revision": "1f20d0f95c9c7863d913dd1b4d3b1f2a3c573fe2",
+        "pi_gen_commit": "8b71acc79287392a63985ba383c496d5419426b4",
+        "abi": {
+          "/usr/bin/python3": {
+            "bits": 32,
+            "machine": 40,
+            "hard_float": true
+          },
+          "/usr/lib/oguzdows/oguzdows-store-native": {
+            "bits": 32,
+            "machine": 40,
+            "hard_float": true
+          },
+          "/usr/lib/oguzdows/oguzdows-news-native": {
+            "bits": 32,
+            "machine": 40,
+            "hard_float": true
+          }
+        },
+        "python_modules": [
+          "hardware",
+          "pi_support",
+          "welcome_model",
+          "profiles",
+          "culture_core",
+          "compat_core",
+          "device_support",
+          "rifki_speech",
+          "resource_policy",
+          "resource_tune",
+          "file_manager",
+          "session_start",
+          "desktop_sessions",
+          "news_core",
+          "effects",
+          "workbench_core",
+          "bridge_core",
+          "bridge_capture",
+          "product_info"
+        ],
+        "feature_presence": {
+          "groups": [
+            "desktop-start-menu",
+            "welcome-rifki-narration",
+            "independent-light-dark-and-xp",
+            "cultural-wallpapers-and-tools",
+            "native-store",
+            "device-and-file-inspection",
+            "web-office-media",
+            "network-bluetooth-audio",
+            "pi-kms-camera-gpio",
+            "lightweight-news",
+            "original-icons-and-budgeted-transitions",
+            "offline-workbench",
+            "pc-phone-arm-bridge"
+          ],
+          "asset_hashes": 77,
+          "wallpapers": 20,
+          "selected_narration": 11,
+          "speech_contexts": 25
+        },
+        "packages": {
+          "adwaita-icon-theme": {
+            "architecture": "all",
+            "version": "43-1"
+          },
+          "alsa-utils": {
+            "architecture": "armhf",
+            "version": "1.2.8-1+rpt1"
+          },
+          "blueman": {
+            "architecture": "armhf",
+            "version": "2.3.5-2+b1"
+          },
+          "bluez": {
+            "architecture": "armhf",
+            "version": "5.66-1+rpt2+deb12u2"
+          },
+          "build-essential": {
+            "architecture": "armhf",
+            "version": "12.9"
+          },
+          "ca-certificates": {
+            "architecture": "all",
+            "version": "20250419~deb12u2"
+          },
+          "console-setup": {
+            "architecture": "all",
+            "version": "1.221rpt1"
+          },
+          "dbus-user-session": {
+            "architecture": "armhf",
+            "version": "1.14.10-1~deb12u1"
+          },
+          "dbus-x11": {
+            "architecture": "armhf",
+            "version": "1.14.10-1~deb12u1"
+          },
+          "dconf-gsettings-backend": {
+            "architecture": "armhf",
+            "version": "0.40.0-4"
+          },
+          "desktop-file-utils": {
+            "architecture": "armhf",
+            "version": "0.26-1"
+          },
+          "dosfstools": {
+            "architecture": "armhf",
+            "version": "4.2-1"
+          },
+          "e2fsprogs": {
+            "architecture": "armhf",
+            "version": "1.47.0-2"
+          },
+          "ethtool": {
+            "architecture": "armhf",
+            "version": "1:6.1-1"
+          },
+          "file-roller": {
+            "architecture": "armhf",
+            "version": "43.0-1"
+          },
+          "firmware-atheros": {
+            "architecture": "all",
+            "version": "1:20240709-2~bpo12+1+rpt4"
+          },
+          "firmware-brcm80211": {
+            "architecture": "all",
+            "version": "1:20240709-2~bpo12+1+rpt4"
+          },
+          "firmware-libertas": {
+            "architecture": "all",
+            "version": "1:20240709-2~bpo12+1+rpt4"
+          },
+          "firmware-realtek": {
+            "architecture": "all",
+            "version": "1:20240709-2~bpo12+1+rpt4"
+          },
+          "fontconfig": {
+            "architecture": "armhf",
+            "version": "2.14.1-4"
+          },
+          "fonts-dejavu-core": {
+            "architecture": "all",
+            "version": "2.37-6"
+          },
+          "fonts-inter": {
+            "architecture": "all",
+            "version": "4.0~beta7+ds-1"
+          },
+          "fonts-noto-color-emoji": {
+            "architecture": "all",
+            "version": "2.042-0+deb12u1"
+          },
+          "fonts-noto-core": {
+            "architecture": "all",
+            "version": "20201225-1"
+          },
+          "gir1.2-gtk-3.0": {
+            "architecture": "armhf",
+            "version": "1:3.24.38-2~deb12u3+rpi1+rpt1"
+          },
+          "gnome-themes-extra": {
+            "architecture": "armhf",
+            "version": "3.28-2"
+          },
+          "gpiod": {
+            "architecture": "armhf",
+            "version": "1.6.3-1+rpi1+b2"
+          },
+          "gsettings-desktop-schemas": {
+            "architecture": "all",
+            "version": "43.0-1+rpt1"
+          },
+          "gtk2-engines-murrine": {
+            "architecture": "armhf",
+            "version": "0.98.2-3+b1"
+          },
+          "gvfs": {
+            "architecture": "armhf",
+            "version": "1.50.3-1+deb12u1"
+          },
+          "gvfs-backends": {
+            "architecture": "armhf",
+            "version": "1.50.3-1+deb12u1"
+          },
+          "initramfs-tools": {
+            "architecture": "all",
+            "version": "0.142+rpt4+deb12u3"
+          },
+          "iproute2": {
+            "architecture": "armhf",
+            "version": "6.1.0-3"
+          },
+          "iw": {
+            "architecture": "armhf",
+            "version": "5.19-1"
+          },
+          "keyboard-configuration": {
+            "architecture": "all",
+            "version": "1.221rpt1"
+          },
+          "libgl1-mesa-dri": {
+            "architecture": "armhf",
+            "version": "24.2.8-1~bpo12+rpt5"
+          },
+          "libglib2.0-bin": {
+            "architecture": "armhf",
+            "version": "2.74.6-2+deb12u9"
+          },
+          "libglx-mesa0": {
+            "architecture": "armhf",
+            "version": "24.2.8-1~bpo12+rpt5"
+          },
+          "libgtk-3-bin": {
+            "architecture": "armhf",
+            "version": "1:3.24.38-2~deb12u3+rpi1+rpt1"
+          },
+          "libgtk-3-dev": {
+            "architecture": "armhf",
+            "version": "1:3.24.38-2~deb12u3+rpi1+rpt1"
+          },
+          "libjson-glib-1.0-0": {
+            "architecture": "armhf",
+            "version": "1.6.6-1"
+          },
+          "libjson-glib-dev": {
+            "architecture": "armhf",
+            "version": "1.6.6-1"
+          },
+          "libpam-systemd": {
+            "architecture": "armhf",
+            "version": "252.39-1~deb12u2+rpi1"
+          },
+          "libreoffice-calc": {
+            "architecture": "armhf",
+            "version": "4:7.4.7-1+rpi1+deb12u13"
+          },
+          "libreoffice-gtk3": {
+            "architecture": "armhf",
+            "version": "4:7.4.7-1+rpi1+deb12u13"
+          },
+          "libreoffice-impress": {
+            "architecture": "armhf",
+            "version": "4:7.4.7-1+rpi1+deb12u13"
+          },
+          "libreoffice-l10n-tr": {
+            "architecture": "all",
+            "version": "4:7.4.7-1+rpi1+deb12u13"
+          },
+          "libreoffice-writer": {
+            "architecture": "armhf",
+            "version": "4:7.4.7-1+rpi1+deb12u13"
+          },
+          "librsvg2-common": {
+            "architecture": "armhf",
+            "version": "2.54.7+dfsg-1~deb12u2"
+          },
+          "libwnck-3-dev": {
+            "architecture": "armhf",
+            "version": "43.0-3"
+          },
+          "libxfce4panel-2.0-dev": {
+            "architecture": "armhf",
+            "version": "4.18.2-1"
+          },
+          "libxfce4ui-2-dev": {
+            "architecture": "armhf",
+            "version": "4.18.2-2"
+          },
+          "libxfconf-0-dev": {
+            "architecture": "armhf",
+            "version": "4.18.0-2"
+          },
+          "light-locker": {
+            "architecture": "armhf",
+            "version": "1.8.0-3"
+          },
+          "lightdm": {
+            "architecture": "armhf",
+            "version": "1.26.0-8+rpt5+deb12u1"
+          },
+          "lightdm-gtk-greeter": {
+            "architecture": "armhf",
+            "version": "2.0.8-2"
+          },
+          "locales": {
+            "architecture": "all",
+            "version": "2.36-9+rpt2+deb12u14"
+          },
+          "lsb-release": {
+            "architecture": "all",
+            "version": "12.0-1"
+          },
+          "mate-polkit": {
+            "architecture": "armhf",
+            "version": "1.26.1-3+rpt3"
+          },
+          "mesa-utils": {
+            "architecture": "armhf",
+            "version": "8.5.0-1"
+          },
+          "mesa-vulkan-drivers": {
+            "architecture": "armhf",
+            "version": "24.2.8-1~bpo12+rpt5"
+          },
+          "mousepad": {
+            "architecture": "armhf",
+            "version": "0.5.10-2"
+          },
+          "netsurf-gtk": {
+            "architecture": "armhf",
+            "version": "3.10-1+b2"
+          },
+          "network-manager": {
+            "architecture": "armhf",
+            "version": "1.42.4-1+rpt1+deb12u1"
+          },
+          "network-manager-gnome": {
+            "architecture": "armhf",
+            "version": "1.30.0-2"
+          },
+          "ntfs-3g": {
+            "architecture": "armhf",
+            "version": "1:2022.10.3-1+deb12u4"
+          },
+          "openssl": {
+            "architecture": "armhf",
+            "version": "3.0.22-1~deb12u2+rpt1"
+          },
+          "parted": {
+            "architecture": "armhf",
+            "version": "3.5-3+deb12u1"
+          },
+          "pavucontrol": {
+            "architecture": "armhf",
+            "version": "5.0-2"
+          },
+          "pciutils": {
+            "architecture": "armhf",
+            "version": "1:3.9.0-4"
+          },
+          "pi-bluetooth": {
+            "architecture": "all",
+            "version": "0.1.20"
+          },
+          "picom": {
+            "architecture": "armhf",
+            "version": "9.1-1"
+          },
+          "pkg-config": {
+            "architecture": "armhf",
+            "version": "1.8.1-1"
+          },
+          "plymouth": {
+            "architecture": "armhf",
+            "version": "22.02.122-3+rpt1"
+          },
+          "plymouth-label": {
+            "architecture": "armhf",
+            "version": "22.02.122-3+rpt1"
+          },
+          "plymouth-themes": {
+            "architecture": "armhf",
+            "version": "22.02.122-3+rpt1"
+          },
+          "policykit-1": {
+            "architecture": "armhf",
+            "version": "122-3"
+          },
+          "procps": {
+            "architecture": "armhf",
+            "version": "2:4.0.2-3"
+          },
+          "pulseaudio": {
+            "architecture": "armhf",
+            "version": "16.1+dfsg1-2+rpt1.1"
+          },
+          "pulseaudio-utils": {
+            "architecture": "armhf",
+            "version": "16.1+dfsg1-2+rpt1.1"
+          },
+          "python3": {
+            "architecture": "armhf",
+            "version": "3.11.2-1"
+          },
+          "python3-apt": {
+            "architecture": "armhf",
+            "version": "2.6.0"
+          },
+          "python3-gi": {
+            "architecture": "armhf",
+            "version": "3.42.2-3+b1"
+          },
+          "python3-gpiozero": {
+            "architecture": "all",
+            "version": "2.0.1-0+rpt1"
+          },
+          "python3-libgpiod": {
+            "architecture": "armhf",
+            "version": "1.6.3-1+rpi1+b2"
+          },
+          "python3-pil": {
+            "architecture": "armhf",
+            "version": "9.4.0-1.1+deb12u1"
+          },
+          "python3-rpi-lgpio": {
+            "architecture": "all",
+            "version": "0.6-0~rpt1"
+          },
+          "python3-smbus2": {
+            "architecture": "armhf",
+            "version": "0.4.2-1"
+          },
+          "python3-spidev": {
+            "architecture": "armhf",
+            "version": "20200602~200721-1+bookworm"
+          },
+          "qt5-gtk-platformtheme": {
+            "architecture": "armhf",
+            "version": "5.15.8+dfsg-11+rpi1+deb12u3"
+          },
+          "raspberrypi-sys-mods": {
+            "architecture": "armhf",
+            "version": "20250930~bookworm"
+          },
+          "raspi-config": {
+            "architecture": "all",
+            "version": "20250813"
+          },
+          "raspi-utils": {
+            "architecture": "all",
+            "version": "20251002-1~bookworm"
+          },
+          "rfkill": {
+            "architecture": "armhf",
+            "version": "2.38.1-5+deb12u3"
+          },
+          "ristretto": {
+            "architecture": "armhf",
+            "version": "0.12.4-1"
+          },
+          "rpicam-apps-lite": {
+            "architecture": "all",
+            "version": "1.9.0-1~bpo12+1"
+          },
+          "rsync": {
+            "architecture": "armhf",
+            "version": "3.5.0+ds1-0+deb12u1"
+          },
+          "shared-mime-info": {
+            "architecture": "armhf",
+            "version": "2.2-1"
+          },
+          "sudo": {
+            "architecture": "armhf",
+            "version": "1.9.13p3-1+deb12u4"
+          },
+          "thunar": {
+            "architecture": "armhf",
+            "version": "4.18.4-1"
+          },
+          "thunar-volman": {
+            "architecture": "armhf",
+            "version": "4.18.0-1"
+          },
+          "tzdata": {
+            "architecture": "all",
+            "version": "2026f-0+deb12u1"
+          },
+          "usb-modeswitch": {
+            "architecture": "armhf",
+            "version": "2.6.1-3+b1"
+          },
+          "usbutils": {
+            "architecture": "armhf",
+            "version": "1:014-1+deb12u1"
+          },
+          "vlc": {
+            "architecture": "armhf",
+            "version": "1:3.0.24-0+deb12u1+rpt1"
+          },
+          "wireless-regdb": {
+            "architecture": "all",
+            "version": "2026.05.30-1~deb12u1"
+          },
+          "wpasupplicant": {
+            "architecture": "armhf",
+            "version": "2:2.10-12+deb12u3"
+          },
+          "x11-xserver-utils": {
+            "architecture": "armhf",
+            "version": "7.7+9"
+          },
+          "xdg-desktop-portal": {
+            "architecture": "armhf",
+            "version": "1.16.0-2"
+          },
+          "xdg-desktop-portal-gtk": {
+            "architecture": "armhf",
+            "version": "1.14.1-1"
+          },
+          "xdg-user-dirs": {
+            "architecture": "armhf",
+            "version": "0.18-1"
+          },
+          "xdg-utils": {
+            "architecture": "all",
+            "version": "1.1.3-4.1"
+          },
+          "xfce4": {
+            "architecture": "all",
+            "version": "4.18"
+          },
+          "xfce4-notifyd": {
+            "architecture": "armhf",
+            "version": "0.7.3-1"
+          },
+          "xfce4-power-manager": {
+            "architecture": "armhf",
+            "version": "4.18.1-1"
+          },
+          "xfce4-power-manager-plugins": {
+            "architecture": "armhf",
+            "version": "4.18.1-1"
+          },
+          "xfce4-pulseaudio-plugin": {
+            "architecture": "armhf",
+            "version": "0.4.5-1"
+          },
+          "xfce4-screenshooter": {
+            "architecture": "armhf",
+            "version": "1.10.3-1"
+          },
+          "xfce4-session": {
+            "architecture": "armhf",
+            "version": "4.18.1-1"
+          },
+          "xfce4-settings": {
+            "architecture": "armhf",
+            "version": "4.18.2-1"
+          },
+          "xfce4-terminal": {
+            "architecture": "armhf",
+            "version": "1.0.4-1"
+          },
+          "xfce4-whiskermenu-plugin": {
+            "architecture": "armhf",
+            "version": "2.7.2-1"
+          },
+          "xinit": {
+            "architecture": "armhf",
+            "version": "1.4.0-1"
+          },
+          "xserver-xorg": {
+            "architecture": "armhf",
+            "version": "1:7.7+23+b1"
+          },
+          "xserver-xorg-input-evdev": {
+            "architecture": "armhf",
+            "version": "1:2.10.6-2+b2"
+          },
+          "xserver-xorg-input-libinput": {
+            "architecture": "armhf",
+            "version": "1.2.1-1"
+          },
+          "xserver-xorg-video-fbdev": {
+            "architecture": "armhf",
+            "version": "1:0.5.0-2"
+          },
+          "zram-tools": {
+            "architecture": "all",
+            "version": "0.3.3.1-1.1"
+          }
+        },
+        "suite": "bookworm",
+        "gui": {
+          "gtk_window": true,
+          "gtk_version": [
+            3,
+            24,
+            38
+          ],
+          "xfce_version": "xfce4-session 4.18.1 (Xfce 4.18)",
+          "native_store_version": "OğuzDows Mağaza · GTK 3.24.38",
+          "native_news_version": "OğuzDows Haber · GTK 3.24.38"
+        },
+        "full_session": {
+          "scope": "non-root-Xfce-on-host-Xvfb",
+          "uid": 65534,
+          "lightdm_pam": false,
+          "physical_boot": false,
+          "performance_measurement": false,
+          "errors": [],
+          "xfwm4": true,
+          "xfce4-panel": true,
+          "xfdesktop": true,
+          "x11_window_manager": "Xfwm4",
+          "stable_samples": 5,
+          "panel_configuration": "Değer, 1 ögeden oluşan dizidir:\n\n1",
+          "startup_profile": "full",
+          "appearance": {
+            "schema": 1,
+            "scope": "target-user-QEMU-real-Xfce-appearance",
+            "xfconf_locale": {
+              "schema": 1,
+              "environment": {
+                "LANG": "tr_TR.UTF-8",
+                "LANGUAGE": "tr:en",
+                "LC_ALL": "tr_TR.UTF-8"
+              },
+              "raw_turkish_header": "Değer, 2 ögeden oluşan dizidir:",
+              "unfixed_reader_error_reproduced": true,
+              "unfixed_reader_header": "Değer, 4 ögeden oluşan dizidir:",
+              "runners": [
+                "profiles",
+                "desktop_runtime",
+                "wallpapers"
+              ],
+              "typed_arrays": [
+                "int-array",
+                "double-array"
+              ],
+              "single_item_array": true,
+              "utf8_value_roundtrip": true,
+              "array_read_write_readback": true,
+              "typed_backup": true,
+              "compare_rollback": true,
+              "persistence_failure_rollback": true,
+              "personal_panel_arrays_unchanged": true,
+              "persistence_failure_injected": true,
+              "settings_backend_mocked": false
+            },
+            "gtk3_dark_light_reloaded": true,
+            "gtk_themes": {
+              "dark": "OguzDowsXPDarkUser-64d1e089f51915c4",
+              "light": "OguzDowsXPUser-55f765198363859e"
+            },
+            "wallpaper_ids": [
+              "kackar-sisi",
+              "bogaz-sabahi"
+            ],
+            "wallpaper_pixel_sha256": [
+              "da9fc1519075a321f6480f390e091087dfa7dc2a81615540635106c113e257fd",
+              "298fe369ec337a08125cffc0476d751195e9acebc4df525fa70cc66a8ea80e4b"
+            ],
+            "wallpaper_pixels_changed": true,
+            "settings_backend_mocked": false,
+            "packaged_wallpapers": true,
+            "welcome_callbacks_tested": false,
+            "gtk4_portal_tested": false,
+            "physical_device": false,
+            "performance_measurement": false
+          },
+          "news": {
+            "native_process_alive": true,
+            "worker_exited": true,
+            "cached_fixture_preserved": true,
+            "network_tested": false,
+            "performance_measurement": false,
+            "window_pixels_verified": false
+          },
+          "browser": {
+            "program": "netsurf-gtk",
+            "local_start_page_alive": true,
+            "network_tested": false,
+            "modern_sites_verified": false
+          }
+        }
+      }
+    }
+  }
+}

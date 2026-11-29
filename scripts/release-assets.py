@@ -112,7 +112,8 @@ def validate_changes(paths):
     for path in paths:
         mobile_evidence = re.fullmatch(r'mobile/android/evidence/(?:sdk|emulator|acceptance|package)-[0-9a-f]{7,40}\.json', path)
         if not (path.startswith(('.github/', 'docs/', 'tests/')) or path in mobile_docs or mobile_evidence
-                or path in ('README.md', 'raspberrypi/README.md', 'build.yml', 'scripts/release-assets.py', 'scripts/release-draft-read.py')):
+                or path in ('README.md', 'raspberrypi/README.md', 'build.yml', 'scripts/release-assets.py',
+                            'scripts/release-draft-read.py', 'scripts/ci-run.py')):
             raise ValueError('ISO sonrasında ürün/derleme içeriği değişmiş; yeni ISO gerekir: ' + path)
 
 

@@ -189,6 +189,23 @@ class ReadmeTests(unittest.TestCase):
         host = ROOT / record['host_evidence']['path']
         self.assertEqual(hashlib.sha256(host.read_bytes()).hexdigest(), record['host_evidence']['sha256'])
         self.assertEqual(json.loads(host.read_text())['native_unique_selections'], 18)
+        relay = record['pi_runtime_json_byte_relay']
+        self.assertEqual(relay['run_id'], 46205066550)
+        self.assertEqual(relay['conclusion'], 'success')
+        raw = ROOT / relay['path']
+        self.assertEqual(hashlib.sha256(raw.read_bytes()).hexdigest(), relay['sha256'])
+        reports = json.loads(raw.read_text())
+        self.assertIs(reports['artifact_code_executed'], False)
+        self.assertIs(reports['physical_device_or_wifi_acceptance'], False)
+        for arch in ('armhf', 'arm64'):
+            report = reports['reports']['OguzDows-Pi-gunluk-' + arch]['report']
+            self.assertEqual(report['source_revision'], source)
+            self.assertEqual(report['arch'], arch)
+            self.assertEqual(report['feature_presence']['asset_hashes'], 77)
+            self.assertEqual(report['errors'], [])
+            self.assertEqual(report['full_session']['errors'], [])
+            self.assertIs(report['physical_boot'], False)
+            self.assertIs(report['full_session']['appearance']['xfconf_locale']['personal_panel_arrays_unchanged'], True)
 
     def test_nearby_preview_is_bound_to_actual_accepted_emulator_not_a_mock_or_hardware_claim(self):
         record = json.loads((ROOT / 'docs/evidence/nearby-native-ui.json').read_text())
