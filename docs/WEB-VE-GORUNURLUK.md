@@ -67,7 +67,7 @@ Alan adı satın almadan URL-prefix yöntemi yeterlidir. DNS tabanlı alan mülk
 
 ## Bakımı nasıl yapılır?
 
-Site kaynağı `website/`; **yalnız 15 sabit web çıktısı** `docs/` içine üretilir. İmaj/kurucu/mobil uygulama derlenmez. Başka sürümün `docs/releases/` kayıtları, görselleri veya gömülü bağlantı rehberi yeniden yazılmaz.
+Site kaynağı `website/`; **2.1 için 20 sabit web çıktısı** (tarihsel geri dönüşte 15) `docs/` içine üretilir. İmaj/kurucu/mobil uygulama derlenmez. Başka sürümün `docs/releases/` kayıtları, görselleri veya gömülü bağlantı rehberi yeniden yazılmaz.
 
 ```sh
 # Python 3 standart kitaplığı yeterli; npm veya framework build'i gerekmez.
@@ -77,14 +77,16 @@ python3 website/serve.py --host 0.0.0.0 --port 4174
 # Yerel adres: http://127.0.0.1:4174/OguzDows/
 
 # Depodaki test ortamı / Pillow hazırken:
-.venv/bin/python -W error::ResourceWarning -m unittest discover -s tests -p 'test_website.py' -v
+.venv/bin/python -W error::ResourceWarning -m unittest discover -s tests -p 'test_website*.py' -v
 # Mevcut mobile/preview geliştirme test bağımlılıkları hazırken:
 node --test website/tests/browser.test.mjs
 ```
 
-Görünüm metinleri `website/build.py`, stiller `website/assets/site.css` içindedir. Başlık/description/canonical üretimi ve PC/APK/web download/hash değerleri değişmez `docs/releases/v2.0-release.json` makbuzuna bağlıdır. Güncel Pi imaj/checksum/envanter bağlantıları yalnız yayımlanmış, ayrı denetimi başarılı `docs/releases/v2.0-arm2-release.json` kaydıyla değiştirilir. ARM2 için gerçek Türkçe Xfconf/geri alma ve aynı kaynaklı native Welcome kanıtı da zorunludur; önceki `v2.0-arm1` imajını yeniden etiketleme reddedilir. Eski ARM1 kaydı ve sürüm notları arşiv olarak değişmez. İki yayının toplam checksum/manifest/kanıt bağlantıları birbirinden ayrıdır; eski 2.0 kaydı yeniden yazılmaz. URL veya sürüm değişirse yalnız metin değiştirip bırakma; sitemap, metadata, link ve tarayıcı testlerini de çalıştır.
+Güncel 2.1 görünüm metinleri `website/release21.py`, tarihsel geri dönüş `website/build.py`, stiller `website/assets/site.css` içindedir. Başlık/description/canonical ve beş güncel indirme/hash değeri yalnız gerçekten yayımlanmış ve bağımsız denetimi geçmiş `docs/releases/v2.1-release.json` makbuzuna bağlıdır. Makbuz yoksa ayrı, değişmez 2.0/ARM2 bağlantıları kullanılır; bozuk veya kısmi makbuz yeni URL’leri etkinleştirmez. Tarihsel checksum/manifest/kanıt kayıtları yeniden yazılmaz. URL veya sürüm değişirse yalnız metin değiştirip bırakma; sitemap, metadata, link ve tarayıcı testlerini de çalıştır.
 
-Marka kartını isteğe bağlı Pillow + sistem DejaVu fontuyla yeniden üretmek için `website/make-social.py` vardır. JPEG/font/kodlayıcı sürümü çıktıyı değiştirebilir; kart yayın APK/ISO bütünlük kanıtı değildir. Hero’daki Boğaz görseli önceden açıklanmış AI duvar kâğıdı, telefon görseli gerçek kabul edilmiş 2.0 emülatör thumbnail’idir.
+Marka kartını isteğe bağlı Pillow + sistem DejaVu fontuyla yeniden üretmek için `website/make-social.py` vardır. JPEG/font/kodlayıcı sürümü çıktıyı değiştirebilir; kart yayın APK/ISO bütünlük kanıtı değildir. Hero’daki Boğaz arka planı açıklanmış AI duvar kâğıdıdır. Ön plandaki PC GTK/Xvfb ve Android API35 uygulama ekranları gerçek test kayıtlarıdır, tam boy dosyaya bağlanır; cihaz çerçeveleri temsilidir. Kaynak/hash kayıtları `docs/evidence/nearby-{desktop,native}-ui.json` içindedir. Bu, fiziksel PC/telefon fotoğrafı veya kabulü değildir.
+
+Küçük sarı sarman baş takibi ve bakır çaydanlık buharı yalnız web süslemesidir; ürün imajına eklenmez. Kaynaklar ve yerel dönüşüm `website/artwork/README.md`, hareket/gizlilik sınırları `website/README.md` içinde açıklanır. İnce imleçli geniş ekranda yalnız boş kenarlar kullanılır; daha dar/dokunmatik ekranda sayfa sonunda durur. Durdur/gizle, azaltılmış hareket, görünüm dışı/arka plan duraklatma ve JS’siz sabit görünüm vardır. Yeni hareket betiği ağ, depolama, mikrofon veya cihaz yönelim izni kullanmaz.
 
 ### Dal / main / birleştirme sınırı
 

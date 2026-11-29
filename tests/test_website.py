@@ -77,6 +77,8 @@ class WebsiteTests(unittest.TestCase):
             paths = events[event]['paths']
             self.assertIn('docs/releases/v2.0-arm*-release.json', paths)
             self.assertIn('docs/evidence/arm-xfconf-locale.json', paths)
+            self.assertIn('docs/evidence/nearby-desktop-ui.json', paths)
+            self.assertIn('tests/test_website*.py', paths)
             self.assertIn('tests/test_readme.py', paths)
 
     def test_generated_pages_are_reproducible_and_do_not_touch_frozen_release_records(self):
@@ -85,7 +87,7 @@ class WebsiteTests(unittest.TestCase):
                   ROOT / 'docs/evidence/arm-appearance.json', ROOT / 'docs/evidence/arm-xfconf-locale.json']
         before = {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in frozen}
         outputs = site.outputs()
-        self.assertEqual(len(outputs), 15)
+        self.assertEqual(len(outputs), 20 if site.FULL_RELEASE else 15)
         for name, content in outputs.items():
             self.assertNotIn('..', Path(name).parts)
             self.assertFalse(Path(name).is_absolute())
