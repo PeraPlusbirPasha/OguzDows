@@ -33,7 +33,8 @@ class ReadmeTests(unittest.TestCase):
     def test_local_markdown_html_images_and_explicit_navigation_anchors_resolve(self):
         for name in ('README.md', 'docs/TEKNIK-REHBER.md', 'docs/SURUM-POLITIKASI.md', 'docs/assets/README.md',
                      'docs/releases/v1.1.md', 'docs/releases/v1.2.md', 'docs/releases/v2.0.md',
-                     'docs/releases/v2.1.md', 'docs/releases/v2.0-arm1.md', 'docs/releases/v2.0-arm2.md',
+                     'docs/releases/v2.1.md', 'docs/releases/v2.1-publication.md',
+                     'docs/releases/v2.0-arm1.md', 'docs/releases/v2.0-arm2.md',
                      'docs/ARM-GORUNUM-TESHIS.md', 'docs/WEB-VE-GORUNURLUK.md',
                      'docs/AKINCI-BAGLANTI.md', 'mobile/INSTALL.md', 'raspberrypi/README.md', 'docs/ELEMENTARY-HABER.md',
                      'docs/V1.1-TEST-KANITI.md', 'docs/V1.1-GELISTIRME.md', 'docs/YEREL-MASAUSTU.md',
@@ -167,6 +168,23 @@ class ReadmeTests(unittest.TestCase):
         for image in record['image_identity'].values():
             self.assertEqual(image['build']['source_revision'], source)
             self.assertEqual(image['version'], '2.1')
+        for arch in ('amd64', 'i386'):
+            image = record['image_identity'][arch]
+            self.assertIsNone(image['build']['source_dirty'])  # Archive checkout is NOT a false clean flag.
+            self.assertEqual(len(image['nearby_content_sha256']), 9)
+            for relative, digest in image['nearby_content_sha256'].items():
+                path = (ROOT / 'docs/AKINCI-BAGLANTI.md' if relative.endswith('/AKINCI-BAGLANTI.md')
+                        else ROOT / 'system' / relative)
+                self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), digest)
+        for arch in ('rpi-armhf', 'rpi-arm64'):
+            self.assertIs(record['image_identity'][arch]['build']['source_dirty'], False)
+        self.assertIs(record['image_source_metadata_limit']['in_image_metadata_changed_or_null_relabelled_as_false'], False)
+        for guide in ('mobile/README.md', 'mobile/CONNECTED.md', 'mobile/android/README.md'):
+            lead = (ROOT / guide).read_text()[:2000]
+            self.assertIn('2.1.0-akinci', lead)
+            self.assertIn(source, lead)
+            self.assertIn('OğuzKöprü 2', lead)
+            self.assertIn('doğrulanmış kimlik değildir', lead)
         mobile = record['mobile_acceptance']
         self.assertEqual(mobile['native_cases'], 27)
         self.assertEqual(mobile['jvm_cases'], 20)

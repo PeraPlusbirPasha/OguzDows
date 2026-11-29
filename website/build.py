@@ -13,6 +13,7 @@ from html import escape
 import json
 from pathlib import Path
 import re
+import runpy
 import sys
 from urllib.parse import urlsplit
 from xml.sax.saxutils import escape as xml_escape
@@ -78,6 +79,12 @@ def validated_files(original, refresh):
 
 
 FILES = validated_files(RELEASE, ARM_RELEASE)
+# Candidate code/notes alone can never switch the live download page. A full,
+# independently audited public release receipt is the only activation gate.
+FULL_SITE = runpy.run_path(str(SOURCE / 'release21.py'))
+FULL_RELEASE_PATH = ROOT / 'docs/releases/v2.1-release.json'
+FULL_RELEASE = (FULL_SITE['validate_receipt'](json.loads(FULL_RELEASE_PATH.read_text()), REPO, historical=FILES)
+                if FULL_RELEASE_PATH.is_file() else None)
 GUIDE = REPO + '/blob/' + CONFIG['source_branch'] + '/'
 APK = 'OguzDows-Mobile-2.0-Akinci-debug.apk'
 WEB = 'OguzDows-Web-2.0-Akinci.tar.gz'
@@ -340,6 +347,8 @@ def document(path, title, description, body, *, not_found=False):
 
 
 def outputs():
+    if FULL_RELEASE is not None:
+        return FULL_SITE['outputs'](ROOT, SOURCE, {**CONFIG, 'base_url': BASE}, FULL_RELEASE, globals())
     parsed = urlsplit(BASE)
     if (parsed.scheme != 'https' or not parsed.hostname or not BASE.endswith('/')
             or parsed.query or parsed.fragment or parsed.username or parsed.password

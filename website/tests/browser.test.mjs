@@ -11,6 +11,17 @@ const require = createRequire(
 const { AxeBuilder } = require("@axe-core/playwright");
 const BASE = process.env.WEBSITE_BASE_URL || "http://127.0.0.1:4174/OguzDows/";
 const CACHE = path.resolve(".cache/website");
+let currentFull = null;
+try {
+  currentFull = JSON.parse(
+    await fs.readFile(
+      process.env.WEBSITE_RECEIPT_PATH || "docs/releases/v2.1-release.json",
+      "utf8",
+    ),
+  );
+} catch (error) {
+  if (error.code !== "ENOENT") throw error;
+}
 const routes = [
   "",
   "indir/",
@@ -168,8 +179,98 @@ test(
         },
       );
       await t.test(
-        "ARM2 links and visible hashes match its public receipt; PC and APK stay on v2.0",
+        currentFull
+          ? "2.1: all five current downloads and hashes match the independently audited public receipt"
+          : "ARM2 links and visible hashes match its public receipt; PC and APK stay on v2.0",
         async () => {
+          if (currentFull) {
+            assert.equal(currentFull.published, true);
+            assert.equal(currentFull.tag, "v2.1");
+            assert.equal(currentFull.all_four_images_and_mobile_rebuilt, true);
+            assert.equal(
+              currentFull.release_download_audit
+                .all_four_images_reinspected_read_only,
+              true,
+            );
+            assert.equal(
+              currentFull.mobile_acceptance
+                .nearby_native_and_background_accepted,
+              true,
+            );
+            assert.equal(currentFull.mobile_acceptance.native_cases, 27);
+            assert.equal(currentFull.mobile_acceptance.jvm_cases, 20);
+            await page.goto(BASE + "indir/");
+            assert.equal(await page.locator(".download-card").count(), 5);
+            for (const name of [
+              "OguzDows-amd64.iso",
+              "OguzDows-i386.iso",
+              "OguzDows-rpi-armhf.img.xz",
+              "OguzDows-rpi-arm64.img.xz",
+              "OguzDows-Mobile-2.1-Akinci-debug.apk",
+            ]) {
+              const card = page
+                .locator(".download-card")
+                .filter({ has: page.locator(".file-name", { hasText: name }) });
+              assert.equal(await card.count(), 1);
+              assert.equal(
+                await card.locator("a.button.primary").getAttribute("href"),
+                currentFull.files[name].url,
+              );
+              assert.equal(
+                await card.locator("a.button.secondary").getAttribute("href"),
+                currentFull.files[name + ".sha256"].url,
+              );
+              await card.locator(".checksum summary").click();
+              assert.equal(
+                await card.locator(".checksum code").innerText(),
+                currentFull.files[name].sha256,
+              );
+            }
+            assert.equal(
+              await page
+                .locator('main a[href*="/releases/download/v2.0"]')
+                .count(),
+              0,
+            );
+            await page.goto(BASE + "raspberry-pi/");
+            const graph = JSON.parse(
+              await page
+                .locator('script[type="application/ld+json"]')
+                .textContent(),
+            )["@graph"];
+            assert.equal(
+              graph.find((node) => node["@type"] === "SoftwareApplication")
+                .downloadUrl,
+              currentFull.files["OguzDows-rpi-arm64.img.xz"].url,
+            );
+            assert.match(await page.locator("main").innerText(), /77 kaynak/);
+            await page.goto(BASE + "oguzkopru/");
+            assert.match(
+              await page.locator("main").innerText(),
+              /kod karşılaştırmak yok/,
+            );
+            assert.match(
+              await page.locator("main").innerText(),
+              /Kabul et \/ Reddet/,
+            );
+            await page.goto(BASE + "telefon/");
+            assert.match(
+              await page.locator("main").innerText(),
+              /27 native \+ 20 JVM/,
+            );
+            assert.doesNotMatch(
+              await page.locator("main").innerText(),
+              /2205 ms/,
+            );
+            if (currentFull.mobile_observed_main_thread_stall) {
+              assert.ok(
+                (await page.locator("main").innerText()).includes(
+                  `${currentFull.mobile_observed_main_thread_stall.main_delay_ms} ms HWUI`,
+                ),
+              );
+            }
+            return;
+          }
           const arm = JSON.parse(
             await fs.readFile("docs/releases/v2.0-arm2-release.json", "utf8"),
           );
@@ -215,7 +316,9 @@ test(
             );
           }
           assert.equal(
-            await page.locator('a[href*="/releases/download/v2.0-arm1/"]').count(),
+            await page
+              .locator('a[href*="/releases/download/v2.0-arm1/"]')
+              .count(),
             0,
           );
           await page.goto(BASE + "raspberry-pi/");

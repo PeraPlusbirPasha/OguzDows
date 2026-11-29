@@ -151,7 +151,7 @@ class WebsiteTests(unittest.TestCase):
     def test_arm_receipt_renders_new_pi_links_and_separate_evidence_without_relabelling_other_platforms(self):
         refresh = self.arm_fixture()
         files = site.validated_files(site.RELEASE, refresh)
-        with patch.object(site, 'ARM_RELEASE', refresh), patch.object(site, 'FILES', files):
+        with patch.object(site, 'FULL_RELEASE', None), patch.object(site, 'ARM_RELEASE', refresh), patch.object(site, 'FILES', files):
             outputs = site.outputs()
         self.assertEqual(len(outputs), 15)
         downloads = outputs['indir/index.html'].decode()
@@ -180,7 +180,7 @@ class WebsiteTests(unittest.TestCase):
             self.assertIn(site.ARM_RELEASE_URL, outputs[path + 'index.html'].decode())
             self.assertIn('Pi · ARM düzeltmesi 2', outputs[path + 'index.html'].decode())
         # An absent receipt must not announce a completed build or expose draft URLs.
-        with patch.object(site, 'ARM_RELEASE', None), patch.object(site, 'FILES', site.RELEASE['files']):
+        with patch.object(site, 'FULL_RELEASE', None), patch.object(site, 'ARM_RELEASE', None), patch.object(site, 'FILES', site.RELEASE['files']):
             fallback = site.outputs()
         self.assertNotIn('/releases/download/' + site.ARM_TAG + '/', fallback['indir/index.html'].decode())
         self.assertIn('69 varlık', fallback['raspberry-pi/index.html'].decode())
@@ -264,25 +264,34 @@ class WebsiteTests(unittest.TestCase):
             for item in nodes:
                 if item['@type'] == 'SoftwareApplication':
                     self.assertEqual(item['offers']['price'], '0')
-                    self.assertIn(item['downloadUrl'], {f['url'] for f in site.FILES.values()})
+                    current = site.FULL_RELEASE['files'] if site.FULL_RELEASE else site.FILES
+                    self.assertIn(item['downloadUrl'], {f['url'] for f in current.values()})
         with Image.open(ROOT / 'docs/web/oguzdows-akinci.jpg') as image:
             self.assertEqual(image.size, (1200, 630))
             self.assertEqual(image.format, 'JPEG')
 
     def test_download_urls_hashes_sizes_and_platform_limits_come_from_published_receipt(self):
         text = (ROOT / 'docs/indir/index.html').read_text()
-        for name in ('OguzDows-amd64.iso', 'OguzDows-i386.iso', 'OguzDows-rpi-armhf.img.xz', 'OguzDows-rpi-arm64.img.xz', site.APK):
-            self.assertIn(site.FILES[name]['url'], text)
-            self.assertIn(site.FILES[name + '.sha256']['url'], text)
-            self.assertIn(site.FILES[name]['sha256'], text)
-            self.assertIn(f"{site.FILES[name]['size']:,}", text)
+        files = site.FULL_RELEASE['files'] if site.FULL_RELEASE else site.FILES
+        apk = site.FULL_SITE['APK'] if site.FULL_RELEASE else site.APK
+        for name in ('OguzDows-amd64.iso', 'OguzDows-i386.iso', 'OguzDows-rpi-armhf.img.xz', 'OguzDows-rpi-arm64.img.xz', apk):
+            self.assertIn(files[name]['url'], text)
+            self.assertIn(files[name + '.sha256']['url'], text)
+            self.assertIn(files[name]['sha256'], text)
+            self.assertIn(f"{files[name]['size']:,}", text)
         self.assertIn('ROM/OTA/GSI değil', text)
         self.assertIn('Zero siyah ekran', text)
         self.assertIn('Fiziksel PC/Pi/telefon kabulü yoktur', text)
         self.assertIn('statik web arşivi', text)
         phone = (ROOT / 'docs/telefon/index.html').read_text()
-        for limitation in ('2205 ms', 'boş emülatör', 'debug', 'wake-word', 'SystemUI', 'fiziksel', 'GMS'):
+        for limitation in ('boş emülatör', 'debug', 'wake-word', 'SystemUI', 'fiziksel', 'GMS'):
             self.assertIn(limitation, phone)
+        if site.FULL_RELEASE:
+            self.assertIn('27 native + 20 JVM', phone)
+            self.assertIn('bildirimden Durdur', phone)
+            self.assertNotIn('2205 ms', phone)  # Never relabel a historical 2.0 timing as a new measurement.
+        else:
+            self.assertIn('2205 ms', phone)
         pi = (ROOT / 'docs/raspberry-pi/index.html').read_text()
         self.assertIn('Zero siyah ekran bildirimi açık', pi)
         self.assertIn('fiziksel Pi boot/GPU/performans ölçümü değildir', pi)

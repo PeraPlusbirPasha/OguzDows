@@ -1,21 +1,20 @@
-> **OğuzDows 2.0 “Akıncı” yayında.** PC, Raspberry Pi ve native launcher, aynı kimlikte. **[Web sitesi →](https://peraplusbirpasha.github.io/OguzDows/)** · **[Ücretsiz indir →](https://peraplusbirpasha.github.io/OguzDows/indir/)** · [Sürüm notları ve 26 dosyalı yayın](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v2.0) · [Doğrulanmış yayın kaydı](docs/releases/v2.0-release.json).
-> **Pi için [2.0 Akıncı · ARM düzeltmesi 2](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v2.0-arm2) yayımlandı.** Türkçe oturumdaki **“Xfce dizi ayarı güvenle okunamadı”** tema hatası giderildi. Yeni armhf/arm64 imajları `6ec8f55` kaynağından; PC ISO ve APK özgün 2.0’da kalır. [Bağımsız yayın kaydı](docs/releases/v2.0-arm2-release.json).
+> **OğuzDows 2.1 “Akıncı” yayında.** İki PC ISO’su, iki Pi imajı ve native launcher APK’sı aynı kaynaktan yeniden derlendi. **[Web sitesi →](https://peraplusbirpasha.github.io/OguzDows/)** · **[Ücretsiz indir →](https://peraplusbirpasha.github.io/OguzDows/indir/)** · [26 dosyalı tam yayın](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v2.1) · [Bağımsız yayın makbuzu](docs/releases/v2.1-release.json).
 
 <p align="center">
-  <img src="docs/assets/oguzdows-banner.svg" width="100%" alt="OğuzDows 2.0 · Akıncı — PC, Raspberry Pi ve native launcher. Köklerinden güç alır. Özgürce üretir.">
+  <img src="docs/assets/oguzdows-banner.svg" width="100%" alt="OğuzDows 2.1 · Akıncı — PC, Raspberry Pi ve native launcher. Cihazını seç, dosyanı gönder.">
 </p>
 
-<h1 align="center">OğuzDows 2.0 · Akıncı</h1>
+<h1 align="center">OğuzDows 2.1 · Akıncı</h1>
 
 <p align="center">
-  <b>Türkçe. Hafif. Birbirine bağlı.</b><br>
-  PC’de ve Raspberry Pi’de Debian tabanlı Xfce; telefonda ayrı native Aero launcher.<br>
-  Kendine özgü bir masaüstü, hareketli yerel Rıfkı ve onaylı OğuzKöprü bağlantısı.
+  <b>Türkçe. Hafif. Birbirine yakın.</b><br>
+  PC ve Raspberry Pi’de Debian tabanlı Xfce; Android’de ayrı native launcher.<br>
+  Aynı ağda cihazını adıyla gör. Dosyanı seç. Alıcı bir kez kabul etsin.
 </p>
 
 <p align="center">
-  <a href="https://peraplusbirpasha.github.io/OguzDows/indir/"><kbd>2.0 · Akıncı / güncel paketler</kbd></a>
-  &nbsp; <kbd>PC · Pi · launcher APK</kbd> &nbsp; <kbd>Xfce</kbd> &nbsp; <kbd>Türkçe</kbd>
+  <a href="https://peraplusbirpasha.github.io/OguzDows/indir/"><kbd>2.1 · Akıncı / tüm güncel paketler</kbd></a>
+  &nbsp; <kbd>PC · Pi · launcher APK</kbd> &nbsp; <kbd>OğuzKöprü 2</kbd> &nbsp; <kbd>Türkçe</kbd>
 </p>
 
 <p align="center">
@@ -24,52 +23,54 @@
   <a href="#ozellikler">Neler var?</a> &nbsp; · &nbsp;
   <a href="#manzaralar">Manzaralar</a> &nbsp; · &nbsp;
   <a href="#performans">RAM ölçümleri</a> &nbsp; · &nbsp;
-  <a href="docs/TEKNIK-REHBER.md">Teknik rehber</a> &nbsp; · &nbsp;
+  <a href="docs/AKINCI-BAGLANTI.md">Bağlantı adımları</a> &nbsp; · &nbsp;
   <a href="https://github.com/PeraPlusbirPasha/OguzDows/issues">Sorun bildir</a>
 </p>
 
 ---
 
-## 2.0 · Akıncı — aynı ağ, aynı masa
+## 2.1 · Akıncı — Cihazını seç, dosyanı gönder.
 
-**Özgün [OğuzDows 2.0 · Akıncı](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v2.0)**: yeniden derlenmiş **amd64/i386 ISO + Pi armhf/arm64 IMG.XZ + gerçek native launcher APK’sı**, aynı **`5a44de0`** kaynağı. İmajların iç ürün sürümü **2.0**, APK **`2.0.0-akinci` / kod20**. Eski imaj/APK yeniden etiketlenmedi; telefon paketi **debug uygulamasıdır, ROM/OTA/GSI değildir**.
+**Yeni OğuzKöprü 2 bağlantı mantığı tüm güncel dağıtımlarda:** aynı güvenilir yerel ağdaki uyumlu ve görünür cihazlar **kendi adları, OğuzDows sürümleri ve PC/Pi/Android varyantlarıyla otomatik görünür**. Davet, parola veya iki ekranda karşılaştırma kodu yoktur.
 
-### Pi için ARM düzeltmesi 2 · Türkçe tema hatası
+1. Her iki cihazda OğuzKöprü’yü aç, yerel ağ görünürlüğünü etkinleştir.
+2. Cihazı adıyla seç, göndereceğin dosyayı seç veya PC/Pi’de sürükle.
+3. Alıcı bir kez **Kabul et / Reddet** seçsin. Kabulden sonra gönderim, SHA-256 doğrulaması ve **kalıcı kayıt otomatiktir**; ayrı Gönder/Kaydet adımı yoktur.
 
-**[Yeni armhf + arm64 imajları](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v2.0-arm2)**, **`6ec8f55`** kaynağından [gerçek imaj koşusunda](https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/46165807516) yeniden derlendi. Türkçe `LANGUAGE=tr:en` oturumunda GNU gettext’in çevirdiği Xfconf dizi başlığı, tema yedeğinin güvenle okunmasını engelliyordu. Yalnız `xfconf-query` alt süreçlerinin çıktı dili sabitlendi; **masaüstü Türkçe kalır, kişisel panel ve ayarlar sıfırlanmaz**.
+PC/Pi’de **İndirilenler/OguzKopru** veya seçilen klasör; Android’de **İndirilenler/OguzKopru**. Dosya kendiliğinden açılmaz/kurulmaz/çalıştırılmaz; eski dosya ezilmez. Android’de uygulama değiştirmek aktarımı bilerek kesmez: görünür foreground bildirimindeki **Durdur** açık çıkıştır. Kaydedilmiş dosyalar durdurulunca silinmez. [Adım adım kullanım ve sınırlar →](docs/AKINCI-BAGLANTI.md)
 
-Her iki mimaride **75 birebir kaynak/varlık hash’i**, temiz kaynak, minimum CPU/ABI ve normal kullanıcı tam Xfce kapıları geçti. Gerçek Türkçe Xfconf tamsayı/ondalık ve tek elemanlı dizi yazma/geri okuma, UTF-8, tipli yedek ve hata sonrası karşılaştırmalı geri alma artık zorunludur. Kurulu üretim koduyla açık/koyu GTK3 yüklemesi ve paketlenmiş iki duvar kâğıdının gerçek pikselleri de denetlendi. Ayrı [native ARM64 Bookworm/Trixie Welcome düğmeleri](https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/46165804788) testi vardır; hedef kullanıcı-QEMU kabulü Welcome düğmesi veya fiziksel Pi testi diye sunulmaz.
+**Güvenlik:** ad, OS ve sertifika duyurusu cihazın kendi beyanıdır; doğrulanmış kimlik değildir. TLS seçilen duyurunun sertifikasına sabitlenir. Yalnız güvenilir LAN’da kullan, beklemediğin isteği reddet. Alıcı onayı olmadan dosya kaydı yoktur. 4 GiB/dosya ve 8 dosya/8 GiB kuyruk uygulama sınırıdır, ölçülmüş çok-GiB performansı değildir. Eski, ayrıca onaylı salt-ekran aracı gelişmiş bölümde korunur; uzaktan fare/klavye, SMS/Telecom/kurulum yetkisi vermez.
 
-[Aktarım](https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/46171902102) ve ayrı **[salt-okunur yeniden indirme denetimi](https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/46172590331)**, **11 yeni dosyayı / 13 JSON kanıtı** ve iki imajın Türkçe runtime/iç sözleşmesini doğruladı. Özgün 2.0’ın 26 dosyası, önceki ARM düzeltmesi 1, PC/APK ve eski yayınlar değişmedi. **Mevcut SD kartlar otomatik güncellenmez; Zero siyah ekran bildirimi açıktır.** [Düzeltme ve güvenli teşhis](docs/ARM-GORUNUM-TESHIS.md) · [Güncel ARM notları](docs/releases/v2.0-arm2.md).
+### Gerçekten yeni paketler, aynı kaynak
 
-**OğuzKöprü/1** PC, telefon ve ARM’ı seçilmiş dosyalar ve izinli **salt ekran** için bağlar: pinned TLS, iki ekranda kod, dosya bazında alıcı onayı. Gizli eşitleme, uzaktan SMS/kurulum veya fare-klavye yetkisi yoktur. Köprü, yeni PC/Pi imajlarına ve APK’ya dahildir; **[bağlantı rehberi →](docs/AKINCI-BAGLANTI.md)**.
+İki PC ISO’su (**amd64/i386**), iki Pi SD/USB imajı (**armhf/arm64**) ve **native launcher APK’sı**, **`1f20d0f95c9c7863d913dd1b4d3b1f2a3c573fe2`** kaynağından yeniden derlendi. Ürün **2.1**, protokol **2**, APK **`2.1.0-akinci` / kod21**. Telefon paketi **debug uygulamasıdır, ROM/OTA/GSI değildir**. Deneysel paylaşılan ARM katmanları da ortak kodu alır; evrensel ARM/telefon ROM’u üretildiği iddia edilmez.
 
-**Masaüstü:** modern GTK/C-GTK, gerçek uygulama koyu/açık senkronu ve **PrintScreen**, optimize Thunar/kenarlar, native görev çubuğu/Dock. Atölye’nin **16 aracı** ve önceki sürümdeki toplam **23 ek işlev**, resimli/tıklanabilir Haber, imzalı APT ile Flatpak/GNOME Yazılımlar bileşen onarımı korunur. [Kullanım →](docs/ATOLYE-VE-MAGAZA-YENILEME.md)
+**23 başarılı kaynak işi / dört gerçek imaj derlemesi**, dokuz gerçek GTK/UDP/TLS/tek kabul raporu; Android’de **18 zorunlu seçim / 27 native +20 JVM**, eski dört ve yeni iki bağımsız dosya hash’i, MediaStore/arka plan/bildirimden Durdur. Gerçek MediaProjection ve canlı imzalı F-Droid kapıları korundu. **26 yayın dosyasının tamamı ayrı salt-okunur runner’da yeniden indirildi, hash’lendi ve dört imaj tekrar açılıp incelendi.** [Kaynak ve kabul kaydı](docs/releases/v2.1-host.json) · [Yayın denetimi](docs/releases/v2.1-release.json) · [Sürüm notları ve ham kanıtlar](docs/releases/v2.1.md) · [Yayın adımları / kaynak üstverisinin sınırı](docs/releases/v2.1-publication.md).
 
-**Telefon:** Kotlin/Compose HOME, gerçek uygulama arama/başlatma, kalıcı kısayollar ve gerçek widget; altı dokunmatik düzen, Ayarlar, medya sesi/paneller, sistem rehberi, Telefon/SMS/Mağaza ve hareketli yerel Rıfkı. [**Launcher APK’sı ve boş emülatöre kurulum →**](mobile/INSTALL.md) · [Gerçek yeni native ekran →](docs/assets/oguzdows-mobile-v2.jpg). Bulut AI/ses/wake-word etkin değildir; SystemUI/güvenli kilit cihaz genelinde değişmez.
+**Pi’de korunan onarım:** Türkçe **“Xfce dizi ayarı güvenle okunamadı”** hatasının önceki [ARM düzeltmesi 2](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v2.0-arm2) onarımı 2.1’dedir. **77 birebir kaynak/varlık hash’i**, gerçek Türkçe Xfconf dizi/tipli yedek/geri alma ve normal kullanıcı tam Xfce kapıları geçti; kişisel paneller sıfırlanmaz. Teknik Bookworm/12, Pi çekirdeği/firmware’i ve ilk kişisel hesap yolu korunur. **Mevcut kurulum ve SD kartlar otomatik güncellenmez.**
 
-[PC](https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/46092345482), [Pi](https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/46092347693) ve [mobil](https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/46092350348) kabulü aynı kaynakta geçti: **24/24 native +20/20 JVM**, gerçek çift yönlü dört-dosya TLS/MediaProjection; ayrıca **16 başarılı host/ABI işi**. Kamuya açılmadan önce [ayrı salt-okunur denetim](https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/46100003996) 26 yayın dosyasını yeniden indirip hash’ledi, APK sürüm/imzalarını ve 27 ham kanıt dosyasını doğruladı. **[Sürüm notları, ölçümler ve açık sınırlar →](docs/releases/v2.0.md)**
+**Masaüstü:** native panel/Dock, gerçek koyu/açık uygulama senkronu, PrintScreen, Haber, Mağaza, 16 araçlık Atölye ve altı geri alınabilir Xfce tarzı korunur; gerçek GNOME/Plasma oturumu diye sunulmaz. **Telefon:** native HOME/uygulama arama/widget/kısayollar, Telefon/SMS/rehber ve yerel Rıfkı; bulut AI, mikrofon/ASR/TTS/wake-word etkin değildir. [Launcher kurulumu](mobile/INSTALL.md) · [Gerçek yeni Köprü ekranı](docs/assets/oguzkopru-mobile-v21.webp) (API35 emülatör fixture’ı, fiziksel telefon veya tasarım maketi değil).
 
-> **Pi portları deneyseldir. Zero/Zero W hesap sonrası siyah ekran bildirimi hâlâ açıktır.** Mobil kabulde ANR/çökme yok, fakat **2205 ms HWUI beklemesi** ve aynı kaynaklı başka koşuda launcher otomasyon hatası kaydı vardır; kalıcı çözüm veya fiziksel pil/FPS/kararlılık iddia edilmez. [Pi teşhis](docs/PI-ZERO-OTURUM.md) · [Mobil geçmiş](mobile/VERIFICATION.md).
+> **Sınırlar açık:** Pi Zero/Zero W hesap sonrası siyah ekran bildirimi hâlâ açıktır. Fiziksel PC/Pi/telefon, gerçek Wi-Fi/GPU/SD/SIM ve pil/FPS kabulü yoktur. Kabul koşusunda ANR/çökme yoktu, fakat **2247 ms HWUI beklemesi** gözlendi; kalıcı kararlılık iddia edilmez. [Pi teşhis](docs/PI-ZERO-OTURUM.md) · [Mobil geçmiş](mobile/VERIFICATION.md).
 
-**Tarih korunur:** [1.2 · Ay Yıldız](docs/releases/v1.2.md) (`dc92fe9`, 17 dosya) ve [1.1](docs/releases/v1.1.md)/[1.0.0](docs/releases/v1.0.0.md) değişmez. 23 işlev 2.0’da ikinci kez “yeni” sayılmaz. Altı hafif Xfce tarzı gerçek GNOME/Plasma oturumu diye sunulmaz; fiziksel cihaz/ROM/AI yol haritası tamamlanmış sayılmaz.
+**Tarih korunur:** [2.0](docs/releases/v2.0.md), [ARM1](docs/releases/v2.0-arm1.md)/[ARM2](docs/releases/v2.0-arm2.md), [1.2](docs/releases/v1.2.md), [1.1](docs/releases/v1.1.md) ve [1.0.0](docs/releases/v1.0.0.md) dosyaları değişmedi. Eski imaj/APK yeniden adlandırılmaz; önceki ölçümler yeni sürüm kanıtı değildir.
 
 <a id="indir"></a>
 
 ## Cihazına uygun paketle başla
 
-**Güncel paketler: [PC + launcher APK · özgün 2.0](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v2.0) · [Pi armhf/arm64 · ARM düzeltmesi 2](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v2.0-arm2)**
+**Güncel tam sürüm: [PC + Pi + native launcher APK · 2.1 Akıncı](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v2.1).**
 
 İndirmeler herkese açıktır; GitHub hesabı gerekmez. **Önce CPU mimarisi, sonra RAM seçilir.** `amd64` Intel ve AMD 64 bit PC’ler içindir; düşük RAM tek başına 32 bit imaj seçme gerekçesi değildir.
 
 | Cihazın | Paket | RAM / önemli koşul | Bütünlük dosyası |
 | :--- | :--- | :--- | :--- |
-| **64 bit PC** · Intel/AMD · ASUS X553M dahil | **[amd64 ISO ↗](https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.0/OguzDows-amd64.iso)** | Canlı/kurucu **1 GiB+**, günlük **2 GiB+**, modern web/ofis **4 GiB+ önerilir**; BIOS / 64 bit UEFI | [SHA-256](https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.0/OguzDows-amd64.iso.sha256) |
-| **32 bit PC** · i686/PAE, tarayıcı için SSE2 | **[i386 ISO ↗](https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.0/OguzDows-i386.iso)** | Canlı/kurucu **1 GiB+**, günlük **2 GiB+ önerilir**; yalnız BIOS | [SHA-256](https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.0/OguzDows-i386.iso.sha256) |
-| **Pi Zero/1/2**, düşük RAM’li **Zero 2/3** | **[Pi armhf IMG.XZ ↗](https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.0-arm2/OguzDows-rpi-armhf.img.xz)** | 512 MB deneysel **mini**, 1 GB **light**; NetSurf temel web. **Zero siyah ekran sorunu açık; Pi 5 için değil** | [SHA-256](https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.0-arm2/OguzDows-rpi-armhf.img.xz.sha256) |
-| **Pi 4/400/5**; 64 bit uygulama isteyen **Zero 2/3 / Pi 2 rev 1.2** | **[Pi arm64 IMG.XZ ↗](https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.0-arm2/OguzDows-rpi-arm64.img.xz)** | Günlük **2 GB+**, modern web/ofis **4 GB+ önerilir**. Eski Zero/Pi 1/erken Pi 2 için değil | [SHA-256](https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.0-arm2/OguzDows-rpi-arm64.img.xz.sha256) |
-| **Boş API35 x86_64 telefon emülatörü** | **[Launcher APK ↗](https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.0/OguzDows-Mobile-2.0-Akinci-debug.apk)** | MinAPI29, kabul API35/Google APIs/4 GiB QEMU; debug imzalı uygulama, **ROM değildir**. [Kurulum](mobile/INSTALL.md) | [SHA-256](https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.0/OguzDows-Mobile-2.0-Akinci-debug.apk.sha256) |
-| **Tarayıcı tasarım laboratuvarı** | [Statik web arşivi ↗](https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.0/OguzDows-Web-2.0-Akinci.tar.gz) | Ayrı yerel tasarım yüzeyi; SIM/native widget/etkin model sunucusu yok | [SHA-256](https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.0/OguzDows-Web-2.0-Akinci.tar.gz.sha256) |
+| **64 bit PC** · Intel/AMD · ASUS X553M dahil | **[amd64 ISO ↗](https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.1/OguzDows-amd64.iso)** | Canlı/kurucu **1 GiB+**, günlük **2 GiB+**, modern web/ofis **4 GiB+ önerilir**; BIOS / 64 bit UEFI | [SHA-256](https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.1/OguzDows-amd64.iso.sha256) |
+| **32 bit PC** · i686/PAE, tarayıcı için SSE2 | **[i386 ISO ↗](https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.1/OguzDows-i386.iso)** | Canlı/kurucu **1 GiB+**, günlük **2 GiB+ önerilir**; yalnız BIOS | [SHA-256](https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.1/OguzDows-i386.iso.sha256) |
+| **Pi Zero/1/2**, düşük RAM’li **Zero 2/3** | **[Pi armhf IMG.XZ ↗](https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.1/OguzDows-rpi-armhf.img.xz)** | 512 MB deneysel **mini**, 1 GB **light**; NetSurf temel web. **Zero siyah ekran sorunu açık; Pi 5 için değil** | [SHA-256](https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.1/OguzDows-rpi-armhf.img.xz.sha256) |
+| **Pi 4/400/5**; 64 bit uygulama isteyen **Zero 2/3 / Pi 2 rev 1.2** | **[Pi arm64 IMG.XZ ↗](https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.1/OguzDows-rpi-arm64.img.xz)** | Günlük **2 GB+**, modern web/ofis **4 GB+ önerilir**. Eski Zero/Pi 1/erken Pi 2 için değil | [SHA-256](https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.1/OguzDows-rpi-arm64.img.xz.sha256) |
+| **Boş API35 x86_64 telefon emülatörü** | **[Launcher APK ↗](https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.1/OguzDows-Mobile-2.1-Akinci-debug.apk)** | MinAPI29, kabul API35/Google APIs/4 GiB QEMU; debug imzalı uygulama, **ROM değildir**. [Kurulum](mobile/INSTALL.md) | [SHA-256](https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.1/OguzDows-Mobile-2.1-Akinci-debug.apk.sha256) |
+| **Tarayıcı tasarım laboratuvarı** | [Statik web arşivi ↗](https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.1/OguzDows-Web-2.1-Akinci.tar.gz) | Ayrı yerel tasarım yüzeyi; SIM/native widget/etkin model sunucusu yok | [SHA-256](https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.1/OguzDows-Web-2.1-Akinci.tar.gz.sha256) |
 
 **Pi dosyaları PC ISO’su değildir; fiziksel kart doğrulaması yoktur.** Pi 1’in 256 MB modelleri günlük masaüstü için önerilmez. Telefonlara/diğer ARM kartlarına bu imajları yazmayın. [Tam model/revizyon ve kapasite tablosu →](raspberrypi/README.md)
 
@@ -83,14 +84,14 @@ Her iki mimaride **75 birebir kaynak/varlık hash’i**, temiz kaynak, minimum C
    # Pi için, sıkıştırılmış dosya üzerinde:
    sha256sum -c OguzDows-rpi-armhf.img.xz.sha256
    ```
-   Sonuç `OK` olmalı. **Yeni Pi imajları** için [ARM SHA256SUMS](https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.0-arm2/SHA256SUMS) yalnız iki yeni imajı kapsar. [Özgün 2.0 SHA256SUMS](https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.0/SHA256SUMS), eski dört imaj + üç APK + web olmak üzere sekiz özgün dosyanın listesidir; **yeni ARM baytlarını kapsamaz**. Yalnız bir paket indirdiysen ona ait ayrı checksum’u kullan. SHA-256 bir bütünlük denetimidir; ayrıca imzalı yayın iddiası yoktur.
+   Sonuç `OK` olmalı. [2.1 SHA256SUMS](https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.1/SHA256SUMS) yeni dört imaj + üç APK + web olmak üzere sekiz girdidir. Yalnız bir paket indirdiysen ona ait ayrı checksum’u kullan; indirmediğin dosyaları doğrulanmış sayma. Eski 2.0/ARM checksum listeleri yeni baytları kapsamaz. SHA-256 bütünlük denetimidir; ayrıca imzalı ISO veya zararlı yazılım taraması iddiası yoktur.
 2. **PC:** ISO’yu güvendiğin bir imaj aracıyla **4 GB+ USB’ye** yaz. USB’den aç, **OğuzDows’u dene** ile donanımı kontrol et; hazır olunca **OğuzDows’u kur**.
 3. **Pi:** `.img.xz` dosyasını Raspberry Pi Imager → **özel imaj** ile **16 GB+ SD/USB’ye** yaz; tercihen 32 GB A1/A2 kart kullan. **Imager kullanıcı/SSH özelleştirmelerini uygulama**; ilk açılışta portun kendi Türkçe kişisel hesap adımını tamamla. [Pi kurulum rehberi →](raspberrypi/README.md)
 
 > [!IMPORTANT]
 > **Önce yedek al; yazılan aygıtın içeriği silinir.** PC’de Secure Boot kapalı olmalıdır; 32 bit UEFI desteklenmez. Canlı PC hesabı `oguz` / `oguz`; parolasız yönetici yetkisi yalnız canlı ortam içindir. Kurulu PC’de kişisel hesap belirlenir ve canlı hesap temizlenir. **Pi’de ortak hesap/otomatik giriş/parolasız sudo yoktur; SSH varsayılan kapalıdır.** Yeni imaj mevcut kurulumu kendiliğinden yükseltmez.
 
-[Yeni ARM manifesti](https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.0-arm2/release-manifest.json) · [13 JSON ARM kanıtı](https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.0-arm2/test-evidence.tar.gz) · [Özgün 2.0 manifesti](https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.0/release-manifest.json) · [Özgün 2.0 ham test raporları](https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.0/test-evidence.tar.gz) · [Önceki v1.2](docs/releases/v1.2.md) · [Önceki v1.1](docs/releases/v1.1.md) · [v1.1 yayını](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v1.1) · [Korunan önceki v1.0.0](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v1.0.0)
+[2.1 kaynak/dosya manifesti](https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.1/release-manifest.json) · [26 JSON + gerçek paylaşım JPEG’i](https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.1/test-evidence.tar.gz) · [Önceki 2.0](docs/releases/v2.0.md) · [Önceki ARM2](docs/releases/v2.0-arm2.md) · [Önceki v1.2](docs/releases/v1.2.md) · [v1.1 yayını](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v1.1) · [Korunan v1.0.0](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v1.0.0)
 
 <a id="ozellikler"></a>
 
@@ -142,17 +143,17 @@ Bu altı önizleme, **20 kültür görselli** galeriden bir seçkidir. Her manza
 
 ## Hafiflik, yalnızca bir sıfat değil
 
-**2.0 / `5a44de0` ISO’larından** hazırlanan özel disklerde gerçek tam Xfce ölçümü; yeni dosyalar, yeni ölçümler:
+**2.1 / `1f20d0f` ISO’larından** hazırlanan özel disklerde gerçek tam Xfce ölçümü; yeni dosyalar, yeni ölçümler:
 
 | İmaj · en yüksek kullanım (decimal MB) | 512 MiB VM | 1024 MiB VM | 2048 MiB VM |
 | --- | ---: | ---: | ---: |
-| **amd64** | **297.1** | **490.2** | **501.7** |
-| **i386** | **195.6** | **407.1** | **479.8** |
+| **amd64** | **294.4** | **492.2** | **516.8** |
+| **i386** | **211.0** | **408.1** | **483.1** |
 
-Ağsız QEMU/TCG · 2 sanal CPU/std VGA · **120 saniye yerleşme + 5 saniye aralıklı 6 örnek**, `MemTotal − MemAvailable`. Rehber/Rıfkı/Mağaza/Haber/compositor kapalı; 512/1024 MiB’de OOM yokluğu ve kullanılabilir RAM payı zorunlu. Fiziksel PC/Pi/telefon veya gerçek GNOME/Plasma için ölçüm değildir. **512 MiB boşta açılış, canlı kurucu veya modern tarayıcı konforu demek değildir.** [2.0 yöntem ve ham kanıt →](docs/releases/v2.0.md)
+Ağsız QEMU/TCG · 2 sanal CPU/std VGA · **120 saniye yerleşme + 5 saniye aralıklı 6 örnek**, `MemTotal − MemAvailable`. Rehber/Rıfkı/Mağaza/Haber/compositor kapalı; 512/1024 MiB’de OOM yokluğu ve kullanılabilir RAM payı zorunlu. Fiziksel PC/Pi/telefon veya gerçek GNOME/Plasma için ölçüm değildir. **512 MiB boşta açılış, canlı kurucu veya modern tarayıcı konforu demek değildir.** [2.1 yöntem ve ham kanıt →](docs/releases/v2.1.md)
 
 <details>
-<summary>Tarihsel 1.2 ölçümleri — 2.0 sayıları değildir</summary>
+<summary>Tarihsel 1.2 ölçümleri — 2.1 sayıları değildir</summary>
 
 **Yayımlanmış v1.2**, `dc92fe9` ISO içeriğinden hazırlanan özel test diskinde gerçek **tam Xfce oturumu** ile ölçüldü; eski sürüm sayıları kullanılmaz.
 
@@ -193,7 +194,7 @@ Siyah ekranda **güvenli görüntü**, az bellekte **düşük bellek** açılı�
 
 Zero–5 ailesi için ayrı `armhf` / `arm64` SD/USB imajı akışı bulunur. PC ISO’su Pi’ye yazılmaz; Pi’de ilk açılışta kişisel hesap oluşturulur, ortak canlı parola veya parolasız sudo yoktur.
 
-**Güncel Pi indirmeleri [2.0 Akıncı · ARM düzeltmesi 2](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v2.0-arm2) yayınına aittir; portlar deneyseldir.** ARM1176/Cortex-A53 kullanıcı-QEMU + host Xvfb’de 75 kaynak/varlık hash’i, normal kullanıcı tam Xfce, gerçek GTK3 açık/koyu tema ve paketlenmiş duvar kâğıdı/piksel işlemleri, native Haber ve armhf NetSurf yerel sayfası geçti. Fiziksel Pi açılışı/LightDM/PAM/GPU/performance doğrulaması değildir; **Zero hesap sonrası siyahlık bildirimi açıktır**. Resmî Pi OS/pi-gen kaynak/ABI/paket/varlık kapıları ve kaynak kilidi korunur; sonraki portlar için kanıtlar saklanır. [Mimari karşılaştırma ve portlama verisi →](docs/ARM-MIMARI-VE-PORTLAMA.md) · [Pi rehberi →](raspberrypi/README.md)
+**Güncel Pi indirmeleri [2.1 Akıncı](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v2.1) tam yayınına aittir; portlar deneyseldir.** ARM1176/Cortex-A53 kullanıcı-QEMU + host Xvfb’de 77 kaynak/varlık hash’i, normal kullanıcı tam Xfce, gerçek Türkçe Xfconf/açık-koyu GTK3/duvar kâğıdı pikselleri geçti. Fiziksel Pi açılışı/LightDM/PAM/GPU/performans doğrulaması değildir; **Zero hesap sonrası siyahlık bildirimi açıktır**. [Mimari karşılaştırma →](docs/ARM-MIMARI-VE-PORTLAMA.md) · [Pi rehberi →](raspberrypi/README.md)
 
 ## Yeni bir sayfa, yeni bir ana sürüm
 
@@ -206,7 +207,9 @@ v1.2    ·  23 yeni işlev / modern arayüz — PC + Pi yayımlandı
    ↓
 v2.0    ·  Akıncı — PC + Pi + native launcher APK / OğuzKöprü
    ├─ v2.0-arm1 · önceki Pi duvar kâğıdı onarımı (arşiv)
-   └─ v2.0-arm2 · güncel Türkçe tema/dizi onarımı, ürün yine 2.0
+   └─ v2.0-arm2 · tarihsel Türkçe tema/dizi onarımı, ürün yine 2.0
+   ↓
+v2.1    ·  Akıncı — güncel tam yayın / OğuzKöprü 2 / dört yeni imaj + APK
    ↓
 v3.0    ·  Sonraki ana yayın
 ```
@@ -232,8 +235,9 @@ Tam ISO derlemesi root, ağ ve yeterli disk alanı gerektirir. Hazırlık adıml
 | [Web sitesi ve ücretsiz görünürlük](docs/WEB-VE-GORUNURLUK.md) | GitHub Pages, sayfa/SEO altyapısı, Search Console adımları ve ücretsiz tanıtım planı. |
 | [Teknik rehber](docs/TEKNIK-REHBER.md) | Derleme, kurulum güvenliği, eski sürücüler, Rıfkı ve geliştirici testleri. |
 | [Masaüstü ve bakım](docs/MASAUSTU-VE-BAKIM.md) | Mağaza, güncelleyici, tarzlar, kültür araçları ve depo güveni. |
-| [2.0 Akıncı indirme ve test kanıtı](docs/releases/v2.0.md) | Aynı kaynaklı dört imaj + native APK/web, onaylı bağlantı, düşük RAM/ABI ve 26 dosyalı yayın denetimi. |
-| [Güncel ARM düzeltmesi 2](docs/releases/v2.0-arm2.md) | Türkçe Xfconf dizi/tema hatası, gerçek tipli yedek/geri alma ve ayrı 11 dosyalı denetim. |
+| [2.1 Akıncı indirme ve test kanıtı](docs/releases/v2.1.md) | Aynı kaynaklı dört yeni imaj + APK, kodsuz cihaz seçimi ve bağımsız 26 dosya/dört imaj denetimi. |
+| [Tarihsel 2.0 Akıncı indirme ve test kanıtı](docs/releases/v2.0.md) | Aynı kaynaklı dört imaj + native APK/web, onaylı bağlantı, düşük RAM/ABI ve 26 dosyalı yayın denetimi. |
+| [Tarihsel ARM düzeltmesi 2](docs/releases/v2.0-arm2.md) | Türkçe Xfconf dizi/tema hatası, gerçek tipli yedek/geri alma ve ayrı 11 dosyalı denetim. |
 | [Tarihsel ARM düzeltmesi 1](docs/releases/v2.0-arm1.md) | Önceki duvar kâğıdı onarımı; bu Türkçe dizi düzeltmesini içermez, dosyaları korunur. |
 | [Mobil kurulum ve geçmiş](mobile/INSTALL.md) | Debug APK, gerçek emülatör kabulü ve açık fiziksel SIM/ROM/AI sınırları. |
 | [Tarihsel 1.2](docs/releases/v1.2.md) | Önceki dört imaj, 23 işlev ve değişmeyen yayın kanıtı. |
@@ -247,4 +251,4 @@ Bir sorun bildirirken cihaz modelini, ISO mimarisini/sürümünü ve kişisel bi
 
 <sub>OğuzDows PC tabanı amd64 için Debian trixie, i386 için Debian bookworm’dur. Xfce, Calamares, GNOME Software, Flatpak ve diğer üçüncü taraf bileşenlerin köken, telif ve lisans bilgileri korunur. Ürün kimliği, bu bilgileri gizlemek anlamına gelmez.</sub>
 
-<p align="center"><b>Biraz Anadolu. Biraz merak. Bolca emek.</b><br><sub>OğuzDows 2.0 · Akıncı</sub></p>
+<p align="center"><b>Biraz Anadolu. Biraz merak. Bolca emek.</b><br><sub>OğuzDows 2.1 · Akıncı</sub></p>
