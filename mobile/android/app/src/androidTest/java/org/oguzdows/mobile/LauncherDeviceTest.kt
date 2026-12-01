@@ -85,6 +85,14 @@ class LauncherDeviceTest {
         }
         node(panelTag)
     }
+    private fun openNativeEditor(label: String) {
+        repeat(3) {
+            try { desc(label).click() } catch (_: StaleObjectException) { }
+            if (DeviceDiagnostics.find(device, By.text("Öne al"), 3000) != null) return
+            SystemClock.sleep(200)
+        }
+        DeviceDiagnostics.find(device, By.text("Öne al"), 10000) ?: DeviceDiagnostics.missing(device, "Öne al")
+    }
     private fun pins():List<String> {
         val out=AtomicReference<List<String>>()
         scenario.onActivity{out.set(it.model.ui.value.pins)}
@@ -143,7 +151,7 @@ class LauncherDeviceTest {
         desc("Uygulamayı sabitle: OğuzDows test paketi").click()
         waitFor("pin is in native layout"){pins().any{it.contains("org.oguzdows.fixture")}}
         val key=pins().first{it.contains("org.oguzdows.fixture")}
-        desc("Kısayolu düzenle: OğuzDows test paketi").click()
+        openNativeEditor("Kısayolu düzenle: OğuzDows test paketi")
         device.wait(Until.findObject(By.text("Öne al")),10000)!!.click()
         waitFor("move changed order"){pins().indexOf(key)==11}
         val expected=pins()
