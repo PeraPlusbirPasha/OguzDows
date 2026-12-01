@@ -200,9 +200,11 @@ class NativeIslandContracts(unittest.TestCase):
         self.assertIn('GDK_WINDOW_TYPE_HINT_DESKTOP', desktop)
         self.assertIn('wnck_window_is_fullscreen', desktop)
         # Popover controls report actual root-space hit areas through their
-        # own toplevel, not an anchor window guessed from widget ancestry.
+        # own toplevel and after GTK has allocated the child buttons.
         self.assertIn('gtk_widget_get_toplevel(buttons[i])', desktop)
         self.assertIn('gtk_widget_translate_coordinates(buttons[i], toplevel', desktop)
+        self.assertIn('g_idle_add(publish_controls_later', desktop)
+        self.assertIn('"size-allocate", G_CALLBACK(controls_allocated)', desktop)
         self.assertNotIn('weather', (ROOT / 'native/mac-media.c').read_text())
 
     def test_mpris_and_menus_are_real_event_driven_and_bounded(self):

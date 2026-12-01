@@ -184,6 +184,21 @@ static void publish_controls(GtkWidget *widget, gpointer pointer) {
     XChangeProperty(display, GDK_WINDOW_XID(window), XInternAtom(display, "_OGUZDOWS_ISLAND_CONTROL_BOUNDS", False),
         XA_CARDINAL, 32, PropModeReplace, (unsigned char *)bounds, 12);
 }
+static gboolean publish_controls_later(gpointer pointer) {
+    Desktop *desktop = pointer;
+    if (!desktop->closing && desktop->popover && gtk_widget_get_mapped(desktop->popover))
+        publish_controls(desktop->popover, desktop);
+    return G_SOURCE_REMOVE;
+}
+static void controls_mapped(GtkWidget *widget, gpointer pointer) {
+    (void)widget;
+    /* GtkPopover's map signal can precede the child allocation. Publish again
+     * after this layout pass so external hit testing never sees 1×1 buttons. */
+    g_idle_add(publish_controls_later, pointer);
+}
+static void controls_allocated(GtkWidget *widget, GtkAllocation *allocation, gpointer pointer) {
+    (void)allocation; publish_controls(widget, pointer);
+}
 static void toggle_popover(GtkButton *button, gpointer pointer) {
     (void)button; Desktop *desktop = pointer;
     if (gtk_widget_get_visible(desktop->popover)) gtk_popover_popdown(GTK_POPOVER(desktop->popover));
@@ -287,7 +302,8 @@ static void make_windows(Desktop *desktop) {
     gtk_container_add(GTK_CONTAINER(desktop->popover), body); gtk_widget_show_all(body);
     gtk_widget_set_no_show_all(desktop->popover, TRUE);
     g_signal_connect(desktop->popover, "destroy", G_CALLBACK(destroyed), desktop);
-    g_signal_connect(desktop->popover, "map", G_CALLBACK(publish_controls), desktop);
+    g_signal_connect(desktop->popover, "map", G_CALLBACK(controls_mapped), desktop);
+    g_signal_connect_after(desktop->popover, "size-allocate", G_CALLBACK(controls_allocated), desktop);
     g_signal_connect(desktop->island, "destroy", G_CALLBACK(destroyed), desktop);
     g_signal_connect(desktop->button, "clicked", G_CALLBACK(toggle_popover), desktop);
     desktop->cards = gtk_application_window_new(desktop->app); style_window(desktop->cards, "oguzdows-desktop-cards");
