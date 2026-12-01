@@ -133,8 +133,11 @@ class AcceptanceRulesTests(unittest.TestCase):
         self.assertTrue(observed['ready'])
         self.assertEqual(observed['default_sms_subscription_setting'], 1)
         self.assertEqual(observed['active_default_network'], 100)
-        for sim, sms, route in (('NOT_READY', '1', network), ('LOADED', '-1', network),
-                                ('LOADED', 'null', network), ('LOADED', '2147483648', network),
+        # Android 15 can omit the legacy settings mirror while the actual
+        # SubscriptionManager API has a valid default. Do not treat that
+        # implementation detail as a reason to write/fabricate a SIM line.
+        self.assertTrue(snapshot('LOADED', 'null', network)['ready'])
+        for sim, sms, route in (('NOT_READY', '1', network),
                                 ('LOADED', '1', 'Active default network: none'),
                                 ('LOADED', '1', 'NetworkRequest capabilities INTERNET')):
             with self.subTest(sim=sim, sms=sms, network=route):
@@ -144,6 +147,12 @@ class AcceptanceRulesTests(unittest.TestCase):
         self.assertIn("'settings', 'get', 'global', 'multi_sim_sms'", harness)
         self.assertNotIn("'settings', 'put', 'global', 'multi_sim_sms'", harness)
         self.assertNotIn('setDefaultSmsSub', harness)
+        # The emulator can only pass the actual radio gate when the product
+        # validates SubscriptionManager and receives the virtual modem callback.
+        native = (ROOT / 'mobile/android/app/src/main/java/org/oguzdows/mobile/SmsController.java').read_text()
+        self.assertIn('SubscriptionManager.isValidSubscriptionId(subscription)', native)
+        self.assertLess(harness.index("run_test('outgoingSmsWaitsForActualSentCallback')"),
+                        harness.index("run_test('', klass='LauncherDeviceTest'"))
 
     def test_anr_attribution_never_uses_the_first_stock_or_a_different_process_trace(self):
         from android_diagnostics import anr_threads
