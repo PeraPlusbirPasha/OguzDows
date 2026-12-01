@@ -306,7 +306,10 @@ static void make_windows(Desktop *desktop) {
     gtk_container_add(GTK_CONTAINER(desktop->island), desktop->button);
     g_signal_connect(desktop->wave, "draw", G_CALLBACK(draw_wave), desktop);
     desktop->popover = gtk_popover_new(desktop->button); gtk_popover_set_position(GTK_POPOVER(desktop->popover), GTK_POS_BOTTOM);
-    gtk_popover_set_modal(GTK_POPOVER(desktop->popover), FALSE);
+    /* The popover needs its own pointer event target for media controls.
+     * Modal here means GTK routes clicks inside the popup; an outside click
+     * dismisses it, rather than letting its buttons fall through to the island. */
+    gtk_popover_set_modal(GTK_POPOVER(desktop->popover), TRUE);
     GtkWidget *body = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8); gtk_container_set_border_width(GTK_CONTAINER(body), 16);
     desktop->track = label("Müzik adası", "island-track"); desktop->artist = label("Oynatıcı bekleniyor", "card-muted");
     for (guint i = 0; i < 2; i++) {

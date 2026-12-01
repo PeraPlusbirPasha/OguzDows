@@ -209,6 +209,7 @@ class NativeIslandContracts(unittest.TestCase):
         self.assertIn('"size-allocate", G_CALLBACK(controls_allocated)', desktop)
         self.assertIn('"unmap", G_CALLBACK(controls_unmapped)', desktop)
         self.assertIn('gtk_widget_show_all(desktop->popover)', desktop)
+        self.assertIn('gtk_popover_set_modal(GTK_POPOVER(desktop->popover), TRUE)', desktop)
         smoke = (ROOT / 'tests/smoke-mac-desktop.py').read_text()
         self.assertIn('GtkPopover windowlessly on the island', smoke)
         self.assertIn("controls[8] + controls[10] // 2", smoke)
