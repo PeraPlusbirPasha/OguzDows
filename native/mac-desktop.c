@@ -160,6 +160,15 @@ static GtkWidget *media_button(Desktop *desktop, const gchar *icon, const gchar 
     g_object_set_data_full(G_OBJECT(button), "mpris-method", g_strdup(method), g_free);
     g_signal_connect(button, "clicked", G_CALLBACK(control), desktop); return button;
 }
+static gboolean allocation_offset(GtkWidget *child, GtkWidget *ancestor, gint *x, gint *y) {
+    gint offset_x = 0, offset_y = 0;
+    while (child && child != ancestor) {
+        GtkAllocation allocation = {0}; gtk_widget_get_allocation(child, &allocation);
+        offset_x += allocation.x; offset_y += allocation.y; child = gtk_widget_get_parent(child);
+    }
+    if (child != ancestor) return FALSE;
+    *x = offset_x; *y = offset_y; return TRUE;
+}
 static void publish_controls(GtkWidget *widget, gpointer pointer) {
     (void)widget; Desktop *desktop = pointer;
     if (desktop->closing || !desktop->island) return;
@@ -168,13 +177,13 @@ static void publish_controls(GtkWidget *widget, gpointer pointer) {
     GtkWidget *buttons[] = {desktop->previous, desktop->toggle, desktop->next};
     unsigned long bounds[12] = {0};
     for (guint i = 0; i < G_N_ELEMENTS(buttons); i++) {
-        /* A GtkPopover can use a distinct surface from its anchor. Translate
-         * to the popover and add that surface's root origin: the island's
-         * toplevel origin would incorrectly point at the thin top capsule. */
+        /* GtkPopover can be windowless and shares the island surface. GTK's
+         * generic cross-widget translation then omits vertical allocations.
+         * Sum actual child allocations through its own parent chain instead. */
         GdkWindow *native = desktop->popover ? gtk_widget_get_window(desktop->popover) : NULL;
         GdkWindow *island_native = gtk_widget_get_window(desktop->island);
         GtkAllocation allocation = {0}; gint x = 0, y = 0, root_x = 0, root_y = 0;
-        if (!native || !gtk_widget_translate_coordinates(buttons[i], desktop->popover, 0, 0, &x, &y)) continue;
+        if (!native || !allocation_offset(buttons[i], desktop->popover, &x, &y)) continue;
         gdk_window_get_origin(native, &root_x, &root_y);
         /* Windowless GTK3 popovers share the island GdkWindow; their widget
          * allocation then supplies the otherwise missing surface offset. */

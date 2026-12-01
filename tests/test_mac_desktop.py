@@ -202,7 +202,8 @@ class NativeIslandContracts(unittest.TestCase):
         # Popover controls report actual root-space hit areas through the
         # popover surface itself and after GTK has allocated the child buttons.
         self.assertIn('gtk_widget_get_window(desktop->popover)', desktop)
-        self.assertIn('gtk_widget_translate_coordinates(buttons[i], desktop->popover', desktop)
+        self.assertIn('allocation_offset(buttons[i], desktop->popover, &x, &y)', desktop)
+        self.assertIn('gtk_widget_get_parent(child)', desktop)
         self.assertIn('gtk_widget_get_allocation(desktop->popover, &allocation)', desktop)
         self.assertIn('g_idle_add(publish_controls_later', desktop)
         self.assertIn('"size-allocate", G_CALLBACK(controls_allocated)', desktop)
