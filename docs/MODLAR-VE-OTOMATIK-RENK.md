@@ -5,6 +5,10 @@ Mevcut GTK3/C uygulamalar, Xfwm, Xfconf, kişisel sabitlemeler, yedekler ve
 tek kompozitör koruması korunur. Yeni shell, Electron, Plank veya sürekli
 Python çizim / renk tarama servisi yoktur.
 
+Yeni kaynak dalındaki etkin uygulama menüsü, Hızlı Arama, Denetim Merkezi ve
+Dock yerleri için [mac görünümü / WacOS incelemesi](MAC-GORUNUM-VE-WACOS.md).
+Bunlar yayımlanmış 2.1 imajlarına sonradan eklenmiş gibi sunulmaz.
+
 ## Neden önceki görünüm benziyordu?
 
 1. Windows profili de üst panel + küçük alt iskele kullanıyordu. Artık **tek
@@ -105,12 +109,12 @@ done
 sudo cp -a "$stage/usr/." /usr/
 
 # Ürünün runtime modülleri ve kendi temaları. Kişisel ~/.config'a yazılmaz.
-sudo install -m 644 system/usr/lib/oguzdows/{accent,profiles,desktop_preferences,desktop_material,desktop_state,desktop_center,desktop_ui,wallpapers,ui_theme,welcome}.py /usr/lib/oguzdows/
+sudo install -m 644 system/usr/lib/oguzdows/{accent,profiles,desktop_preferences,desktop_material,desktop_state,desktop_center,desktop_ui,desktop_shortcuts,wallpapers,ui_theme,welcome}.py /usr/lib/oguzdows/
 sudo install -m 644 scripts/render-assets.py /usr/lib/oguzdows/render-assets.py
 sudo install -m 755 system/usr/local/bin/oguzdows-accent /usr/local/bin/
-sudo install -m 644 system/usr/share/xfce4/panel/plugins/oguzdows-tasks.desktop /usr/share/xfce4/panel/plugins/
+sudo install -m 644 system/usr/share/xfce4/panel/plugins/oguzdows-*.desktop /usr/share/xfce4/panel/plugins/
 sudo cp -a system/usr/share/themes/. /usr/share/themes/
-sudo install -m 644 system/usr/share/oguzdows/ui/{window-geometry,modern}.css /usr/share/oguzdows/ui/
+sudo install -m 644 system/usr/share/oguzdows/ui/{window-geometry,modern,shell,mac-shell}.css /usr/share/oguzdows/ui/
 sudo install -m 644 system/usr/share/oguzdows/picom.conf /usr/share/oguzdows/
 sudo cp -a system/usr/share/oguzdows/compositor/. /usr/share/oguzdows/compositor/
 sudo install -m 755 system/usr/lib/oguzdows/session.sh /usr/lib/oguzdows/session.sh

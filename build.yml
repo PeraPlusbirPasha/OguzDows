@@ -87,7 +87,7 @@ jobs:
       - name: Yerel görev çubuğu / Dock ve otomatik renk izleyicisini derle
         run: |
           python3 scripts/ci-run.py --title 'Native Xfce module and observer ABI' -- sh scripts/build-panel.sh /
-          cp system/usr/share/xfce4/panel/plugins/oguzdows-tasks.desktop /usr/share/xfce4/panel/plugins/
+          cp system/usr/share/xfce4/panel/plugins/oguzdows-*.desktop /usr/share/xfce4/panel/plugins/
           mkdir -p /usr/lib/oguzdows
           cp system/usr/lib/oguzdows/*.py /usr/lib/oguzdows/
           cp scripts/render-assets.py /usr/lib/oguzdows/render-assets.py

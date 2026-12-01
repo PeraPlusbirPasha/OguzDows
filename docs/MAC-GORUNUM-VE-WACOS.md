@@ -1,0 +1,128 @@
+# macOS esintili görünüm · yerel arama ve denetim merkezi
+
+> **Kaynak geliştirmesidir; yayımlanmış 2.1 ISO/Pi imajlarının güncellendiği anlamına gelmez.**
+> Windows veya macOS kurulmaz. OğuzDows’un Xfce/X11 düzeni geliştirilir.
+> PC amd64/i386 ve Pi armhf/arm64 aynı kaynaklardan kendi hedef ABI’lerinde derler.
+> Android APK, Pi önyükleme/HDMI ayarları ve mevcut indirme dosyaları değiştirilmez.
+
+## WacOS incelemesi ve lisans kararı
+
+İncelenen depo: [renzyxx/WacOS](https://github.com/renzyxx/WacOS),
+referans commit: `db39716a4f381cc67bd7ed52d3bf644dff9f9b7f`.
+README, dosya yapısı, lisans ve yayımladığı masaüstü/denetim merkezi/arama/dosya yöneticisi
+örnekleri tasarım değerlendirmesi için incelendi.
+
+- WacOS, Windows 11 üzerinde Win32/Direct2D/DirectComposition kullanan bir masaüstü
+  kabuğu; Linux/Xfce bileşeni veya kurulabilir bir macOS değildir.
+- Bu commit’in [lisansı](https://github.com/renzyxx/WacOS/blob/db39716a4f381cc67bd7ed52d3bf644dff9f9b7f/LICENSE)
+  **source-available**: başka projede kod, algoritma, shader, varlık veya ayar
+  uyarlaması/kopyası ve yeniden dağıtımı için yazarın önceden yazılı iznini istiyor.
+- **WacOS kodu/ikilisi, C++ parçaları, shader’ları, ikonları, fontları, sesleri,
+  duvar kâğıtları ve ekran görüntüleri OğuzDows’a alınmadı.** Windows DLL/hook,
+  registry, otomatik güncelleyici veya kurucu betiği çalıştırılmadı.
+- İnceleme önbelleği ürün değildir. Aşağıdaki uygulama mevcut OğuzDows kodu ile
+  GTK3/GIO/Xfce/Wnck API’leri kullanılarak bağımsız yazılmıştır. WacOS portu,
+  resmî ortaklık veya Apple ürünü olarak sunulmaz.
+
+Beğenilen ilkeler: ince üst şerit, içerik genişliğinde Dock, dengeli yuvarlak
+cam yüzeyler, hızlı klavye araması ve toplu denetimler. WacOS’un kendisini
+paketlemek için ayrıca yazılı izin ve gerçek bir Linux portu gerekir.
+
+## Neler değişti?
+
+| Bileşen | Gerçek davranış |
+| --- | --- |
+| Üst menü | OğuzDows uygulama menüsü ve Yerler korunur. Etkin uygulamanın adı Wnck olayıyla değişir; adına tıklamak o pencerenin yerel küçült/büyüt/çalışma alanı/kapat menüsünü açar. Uydurma Dosya/Düzen menüleri yoktur. |
+| Hızlı Arama | Üstteki arama simgesi veya `oguzdows-hub --search`. Kurulu, görünür `GAppInfo` uygulamaları ve izin listeli yerel ayarlar. Türkçe karakter, çok sözcüklü sorgu, Tümü/Uygulamalar/Ayarlar filtresi, yön tuşları, Enter ve Esc. |
+| Denetim Merkezi | Üstteki denetim simgesi veya `oguzdows-hub --controls`. Ağ, ses, ekran, görünüm, güç, bildirim, kilit ve sistem araçlarına gerçek bağlantılar. NetworkManager/UPower varsa yerel D-Bus durumunu okur. |
+| Ses sürgüsü | `pactl` ile mevcut varsayılan çıkışın gerçek yüzdesi okunursa açılır. Fare/klavye bırakıldığında 0–100 arası değer uygulanır; aygıt/hizmet yoksa devre dışıdır. Sahte Bluetooth/Wi-Fi/ekran parlaklığı anahtarı gösterilmez. |
+| Dock | Mevcut sabitlemeler, çalışan uygulama noktaları, gruplama ve 150ms büyüme korunur. Ayırıcıdan sonra kullanıcının XDG İndirilenler klasörü ve Çöp eklenir. Bunlar yalnız açar; çöp boşaltma/silme/dosya tarama yoktur. Genişlik monitöre sınırlandırılır. |
+| Dosya yöneticisi | Gerçek Thunar’ın birleşik araç çubuğu/yan bölümü temalanır; dosya listesi ve yazı alanları opak kalır. Finder klonu veya yeni dosya sistemi katmanı yoktur. |
+| Pencere düğmeleri | Mevcut sol trafik ışıkları ve gerçek Xfwm/GTK pencere davranışı korunur. Uygulamaların sürecine kod enjekte edilmez. |
+
+**Global uygulama menüsü, Genie animasyonu, Dynamic Island, Siri, Stage Manager,
+Apple simgeleri veya canlı kırılma/kromatik ayrışma shader’ı eklendiği iddia edilmez.**
+Cam hissi özgün renk/kenar/ışık dengesi ve destekli sistemde mevcut Picom blur’udur.
+
+## Kullanım
+
+Bu kaynak sürümü **kurulmuş/derlenmiş** bir OğuzDows’un açık Xfce/X11 oturumunda,
+normal kullanıcı olarak:
+
+```sh
+# Paneli yenilemek açık kullanıcı tercihidir; açık uygulamaları kapatmaz.
+oguzdows-desktop --profile mac --refresh-panels
+
+oguzdows-hub --search
+oguzdows-hub --controls
+
+# Yalnız uygun GPU/bütçede, açık onayla gerçek blur.
+oguzdows-desktop --apply --effects aero --blur --motion smooth
+
+# Hafif / statik görünüm.
+oguzdows-desktop --apply --effects off --no-blur --motion reduced
+
+# Önceki yedekli kişisel düzeni geri al.
+oguzdows-desktop --restore
+```
+
+GUI: **Masaüstü Merkezi → Görünüm → macOS esintisi · Xfce** seçip uygulayın.
+“Düzen değişirse paneli şimdi yenile” kutusu işaretlenmezse panel sonraki girişte
+yüklenir. Eski mac düzeni seçili olsa da aynı ekrandan uygulama, yeni bileşenleri
+yedekli işlemle ekler. Sonradan verilen yenileme onayı paneli yükler.
+
+Xfce oturum açılışında, **yalnız boşsa** `Super+Boşluk` aramaya,
+`Super+virgül` denetim merkezine atanır. Kişisel atamalar değiştirilmez; çakışıyorsa
+üst panel düğmelerini/komutları kullanın veya kendi klavye düzenleyicinizden atayın.
+Tema seçmek kısayol kanalını yeniden yazmaz.
+
+Mevcut kurulumda geliştirici yükseltme adımları:
+[Modlar ve otomatik renk](MODLAR-VE-OTOMATIK-RENK.md#kaynaktan-mevcut-oğuzdowsa-kurulum).
+İndirilen eski imaja yalnız bu komutları yazmak yeni ikilileri kurmaz.
+
+## Kaynak, gizlilik ve geri alma sınırları
+
+- Yeni panel eklentisi yerel C’dir. Etkin pencere değişimini dinler; boşta
+  Python çizicisi, HTTP, dosya indeksi, zamanlayıcılı pencere/süreç taraması yoktur.
+- Arama/denetim yüzeyleri mevcut tek `GApplication` altında istek üzerine açılır;
+  aynı komut açık yüzeyi kapatır. Esc veya başka pencereye odaklanma kapatır;
+  son pencere kapanınca uygulama çıkar. Gizli kalıcı arama servisi bırakılmaz.
+- Arama en fazla 4096 yerel metadata kaydı ve 24 görünür sonuç kullanır.
+  Sorgu bir shell komutu, URL veya uzaktan arama olarak yorumlanmaz.
+  Kullanıcının dosyaları/panosu okunmaz, arama geçmişi yazılmaz.
+- Durum bilgisi sistem veri yolundan asenkron gelir; hizmetler zorla başlatılmaz.
+  Ses alt süreci zaman aşımına sahiptir ve pencere kapanınca iptal edilir.
+  Başlat/arama/denetimler arası geçişte eski asenkron yanıtlar yeni ağacı güncellemez.
+- Gerçek blur yalnız mevcut **bütçe + GPU + açık kullanıcı tercihi + sahipliği
+  doğrulanmış Picom** kapısından geçer. 2GiB ve altı/mini/light/nomodeset/bilinmeyen
+  GPU statik kalır. Kompozitör yoksa opak, kare güvenli yüzey kullanılır.
+- Yeni `97/98` eklenti yuvaları kişisel kullanımdaysa, eski `layout-v2` sahiplik
+  kaydı bulunsa bile **uygulama yazmadan reddedilir**. Diğer profil seçimleri
+  yabancı yuvaları korur. Yeni `mac-shell-v1` sahipliği ayrı izlenir.
+- İlk değişiklik yedeği ve sürümlü renk temaları silinmez. Hata durumunda tipli
+  anahtarlar/roller/panel dizileri geri alınır. Masaüstü seçimi fotoğrafları,
+  diğer oturumları, kullanıcı sabitlemelerini veya kurulu uygulamaları değiştirmez.
+
+## Doğrulama zinciri
+
+- `tests/test_mac_shell.py`: profil kapsamı, eski kurulum/yeni yuva çakışması,
+  geri alma/hata, kişisel kısayollar, yerel kaynak ve donanım kapısı sözleşmeleri.
+- `scripts/build-desktop.sh hub` ve `scripts/build-panel.sh`: hedef ABI’de
+  `-Wall -Wextra -Werror` ile C/GTK derlemesi; girişte derleyici çalışmaz.
+- `tests/smoke-desktop.py`: gerçek GTK’de 1024×768 ve 360×800 arama/denetim
+  yüzeyleri, CSS parser, Türkçe arama/filtre, boş sonuç ve ekran sınırı.
+  Bu smoke’ta durum hizmetleri özellikle kapalıdır, ses aygıtına dokunulmaz.
+- `tests/smoke-desktop-polish.py`: özel normal kullanıcı/Xvfb’de gerçek
+  Başlat ↔ Arama ↔ Denetim geçişi, Esc, gerçek `Super+Boşluk` ve tek kullanımlık
+  `.desktop` fixture’ının `GAppInfo` ile açılması; gerçek Thunar mac teması.
+- `tests/smoke-profiles.py`: gerçek Xfce’de yeni modülün iki rolü, üç çözünürlük,
+  altı düzen, geometri, açık uygulama ve tipli geri alma.
+- PC ISO denetimi iki panel kütüphanesinin hedef ELF ABI’sini ve yeni kaynak
+  içeriğini kontrol eder. Pi feature contract yeni kaynak/tema/başlatıcıları
+  zorunlu kılar. Mevcut hedef derleme tarifleri ortak kaynakları taşır.
+
+Test kaynaklarının eklenmesi tek başına testlerin geçtiği kanıt değildir.
+CI sonucu kaynak commit’iyle ayrıca değerlendirilir. Xvfb/yazılım GPU’su testleri
+**fiziksel Pi HDMI’sı, gerçek GPU akıcılığı, pil tüketimi, fiziksel ses aygıtı veya
+performans ölçümü değildir**. Önceki sürümlerin kanıtları yeni kod için yeniden
+etiketlenmez; mevcut yayın varlıkları korunur.

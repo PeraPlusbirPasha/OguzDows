@@ -66,6 +66,13 @@ def child(directory, binaries, appearance):
             assert image.width >= data['window_width'] and image.height >= data['window_height']
             data['surface_including_csd_shadow'] = list(image.size)
         report[target] = data
+    for mode in ('search', 'controls'):
+        subprocess.run([str(binaries / 'hub-test'), '--smoke-' + mode, str(directory)],
+                       check=True, timeout=20, env={**os.environ, 'G_DEBUG': 'fatal-warnings'})
+        data = json.loads((directory / ('mac-' + mode + '.json')).read_text())
+        assert data['native'] is True and data['services_disabled_in_this_test'] is True
+        assert data['window_width'] <= screen.get_width() and data['window_height'] <= screen.get_height(), data
+        report['mac-' + mode] = data
     # Gerçek bellek GSettings arka ucu: başka uzantı üyelikleri korunur.
     shell = Gio.Settings.new('org.gnome.shell')
     shell.set_strv('enabled-extensions', ['another-extension@example.test'])
@@ -192,7 +199,8 @@ def main():
         try:
             subprocess.run(command, env=env, check=True, timeout=90)
         finally:
-            for name in ('desktop-native.json', 'monitor.json', 'hub.json', 'monitor.png', 'hub.png', 'preferences.png'):
+            for name in ('desktop-native.json', 'monitor.json', 'hub.json', 'monitor.png', 'hub.png', 'preferences.png',
+                         'mac-search.json', 'mac-search.png', 'mac-controls.json', 'mac-controls.png'):
                 source = directory / name
                 if source.is_file(): shutil.copy2(source, output / name)
 

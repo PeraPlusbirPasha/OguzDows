@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install missing / stock screenshot bindings once; keep personal commands.
+"""Install missing / stock screenshot and quick-surface bindings; keep personal commands.
 
 Invoked by Xfce session startup, never by an appearance change. A user's
 Flameshot/other binding always wins. No reset of the keyboard channel.
@@ -14,6 +14,8 @@ BINDINGS = {'Print': ('fullscreen', ('xfce4-screenshooter', 'xfce4-screenshooter
             '<Shift>Print': ('region', ('xfce4-screenshooter -r',)),
             '<Alt>Print': ('window', ('xfce4-screenshooter -w',)),
             '<Shift><Super>s': ('region', ())}
+QUICK_BINDINGS = {'<Super>space': ('/usr/local/bin/oguzdows-hub --search', ()),
+                  '<Super>comma': ('/usr/local/bin/oguzdows-hub --controls', ())}
 
 
 def execute(argv):
@@ -23,10 +25,11 @@ def execute(argv):
 
 def install(run=execute):
     changed, preserved = [], []
-    for key, (mode, stock) in BINDINGS.items():
+    targets = {key: ('/usr/local/bin/oguzdows-screenshot --' + mode, stock)
+               for key, (mode, stock) in BINDINGS.items()}
+    for key, (target, stock) in {**targets, **QUICK_BINDINGS}.items():
         base = ['xfconf-query', '-c', 'xfce4-keyboard-shortcuts', '-p', '/commands/custom/' + key]
         found = run(base)
-        target = '/usr/local/bin/oguzdows-screenshot --' + mode
         current = found.stdout.strip() if found.returncode == 0 else None
         if current == target:
             continue
@@ -35,7 +38,7 @@ def install(run=execute):
             continue
         argv = [*base, *(['-n'] if current is None else []), '-t', 'string', '-s', target]
         if run(argv).returncode or run(base).stdout.strip() != target:
-            raise RuntimeError('Ekran yakalama kısayolu yazılamadı: ' + key)
+            raise RuntimeError('Yerel kısayol yazılamadı: ' + key)
         changed.append(key)
     return {'changed': changed, 'personal_bindings_preserved': preserved}
 

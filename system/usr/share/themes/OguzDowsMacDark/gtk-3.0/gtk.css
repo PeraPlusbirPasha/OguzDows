@@ -22,3 +22,5 @@ headerbar { min-height: 30px; padding: 3px 8px; border-bottom-width: 1px; }
 headerbar button.titlebutton, headerbar button.titlebutton:backdrop { min-width: 12px; min-height: 12px; padding: 0; margin: 0 4px; border-radius: 50%; border-width: 1px; }
 headerbar button.titlebutton image { -gtk-icon-transform: scale(.65); }
 .xfce4-panel.background { border-bottom: 1px solid alpha(@theme_fg_color, .18); }
+
+@import url("../../../oguzdows/ui/mac-shell.css");

@@ -25,12 +25,13 @@ PROFILES = {
     'gnome': {'name': 'Ubuntu / GNOME esintisi · Xfce', 'description': 'Ubuntu esintili sol iskele, üst durum çubuğu ve sıcak vurgular.', 'position': 9, 'size': 32, 'layout': 'O|HMC', 'appearance': 'light'},
     'xfce': {'name': 'Klasik Xfce', 'description': 'İnce üst panel, metinli görevler; en sade yerleşim.', 'position': 9, 'size': 30, 'layout': 'O|HMC', 'appearance': 'light'},
     'windows11': {'name': 'Windows 11 esintisi · Xfce', 'description': 'Tek alt buzlu görev çubuğu; ekran merkezinde uygulamalar, sağda tepsi ve tarih/saat. Windows çalıştırmaz.', 'position': 10, 'size': 56, 'layout': 'O|HMC', 'appearance': 'light'},
-    'mac': {'name': 'macOS esintisi · Xfce', 'description': 'İnce üst uygulama / yerler menüsü + bağımsız büyüyen alt Dock; sol trafik ışıkları.', 'position': 9, 'size': 28, 'layout': 'CHM|', 'appearance': 'light'},
+    'mac': {'name': 'macOS esintisi · Xfce', 'description': 'Cam esintili üst menü, etkin uygulama, Hızlı Arama ve Denetim Merkezi; altta büyüyen Dock, İndirilenler / Çöp ve sol trafik ışıkları.', 'position': 9, 'size': 30, 'layout': 'CHM|', 'appearance': 'light'},
 }
 APPEARANCES = {'light': 'Açık', 'dark': 'Koyu'}
 EFFECTS = {'off': 'Efektsiz · en hafif', 'glass': 'Hafif cam · isteğe bağlı',
            'aero': 'Aero esintisi · cam / gölge + kısa pencere geçişi'}
 DOCK = 90
+MAC_PLUGIN_PATHS = ('/plugins/plugin-97', '/plugins/plugin-98')
 DOCK_PROFILES = ('mac', 'gnome')
 NATIVE_PROFILES = ('windows11', 'mac')
 LAUNCHERS = {90: 'oguzdows-browser.desktop', 91: 'oguzdows-files.desktop',
@@ -82,10 +83,10 @@ def settings(identifier, appearance=None, effects='off', resources=None):
         ('xfce4-panel', '/panels/panel-1/background-rgba', 'double-array', rgba),
         # Durum / saat kümesi merkez grubun dışında; asimetrik sağ alan
         # Başlat + simgeleri sola itemez. Dar ekranda da çakışma olmaz.
-        ('xfce4-panel', '/panels/panel-1/plugin-ids', 'int-array', ['95', '3', '4', '5', '6', '7'] if identifier == 'windows11' else ['1', '96', '3', '4', '5', '6', '7'] if identifier == 'mac' else ['1', '3', '4', '5', '6', '7'] if dock else ['1', '2', '3', '4', '5', '6', '7']),
+        ('xfce4-panel', '/panels/panel-1/plugin-ids', 'int-array', ['95', '3', '4', '5', '6', '7'] if identifier == 'windows11' else ['1', '97', '96', '3', '4', '5', '6', '98', '7'] if identifier == 'mac' else ['1', '3', '4', '5', '6', '7'] if dock else ['1', '2', '3', '4', '5', '6', '7']),
         ('xfce4-panel', '/plugins/plugin-1/button-title', 'string', 'Başlat' if identifier == 'oguzdows' else 'Etkinlikler' if identifier == 'gnome' else 'Uygulamalar' if identifier == 'mac' else 'OğuzDows'),
         ('xfce4-panel', '/plugins/plugin-1/button-icon', 'string', 'oguzdows-desktops' if identifier == 'mac' else 'oguzdows-start'),
-        ('xfce4-panel', '/plugins/plugin-1/show-button-title', 'bool', str(identifier != 'windows11').lower()),
+        ('xfce4-panel', '/plugins/plugin-1/show-button-title', 'bool', str(identifier not in ('windows11', 'mac')).lower()),
         ('xfce4-panel', '/plugins/plugin-1/show-button-icon', 'bool', 'true'),
         ('xfce4-panel', '/plugins/plugin-1/view-mode', 'int', '0'),
         ('xfce4-panel', '/plugins/plugin-2/show-labels', 'bool', str(not dock and identifier != 'windows11').lower()),
@@ -132,6 +133,10 @@ def settings(identifier, appearance=None, effects='off', resources=None):
         ('xfce4-panel', '/plugins/plugin-96', 'string', 'directorymenu' if identifier == 'mac' else None),
         ('xfce4-panel', '/plugins/plugin-96/base-directory', 'string', str(Path.home()) if identifier == 'mac' else None),
         ('xfce4-panel', '/plugins/plugin-96/icon-name', 'string', 'user-home' if identifier == 'mac' else None),
+        ('xfce4-panel', '/plugins/plugin-97', 'string', 'oguzdows-mac-menu' if identifier == 'mac' else None),
+        ('xfce4-panel', '/plugins/plugin-97/role', 'string', 'active' if identifier == 'mac' else None),
+        ('xfce4-panel', '/plugins/plugin-98', 'string', 'oguzdows-mac-menu' if identifier == 'mac' else None),
+        ('xfce4-panel', '/plugins/plugin-98/role', 'string', 'controls' if identifier == 'mac' else None),
         ('xfce4-panel', '/plugins/plugin-94', 'string', 'separator' if identifier == 'gnome' else None),
                     ('xfce4-panel', '/plugins/plugin-94/style', 'uint', '1' if identifier == 'gnome' else None),
                     ('xfce4-panel', '/plugins/plugin-94/expand', 'bool', 'false' if identifier == 'gnome' else None),
@@ -291,13 +296,28 @@ def transaction(choices, directory, execute, metadata, layout=False, undo=None):
         previous = [(channel, path, kind, read_property(channel, path, kind, execute))
                     for channel, path, kind, _ in settings('oguzdows')]
         owned = read_state(directory, 'layout-v2') == 'owned'
+        mac_owned = read_state(directory, 'mac-shell-v1') == 'owned'
+        wants_mac = any(ch == 'xfce4-panel' and path == '/plugins/plugin-97' and value
+                        for ch, path, _kind, value in choices)
+        if layout and not mac_owned:
+            # Old layout-v2 ownership predates slots 97/98. It is NOT permission
+            # to overwrite a personal plugin added there in the meantime.
+            reserved_mac = any(value is not None for _ch, path, _kind, value in previous
+                               if path.startswith(MAC_PLUGIN_PATHS))
+            reserved_mac |= any(path == '/panels/panel-1/plugin-ids' and value and
+                                any(plugin in value for plugin in ('97', '98'))
+                                for _ch, path, _kind, value in previous)
+            if wants_mac and reserved_mac:
+                raise ValueError('97–98 numaralı eklenti kullanımda. Kişisel panelin üzerine yazılmadı.')
+            if not wants_mac:
+                choices = [row for row in choices if not row[1].startswith(MAC_PLUGIN_PATHS)]
         wants_dock = any(ch == 'xfce4-panel' and path == '/panels' and value and str(DOCK) in value
                          for ch, path, _kind, value in choices)
         wants_reserved = wants_dock or any(ch == 'xfce4-panel' and path == '/plugins/plugin-95' and value
                                           for ch, path, _kind, value in choices)
         if layout and not owned:
             reserved = any(value is not None for _ch, path, _kind, value in previous
-                           if path.startswith(('/panels/panel-90/', '/plugins/plugin-9')))
+                           if path.startswith(('/panels/panel-90/', '/plugins/plugin-9')) and not path.startswith(MAC_PLUGIN_PATHS))
             reserved = reserved or any(path == '/panels' and value and str(DOCK) in value
                                        for _ch, path, _kind, value in previous)
             if wants_reserved and reserved:
@@ -321,7 +341,8 @@ def transaction(choices, directory, execute, metadata, layout=False, undo=None):
             if wants_dock:
                 panels.append(str(DOCK))
             plugins = previous_by_key.get(('xfce4-panel', '/panels/panel-1/plugin-ids')) or []
-            known_plugins = ('1', '2', '3', '4', '5', '6', '7') + (('95', '96') if owned or wants_reserved else ())
+            known_plugins = (('1', '2', '3', '4', '5', '6', '7') + (('95', '96') if owned or wants_reserved else ())
+                             + (('97', '98') if mac_owned or wants_mac else ()))
             extras = [value for value in plugins if value not in known_plugins]
             choices = [(ch, path, kind,
                         panels if ch == 'xfce4-panel' and path == '/panels' else
@@ -361,7 +382,8 @@ def apply(identifier, directory=None, execute=run, appearance=None, *, manage_co
     if not manage_compositor:
         choices = [row for row in choices if row[:2] != ('xfwm4', '/general/use_compositing')]
     transaction(choices, directory, execute,
-                {'selected': identifier + '\n', 'layout-v2': 'owned\n' if identifier in (*DOCK_PROFILES, *NATIVE_PROFILES) else None}, layout=True, undo=undo)
+                {'selected': identifier + '\n', 'layout-v2': 'owned\n' if identifier in (*DOCK_PROFILES, *NATIVE_PROFILES) else None,
+                 'mac-shell-v1': 'owned\n' if identifier == 'mac' else None}, layout=True, undo=undo)
 
 
 def set_appearance(appearance, directory=None, execute=run):
@@ -469,7 +491,7 @@ def validate_backup(values):
 def restore(directory=None, execute=run):
     directory = state_directory() if directory is None else directory
     values = validate_backup(json.loads((directory / 'before-first-change.json').read_text()))
-    transaction(values, directory, execute, {'selected': None, 'appearance': None, 'effects': None, 'layout-v2': None})
+    transaction(values, directory, execute, {'selected': None, 'appearance': None, 'effects': None, 'layout-v2': None, 'mac-shell-v1': None})
 
 
 def reload_panels(execute=run):

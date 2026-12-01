@@ -24,12 +24,12 @@
 typedef struct Tasks Tasks;
 typedef struct {
     Tasks *owner;
-    gchar *id;
+    gchar *id, *uri;
     GAppInfo *app;
     GPtrArray *windows;
     GtkWidget *button, *area, *menu;
     GdkPixbuf *icon;
-    gboolean start, active, hover;
+    gboolean start, active, hover, divider;
     double scale, from, target;
     gint64 began;
 } Item;
@@ -52,9 +52,21 @@ struct Tasks {
 typedef struct { GtkFixed parent; } TaskStrip;
 typedef struct { GtkFixedClass parent; } TaskStripClass;
 G_DEFINE_TYPE(TaskStrip, task_strip, GTK_TYPE_FIXED)
+static gint dock_width(Tasks *tasks) {
+    gint width = (gint)tasks->items->len * 58 + 16;
+    GdkDisplay *display = gdk_display_get_default();
+    GdkMonitor *monitor = gdk_display_get_primary_monitor(display);
+    if (gtk_widget_get_realized(tasks->fixed)) {
+        GdkWindow *window = gtk_widget_get_window(tasks->fixed);
+        if (window) monitor = gdk_display_get_monitor_at_window(display, window);
+    }
+    if (!monitor && gdk_display_get_n_monitors(display)) monitor = gdk_display_get_monitor(display, 0);
+    if (monitor) { GdkRectangle area; gdk_monitor_get_workarea(monitor, &area); width = MIN(width, MAX(160, area.width - 24)); }
+    return width;
+}
 static void preferred_width(GtkWidget *widget, gint *minimum, gint *natural) {
     Tasks *tasks = g_object_get_data(G_OBJECT(widget), "tasks");
-    gint width = tasks && tasks->mac ? (gint)tasks->items->len * 58 + 16 : 80;
+    gint width = tasks && tasks->mac ? dock_width(tasks) : 80;
     *minimum = width; *natural = width;
 }
 static void task_strip_class_init(TaskStripClass *klass) { GTK_WIDGET_CLASS(klass)->get_preferred_width = preferred_width; }
@@ -75,7 +87,7 @@ static void item_free(gpointer pointer) {
     g_clear_object(&item->app);
     g_clear_object(&item->icon);
     g_ptr_array_unref(item->windows);
-    g_free(item->id); g_free(item);
+    g_free(item->id); g_free(item->uri); g_free(item);
 }
 
 static gboolean draw_icon(GtkWidget *widget, cairo_t *cr, gpointer pointer) {
@@ -101,6 +113,11 @@ static gboolean draw_icon(GtkWidget *widget, cairo_t *cr, gpointer pointer) {
         else { cairo_set_line_width(cr, 3); cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
             cairo_move_to(cr, width / 2.0 - (item->active ? 8 : 3), height - 4);
             cairo_line_to(cr, width / 2.0 + (item->active ? 8 : 3), height - 4); cairo_stroke(cr); }
+    }
+    if (item->divider) {
+        GdkRGBA color; gtk_style_context_get_color(gtk_widget_get_style_context(item->button), GTK_STATE_FLAG_NORMAL, &color);
+        color.alpha = .24; gdk_cairo_set_source_rgba(cr, &color); cairo_set_line_width(cr, 1);
+        cairo_move_to(cr, 1, 16); cairo_line_to(cr, 1, MAX(17, height - 16)); cairo_stroke(cr);
     }
     return FALSE;
 }
@@ -140,9 +157,20 @@ static void button_state(GtkWidget *widget, GtkStateFlags previous, gpointer poi
     (void)widget; (void)previous; retarget(pointer);
 }
 
+static void uri_opened(GObject *source, GAsyncResult *result, gpointer data) {
+    (void)source; (void)data; GError *error = NULL;
+    if (!g_app_info_launch_default_for_uri_finish(result, &error)) {
+        g_warning("OğuzDows klasör başlatma: %s", error->message); g_clear_error(&error);
+    }
+}
 static void launch(Item *item) {
     GError *error = NULL;
-    if (item->start) {
+    if (item->uri) {
+        GdkAppLaunchContext *context = gdk_display_get_app_launch_context(gdk_display_get_default());
+        gdk_app_launch_context_set_timestamp(context, gtk_get_current_event_time());
+        g_app_info_launch_default_for_uri_async(item->uri, G_APP_LAUNCH_CONTEXT(context), NULL, uri_opened, NULL);
+        g_object_unref(context);
+    } else if (item->start) {
         const gchar *args[] = {OGUZDOWS_HUB, "--toggle", NULL};
         g_spawn_async(NULL, (gchar **)args, NULL, G_SPAWN_DEFAULT, NULL, NULL, NULL, &error);
     } else if (item->app) {
@@ -172,8 +200,8 @@ static void popup(Item *item, const GdkEvent *event) {
         gtk_menu_shell_append(GTK_MENU_SHELL(item->menu), row);
         g_signal_connect(row, "activate", G_CALLBACK(activate_window), window);
     }
-    if (item->app || item->start) {
-        GtkWidget *row = gtk_menu_item_new_with_label(item->start ? "Başlat menüsü" : "Uygulamayı başlat");
+    if (item->app || item->start || item->uri) {
+        GtkWidget *row = gtk_menu_item_new_with_label(item->start ? "Başlat menüsü" : item->uri ? "Klasörü görüntüle" : "Uygulamayı başlat");
         gtk_menu_shell_append(GTK_MENU_SHELL(item->menu), row);
         g_signal_connect(row, "activate", G_CALLBACK(launch_menu), item);
     }
@@ -230,6 +258,16 @@ static Item *add_item(Tasks *tasks, const gchar *id, GAppInfo *app, WnckWindow *
     g_signal_connect(item->button, "popup-menu", G_CALLBACK(keyboard_popup), item);
     g_ptr_array_add(tasks->items, item); gtk_widget_show_all(item->button);
     return item;
+}
+
+/* Opening Trash never empties it. Downloads uses the user's XDG location;
+ * no directory is created and no file is indexed, moved or removed. */
+static void add_place(Tasks *tasks, const gchar *id, const gchar *title, const gchar *icon, const gchar *uri, gboolean divider) {
+    Item *item = add_item(tasks, id, NULL, NULL, FALSE);
+    item->uri = g_strdup(uri); item->divider = divider;
+    gtk_widget_set_tooltip_text(item->button, title); atk_object_set_name(gtk_widget_get_accessible(item->button), title);
+    g_clear_object(&item->icon);
+    item->icon = gtk_icon_theme_load_icon(gtk_icon_theme_get_default(), icon, 64, 0, NULL);
 }
 
 static gchar *window_id(WnckWindow *window) {
@@ -320,11 +358,18 @@ static gboolean rebuild(gpointer pointer) {
         g_free(id); g_ptr_array_add(item->windows, g_object_ref(window));
         item->active |= wnck_window_is_active(window);
     }
+    if (tasks->mac) {
+        const gchar *downloads = g_get_user_special_dir(G_USER_DIRECTORY_DOWNLOAD);
+        gchar *uri = g_filename_to_uri(downloads ? downloads : g_get_home_dir(), NULL, NULL);
+        if (uri) add_place(tasks, "oguzdows-downloads", "İndirilenler", "folder-download", uri, TRUE);
+        g_free(uri);
+        add_place(tasks, "oguzdows-trash", "Çöp · yalnız görüntüle", "user-trash", "trash:///", FALSE);
+    }
     for (guint i = 0; i < tasks->items->len; i++) {
         Item *item = g_ptr_array_index(tasks->items, i);
         gtk_widget_set_state_flags(item->button, item->active ? GTK_STATE_FLAG_CHECKED : GTK_STATE_FLAG_NORMAL, TRUE);
     }
-    gint width = tasks->mac ? (gint)tasks->items->len * 58 + 16 : 80;
+    gint width = tasks->mac ? dock_width(tasks) : 80;
     gtk_widget_set_size_request(tasks->fixed, width, tasks->size);
     place(tasks); gtk_widget_queue_resize(tasks->fixed);
     return G_SOURCE_REMOVE;
@@ -380,6 +425,17 @@ static gboolean size_changed(XfcePanelPlugin *plugin, gint size, gpointer pointe
     (void)plugin; Tasks *tasks = pointer; tasks->size = size; queue_refresh(tasks); return TRUE;
 }
 
+static void composited(GdkScreen *screen, gpointer pointer) {
+    Tasks *tasks = pointer;
+    if (!tasks->top || tasks->disposing) return;
+    GtkStyleContext *context = gtk_widget_get_style_context(tasks->top);
+    if (gdk_screen_is_composited(screen)) gtk_style_context_remove_class(context, "oguzdows-solid-dock");
+    else gtk_style_context_add_class(context, "oguzdows-solid-dock");
+}
+static void motion_changed(GObject *settings, GParamSpec *spec, gpointer pointer) {
+    (void)settings; (void)spec; Tasks *tasks = pointer;
+    for (guint i = 0; i < tasks->items->len; i++) retarget(g_ptr_array_index(tasks->items, i));
+}
 static void set_style(Tasks *tasks) {
     gchar *mode = xfconf_channel_get_string(tasks->channel, tasks->style_key, "mac");
     tasks->mac = !g_strcmp0(mode, "mac"); g_free(mode);
@@ -388,6 +444,7 @@ static void set_style(Tasks *tasks) {
     GtkStyleContext *context = gtk_widget_get_style_context(tasks->top);
     gtk_style_context_remove_class(context, tasks->mac ? "oguzdows-taskbar" : "oguzdows-dock");
     gtk_style_context_add_class(context, tasks->mac ? "oguzdows-dock" : "oguzdows-taskbar");
+    composited(gtk_widget_get_screen(tasks->top), tasks);
     queue_refresh(tasks);
 }
 
@@ -409,10 +466,13 @@ static void free_tasks(XfcePanelPlugin *plugin, gpointer pointer) {
     clear_watches(tasks);
     g_signal_handlers_disconnect_by_data(tasks->screen, tasks);
     g_signal_handlers_disconnect_by_data(tasks->channel, tasks);
+    g_signal_handlers_disconnect_by_data(gtk_settings_get_default(), tasks);
+    g_signal_handlers_disconnect_by_data(gtk_widget_get_screen(GTK_WIDGET(tasks->plugin)), tasks);
     if (tasks->top) {
         g_signal_handlers_disconnect_by_data(tasks->top, tasks);
         GtkStyleContext *context = gtk_widget_get_style_context(tasks->top);
         gtk_style_context_remove_class(context, "oguzdows-dock"); gtk_style_context_remove_class(context, "oguzdows-taskbar");
+        gtk_style_context_remove_class(context, "oguzdows-solid-dock");
     }
     g_signal_handlers_disconnect_by_data(tasks->fixed, tasks);
     gtk_widget_destroy(tasks->fixed);
@@ -448,6 +508,8 @@ static void construct(XfcePanelPlugin *plugin) {
     g_signal_connect(tasks->screen, "window-closed", G_CALLBACK(screen_changed), tasks);
     g_signal_connect(tasks->screen, "active-window-changed", G_CALLBACK(screen_changed), tasks);
     set_style(tasks);
+    g_signal_connect(gtk_widget_get_screen(GTK_WIDGET(plugin)), "composited-changed", G_CALLBACK(composited), tasks);
+    g_signal_connect(gtk_settings_get_default(), "notify::gtk-enable-animations", G_CALLBACK(motion_changed), tasks);
     g_signal_connect(tasks->top, "configure-event", G_CALLBACK(configured), tasks);
     gchar *directory = g_build_filename(g_get_user_config_dir(), "oguzdows", NULL);
     g_mkdir_with_parents(directory, 0700);

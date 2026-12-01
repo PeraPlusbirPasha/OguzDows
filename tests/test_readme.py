@@ -3,6 +3,7 @@ import hashlib
 import json
 import re
 import unittest
+from unittest.mock import patch
 import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 from urllib.parse import unquote, urlsplit
@@ -367,7 +368,19 @@ class ReadmeTests(unittest.TestCase):
         self.assertEqual(record['native_locale_evidence'], {
             'path': 'docs/evidence/arm-xfconf-locale.json', 'sha256': hashlib.sha256(native_path.read_bytes()).hexdigest(),
             'run_id': 46165804788, 'source_revision': source, 'conclusion': 'success'})
-        validator.validate_native_evidence(native, source)
+        # Immutable digests checked against git show 6ec8f550:<path>. A new
+        # desktop must not rewrite an old release receipt, nor pretend that the
+        # old ARM64 test ran the current working tree. The publication tool's
+        # live-source gate remains unchanged and is tested separately.
+        historical = {
+            'desktop_preferences.py': 'de34fefff96d73cd52da645e8a510316277f62f6cea7ffc5f995caddac625fd5',
+            'desktop_runtime.py': 'b86a03b2527e82ca73a1374311bb7828cf8e7c19becc82516680c697f84736be',
+            'desktop_material.py': 'f89fa06bb13924572a3fae98243dada97afb24d1cf64a52a32f44b3cbc778205',
+            'wallpapers.py': 'e597e526f9f4dd9b6789358a5df8f9f824681166b78886ff75602527a2cf9f7d',
+            'profiles.py': 'e57a2d3a4364761c657a8b2177aeaba1cdfca234fa9b7814f6c5af93c12e9614',
+            'pi_session_smoke.py': 'd707fc39b51564d34ba96c323dc3e2a78b3ef8699ef6b302fb4a130d2dba5cd1'}
+        with patch.object(validator.base, 'sha256', side_effect=lambda path: historical[path.name]):
+            validator.validate_native_evidence(native, source)
         self.assertIs(native['acceptance']['results'][0]['report']['xfconf_locale']['unfixed_reader_error_reproduced'], True)
         self.assertEqual(record['asset_count'], 11)
         self.assertEqual(set(record['files']), set(arm1['files']))

@@ -10,7 +10,7 @@ target=$1
 output=$2
 case "$target" in
     monitor) source=monitor.c; extra="$base/native/metrics.c"; test=OGUZDOWS_MONITOR_TEST ;;
-    hub) source=hub.c; extra=; test=OGUZDOWS_HUB_TEST ;;
+    hub) source=hub.c; extra="$base/native/mac-shell.c"; test=OGUZDOWS_HUB_TEST ;;
     *) echo 'İzin verilmeyen yerel masaüstü hedefi.' >&2; exit 2 ;;
 esac
 if [ "${3:-}" = --test ]; then

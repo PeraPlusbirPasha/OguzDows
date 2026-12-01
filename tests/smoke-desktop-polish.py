@@ -232,6 +232,47 @@ def child(directory, hub):
         surface.set_input_focus(X.RevertToParent, X.CurrentTime); connection.sync(); key('Escape')
         hub_process.wait(timeout=8); assert hub_process.returncode == 0
         report['real_start_escape'] = True
+        # Exercise the actual native modes, not a browser mock or a CSS name.
+        # A safe disposable .desktop launches exactly one fixed fixture.
+        preferences.update_and_apply({'appearance': 'dark', 'effects': 'off'},
+                                     resources=policy(1048576), profile='mac')
+        until(lambda: Gtk.Settings.get_default().get_property('gtk-theme-name').startswith('OguzDowsMac'),
+              'Mac profile did not reach an already open GTK client')
+        screenshot('thunar-mac-dark.png')
+        appdir = Path(os.environ['XDG_DATA_HOME']) / 'applications'; appdir.mkdir(parents=True, exist_ok=True)
+        fixture = directory / 'fixed-launch.py'
+        fixture.write_text('from pathlib import Path\nimport sys\nPath(sys.argv[1]).write_text(sys.argv[2])\n')
+        marker = directory / 'palette-launched.txt'
+        (appdir / 'oguzdows-palette-probe.desktop').write_text(
+            '[Desktop Entry]\nType=Application\nName=OguzPaletteProbe\n'
+            f'Exec=/usr/bin/python3 {fixture} {marker} fixed-argument\nIcon=utilities-terminal\n')
+        palette = start('mac-palettes', [str(hub), '--search'])
+        until(lambda: owned_window(palette.pid) is not None, 'Native quick search did not open')
+        screenshot('mac-search-dark.png')
+        for option in ('--controls', '--commands', '--search', '--controls'):
+            subprocess.run([str(hub), option], check=True, timeout=8)
+            expected = 'Denetim Merkezi' if option == '--controls' else 'Hızlı Arama' if option == '--search' else 'Başlat'
+            until(lambda: owned_window(palette.pid) is not None and expected in (owned_window(palette.pid).get_wm_name() or ''),
+                  'Native mode switch reused a stale widget tree: ' + option)
+            pump(.2)  # Allow cancelled async status callbacks to finish too.
+        screenshot('mac-controls-dark.png')
+        surface = owned_window(palette.pid)
+        surface.set_input_focus(X.RevertToParent, X.CurrentTime); connection.sync(); key('Escape')
+        palette.wait(timeout=8); assert palette.returncode == 0
+        # Real Xfce shortcut, then type into the real native search entry.
+        super_code = connection.keysym_to_keycode(XK.string_to_keysym('Super_L'))
+        xtest.fake_input(connection, X.KeyPress, super_code); key('space')
+        xtest.fake_input(connection, X.KeyRelease, super_code); connection.sync()
+        def search_window():
+            return next((client for client in clients() if 'Hızlı Arama' in (client.get_wm_name() or '')), None)
+        until(lambda: search_window() is not None, 'Super+Space did not open native search')
+        for char in 'oguzpaletteprobe': key(char)
+        pump(.4); key('Return')
+        until(marker.is_file, 'Enter did not launch the matching real GAppInfo')
+        assert marker.read_text() == 'fixed-argument'
+        report['native_mac_search_controls_start_switch_and_escape'] = True
+        report['real_Super_space_local_GAppInfo_launch'] = True
+        report['mac_profile_low_resource_opaque'] = True
     finally:
         if sample: sample.destroy()
         for process in reversed(processes): stop(process)

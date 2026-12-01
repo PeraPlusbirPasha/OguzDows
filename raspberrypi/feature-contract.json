@@ -69,7 +69,13 @@
         "usr/lib/oguzdows/welcome_start.py",
         "usr/lib/oguzdows/desktop_sessions.py",
         "usr/lib/oguzdows/desktops.py",
-        "usr/local/bin/oguzdows-desktops"
+        "usr/local/bin/oguzdows-desktops",
+        "usr/share/oguzdows/ui/mac-shell.css",
+        "usr/share/xfce4/panel/plugins/oguzdows-mac-menu.desktop",
+        "usr/share/oguzdows/native/mac-shell.c",
+        "usr/share/oguzdows/native/mac-shell.h",
+        "usr/share/oguzdows/native/mac-menu.c",
+        "usr/lib/oguzdows/oguzdows-hub-native"
       ]
     },
     "welcome-rifki-narration": {

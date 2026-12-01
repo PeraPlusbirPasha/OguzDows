@@ -48,7 +48,7 @@ class PreferencesPanel(Gtk.Box):
             self.reload_profile = Gtk.CheckButton(label='Düzen değişirse paneli şimdi yenile · açık uygulamalar kapanmaz')
             self.reload_profile.get_child().set_line_wrap(True)
             self.pack_start(self.reload_profile, False, False, 0)
-            self.pack_start(note('Windows 11 esintisi: tek alt görev çubuğu. macOS esintisi: üst uygulama / yerler menüsü + altta büyüyen Dock. Bu gerçek bir macOS global uygulama menüsü değildir.'), False, False, 0)
+            self.pack_start(note('Windows 11 esintisi: tek alt görev çubuğu. macOS esintisi: etkin uygulama / yerler menüsü, Hızlı Arama, Denetim Merkezi ve büyüyen Dock. Super + Boşluk arar; Super + virgül denetimleri açar. Bu bir macOS global uygulama menüsü değildir.'), False, False, 0)
         self.appearance = self.combo('Açık / koyu tema', {'light': 'Açık', 'dark': 'Koyu'}, value['appearance'])
         self.effects = self.combo('Efekt düzeyi', {'off': 'Kapalı · en hafif', 'glass': 'Hafif cam', 'aero': 'Aero · gelişmiş seçenekler'}, value['effects'])
         self.motion = self.combo('Hareket', {'reduced': 'Azaltılmış · animasyon yok', 'smooth': 'Kısa / yerel geçişler', 'spring': 'Yay · desteklenen kompozitörde'}, value['motion'])
@@ -167,7 +167,8 @@ class PreferencesPanel(Gtk.Box):
         if self.profile is not None:
             import profiles
             selected = self.profile.get_active_id()
-            if selected != profiles.selection()[0]:
+            if (selected != profiles.selection()[0] or (selected == 'mac' and
+                    profiles.read_state(profiles.state_directory(), 'mac-shell-v1') != 'owned')):
                 profile = selected
         refresh = profile is not None and self.reload_profile.get_active()
         def operation():

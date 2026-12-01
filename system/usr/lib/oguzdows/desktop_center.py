@@ -76,6 +76,12 @@ def gui():
                     Gio.Subprocess.new(argv, Gio.SubprocessFlags.NONE)
                 button.connect('clicked', clicked)
                 actions.pack_start(button, False, False, 0)
+            for title, option in (('Hızlı Arama · Super + Boşluk', '--search'),
+                                  ('Denetim Merkezi · Super + virgül', '--controls')):
+                button = Gtk.Button(label=title)
+                button.connect('clicked', lambda _button, mode=option: Gio.Subprocess.new(
+                    ['/usr/local/bin/oguzdows-hub', mode], Gio.SubprocessFlags.NONE))
+                actions.pack_start(button, False, False, 0)
             actions.pack_start(status, False, False, 0)
             actions.pack_start(note(preferences.status()['session_note']), False, False, 0)
             actions.pack_start(note('Kısayol atamak için yerel kısayol düzenleyicide şu sabit komutlar kullanılabilir: oguzdows-hub · oguzdows-monitor · oguzdows-desktop --snap left / right / maximize / restore / minimize. Mevcut kişisel kısayollar otomatik ezilmez. Bildirimler için mevcut panelin yerel merkezi korunur.'), False, False, 0)

@@ -572,7 +572,7 @@ def render_desktop_assets(root: Path) -> None:
     # An overlay already contains these files; an installed accent renderer
     # only calls window_theme() and never writes system styles at login.
     source_ui = Path(__file__).resolve().parents[1] / 'system/usr/share/oguzdows/ui'
-    for name in ('modern.css', 'window-geometry.css', 'shell.css'):
+    for name in ('modern.css', 'window-geometry.css', 'shell.css', 'mac-shell.css'):
         source = source_ui / name
         target = root / 'usr/share/oguzdows/ui' / name
         if source.is_file() and source.resolve() != target.resolve():

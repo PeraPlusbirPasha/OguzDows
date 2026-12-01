@@ -29,7 +29,7 @@ SKELETON = ROOT / 'system/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce
 def plugin_manifest(directory=Path('/usr/share/xfce4/panel/plugins'), skeleton=SKELETON):
     """4.18'in eksik eklentiyi silerek testi yanlış geçirmesine izin verme."""
     plugins = {node.attrib['value'] for node in ET.parse(skeleton).getroot().findall('./property[@name="plugins"]/property')
-               if node.get('type') == 'string'} | {'launcher', 'separator', 'tasklist', 'directorymenu', 'oguzdows-tasks'}
+               if node.get('type') == 'string'} | {'launcher', 'separator', 'tasklist', 'directorymenu', 'oguzdows-tasks', 'oguzdows-mac-menu'}
     missing = sorted(name for name in plugins if not (directory / (name + '.desktop')).is_file())
     if missing:
         raise RuntimeError('Test ortamında gerekli Xfce eklentileri eksik: ' + ', '.join(missing)
@@ -241,7 +241,8 @@ def main():
                             ET.parse(SKELETON).getroot().findall('./property[@name="plugins"]/property')}
             if identifier in profiles.NATIVE_PROFILES:
                 plugin_names['95'] = 'oguzdows-tasks'
-                if identifier == 'mac': plugin_names['96'] = 'directorymenu'
+                if identifier == 'mac':
+                    plugin_names.update({'96': 'directorymenu', '97': 'oguzdows-mac-menu', '98': 'oguzdows-mac-menu'})
             if identifier == 'gnome':
                 plugin_names.update({str(key): 'launcher' for key in profiles.LAUNCHERS})
                 plugin_names['94'] = 'separator'

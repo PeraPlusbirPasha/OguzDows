@@ -296,3 +296,66 @@ window.oguzdows-modern.oguzdows-dark { background-color: #182330; }
 /* Do not let the modern chrome override normal square maximized / tiled CSD. */
 .oguzdows-modern.maximized headerbar, .oguzdows-modern.tiled headerbar,
 .oguzdows-modern.fullscreen headerbar, .oguzdows-modern.solid-csd headerbar { border-radius: 0; box-shadow: none; }
+
+/* OğuzDows native quick surfaces. Original GTK controls; not a webview or a
+ * refraction shader. Alpha below requires og_ui's confirmed owned Picom gate.
+ * Scoped selectors leave other desktop styles and existing apps untouched. */
+window.oguzdows-modern.mac-palette {
+  background-image: linear-gradient(to bottom, #f8f9fc, #eef1f6);
+  background-color: #f4f6fa; color: #202a3b;
+  border: 1px solid rgba(72,86,107,.24); border-radius: 24px;
+  box-shadow: inset 0 1px rgba(255,255,255,.9);
+}
+window.oguzdows-modern.mac-palette.oguzdows-dark {
+  background-image: linear-gradient(to bottom, #2d303b, #242731);
+  background-color: #292c36; color: #f1f3fa; border-color: rgba(235,239,255,.22);
+  box-shadow: inset 0 1px rgba(255,255,255,.12);
+}
+window.oguzdows-modern.mac-palette.oguzdows-glass {
+  background-image: none; background-color: rgba(241,245,252,.84);
+}
+window.oguzdows-modern.mac-palette.oguzdows-dark.oguzdows-glass {
+  background-image: none; background-color: rgba(31,35,48,.86);
+}
+window.oguzdows-modern.mac-palette.solid-surface { border-radius: 0; box-shadow: none; }
+.oguzdows-modern.mac-palette .mac-search-entry {
+  background: transparent; border: 0; box-shadow: none; border-radius: 12px;
+  min-height: 38px; padding: 6px; font-size: 21px; font-weight: 400;
+}
+.oguzdows-modern.mac-palette .mac-search-entry:focus { outline: none; border: 0; }
+.oguzdows-modern.mac-palette button.mac-filter {
+  background: alpha(@og_accent,.06); border: 1px solid transparent;
+  border-radius: 16px; padding: 5px 13px; box-shadow: none; font-size: 11px;
+}
+.oguzdows-modern.mac-palette button.mac-filter:checked {
+  background: @og_accent; color: @og_accent_fg;
+}
+.oguzdows-modern.mac-palette .mac-search-results { background: transparent; }
+.oguzdows-modern.mac-palette .mac-search-results row {
+  background: transparent; border: 1px solid transparent; border-radius: 12px; padding: 9px;
+}
+.oguzdows-modern.mac-palette .mac-search-results row:hover { background: alpha(@og_accent,.07); }
+.oguzdows-modern.mac-palette .mac-search-results row:selected {
+  background: alpha(@og_accent,.15); border-color: alpha(@og_accent,.3); color: inherit;
+}
+.oguzdows-modern.mac-palette .mac-result-title { font-size: 13px; font-weight: 600; }
+.oguzdows-modern.mac-palette .mac-result-kind { font-size: 10px; color: @og_muted; }
+.oguzdows-modern.mac-palette .mac-palette-title { font-size: 18px; font-weight: 700; }
+.oguzdows-modern.mac-palette .mac-hint { font-size: 10px; color: #58687d; }
+.oguzdows-modern.mac-palette .mac-tile-title { font-size: 12px; font-weight: 600; }
+.oguzdows-modern.mac-palette button.mac-control-tile, .oguzdows-modern.mac-palette .mac-volume-card {
+  background: rgba(255,255,255,.72); border: 1px solid rgba(100,116,143,.18);
+  border-radius: 20px; padding: 14px; box-shadow: inset 0 1px rgba(255,255,255,.7);
+}
+.oguzdows-modern.mac-palette button.mac-control-tile:hover { background: alpha(@og_accent,.10); border-color: alpha(@og_accent,.5); }
+.oguzdows-modern.mac-palette.oguzdows-dark button.mac-control-tile,
+.oguzdows-modern.mac-palette.oguzdows-dark .mac-volume-card {
+  background: rgba(245,248,255,.075); border-color: rgba(233,239,255,.18);
+  color: #f1f3fa; box-shadow: inset 0 1px rgba(255,255,255,.09);
+}
+.oguzdows-modern.mac-palette.oguzdows-dark button.mac-control-tile:hover { background: alpha(@og_accent,.22); }
+.oguzdows-modern.mac-palette.oguzdows-dark .mac-hint,
+.oguzdows-modern.mac-palette.oguzdows-dark .mac-result-kind { color: #b9c5d6; }
+.oguzdows-modern.mac-palette scale trough { min-height: 6px; border-radius: 8px; }
+.oguzdows-modern.mac-palette scale highlight { background: @og_accent; border-radius: 8px; }
+.oguzdows-modern.mac-palette scale slider { background: white; border: 1px solid rgba(32,42,59,.20); min-width: 16px; min-height: 16px; border-radius: 50%; }
