@@ -264,6 +264,10 @@ jobs:
             xvfb-run -a -s '-screen 0 1024x768x24 -nolisten tcp' \
             python3 tests/smoke-desktop-polish.py --hub /tmp/oguzdows-hub-polish --output test-results/desktop-polish
 
+      - name: Mac masaüstü · yalnız başarısız özel fixture ekranı
+        if: ${{ failure() }}
+        run: python3 scripts/ci-preview.py test-results/desktop-polish/desktop-polish-failure.png
+
       # Keep these next to their smoke: GitHub caps notices per job as well as
       # per step. Later unrelated previews must not hide Mac acceptance pixels.
       - name: Mac yerel masaüstü · gerçek Thunar ve iki panel · açık

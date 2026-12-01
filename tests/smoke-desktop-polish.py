@@ -59,6 +59,12 @@ def adwaita_probe(directory):
 
 def child(directory, hub):
     private_child(directory)
+    # This fixture has no system bus/UPower daemon. A disconnected host address
+    # can make Bookworm's external power plugin dereference a failed UpClient
+    # and show its modal restart dialog. Keep the REAL panel modules, but connect
+    # system-bus clients only to our private, service-less bus. This verifies
+    # unavailable-service handling, never live battery/network hardware.
+    os.environ['DBUS_SYSTEM_BUS_ADDRESS'] = os.environ['DBUS_SESSION_BUS_ADDRESS']
     import gi
     gi.require_version('Gtk', '3.0'); gi.require_version('Gdk', '3.0')
     from gi.repository import Gdk, Gio, GLib, Gtk
@@ -74,7 +80,9 @@ def child(directory, hub):
     connection = display.Display()
     root = connection.screen().root
     report = {'scope': 'private-nonroot-Xvfb-real-Xfce-GTK3-libadwaita',
-              'physical_gpu_verified': False, 'performance_benchmark': False}
+              'physical_gpu_verified': False, 'performance_benchmark': False,
+              'system_bus_fixture': 'private-D-Bus-without-UPower-or-NetworkManager',
+              'real_hardware_status_verified': False}
     sample = None
     bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
     portal_values = []
@@ -366,11 +374,16 @@ def child(directory, hub):
         report['real_Super_space_local_GAppInfo_launch'] = True
         report['mac_profile_low_resource_opaque'] = True
     except BaseException:
+        try: screenshot('desktop-polish-failure.png')
+        except Exception: pass  # Never replace the original failure.
         # Artifact hosting can be unreachable. Preserve bounded private-child
         # diagnostics in ci-run's annotation too, never a real user's log.
         for name in ('mac-palettes', 'mac-panel', 'hub-escape', 'hub-toggle'):
             path = directory / (name + '.log')
-            if path.is_file(): print(name + ':\n' + path.read_text(errors='replace')[-1600:], file=sys.stderr)
+            if path.is_file():
+                text = path.read_text(errors='replace')
+                excerpt = text if len(text) <= 1500 else text[:900] + '\n… bounded private log …\n' + text[-500:]
+                print(name + ':\n' + excerpt, file=sys.stderr)
         raise
     finally:
         if sample: sample.destroy()

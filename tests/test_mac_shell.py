@@ -163,6 +163,13 @@ class MacNativeContracts(unittest.TestCase):
         self.assertIn('if (menu->menu == closed) menu->menu = NULL', menu)
         self.assertIn('g_signal_handlers_disconnect_by_data(closed, menu)', menu)
 
+    def test_polish_bus_is_private_and_does_not_pretend_to_test_real_hardware(self):
+        source = (ROOT / 'tests/smoke-desktop-polish.py').read_text()
+        self.assertIn("os.environ['DBUS_SYSTEM_BUS_ADDRESS'] = os.environ['DBUS_SESSION_BUS_ADDRESS']", source)
+        self.assertIn("'real_hardware_status_verified': False", source)
+        self.assertIn("'system_bus_fixture': 'private-D-Bus-without-UPower-or-NetworkManager'", source)
+        self.assertNotIn("'/plugins/plugin-5', 'string', 'separator'", source)
+
     def test_direct_panel_ui_dependency_is_declared_on_both_portable_paths(self):
         # Trixie's panel-dev .pc requires this, without a transitive apt Depends.
         for name in ('.github/workflows/portable.yml', 'scripts/smoke-portable.sh', 'packages/common.list'):
