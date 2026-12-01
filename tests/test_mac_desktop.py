@@ -199,19 +199,21 @@ class NativeIslandContracts(unittest.TestCase):
         self.assertIn('g_application_quit', desktop)
         self.assertIn('GDK_WINDOW_TYPE_HINT_DESKTOP', desktop)
         self.assertIn('wnck_window_is_fullscreen', desktop)
-        # Popover controls report actual root-space hit areas through the
-        # popover surface itself and after GTK has allocated the child buttons.
+        # The dedicated native popup reports actual root-space hit areas only
+        # after GTK has allocated the child buttons.
         self.assertIn('gtk_widget_get_window(desktop->popover)', desktop)
         self.assertIn('allocation_offset(buttons[i], desktop->popover, &x, &y)', desktop)
         self.assertIn('gtk_widget_get_parent(child)', desktop)
-        self.assertIn('gtk_widget_get_allocation(desktop->popover, &allocation)', desktop)
+        self.assertIn('gdk_window_get_origin(native, &root_x, &root_y)', desktop)
         self.assertIn('g_idle_add(publish_controls_later', desktop)
         self.assertIn('"size-allocate", G_CALLBACK(controls_allocated)', desktop)
         self.assertIn('"unmap", G_CALLBACK(controls_unmapped)', desktop)
         self.assertIn('gtk_widget_show_all(desktop->popover)', desktop)
-        self.assertIn('gtk_popover_set_modal(GTK_POPOVER(desktop->popover), TRUE)', desktop)
+        self.assertIn('gtk_window_new(GTK_WINDOW_POPUP)', desktop)
+        self.assertIn('GDK_WINDOW_TYPE_HINT_POPUP_MENU', desktop)
+        self.assertIn('position_popover(desktop)', desktop)
         smoke = (ROOT / 'tests/smoke-mac-desktop.py').read_text()
-        self.assertIn('GtkPopover windowlessly on the island', smoke)
+        self.assertIn('dedicated native popup', smoke)
         self.assertIn("controls[8] + controls[10] // 2", smoke)
         self.assertNotIn('Native media popover did not map an actionable X surface', smoke)
         self.assertNotIn('weather', (ROOT / 'native/mac-media.c').read_text())

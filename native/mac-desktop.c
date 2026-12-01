@@ -177,19 +177,14 @@ static void publish_controls(GtkWidget *widget, gpointer pointer) {
     GtkWidget *buttons[] = {desktop->previous, desktop->toggle, desktop->next};
     unsigned long bounds[12] = {0};
     for (guint i = 0; i < G_N_ELEMENTS(buttons); i++) {
-        /* GtkPopover can be windowless and shares the island surface. GTK's
-         * generic cross-widget translation then omits vertical allocations.
-         * Sum actual child allocations through its own parent chain instead. */
+        /* Generic cross-widget translation through a popup can omit vertical
+         * box allocations. Sum the button's actual allocation parent chain. */
         GdkWindow *native = desktop->popover ? gtk_widget_get_window(desktop->popover) : NULL;
-        GdkWindow *island_native = gtk_widget_get_window(desktop->island);
-        GtkAllocation allocation = {0}; gint x = 0, y = 0, root_x = 0, root_y = 0;
+        gint x = 0, y = 0, root_x = 0, root_y = 0;
         if (!native || !allocation_offset(buttons[i], desktop->popover, &x, &y)) continue;
         gdk_window_get_origin(native, &root_x, &root_y);
-        /* Windowless GTK3 popovers share the island GdkWindow; their widget
-         * allocation then supplies the otherwise missing surface offset. */
-        if (native == island_native) gtk_widget_get_allocation(desktop->popover, &allocation);
-        bounds[i * 4] = (unsigned long)MAX(0, root_x + allocation.x + x);
-        bounds[i * 4 + 1] = (unsigned long)MAX(0, root_y + allocation.y + y);
+        bounds[i * 4] = (unsigned long)MAX(0, root_x + x);
+        bounds[i * 4 + 1] = (unsigned long)MAX(0, root_y + y);
         bounds[i * 4 + 2] = gtk_widget_get_allocated_width(buttons[i]); bounds[i * 4 + 3] = gtk_widget_get_allocated_height(buttons[i]);
     }
     Display *display = gdk_x11_display_get_xdisplay(gdk_window_get_display(window));
@@ -204,8 +199,8 @@ static gboolean publish_controls_later(gpointer pointer) {
 }
 static void controls_mapped(GtkWidget *widget, gpointer pointer) {
     (void)widget;
-    /* GtkPopover's map signal can precede the child allocation. Publish again
-     * after this layout pass so external hit testing never sees 1×1 buttons. */
+    /* The popup map signal can precede child allocation. Publish again after
+     * this layout pass so external hit testing never sees 1×1 buttons. */
     g_idle_add(publish_controls_later, pointer);
 }
 static void controls_allocated(GtkWidget *widget, GtkAllocation *allocation, gpointer pointer) {
@@ -218,15 +213,26 @@ static void controls_unmapped(GtkWidget *widget, gpointer pointer) {
     if (window && !gdk_window_is_destroyed(window))
         gdk_property_delete(window, gdk_atom_intern_static_string("_OGUZDOWS_ISLAND_CONTROL_BOUNDS"));
 }
+static void position_popover(Desktop *desktop) {
+    if (!desktop->island || !desktop->popover) return;
+    GdkWindow *surface = gtk_widget_get_window(desktop->island);
+    if (!surface || gdk_window_is_destroyed(surface)) return;
+    GtkAllocation island = {0}; GtkRequisition minimum = {0}, natural = {0}; gint root_x = 0, root_y = 0;
+    gtk_widget_get_allocation(desktop->island, &island);
+    gtk_widget_get_preferred_size(desktop->popover, &minimum, &natural);
+    gint width = MAX(minimum.width, natural.width), height = MAX(minimum.height, natural.height);
+    gdk_window_get_origin(surface, &root_x, &root_y);
+    gtk_window_resize(GTK_WINDOW(desktop->popover), width, height);
+    gtk_window_move(GTK_WINDOW(desktop->popover), root_x + (island.width - width) / 2, root_y + island.height + 4);
+}
 static void toggle_popover(GtkButton *button, gpointer pointer) {
     (void)button; Desktop *desktop = pointer;
-    if (gtk_widget_get_visible(desktop->popover)) gtk_popover_popdown(GTK_POPOVER(desktop->popover));
+    if (gtk_widget_get_visible(desktop->popover)) gtk_widget_hide(desktop->popover);
     else {
-        /* no-show-all keeps optional controls out of the initial island map.
-         * Explicit show-all realizes the popover and its child controls before
-         * popup; merely popping an intentionally hidden GTK3 popover is inert. */
-        gtk_widget_show_all(desktop->popover);
-        gtk_popover_popup(GTK_POPOVER(desktop->popover));
+        /* A slim dock window cannot expose a windowless GtkPopover below its
+         * 24px surface. Use a dedicated GTK popup surface so its visible media
+         * controls also receive their real X pointer events. */
+        position_popover(desktop); gtk_widget_show_all(desktop->popover);
     }
 }
 static void media_changed(gpointer pointer) {
@@ -305,11 +311,10 @@ static void make_windows(Desktop *desktop) {
     gtk_box_pack_end(GTK_BOX(row), desktop->wave, FALSE, FALSE, 0); gtk_container_add(GTK_CONTAINER(desktop->button), row);
     gtk_container_add(GTK_CONTAINER(desktop->island), desktop->button);
     g_signal_connect(desktop->wave, "draw", G_CALLBACK(draw_wave), desktop);
-    desktop->popover = gtk_popover_new(desktop->button); gtk_popover_set_position(GTK_POPOVER(desktop->popover), GTK_POS_BOTTOM);
-    /* The popover needs its own pointer event target for media controls.
-     * Modal here means GTK routes clicks inside the popup; an outside click
-     * dismisses it, rather than letting its buttons fall through to the island. */
-    gtk_popover_set_modal(GTK_POPOVER(desktop->popover), TRUE);
+    desktop->popover = gtk_window_new(GTK_WINDOW_POPUP); style_window(desktop->popover, "oguzdows-music-popover");
+    gtk_window_set_type_hint(GTK_WINDOW(desktop->popover), GDK_WINDOW_TYPE_HINT_POPUP_MENU);
+    gtk_window_set_transient_for(GTK_WINDOW(desktop->popover), GTK_WINDOW(desktop->island));
+    gtk_window_set_keep_above(GTK_WINDOW(desktop->popover), TRUE);
     GtkWidget *body = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8); gtk_container_set_border_width(GTK_CONTAINER(body), 16);
     desktop->track = label("Müzik adası", "island-track"); desktop->artist = label("Oynatıcı bekleniyor", "card-muted");
     for (guint i = 0; i < 2; i++) {
@@ -328,7 +333,6 @@ static void make_windows(Desktop *desktop) {
     gtk_label_set_max_width_chars(GTK_LABEL(desktop->sample_status), 36);
     gtk_box_pack_start(GTK_BOX(body), desktop->sample_status, FALSE, FALSE, 0);
     gtk_container_add(GTK_CONTAINER(desktop->popover), body); gtk_widget_show_all(body);
-    gtk_widget_set_no_show_all(desktop->popover, TRUE);
     g_signal_connect(desktop->popover, "destroy", G_CALLBACK(destroyed), desktop);
     g_signal_connect(desktop->popover, "map", G_CALLBACK(controls_mapped), desktop);
     g_signal_connect(desktop->popover, "unmap", G_CALLBACK(controls_unmapped), desktop);
@@ -434,7 +438,8 @@ static void layout(Desktop *desktop) {
         gtk_label_set_max_width_chars(GTK_LABEL(desktop->title), width > 200 ? 18 : 6);
         gtk_window_move(GTK_WINDOW(desktop->island), x, geometry.y + 3);
         gtk_widget_show_all(desktop->island);
-    } else { gtk_popover_popdown(GTK_POPOVER(desktop->popover)); gtk_widget_hide(desktop->island); }
+        if (gtk_widget_get_visible(desktop->popover)) position_popover(desktop);
+    } else { gtk_widget_hide(desktop->popover); gtk_widget_hide(desktop->island); }
     if (desktop->cards_option && area.width >= 720 && area.height >= 580) {
         gtk_widget_show_all(desktop->cards);
         GtkRequisition minimum, natural; gtk_widget_get_preferred_size(desktop->cards, &minimum, &natural);

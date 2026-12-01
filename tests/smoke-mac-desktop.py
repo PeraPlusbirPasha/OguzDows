@@ -288,9 +288,8 @@ def child(directory, desktop, probe):
                     'island_origin': [int(point.x), int(point.y)],
                     'island_size': [int(geometry.width), int(geometry.height)],
                     'control_bounds': control_bounds()}
-        # GTK3 may implement GtkPopover windowlessly on the island's existing
-        # surface. Its mapped, allocated button bounds—not a newly-created X
-        # child—are the evidence used for the real XTEST hit.
+        # The dedicated native popup publishes its mapped, allocated button
+        # bounds. They—not a newly-created X child—drive the real XTEST hit.
         click(point.x + geometry.width // 2, point.y + geometry.height // 2)
         deadline = time.monotonic() + 12
         controls = None
