@@ -208,6 +208,10 @@ class NativeIslandContracts(unittest.TestCase):
         self.assertIn('"size-allocate", G_CALLBACK(controls_allocated)', desktop)
         self.assertIn('"unmap", G_CALLBACK(controls_unmapped)', desktop)
         self.assertIn('gtk_widget_show_all(desktop->popover)', desktop)
+        smoke = (ROOT / 'tests/smoke-mac-desktop.py').read_text()
+        self.assertIn('GtkPopover windowlessly on the island', smoke)
+        self.assertIn("controls[8] + controls[10] // 2", smoke)
+        self.assertNotIn('Native media popover did not map an actionable X surface', smoke)
         self.assertNotIn('weather', (ROOT / 'native/mac-media.c').read_text())
 
     def test_mpris_and_menus_are_real_event_driven_and_bounded(self):
