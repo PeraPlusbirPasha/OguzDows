@@ -1,10 +1,7 @@
 package org.oguzdows.mobile
 
 import android.app.role.RoleManager
-import android.content.BroadcastReceiver
-import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
@@ -15,7 +12,6 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
-import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
@@ -25,16 +21,6 @@ class LauncherActivity : ComponentActivity() {
     lateinit var widgets: LauncherWidgets
         private set
     private var homeSignal by mutableIntStateOf(0)
-    // A full-screen Compose Dialog owns a separate window. Some launchers do
-    // not redeliver HOME to the underlying activity while that window is open,
-    // so observe the platform close-dialogs event as well as onNewIntent.
-    // This only clears our own transient panels; it never changes a system role.
-    private val closeSystemDialogs = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_CLOSE_SYSTEM_DIALOGS) homeSignal++
-        }
-    }
-    private var closeSystemDialogsRegistered = false
     private val roleResult = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { model.refreshSystem() }
     override fun onCreate(savedInstanceState: Bundle?) {
         NativeUi.theme(this); super.onCreate(savedInstanceState)
@@ -46,21 +32,10 @@ class LauncherActivity : ComponentActivity() {
                 brightness = { value -> window.attributes = window.attributes.apply { screenBrightness = value.coerceIn(.08f, 1f) } })
         }
     }
-    override fun onStart() {
-        super.onStart()
-        if (!closeSystemDialogsRegistered) {
-            val filter = IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS)
-            ContextCompat.registerReceiver(this, closeSystemDialogs, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
-            closeSystemDialogsRegistered = true
-        }
-        model.start(); widgets.start()
-    }
+    override fun onStart() { super.onStart(); model.start(); widgets.start() }
     override fun onResume() { super.onResume(); model.refreshSystem(); shellFullscreen(model.ui.value.fullscreen) }
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if(hasFocus) shellFullscreen(model.ui.value.fullscreen) }
-    override fun onStop() {
-        if (closeSystemDialogsRegistered) { unregisterReceiver(closeSystemDialogs); closeSystemDialogsRegistered = false }
-        widgets.stop(); model.stop(); super.onStop()
-    }
+    override fun onStop() { widgets.stop(); model.stop(); super.onStop() }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); homeSignal++ }
     private fun report(message: String) { Toast.makeText(this, message, Toast.LENGTH_LONG).show() }
     private fun openEntry(key: String) {

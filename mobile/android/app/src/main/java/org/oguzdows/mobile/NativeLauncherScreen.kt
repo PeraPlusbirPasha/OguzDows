@@ -96,6 +96,10 @@ fun NativeLauncherScreen(
         }
         BackHandler { if (panel != null) panel = null else scope.launch { pager.animateScrollToPage(0) } }
         val gestureThreshold = with(LocalDensity.current) { 64.dp.toPx() }
+        // Keep transient launcher panels in this window. A separate Dialog can
+        // retain focus when HOME is pressed on the active launcher, leaving the
+        // surface visually open instead of returning to the real HOME root.
+        Box(Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize().testTag("launcher-root").semantics { testTagsAsResourceId = true }
             .pointerInput(gestureThreshold) {
                 awaitEachGesture {
@@ -206,6 +210,7 @@ fun NativeLauncherScreen(
         if(panel=="controls" || panel=="apps") FullAeroPanel(state, {panel=null}) {
             if(panel=="controls") LauncherControls(state, model, role, system, brightness, {panel=null;system("all")}, report)
             else LauncherDrawer(state, model, ::onOpen, {panel="edit:$it"}, report)
+        }
         }
         if (panel != null && panel!="controls" && panel!="apps") ModalBottomSheet(onDismissRequest={panel=null}, containerColor=MaterialTheme.colorScheme.surface,
             modifier=Modifier.imePadding().semantics { testTagsAsResourceId = true }, dragHandle={BottomSheetDefaults.DragHandle()}) {
