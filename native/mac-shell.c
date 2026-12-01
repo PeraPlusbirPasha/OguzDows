@@ -4,6 +4,7 @@
  * arbitrary shell, title-bar injection or persistent renderer process.
  */
 #define _POSIX_C_SOURCE 200809L
+#define G_LOG_DOMAIN "OguzDows-Hub"
 #include "mac-shell.h"
 #include "ui.h"
 #include <gio/gdesktopappinfo.h>
@@ -410,6 +411,8 @@ static GtkWidget *controls_content(Surface *surface) {
 }
 static gboolean check_focus(gpointer pointer) {
     Surface *surface = pointer; surface->focus_source = 0;
+    g_debug("surface focus check: controls=%d active=%d closing=%d", surface->controls,
+        gtk_window_is_active(GTK_WINDOW(surface->window)), surface->closing);
     if (!surface->closing && !gtk_window_is_active(GTK_WINDOW(surface->window)) && !gtk_grab_get_current()) gtk_widget_destroy(surface->window);
     return G_SOURCE_REMOVE;
 }
@@ -431,12 +434,18 @@ static void place(GtkWidget *window, gpointer pointer) {
     gtk_window_move(GTK_WINDOW(window), surface->work.x + MAX(0, x), surface->work.y + MAX(0, y));
 }
 static void destroy(GtkWidget *window, gpointer pointer) {
-    (void)window; Surface *surface = pointer; surface->closing = TRUE;
+    (void)window; Surface *surface = pointer;
+    if (surface->closing) return;
+    surface->closing = TRUE; g_debug("surface closed: controls=%d", surface->controls);
     if (surface->focus_source) { g_source_remove(surface->focus_source); surface->focus_source = 0; }
     if (surface->deadline) { g_source_remove(surface->deadline); surface->deadline = 0; }
     if (surface->volume_source) { g_source_remove(surface->volume_source); surface->volume_source = 0; }
     g_cancellable_cancel(surface->cancel);
     if (surface->audio) g_subprocess_force_exit(surface->audio);
+    /* A queued bus delivery can own a final proxy reference after the widget
+     * is gone. Disconnect raw Surface callbacks before releasing our refs. */
+    if (surface->network_proxy) g_signal_handlers_disconnect_by_data(surface->network_proxy, surface);
+    if (surface->battery_proxy) g_signal_handlers_disconnect_by_data(surface->battery_proxy, surface);
     g_clear_object(&surface->network_proxy); g_clear_object(&surface->battery_proxy);
 }
 static void free_surface(gpointer pointer) {
@@ -486,9 +495,24 @@ GtkWidget *og_mac_surface(GtkApplication *application, gboolean controls) {
     return window;
 }
 #ifdef OGUZDOWS_HUB_TEST
-static gboolean smoke(gpointer pointer) {
+static gboolean smoke_capture(gpointer pointer) {
     GtkWidget *window = pointer; Surface *surface = g_object_get_data(G_OBJECT(window), "mac-surface");
     const gchar *directory = g_object_get_data(G_OBJECT(window), "mac-smoke-directory");
+    g_assert_false(surface->closing);
+    gint width, height; gtk_window_get_size(GTK_WINDOW(window), &width, &height);
+    g_assert_cmpint(width, <=, surface->work.width); g_assert_cmpint(height, <=, surface->work.height);
+    const gchar *name = surface->controls ? "mac-controls" : "mac-search";
+    gchar *path = g_strdup_printf("%s/%s.png", directory, name);
+    GdkWindow *native = gtk_widget_get_window(window);
+    GdkPixbuf *image = gdk_pixbuf_get_from_window(native, 0, 0, gdk_window_get_width(native), gdk_window_get_height(native));
+    g_assert_nonnull(image); g_assert_true(gdk_pixbuf_save(image, path, "png", NULL, NULL)); g_object_unref(image); g_free(path);
+    path = g_strdup_printf("%s/%s.json", directory, name);
+    gchar *json = g_strdup_printf("{\"schema\":1,\"native\":true,\"mode\":\"%s\",\"window_width\":%d,\"window_height\":%d,\"local_metadata_only\":true,\"arbitrary_shell_input\":false,\"services_disabled_in_this_test\":true,\"physical_gpu_verified\":false}\n", name, width, height);
+    g_assert_true(g_file_set_contents(path, json, -1, NULL)); g_free(path); g_free(json);
+    gtk_widget_destroy(window); return G_SOURCE_REMOVE;
+}
+static gboolean smoke(gpointer pointer) {
+    GtkWidget *window = pointer; Surface *surface = g_object_get_data(G_OBJECT(window), "mac-surface");
     if (!surface->controls) {
         gchar *words = normalize("İŞLEMCI Çay GÖRÜNÜM"); g_assert_cmpstr(words, ==, "islemci cay gorunum"); g_free(words);
         gtk_entry_set_text(GTK_ENTRY(surface->entry), "__import__('os')"); populate(surface); g_assert_cmpuint(surface->shown, ==, 0);
@@ -509,17 +533,9 @@ static gboolean smoke(gpointer pointer) {
         gtk_label_set_text(GTK_LABEL(surface->network), "Test · sistem hizmeti sorgulanmadı");
         gtk_label_set_text(GTK_LABEL(surface->volume_label), "Test · ses aygıtına dokunulmadı");
     }
-    gint width, height; gtk_window_get_size(GTK_WINDOW(window), &width, &height);
-    g_assert_cmpint(width, <=, surface->work.width); g_assert_cmpint(height, <=, surface->work.height);
-    const gchar *name = surface->controls ? "mac-controls" : "mac-search";
-    gchar *path = g_strdup_printf("%s/%s.png", directory, name);
-    GdkWindow *native = gtk_widget_get_window(window);
-    GdkPixbuf *image = gdk_pixbuf_get_from_window(native, 0, 0, gdk_window_get_width(native), gdk_window_get_height(native));
-    g_assert_nonnull(image); g_assert_true(gdk_pixbuf_save(image, path, "png", NULL, NULL)); g_object_unref(image); g_free(path);
-    path = g_strdup_printf("%s/%s.json", directory, name);
-    gchar *json = g_strdup_printf("{\"schema\":1,\"native\":true,\"mode\":\"%s\",\"window_width\":%d,\"window_height\":%d,\"local_metadata_only\":true,\"arbitrary_shell_input\":false,\"services_disabled_in_this_test\":true,\"physical_gpu_verified\":false}\n", name, width, height);
-    g_assert_true(g_file_set_contents(path, json, -1, NULL)); g_free(path); g_free(json);
-    gtk_widget_destroy(window); return G_SOURCE_REMOVE;
+    gtk_widget_queue_draw(window);
+    g_timeout_add_full(G_PRIORITY_DEFAULT, 160, smoke_capture, g_object_ref(window), g_object_unref);
+    return G_SOURCE_REMOVE;
 }
 void og_mac_smoke(GtkWidget *window, const gchar *directory) {
     g_object_set_data_full(G_OBJECT(window), "mac-smoke-directory", g_strdup(directory), g_free);

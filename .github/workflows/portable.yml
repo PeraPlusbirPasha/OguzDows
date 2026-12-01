@@ -86,18 +86,19 @@ jobs:
         shell: bash
         run: |
           mkdir -p test-results/bin
-          sh scripts/test-native-files.sh
-          sh scripts/build-panel.sh /
-          sh scripts/build-native.sh test-results/bin/store
-          sh scripts/build-native.sh test-results/bin/store-test --test
-          sh scripts/build-news.sh test-results/bin/news
-          sh scripts/build-news.sh test-results/bin/news-test --test
+          python3 scripts/ci-run.py --title "ARM64 native file helpers · ${{ matrix.suite }}" -- sh scripts/test-native-files.sh
+          python3 scripts/ci-run.py --title "ARM64 target panel ABI · ${{ matrix.suite }}" -- sh scripts/build-panel.sh /
+          python3 scripts/ci-run.py --title "ARM64 C Store production · ${{ matrix.suite }}" -- sh scripts/build-native.sh test-results/bin/store
+          python3 scripts/ci-run.py --title "ARM64 C Store fixture · ${{ matrix.suite }}" -- sh scripts/build-native.sh test-results/bin/store-test --test
+          python3 scripts/ci-run.py --title "ARM64 C News production · ${{ matrix.suite }}" -- sh scripts/build-news.sh test-results/bin/news
+          python3 scripts/ci-run.py --title "ARM64 C News fixture · ${{ matrix.suite }}" -- sh scripts/build-news.sh test-results/bin/news-test --test
           for component in hub monitor; do
-            sh scripts/build-desktop.sh "$component" "test-results/bin/$component"
-            sh scripts/build-desktop.sh "$component" "test-results/bin/$component-test" --test
+            python3 scripts/ci-run.py --title "ARM64 C $component compile · ${{ matrix.suite }}" -- sh scripts/build-desktop.sh "$component" "test-results/bin/$component"
+            python3 scripts/ci-run.py --title "ARM64 C $component compile · ${{ matrix.suite }}" -- sh scripts/build-desktop.sh "$component" "test-results/bin/$component-test" --test
           done
           for component in store news hub monitor; do "test-results/bin/$component" --version; done
-          python3 -W error::ResourceWarning -m unittest discover -s tests -p test_mac_shell.py -v
+          python3 scripts/ci-run.py --title "ARM64 Mac source / restore · ${{ matrix.suite }}" -- \
+            python3 -W error::ResourceWarning -m unittest discover -s tests -p test_mac_shell.py -v
       - name: Normal kullanıcıda ARM64 Atölye ve yerel C eylemleri
         shell: bash
         run: |

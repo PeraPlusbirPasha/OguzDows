@@ -50,7 +50,8 @@ class IsoTargetSmokeContractTests(unittest.TestCase):
                 self.assertTrue(report['target_abi_verified'])
                 self.assertEqual(len(report['content_sha256']), len(smoke.MODE_CONTENT))
                 self.assertGreaterEqual(len(report['content_sha256']), 30)
-                for call in printed.call_args_list: self.assertLess(len(call.args[0].encode()), 4000)
+                self.assertLessEqual(len(printed.call_args_list), 4)  # Reserve the other six notices for source/boot/RAM.
+                for call in printed.call_args_list: self.assertLess(len(call.args[0].encode()), 3500)
                 header[4] = 1; library.write_bytes(header)
                 with self.assertRaisesRegex(RuntimeError, 'ABI'): smoke.mode_contract(root, 'amd64')
                 header[4] = 2; library.write_bytes(header)

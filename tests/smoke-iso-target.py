@@ -197,8 +197,8 @@ def mode_contract(root, arch):
                 or info.st_uid or info.st_gid or info.st_mode & 0o022):
             raise RuntimeError('ISO yerel mod bileşeni hedef ABI / güvenlik kontrolünü geçmedi: ' + str(binary))
     pairs = list(hashes.items())
-    for start in range(0, len(pairs), 12):
-        print('::notice title=Desktop mode exact content ' + str(start // 12 + 1) + '::' + json.dumps(dict(pairs[start:start + 12])))
+    for start in range(0, len(pairs), 20):
+        print('::notice title=Desktop mode exact content ' + str(start // 20 + 1) + '::' + json.dumps(dict(pairs[start:start + 20])))
     return {'content_sha256': hashes, 'target_abi_verified': True, 'panel_library': str(libraries['tasks'].relative_to(root)),
             'mac_menu_library': str(libraries['mac-menu'].relative_to(root))}
 

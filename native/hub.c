@@ -3,6 +3,7 @@
  * Bildirim hizmetini sahiplenmez: GNOME/Plasma/Xfce'nin merkezi korunur.
  */
 #define _POSIX_C_SOURCE 200809L
+#define G_LOG_DOMAIN "OguzDows-Hub"
 #include "ui.h"
 #include "mac-shell.h"
 #include <gio/gdesktopappinfo.h>
@@ -32,6 +33,14 @@ typedef struct { guint generation; gboolean network; } ProxyRequest;
 static const gchar *smoke_directory;
 static const gchar *smoke_mode;
 #endif
+
+static void forget_window(GtkWidget *closed, gpointer pointer) {
+    (void)pointer;
+    /* Destroy can be emitted again when an async-held old widget is finally
+     * disposed. It must never clear the pointer to its replacement surface. */
+    g_debug("forget window: current=%d", window == closed);
+    if (window == closed) window = NULL;
+}
 
 static void app_free(gpointer pointer) {
     App *app = pointer; g_object_unref(app->info); g_free(app->search); g_free(app->id); g_free(app);
@@ -384,7 +393,7 @@ static void unmap(GtkWidget *widget, gpointer data) { (void)widget; (void)data; 
 
 static void status_update(GDBusProxy *proxy, GVariant *changed, const gchar * const *invalidated, gpointer data) {
     (void)changed; (void)invalidated; (void)data;
-    if (!window) return;
+    if (!window || (proxy != network_proxy && proxy != battery_proxy)) return;
     if (proxy == network_proxy) {
         GVariant *value = g_dbus_proxy_get_cached_property(proxy, "State");
         if (value && g_variant_is_of_type(value, G_VARIANT_TYPE_UINT32)) {
@@ -460,13 +469,17 @@ static void services(void) {
 }
 
 static void destroy(GtkWidget *widget, gpointer data) {
-    (void)widget; (void)data; unmap(NULL, NULL); generation++;
+    (void)data;
+    if (widget != window) return;
+    unmap(NULL, NULL); generation++;
     if (focus_source) { g_source_remove(focus_source); focus_source = 0; }
     if (cancellable) g_cancellable_cancel(cancellable);
     if (volume_process) g_subprocess_force_exit(volume_process);
     g_clear_object(&volume_process); g_clear_object(&cancellable);
     if (volume_deadline) g_source_remove(volume_deadline);
     volume_deadline = 0;
+    if (network_proxy) g_signal_handlers_disconnect_by_func(network_proxy, G_CALLBACK(status_update), NULL);
+    if (battery_proxy) g_signal_handlers_disconnect_by_func(battery_proxy, G_CALLBACK(status_update), NULL);
     g_clear_object(&network_proxy); g_clear_object(&battery_proxy);
 }
 
@@ -586,7 +599,7 @@ static void activate(GtkApplication *application, gpointer data) {
     g_signal_connect(window, "map", G_CALLBACK(map), NULL); g_signal_connect(window, "unmap", G_CALLBACK(unmap), NULL);
     g_signal_connect(window, "key-press-event", G_CALLBACK(key_pressed), NULL);
     g_signal_connect(window, "focus-out-event", G_CALLBACK(focus_out), NULL);
-    g_signal_connect(window, "destroy", G_CALLBACK(destroy), NULL); g_signal_connect(window, "destroy", G_CALLBACK(gtk_widget_destroyed), &window);
+    g_signal_connect(window, "destroy", G_CALLBACK(destroy), NULL); g_signal_connect(window, "destroy", G_CALLBACK(forget_window), NULL);
     gtk_widget_show_all(window); gtk_widget_grab_focus(search_entry); populate(); position_hub();
 #ifdef OGUZDOWS_HUB_TEST
     if (smoke_directory) g_timeout_add(900, smoke_finish, NULL); else services();
@@ -597,6 +610,9 @@ static void activate(GtkApplication *application, gpointer data) {
 
 static int command_line(GApplication *application, GApplicationCommandLine *line, gpointer data) {
     (void)data;
+    /* Keep the primary application alive across last-window removal and
+     * replacement. Release on every path: closing the final surface exits. */
+    g_application_hold(application);
     GVariantDict *options = g_application_command_line_get_options_dict(line);
     gboolean search = g_variant_dict_contains(options, "search");
     gboolean controls = g_variant_dict_contains(options, "controls");
@@ -604,22 +620,24 @@ static int command_line(GApplication *application, GApplicationCommandLine *line
     search |= smoke_mode && !strcmp(smoke_mode, "search");
     controls |= smoke_mode && !strcmp(smoke_mode, "controls");
 #endif
+    g_debug("request search=%d controls=%d open=%d", search, controls, window != NULL);
     if (search || controls) {
         if (window) {
             gboolean same = g_object_get_data(G_OBJECT(window), "mac-surface") &&
                 GPOINTER_TO_INT(g_object_get_data(G_OBJECT(window), "mac-controls")) == controls;
-            if (same) { gtk_widget_destroy(window); return 0; }
+            if (same) { gtk_widget_destroy(window); g_application_release(application); return 0; }
             gtk_widget_destroy(window);
         }
 #ifdef OGUZDOWS_HUB_TEST
         if (smoke_mode) g_object_set_data(G_OBJECT(application), "mac-smoke", GINT_TO_POINTER(TRUE));
 #endif
         window = og_mac_surface(GTK_APPLICATION(application), controls);
-        g_signal_connect(window, "destroy", G_CALLBACK(gtk_widget_destroyed), &window);
+        g_signal_connect(window, "destroy", G_CALLBACK(forget_window), NULL);
+        gtk_window_present_with_time(GTK_WINDOW(window), gtk_get_current_event_time());
 #ifdef OGUZDOWS_HUB_TEST
         if (smoke_mode) og_mac_smoke(window, smoke_directory);
 #endif
-        return 0;
+        g_application_release(application); return 0;
     }
     /* A Start request must never reuse a palette's different widget tree. */
     if (window && g_object_get_data(G_OBJECT(window), "mac-surface")) gtk_widget_destroy(window);
@@ -631,7 +649,7 @@ static int command_line(GApplication *application, GApplicationCommandLine *line
             gtk_entry_set_text(GTK_ENTRY(search_entry), "> "); search_changed(GTK_SEARCH_ENTRY(search_entry), NULL);
         }
     }
-    return 0;
+    g_application_release(application); return 0;
 }
 
 int main(int argc, char **argv) {

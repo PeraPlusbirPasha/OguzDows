@@ -126,7 +126,12 @@ report = {'schema': 1, 'scope': 'target-user-QEMU-core-and-C-ABI-not-GUI-or-phys
           'mac_shell_fixture_tests_passed': True, 'both_panel_modules_compiled': True,
           'physical_device': False, 'gpu_or_performance_benchmark': False, 'armv6_tested': False}
 (base / 'test-results/portable.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
-print('::notice title=Portable target ABI and tools::' + json.dumps(report, ensure_ascii=False), flush=True)
+summary = {key: value for key, value in report.items() if key != 'source_hashes'}
+print('::notice title=Portable target ABI and tools::' + json.dumps(summary, ensure_ascii=False), flush=True)
+pairs = list(hashes.items())
+for start in range(0, len(pairs), 16):
+    print('::notice title=Portable exact source hashes ' + str(start // 16 + 1) + '::' +
+          json.dumps(dict(pairs[start:start + 16])), flush=True)
 PY
 mkdir -p "$project/test-results/portable-$arch-$suite"
 cp "$root/src/test-results/portable.json" "$project/test-results/portable-$arch-$suite/portable.json"

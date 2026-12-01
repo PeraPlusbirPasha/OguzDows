@@ -359,3 +359,6 @@ window.oguzdows-modern.mac-palette.solid-surface { border-radius: 0; box-shadow:
 .oguzdows-modern.mac-palette scale trough { min-height: 6px; border-radius: 8px; }
 .oguzdows-modern.mac-palette scale highlight { background: @og_accent; border-radius: 8px; }
 .oguzdows-modern.mac-palette scale slider { background: white; border: 1px solid rgba(32,42,59,.20); min-width: 16px; min-height: 16px; border-radius: 50%; }
+/* An unreadable/unavailable output must look disabled, not like a fake switch. */
+.oguzdows-modern.mac-palette scale:disabled slider { background: #a7b0bc; border-color: transparent; }
+.oguzdows-modern.mac-palette scale:disabled trough { opacity: .45; }

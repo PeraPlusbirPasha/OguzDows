@@ -62,7 +62,7 @@ def child(directory, hub):
     import gi
     gi.require_version('Gtk', '3.0'); gi.require_version('Gdk', '3.0')
     from gi.repository import Gdk, Gio, GLib, Gtk
-    from Xlib import X, XK, display
+    from Xlib import X, XK, display, error as xerror
     from Xlib.ext import xtest
     import desktop_preferences as preferences
     import desktop_shortcuts as shortcuts
@@ -102,18 +102,28 @@ def child(directory, hub):
         while time.monotonic() < deadline:
             if predicate(): return
             pump()
-        raise AssertionError(message)
+        snapshot = []
+        for client in clients():
+            try:
+                pid = client.get_full_property(connection.intern_atom('_NET_WM_PID'), X.AnyPropertyType)
+                snapshot.append({'title': window_title(client), 'pid': list(pid.value) if pid is not None else []})
+            except xerror.XError: pass
+        raise AssertionError(message + ' · clients=' + json.dumps(snapshot, ensure_ascii=False))
 
-    def start(label, argv):
+    def start(label, argv, *, env=None):
         with (directory / (label + '.log')).open('w') as log:
-            process = subprocess.Popen(argv, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+            process = subprocess.Popen(argv, stdout=log, stderr=subprocess.STDOUT, start_new_session=True, env=env)
         processes.append(process); return process
 
     def stop(process):
         if process is None: return
         try: os.killpg(process.pid, signal.SIGTERM)
         except ProcessLookupError: pass
-        process.wait(timeout=8)
+        try: process.wait(timeout=4)
+        except subprocess.TimeoutExpired:
+            try: os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError: pass
+            process.wait(timeout=4)
 
     def clients():
         prop = root.get_full_property(connection.intern_atom('_NET_CLIENT_LIST'), X.AnyPropertyType)
@@ -121,10 +131,26 @@ def child(directory, hub):
 
     def owned_window(pid):
         for window in clients():
-            value = window.get_full_property(connection.intern_atom('_NET_WM_PID'), X.AnyPropertyType)
-            if value is not None and len(value.value) == 1 and int(value.value[0]) == pid:
-                return window
+            try:
+                value = window.get_full_property(connection.intern_atom('_NET_WM_PID'), X.AnyPropertyType)
+                if value is not None and len(value.value) == 1 and int(value.value[0]) == pid:
+                    return window
+            except xerror.XError:
+                continue  # A replaced surface can leave the WM client list asynchronously.
         return None
+
+    def window_title(window):
+        if window is None: return ''
+        try:
+            prop = window.get_full_property(connection.intern_atom('_NET_WM_NAME'), X.AnyPropertyType)
+            if prop is not None and isinstance(prop.value, bytes): return prop.value.decode('utf-8', errors='replace')
+            return window.get_wm_name() or ''
+        except xerror.XError:
+            return ''
+
+    def owned_title(pid, title):
+        # Read the snapshot once; two lookups can legitimately straddle unmap.
+        return title in window_title(owned_window(pid))
 
     def screenshot(name):
         pump(.15)
@@ -267,13 +293,14 @@ def child(directory, hub):
         (appdir / 'oguzdows-palette-probe.desktop').write_text(
             '[Desktop Entry]\nType=Application\nName=OguzPaletteProbe\n'
             f'Exec=/usr/bin/python3 {fixture} {marker} fixed-argument\nIcon=utilities-terminal\n')
-        palette = start('mac-palettes', [str(hub), '--search'])
+        palette = start('mac-palettes', [str(hub), '--search'],
+                        env={**os.environ, 'G_MESSAGES_DEBUG': 'OguzDows-Hub', 'G_DEBUG': 'fatal-warnings'})
         until(lambda: owned_window(palette.pid) is not None, 'Native quick search did not open')
         screenshot('mac-search-dark.png')
         for option in ('--controls', '--commands', '--search', '--controls'):
             subprocess.run([str(hub), option], check=True, timeout=8)
             expected = 'Denetim Merkezi' if option == '--controls' else 'Hızlı Arama' if option == '--search' else 'Başlat'
-            until(lambda: owned_window(palette.pid) is not None and expected in (owned_window(palette.pid).get_wm_name() or ''),
+            until(lambda: owned_title(palette.pid, expected),
                   'Native mode switch reused a stale widget tree: ' + option)
             pump(.2)  # Allow cancelled async status callbacks to finish too.
         screenshot('mac-controls-dark.png')
@@ -285,7 +312,7 @@ def child(directory, hub):
         xtest.fake_input(connection, X.KeyPress, super_code); key('space')
         xtest.fake_input(connection, X.KeyRelease, super_code); connection.sync()
         def search_window():
-            return next((client for client in clients() if 'Hızlı Arama' in (client.get_wm_name() or '')), None)
+            return next((client for client in clients() if 'Hızlı Arama' in window_title(client)), None)
         until(lambda: search_window() is not None, 'Super+Space did not open native search')
         for char in 'oguzpaletteprobe': key(char)
         pump(.4); key('Return')
@@ -301,7 +328,7 @@ def child(directory, hub):
             xtest.fake_input(connection, X.ButtonPress, 1); xtest.fake_input(connection, X.ButtonRelease, 1)
             connection.sync()
             def actual_surface():
-                return next((client for client in clients() if title in (client.get_wm_name() or '')), None)
+                return next((client for client in clients() if title in window_title(client)), None)
             until(lambda: actual_surface() is not None, 'Real panel button did not open ' + title)
             screenshot('mac-panel-' + ('search' if fraction < .5 else 'controls') + '.png')
             actual_surface().set_input_focus(X.RevertToParent, X.CurrentTime); connection.sync(); key('Escape')

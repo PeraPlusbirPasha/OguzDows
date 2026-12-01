@@ -90,15 +90,19 @@ oguzdows-desktop --restore
 
 Yalnız bu kaynak sürümüyle uyumlu **mevcut OğuzDows** üzerinde, sistem yedeği
 aldıktan sonra uygulayın. Düz başka dağıtıma tüm `system/` ağacını kopyalamayın.
-Bu adımlar root yapılandırması / kullanıcı panel dosyalarını ezmez.
+Bu adımlar root yapılandırması / kullanıcı panel dosyalarını ezmez. Blok ilk
+hatada durur; derlenen sistem dosyaları normal kullanıcı sahipliğiyle kurulmaz.
 
-```sh
+```bash
+(
+set -eu
 # Depo kökünde; Debian bookworm/trixie hedefinde derleme bağımlılıkları.
 sudo apt-get install build-essential pkg-config libgtk-3-dev libjson-glib-dev \
   libxfce4ui-2-dev libxfce4panel-2.0-dev libxfconf-0-dev libwnck-3-dev python3-pil python3-gi
 
 # Önce derleyin; başarısız derleme mevcut kuruluma dokunmaz.
 stage="$(mktemp -d)"
+trap 'rm -rf -- "$stage"' EXIT
 sh scripts/build-panel.sh "$stage"
 sh scripts/build-native.sh "$stage/usr/lib/oguzdows/oguzdows-store-native"
 sh scripts/build-news.sh "$stage/usr/lib/oguzdows/oguzdows-news-native"
@@ -106,17 +110,17 @@ for component in hub monitor; do
   sh scripts/build-desktop.sh "$component" "$stage/usr/lib/oguzdows/oguzdows-$component-native"
 done
 # Mimariye göre /usr/lib/<triplet>/xfce4/panel/plugins yolunu korur.
-sudo cp -a "$stage/usr/." /usr/
+sudo cp -a --no-preserve=ownership "$stage/usr/." /usr/
 
 # Ürünün runtime modülleri ve kendi temaları. Kişisel ~/.config'a yazılmaz.
 sudo install -m 644 system/usr/lib/oguzdows/{accent,profiles,desktop_preferences,desktop_material,desktop_state,desktop_center,desktop_ui,desktop_shortcuts,wallpapers,ui_theme,welcome}.py /usr/lib/oguzdows/
 sudo install -m 644 scripts/render-assets.py /usr/lib/oguzdows/render-assets.py
-sudo install -m 755 system/usr/local/bin/oguzdows-accent /usr/local/bin/
+sudo install -m 755 system/usr/local/bin/oguzdows-{accent,desktop,hub} /usr/local/bin/
 sudo install -m 644 system/usr/share/xfce4/panel/plugins/oguzdows-*.desktop /usr/share/xfce4/panel/plugins/
-sudo cp -a system/usr/share/themes/. /usr/share/themes/
+sudo cp -a --no-preserve=ownership system/usr/share/themes/. /usr/share/themes/
 sudo install -m 644 system/usr/share/oguzdows/ui/{window-geometry,modern,shell,mac-shell}.css /usr/share/oguzdows/ui/
 sudo install -m 644 system/usr/share/oguzdows/picom.conf /usr/share/oguzdows/
-sudo cp -a system/usr/share/oguzdows/compositor/. /usr/share/oguzdows/compositor/
+sudo cp -a --no-preserve=ownership system/usr/share/oguzdows/compositor/. /usr/share/oguzdows/compositor/
 sudo install -m 755 system/usr/lib/oguzdows/session.sh /usr/lib/oguzdows/session.sh
 
 # Yalnız Xfwm parçalarını üretir; galeri / kişisel fotoğraflar değiştirilmez.
@@ -132,6 +136,7 @@ for name in ('OguzDows', 'OguzDowsLight', 'OguzDowsXP', 'OguzDowsXPDark',
     light = name.endswith('Light') or name in ('OguzDowsXP','OguzDowsEleven','OguzDowsMac','OguzDowsAero','OguzDowsAeroGlass')
     assets.window_theme(Path('/'), name, light=light, xp=name.startswith('OguzDowsXP'))
 PY
+)
 ```
 
 Ardından yukarıdaki **normal kullanıcı** düzen / otomatik renk komutlarını
@@ -197,5 +202,6 @@ sudo ./build.sh i386   # bookworm / 686-pae, BIOS
 Yeni ISO’lar kaynak hashleriyle ayrıca doğrulanır; önceki görevde üretilen ISO,
 bu düzen / renk değişikliklerini içeriyor diye sunulmaz. QEMU hedef kernel /
 initramfs / systemd / Xfce ve düşük RAM kapıları, fiziksel GPU FPS’i veya tam
-Calamares GUI kurulumunun kanıtı değildir. Pi imajı, sürüm etiketi, birleştirme
-ve web yayını bu isteğin parçası değildir.
+Calamares GUI kurulumunun kanıtı değildir. PC/Pi imajları yeniden derlenip her
+hedefin kaynak/ABI/önyükleme denetimleri tamamlanmadan indirme bağlantıları veya
+yayım kanıtları yeni kaynak sürümüne taşınmaz.

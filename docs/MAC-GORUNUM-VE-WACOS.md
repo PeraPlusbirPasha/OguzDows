@@ -35,7 +35,7 @@ paketlemek için ayrıca yazılı izin ve gerçek bir Linux portu gerekir.
 | Üst menü | OğuzDows uygulama menüsü ve Yerler korunur. Etkin uygulamanın adı Wnck olayıyla değişir; adına tıklamak o pencerenin yerel küçült/büyüt/çalışma alanı/kapat menüsünü açar. Uydurma Dosya/Düzen menüleri yoktur. |
 | Hızlı Arama | Üstteki arama simgesi veya `oguzdows-hub --search`. Kurulu, görünür `GAppInfo` uygulamaları ve izin listeli yerel ayarlar. Türkçe karakter, çok sözcüklü sorgu, Tümü/Uygulamalar/Ayarlar filtresi, yön tuşları, Enter ve Esc. |
 | Denetim Merkezi | Üstteki denetim simgesi veya `oguzdows-hub --controls`. Ağ, ses, ekran, görünüm, güç, bildirim, kilit ve sistem araçlarına gerçek bağlantılar. NetworkManager/UPower varsa yerel D-Bus durumunu okur. |
-| Ses sürgüsü | `pactl` ile mevcut varsayılan çıkışın gerçek yüzdesi okunursa açılır. Fare/klavye bırakıldığında 0–100 arası değer uygulanır; aygıt/hizmet yoksa devre dışıdır. Sahte Bluetooth/Wi-Fi/ekran parlaklığı anahtarı gösterilmez. |
+| Ses sürgüsü | `pactl` ile mevcut varsayılan çıkışın gerçek yüzdesi okunursa açılır. Fare/klavye bırakıldığında veya tekerlek hareketi bittiğinde 0–100 arası değer uygulanır; aygıt/hizmet yoksa devre dışıdır. Sahte Bluetooth/Wi-Fi/ekran parlaklığı anahtarı gösterilmez. |
 | Dock | Mevcut sabitlemeler, çalışan uygulama noktaları, gruplama ve 150ms büyüme korunur. Ayırıcıdan sonra kullanıcının XDG İndirilenler klasörü ve Çöp eklenir. Bunlar yalnız açar; çöp boşaltma/silme/dosya tarama yoktur. Genişlik monitöre sınırlandırılır. |
 | Dosya yöneticisi | Gerçek Thunar’ın birleşik araç çubuğu/yan bölümü temalanır; dosya listesi ve yazı alanları opak kalır. Finder klonu veya yeni dosya sistemi katmanı yoktur. |
 | Pencere düğmeleri | Mevcut sol trafik ışıkları ve gerçek Xfwm/GTK pencere davranışı korunur. Uygulamaların sürecine kod enjekte edilmez. |
@@ -118,8 +118,10 @@ Mevcut kurulumda geliştirici yükseltme adımları:
 - `tests/smoke-profiles.py`: gerçek Xfce’de yeni modülün iki rolü, üç çözünürlük,
   altı düzen, geometri, açık uygulama ve tipli geri alma.
 - PC ISO denetimi iki panel kütüphanesinin hedef ELF ABI’sini ve yeni kaynak
-  içeriğini kontrol eder. Pi feature contract yeni kaynak/tema/başlatıcıları
-  zorunlu kılar. Mevcut hedef derleme tarifleri ortak kaynakları taşır.
+  içeriğini kontrol eder. Yeni Pi sözleşmesi önceki 77 kaynağı koruyup 21 yeni
+  yolu ekleyerek **98 birebir hash** ve iki panel ELF’ini zorunlu kılar.
+  Aynı 28 yollu Mac kaynak listesi PC/Pi/release denetiminde ortaktır; eski
+  2.1/ARM2 raporlarının 77/75 kapsamları değişmez. Mevcut hedef derleme tarifleri ortak kaynakları taşır.
 
 Test kaynaklarının eklenmesi tek başına testlerin geçtiği kanıt değildir.
 CI sonucu kaynak commit’iyle ayrıca değerlendirilir. Xvfb/yazılım GPU’su testleri

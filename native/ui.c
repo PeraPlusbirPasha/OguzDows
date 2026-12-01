@@ -283,6 +283,19 @@ static void changed(GFileMonitor *monitor, GFile *file, GFile *other, GFileMonit
 static void composited(GdkScreen *screen, gpointer data) { (void)screen; refresh_style(GTK_WIDGET(data)); }
 static void settings_changed(GObject *settings, GParamSpec *spec, gpointer data) { (void)settings; (void)spec; refresh_style(GTK_WIDGET(data)); }
 
+static void ui_destroy(GtkWidget *window, gpointer pointer) {
+    (void)pointer;
+    /* An async request can retain a destroyed window. Disconnect at destroy,
+     * not only at finalization, and cancel queued raw file-monitor callbacks. */
+    g_signal_handlers_disconnect_by_data(gtk_widget_get_screen(window), window);
+    g_signal_handlers_disconnect_by_data(gtk_settings_get_default(), window);
+    GFileMonitor *monitor = g_object_steal_data(G_OBJECT(window), "oguz-theme-monitor");
+    if (monitor) {
+        g_signal_handlers_disconnect_by_data(monitor, window);
+        g_file_monitor_cancel(monitor); g_object_unref(monitor);
+    }
+}
+
 void og_ui_setup(GtkWidget *window) {
     static gboolean loaded;
     if (!loaded) {
@@ -297,6 +310,7 @@ void og_ui_setup(GtkWidget *window) {
     GdkVisual *visual = gdk_screen_get_rgba_visual(screen);
     if (visual && !gtk_widget_get_realized(window)) gtk_widget_set_visual(window, visual);
     refresh_style(window);
+    g_signal_connect(window, "destroy", G_CALLBACK(ui_destroy), NULL);
     g_signal_connect_object(screen, "composited-changed", G_CALLBACK(composited), window, 0);
     const gchar *properties[] = {"notify::gtk-enable-animations", "notify::gtk-application-prefer-dark-theme", "notify::gtk-theme-name"};
     for (guint i = 0; i < G_N_ELEMENTS(properties); i++)
