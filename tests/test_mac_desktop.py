@@ -202,9 +202,9 @@ class NativeIslandContracts(unittest.TestCase):
         # The dedicated native popup reports actual root-space hit areas only
         # after GTK has allocated the child buttons.
         self.assertIn('gtk_widget_get_window(desktop->popover)', desktop)
-        self.assertIn('allocation_offset(buttons[i], desktop->popover, &x, &y)', desktop)
-        self.assertIn('gtk_widget_get_parent(child)', desktop)
+        self.assertIn('gtk_widget_get_allocation(buttons[i], &allocation)', desktop)
         self.assertIn('gdk_window_get_origin(native, &root_x, &root_y)', desktop)
+        self.assertNotIn('allocation_offset(', desktop)
         self.assertIn('g_idle_add(publish_controls_later', desktop)
         self.assertIn('"size-allocate", G_CALLBACK(controls_allocated)', desktop)
         self.assertIn('"unmap", G_CALLBACK(controls_unmapped)', desktop)

@@ -160,15 +160,6 @@ static GtkWidget *media_button(Desktop *desktop, const gchar *icon, const gchar 
     g_object_set_data_full(G_OBJECT(button), "mpris-method", g_strdup(method), g_free);
     g_signal_connect(button, "clicked", G_CALLBACK(control), desktop); return button;
 }
-static gboolean allocation_offset(GtkWidget *child, GtkWidget *ancestor, gint *x, gint *y) {
-    gint offset_x = 0, offset_y = 0;
-    while (child && child != ancestor) {
-        GtkAllocation allocation = {0}; gtk_widget_get_allocation(child, &allocation);
-        offset_x += allocation.x; offset_y += allocation.y; child = gtk_widget_get_parent(child);
-    }
-    if (child != ancestor) return FALSE;
-    *x = offset_x; *y = offset_y; return TRUE;
-}
 static void publish_controls(GtkWidget *widget, gpointer pointer) {
     (void)widget; Desktop *desktop = pointer;
     if (desktop->closing || !desktop->island) return;
@@ -177,14 +168,15 @@ static void publish_controls(GtkWidget *widget, gpointer pointer) {
     GtkWidget *buttons[] = {desktop->previous, desktop->toggle, desktop->next};
     unsigned long bounds[12] = {0};
     for (guint i = 0; i < G_N_ELEMENTS(buttons); i++) {
-        /* Generic cross-widget translation through a popup can omit vertical
-         * box allocations. Sum the button's actual allocation parent chain. */
+        /* Children without their own GdkWindow are allocated directly in the
+         * popup's GdkWindow coordinate space; adding ancestor allocations
+         * would count its GTK box offsets more than once. */
         GdkWindow *native = desktop->popover ? gtk_widget_get_window(desktop->popover) : NULL;
-        gint x = 0, y = 0, root_x = 0, root_y = 0;
-        if (!native || !allocation_offset(buttons[i], desktop->popover, &x, &y)) continue;
-        gdk_window_get_origin(native, &root_x, &root_y);
-        bounds[i * 4] = (unsigned long)MAX(0, root_x + x);
-        bounds[i * 4 + 1] = (unsigned long)MAX(0, root_y + y);
+        GtkAllocation allocation = {0}; gint root_x = 0, root_y = 0;
+        if (!native) continue;
+        gtk_widget_get_allocation(buttons[i], &allocation); gdk_window_get_origin(native, &root_x, &root_y);
+        bounds[i * 4] = (unsigned long)MAX(0, root_x + allocation.x);
+        bounds[i * 4 + 1] = (unsigned long)MAX(0, root_y + allocation.y);
         bounds[i * 4 + 2] = gtk_widget_get_allocated_width(buttons[i]); bounds[i * 4 + 3] = gtk_widget_get_allocated_height(buttons[i]);
     }
     Display *display = gdk_x11_display_get_xdisplay(gdk_window_get_display(window));
