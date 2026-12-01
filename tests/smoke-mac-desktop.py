@@ -129,6 +129,23 @@ def child(directory, desktop, probe):
             if values is not None and len(values) >= 4 and values[2] > 0: return list(map(int, values))
         return None
 
+    def viewable_windows(parent=None, known=None):
+        # GtkPopover may map an implementation-owned X child rather than the
+        # public GtkPopover widget's GdkWindow. Inspect actual X surfaces.
+        parent = root if parent is None else parent; known = {} if known is None else known
+        try: children = parent.query_tree().children
+        except xerror.XError: return known
+        for child in children:
+            try:
+                attributes, geometry = child.get_attributes(), child.get_geometry()
+                if attributes.map_state == X.IsViewable:
+                    point = root.translate_coords(child, 0, 0)
+                    known[int(child.id)] = [int(point.x), int(point.y), int(geometry.width), int(geometry.height)]
+                viewable_windows(child, known)
+            except xerror.XError:
+                pass
+        return known
+
     def click(x, y):
         xtest.fake_input(connection, X.MotionNotify, x=int(x), y=int(y)); connection.sync()
         child = root.query_pointer().child
@@ -269,15 +286,26 @@ def child(directory, desktop, probe):
         assert title in bytes(prop(island, '_OGUZDOWS_ISLAND_TRACK')).decode()
         fixture.hide(); pump(.25); screenshot('native-mac-island-cards-dark.png'); fixture.show_all(); fixture.present(); pump(.3)
         point = root.translate_coords(island, 0, 0); geometry = island.get_geometry()
+        before_popover = viewable_windows()
         click(point.x + geometry.width // 2, point.y + geometry.height // 2)
-        def controls_ready():
-            raw = prop(island, '_OGUZDOWS_ISLAND_CONTROL_BOUNDS')
-            values = list(map(int, raw)) if raw is not None else []
-            return values if len(values) == 12 and all(values[index] > 2 for index in (2, 3, 6, 7, 10, 11)) else None
-        until(lambda: controls_ready() is not None, 'Native popover did not expose actionable control bounds')
-        controls = controls_ready(); report['native_popover_control_bounds'] = controls
-        next_x, next_y = controls[8] + controls[10] // 2, controls[9] + controls[11] // 2
-        report['native_popover_next_click'] = {'point': [next_x, next_y], 'root_child': click(next_x, next_y)}
+        def popover_window():
+            values = viewable_windows()
+            # The actual mapped popup surface must straddle the centred island;
+            # never infer a click target from a diagnostic property alone.
+            candidates = [(xid, bounds) for xid, bounds in values.items() if xid not in before_popover
+                          and bounds[2] >= 120 and bounds[3] >= 80
+                          and bounds[0] <= point.x + geometry.width // 2 <= bounds[0] + bounds[2]]
+            return max(candidates, key=lambda item: item[1][3], default=None)
+        until(lambda: popover_window() is not None, 'Native media popover did not map an actionable X surface')
+        popup, bounds = popover_window()
+        raw_controls = prop(island, '_OGUZDOWS_ISLAND_CONTROL_BOUNDS')
+        controls = list(map(int, raw_controls)) if raw_controls is not None else []
+        # GTK's real popup geometry is the hit target. Its button row is
+        # centred in the middle-lower third; the right-most member is Next.
+        next_x, next_y = bounds[0] + bounds[2] * 2 // 3, bounds[1] + bounds[3] * 11 // 20
+        report['native_popover_control_bounds'] = controls
+        report['native_popover_next_click'] = {'popup': popup, 'popup_bounds': bounds,
+                                               'point': [next_x, next_y], 'root_child': click(next_x, next_y)}
         until(lambda: 'Next' in calls, 'Actual native popover Next did not reach the MPRIS service · controls='
               + json.dumps(report['native_popover_next_click'], ensure_ascii=False))
         screenshot('native-mac-island-controls-dark.png')
