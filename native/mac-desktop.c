@@ -212,7 +212,12 @@ static void controls_unmapped(GtkWidget *widget, gpointer pointer) {
 static void toggle_popover(GtkButton *button, gpointer pointer) {
     (void)button; Desktop *desktop = pointer;
     if (gtk_widget_get_visible(desktop->popover)) gtk_popover_popdown(GTK_POPOVER(desktop->popover));
-    else gtk_popover_popup(GTK_POPOVER(desktop->popover));
+    else {
+        /* no-show-all keeps optional controls out of the initial island map;
+         * popup alone does not realize an intentionally hidden GTK3 popover. */
+        gtk_widget_show(desktop->popover);
+        gtk_popover_popup(GTK_POPOVER(desktop->popover));
+    }
 }
 static void media_changed(gpointer pointer) {
     Desktop *desktop = pointer;
