@@ -172,10 +172,15 @@ static void publish_controls(GtkWidget *widget, gpointer pointer) {
          * to the popover and add that surface's root origin: the island's
          * toplevel origin would incorrectly point at the thin top capsule. */
         GdkWindow *native = desktop->popover ? gtk_widget_get_window(desktop->popover) : NULL;
-        gint x = 0, y = 0, root_x = 0, root_y = 0;
+        GdkWindow *island_native = gtk_widget_get_window(desktop->island);
+        GtkAllocation allocation = {0}; gint x = 0, y = 0, root_x = 0, root_y = 0;
         if (!native || !gtk_widget_translate_coordinates(buttons[i], desktop->popover, 0, 0, &x, &y)) continue;
         gdk_window_get_origin(native, &root_x, &root_y);
-        bounds[i * 4] = (unsigned long)MAX(0, root_x + x); bounds[i * 4 + 1] = (unsigned long)MAX(0, root_y + y);
+        /* Windowless GTK3 popovers share the island GdkWindow; their widget
+         * allocation then supplies the otherwise missing surface offset. */
+        if (native == island_native) gtk_widget_get_allocation(desktop->popover, &allocation);
+        bounds[i * 4] = (unsigned long)MAX(0, root_x + allocation.x + x);
+        bounds[i * 4 + 1] = (unsigned long)MAX(0, root_y + allocation.y + y);
         bounds[i * 4 + 2] = gtk_widget_get_allocated_width(buttons[i]); bounds[i * 4 + 3] = gtk_widget_get_allocated_height(buttons[i]);
     }
     Display *display = gdk_x11_display_get_xdisplay(gdk_window_get_display(window));
@@ -195,7 +200,14 @@ static void controls_mapped(GtkWidget *widget, gpointer pointer) {
     g_idle_add(publish_controls_later, pointer);
 }
 static void controls_allocated(GtkWidget *widget, GtkAllocation *allocation, gpointer pointer) {
-    (void)allocation; publish_controls(widget, pointer);
+    (void)allocation;
+    if (gtk_widget_get_mapped(widget)) publish_controls(widget, pointer);
+}
+static void controls_unmapped(GtkWidget *widget, gpointer pointer) {
+    (void)widget; Desktop *desktop = pointer;
+    GdkWindow *window = desktop->island ? gtk_widget_get_window(desktop->island) : NULL;
+    if (window && !gdk_window_is_destroyed(window))
+        gdk_property_delete(window, gdk_atom_intern_static_string("_OGUZDOWS_ISLAND_CONTROL_BOUNDS"));
 }
 static void toggle_popover(GtkButton *button, gpointer pointer) {
     (void)button; Desktop *desktop = pointer;
@@ -301,6 +313,7 @@ static void make_windows(Desktop *desktop) {
     gtk_widget_set_no_show_all(desktop->popover, TRUE);
     g_signal_connect(desktop->popover, "destroy", G_CALLBACK(destroyed), desktop);
     g_signal_connect(desktop->popover, "map", G_CALLBACK(controls_mapped), desktop);
+    g_signal_connect(desktop->popover, "unmap", G_CALLBACK(controls_unmapped), desktop);
     g_signal_connect_after(desktop->popover, "size-allocate", G_CALLBACK(controls_allocated), desktop);
     g_signal_connect(desktop->island, "destroy", G_CALLBACK(destroyed), desktop);
     g_signal_connect(desktop->button, "clicked", G_CALLBACK(toggle_popover), desktop);
