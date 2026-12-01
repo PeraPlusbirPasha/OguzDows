@@ -77,6 +77,14 @@ class LauncherDeviceTest {
         }
         desc(label).click()
     }
+    private fun openNativePanel(label: String, panelTag: String) {
+        repeat(3) {
+            try { desc(label).click() } catch (_: StaleObjectException) { }
+            if (DeviceDiagnostics.find(device, By.res(panelTag), 3000) != null) return
+            SystemClock.sleep(200)
+        }
+        node(panelTag)
+    }
     private fun pins():List<String> {
         val out=AtomicReference<List<String>>()
         scenario.onActivity{out.set(it.model.ui.value.pins)}
@@ -113,11 +121,11 @@ class LauncherDeviceTest {
         assertFalse("home is native, not a WebView",device.hasObject(By.clazz("android.webkit.WebView")))
         screenshot("launcher-native-home")
         node("launcher-search-open").click(); node("launcher-search").text="cihazim"
-        tapDesc("Modülü aç: Cihazım"); node("launcher-device-panel")
+        openNativePanel("Modülü aç: Cihazım", "launcher-device-panel")
         assertTrue(device.hasObject(By.textContains("Sistem belleği")))
         device.pressHome(); node("launcher-root")
         node("launcher-search-open").click(); node("launcher-search").text="koleksiyon"
-        tapDesc("Modülü aç: Koleksiyon"); node("launcher-wallpapers")
+        openNativePanel("Modülü aç: Koleksiyon", "launcher-wallpapers")
         tapDesc("Duvar kâğıdı: Kapadokya ışığı")
         waitFor("real persisted wallpaper choice") { LauncherStore(context).wallpaper()==1 }
         device.pressHome(); node("launcher-root")
