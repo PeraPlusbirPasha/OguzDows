@@ -5,7 +5,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
@@ -16,6 +15,7 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
@@ -50,11 +50,7 @@ class LauncherActivity : ComponentActivity() {
         super.onStart()
         if (!closeSystemDialogsRegistered) {
             val filter = IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS)
-            if (Build.VERSION.SDK_INT >= 33) registerReceiver(closeSystemDialogs, filter, Context.RECEIVER_NOT_EXPORTED)
-            else {
-                @Suppress("DEPRECATION")
-                registerReceiver(closeSystemDialogs, filter)
-            }
+            ContextCompat.registerReceiver(this, closeSystemDialogs, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
             closeSystemDialogsRegistered = true
         }
         model.start(); widgets.start()
