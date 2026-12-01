@@ -129,12 +129,20 @@ def child(directory, desktop, probe):
             if values is not None and len(values) >= 4 and values[2] > 0: return list(map(int, values))
         return None
 
+    def pointer_target():
+        child = root.query_pointer().child
+        if child is None: return {'xid': 0}
+        try:
+            point = root.translate_coords(child, 0, 0); geometry = child.get_geometry()
+            return {'xid': int(child.id), 'bounds': [int(point.x), int(point.y), int(geometry.width), int(geometry.height)]}
+        except xerror.XError:
+            return {'xid': int(child.id), 'bounds': None}
+
     def click(x, y):
         xtest.fake_input(connection, X.MotionNotify, x=int(x), y=int(y)); connection.sync()
-        child = root.query_pointer().child
-        target = getattr(child, 'id', 0) if child is not None else 0
+        target = pointer_target()
         xtest.fake_input(connection, X.ButtonPress, 1); xtest.fake_input(connection, X.ButtonRelease, 1)
-        connection.sync(); pump(.15); return int(target)
+        connection.sync(); pump(.15); return target
 
     def key(name):
         code = connection.keysym_to_keycode(XK.string_to_keysym(name)); assert code
