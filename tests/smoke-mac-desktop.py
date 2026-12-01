@@ -33,16 +33,20 @@ def child(directory, desktop, probe):
         raise ValueError('Yalnız özel normal kullanıcı CI evi.')
     os.environ['DBUS_SYSTEM_BUS_ADDRESS'] = os.environ['DBUS_SESSION_BUS_ADDRESS']
     os.environ['PULSE_SERVER'] = 'unix:' + str(directory / 'pulse.sock')
+    cookie = directory / 'pulse.cookie'
+    cookie.write_bytes(os.urandom(256)); cookie.chmod(0o600)
+    os.environ['PULSE_COOKIE'] = str(cookie)
     import gi
     gi.require_version('Gtk', '3.0'); gi.require_version('Gdk', '3.0'); gi.require_version('GdkX11', '3.0')
     from gi.repository import Gdk, GdkX11, Gio, GLib, Gtk
     from Xlib import X, XK, display, error as xerror
     from Xlib.ext import xtest
     import desktop_state as state
+    import desktop_appmenu
     import profiles
 
     processes, events, calls = [], [], []
-    registrations, export_ids = [], []
+    registrations = []
     buffer = bytearray(); helper = None; fixture = None
     connection = display.Display(); root = connection.screen().root
     bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
@@ -198,14 +202,13 @@ def child(directory, desktop, probe):
         start('xfwm', ['/usr/bin/xfwm4', '--compositor=off']); pump(.5)
         start('xsettings', ['/usr/bin/xfsettingsd', '--no-daemon']); pump(.3)
         profiles.apply('mac', appearance='dark', manage_compositor=False)
+        assert desktop_appmenu.available(), 'Target GTK menu export package missing'
+        desktop_appmenu.apply('mac', state.state_directory())
+        pump(.4)
         state.atomic_json(state.config_path(), current)
-        start('panel', ['/usr/bin/xfce4-panel', '--disable-wm-check']); pump(.8)
-        start('background', ['/usr/bin/xfdesktop']); pump(.8)
-        registrations.append(bus.register_object(player_path, info.interfaces[0], method,
-            lambda _bus, _sender, _path, _iface, key: values.get(key), None))
-        assert name_call('RequestName') == 1
         pulse_config = directory / 'pulse.pa'
-        pulse_config.write_text('load-module module-native-protocol-unix socket=' + str(directory / 'pulse.sock') + '\n'
+        pulse_config.write_text('load-module module-native-protocol-unix socket=' + str(directory / 'pulse.sock')
+            + ' auth-cookie=' + str(cookie) + '\n'
             'load-module module-null-sink sink_name=oguz_fixture_sink\n'
             'load-module module-null-source source_name=oguz_fixture_mic\n'
             'set-default-sink oguz_fixture_sink\nset-default-source oguz_fixture_mic\n')
@@ -213,6 +216,11 @@ def child(directory, desktop, probe):
                                 '--use-pid-file=false', '-n', '--file=' + str(pulse_config)])
         until(lambda: (directory / 'pulse.sock').exists() and pulse.poll() is None, 'Private null-sink Pulse server did not start')
         until(lambda: bool(pactl('info', check=False)), 'Private Pulse socket did not accept connection')
+        start('panel', ['/usr/bin/xfce4-panel', '--disable-wm-check']); pump(.8)
+        start('background', ['/usr/bin/xfdesktop']); pump(.8)
+        registrations.append(bus.register_object(player_path, info.interfaces[0], method,
+            lambda _bus, _sender, _path, _iface, key: values.get(key), None))
+        assert name_call('RequestName') == 1
         helper = start('media-probe', [str(probe)], pipe=True)
         until(lambda: any(row.get('title') == title and row.get('available') for row in events), 'Real MPRIS proxy did not load metadata')
         report['mpris_real_session_metadata'] = True
@@ -225,20 +233,20 @@ def child(directory, desktop, probe):
         assert abs(point.x + geometry.width / 2 - connection.screen().width_in_pixels / 2) <= 2
         assert point.y < 10 and geometry.height <= 30
         report['native_capsule_exact_monitor_centre'] = True
-        # A REAL exported GTK menu and action group, not pre-written panel labels.
-        fixture = Gtk.Window(title='TEST · gerçek GMenu eylem hedefi'); fixture.set_default_size(530, 220); fixture.move(65, 140)
-        fixture.add(Gtk.Label(label='Yalnız CI: GMenu, MPRIS ve özel ses çıkışı testi'))
-        fixture.show_all(); fixture.present(); pump(.3)
+        # A REAL ordinary GTK MenuBar exported by the packaged module. This
+        # is the path used by Thunar, not hand-written fake panel menu labels.
+        fixture = Gtk.Window(title='TEST · gerçek GTK menü eylem hedefi'); fixture.set_default_size(530, 220); fixture.move(65, 140)
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        bar = Gtk.MenuBar(); activations = []
+        for caption in ('Dosya · CI', 'Düzenle · CI'):
+            item = Gtk.MenuItem(label=caption); submenu = Gtk.Menu()
+            action = Gtk.MenuItem(label='Gerçek eylemi çalıştır')
+            action.connect('activate', lambda *_args: activations.append(True)); submenu.append(action)
+            item.set_submenu(submenu); bar.append(item)
+        content.pack_start(bar, False, False, 0)
+        content.pack_start(Gtk.Label(label='Yalnız CI: gerçek GTK menüsü ve özel ses çıkışı testi'), True, True, 0)
+        fixture.add(content); fixture.show_all(); fixture.present(); pump(.4)
         xid = GdkX11.X11Window.get_xid(fixture.get_window()); client = connection.create_resource_object('window', xid)
-        actions = Gio.SimpleActionGroup(); action = Gio.SimpleAction.new('confirm', None)
-        activations = []; action.connect('activate', lambda *_args: activations.append(True)); actions.add_action(action)
-        menu = Gio.Menu(); submenu = Gio.Menu(); submenu.append('Gerçek eylemi çalıştır', 'win.confirm'); menu.append_submenu('Dosya · CI', submenu)
-        second = Gio.Menu(); second.append('İkinci gerçek eylem', 'win.confirm'); menu.append_submenu('Düzenle · CI', second)
-        export_ids.append(('actions', bus.export_action_group('/org/oguzdows/Fixture/Actions', actions)))
-        export_ids.append(('menu', bus.export_menu_model('/org/oguzdows/Fixture/Menubar', menu)))
-        for key_name, value in (('_GTK_UNIQUE_BUS_NAME', bus.get_unique_name()), ('_GTK_MENUBAR_OBJECT_PATH', '/org/oguzdows/Fixture/Menubar'),
-                                ('_GTK_WINDOW_OBJECT_PATH', '/org/oguzdows/Fixture/Actions')):
-            client.change_property(connection.intern_atom(key_name), connection.intern_atom('UTF8_STRING'), 8, value.encode())
         client.set_input_focus(X.RevertToParent, X.CurrentTime); connection.sync()
         until(lambda: panel_bounds('_OGUZDOWS_APP_MENU_BOUNDS') is not None and panel_bounds('_OGUZDOWS_APP_MENU_BOUNDS')[4] == xid,
               'Real exported app menu did not appear in native panel')
@@ -322,8 +330,6 @@ def child(directory, desktop, probe):
         raise
     finally:
         if fixture is not None: fixture.destroy()
-        for kind, number in export_ids:
-            (bus.unexport_menu_model if kind == 'menu' else bus.unexport_action_group)(number)
         for number in registrations: bus.unregister_object(number)
         for process in reversed(processes): stop(process)
         connection.close()

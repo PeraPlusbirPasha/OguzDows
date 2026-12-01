@@ -25,9 +25,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MAC_SOURCE = runpy.run_path(str(ROOT / 'scripts/desktop-source-contract.py'))
 MAC_SHELL_CONTENT = MAC_SOURCE['MAC_SHELL_CONTENT']
-# 98 previous exact assets plus 15 newly bound island/menu/card/compositor paths.
+# 98 previous exact assets plus 16 newly bound island/menu/card/compositor paths.
 # This new-source gate must NOT be backdated onto the immutable 2.1/ARM2 proof.
-PI_SOURCE_ASSET_COUNT = 113
+PI_SOURCE_ASSET_COUNT = 114
 ARCHES = ('amd64', 'i386')
 PI_ARCHES = ('armhf', 'arm64')
 DESKTOP = {'xfce4-session', 'xfwm4', 'xfce4-panel', 'xfdesktop'}
@@ -203,7 +203,7 @@ def pi_source_contract(arch, revision, directory):
             or type(expected.get('mac_desktop_schema')) is not int or expected['mac_desktop_schema'] != MAC_SOURCE['MAC_DESKTOP_SCHEMA']
             or len(expected.get('asset_hashes', {})) != PI_SOURCE_ASSET_COUNT
             or not (set(NEARBY_CONTENT) | set(MAC_SHELL_CONTENT)).issubset(expected['asset_hashes'])):
-        raise ValueError('Current Pi recipe must retain all 113 exact sources, Mac shell and Turkish appearance gates.')
+        raise ValueError('Current Pi recipe must retain all 114 exact sources, Mac shell and Turkish appearance gates.')
     return expected
 
 

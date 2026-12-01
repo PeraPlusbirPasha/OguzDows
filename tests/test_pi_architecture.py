@@ -223,10 +223,10 @@ class PiAbiAndFeatureTests(unittest.TestCase):
                 if arch == 'armhf':
                     self.assertTrue({'firefox-esr', 'firefox-esr-l10n-tr'}.isdisjoint(contract['required_packages']))
                     self.assertIn('netsurf-gtk', contract['required_packages'])
-                self.assertEqual(len(contract['asset_hashes']), 113)  # Previous 98 retained + 15 new desktop paths
+                self.assertEqual(len(contract['asset_hashes']), 114)  # Previous 98 retained + 16 new desktop paths
                 self.assertEqual(contract['mac_shell_schema'], 1)
                 mac = load('pi_mac_exact_sources', 'scripts/desktop-source-contract.py')
-                self.assertEqual(len(mac.MAC_SHELL_CONTENT), 43)
+                self.assertEqual(len(mac.MAC_SHELL_CONTENT), 44)
                 for relative, source in mac.MAC_SHELL_CONTENT.items():
                     self.assertEqual(contract['asset_hashes'][relative], hashlib.sha256(source.read_bytes()).hexdigest())
                 bridge_files = contract['features']['pc-phone-arm-bridge']['files']

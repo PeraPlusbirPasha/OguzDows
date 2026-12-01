@@ -53,6 +53,8 @@ def apply_current(preferences, directory, resources, *, wallpaper=False, undo=No
         material = install(preferences['accent'], preferences['appearance'] == 'dark',
                            identifier=identifier, glass=surface['blur'], base_theme=gtk_theme(preferences))
         profiles.set_shared(surface, resources=resources, material_theme=material, undo=undo)
+        import desktop_appmenu
+        notes.extend(desktop_appmenu.apply(identifier, directory, undo=undo))
         if wallpaper and preferences['wallpaper']:
             import wallpapers
             wallpapers.apply_xfce(preferences['wallpaper'], undo=undo)
@@ -251,6 +253,8 @@ def restore():
             profiles.restore()
             import desktop_appearance
             skipped = desktop_appearance.restore(directory)
+            import desktop_appmenu
+            skipped.extend('gtk-appmenu:' + key for key in desktop_appmenu.restore(directory))
             import file_manager
             skipped.extend('thunar:' + key for key in file_manager.restore(directory))
         else:

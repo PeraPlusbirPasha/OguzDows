@@ -130,7 +130,14 @@ void og_audio_set_active(OgAudio *audio, gboolean active) {
         if (audio->loop) audio->context = pa_context_new(pa_glib_mainloop_get_api(audio->loop), "OğuzDows · müzik adası");
         if (audio->context) {
             pa_context_set_state_callback(audio->context, context_state, audio);
-            if (pa_context_connect(audio->context, NULL, PA_CONTEXT_NOAUTOSPAWN, NULL) < 0) audio->ready = FALSE;
+            const gchar *configured = g_getenv("PULSE_SERVER");
+            gchar *server = configured ? g_strdup(configured) : g_strdup_printf("unix:%s/pulse/native", g_get_user_runtime_dir());
+            gboolean local = g_str_has_prefix(server, "unix:/") && strlen(server) <= 4096;
+            for (const gchar *p = server; local && *p; p++) if (g_ascii_isspace(*p) || *p == ';') local = FALSE;
+            /* Output monitoring never opens a TCP audio server, even if a
+             * user's generic Pulse client configuration selects one. */
+            if (!local || pa_context_connect(audio->context, server, PA_CONTEXT_NOAUTOSPAWN, NULL) < 0) audio->ready = FALSE;
+            g_free(server);
         }
     }
     emit(audio);

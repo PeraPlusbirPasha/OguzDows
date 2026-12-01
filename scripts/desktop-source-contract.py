@@ -19,6 +19,7 @@ MAC_SHELL_CONTENT = {relative: ROOT / 'system' / relative for relative in (
     'usr/lib/oguzdows/desktop_shortcuts.py',
     'usr/lib/oguzdows/ui_theme.py',
     'usr/lib/oguzdows/mac_desktop.py',
+    'usr/lib/oguzdows/desktop_appmenu.py',
     'usr/lib/oguzdows/aero.py',
     'usr/lib/oguzdows/effects.py',
     'usr/lib/oguzdows/session.sh',

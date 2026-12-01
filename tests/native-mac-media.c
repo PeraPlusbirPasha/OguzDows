@@ -8,6 +8,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include <locale.h>
 static OgMedia *media;
 static OgAudio *audio;
 static GMainLoop *loop;
@@ -56,6 +57,7 @@ static gboolean input(GIOChannel *channel, GIOCondition condition, gpointer unus
 }
 static gboolean timeout(gpointer unused) { (void)unused; g_main_loop_quit(loop); return G_SOURCE_REMOVE; }
 int main(int argc, char **argv) {
+    setlocale(LC_ALL, "");
     setvbuf(stdout, NULL, _IOLBF, 0);
     float silence[] = {0, 0, 0, 0}, measured[] = {.1f, -.1f, .1f, -.1f}, invalid[] = {NAN, INFINITY, -INFINITY};
     g_assert_cmpfloat(og_audio_rms(silence, 4), ==, 0);

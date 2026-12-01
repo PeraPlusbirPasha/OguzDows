@@ -32,7 +32,7 @@ paketlemek için ayrıca yazılı izin ve gerçek bir Linux portu gerekir.
 
 | Bileşen | Gerçek davranış |
 | --- | --- |
-| Üst menü | İnce şerit, gerçek etkin uygulama adı, arama, denetimler ve saat. `_GTK_*` ile GMenu/eylem grubu aktaran uygulamaların gerçek menüleri gösterilir. En fazla 16 üst öğe, ilk üçü ve gerçek öğeleri gruplayan Diğer menüsü. Aktarmayan uygulamanın yerel menüsü korunur; ad düğmesi Wnck pencere işlemlerini açar. Qt/DBusMenu evrensel desteği iddia edilmez, dekoratif Dosya/Düzen düğmesi yoktur. |
+| Üst menü | İnce şerit, gerçek etkin uygulama adı, arama, denetimler ve saat. `_GTK_*` ile GMenu/eylem grubu aktaran uygulamaların gerçek menüleri gösterilir. En fazla 16 üst öğe, ilk üçü ve gerçek öğeleri gruplayan Diğer menüsü. Paketlenmiş `appmenu-gtk3-module` ile Thunar gibi GTK3 uygulamalarının menüleri de aktarılır. Aktarmayan uygulamanın yerel menüsü korunur; ad düğmesi Wnck pencere işlemlerini açar. Qt/DBusMenu evrensel desteği iddia edilmez, dekoratif Dosya/Düzen düğmesi yoktur. |
 | Hızlı Arama | Üstteki arama simgesi veya `oguzdows-hub --search`. Kurulu, görünür `GAppInfo` uygulamaları ve izin listeli yerel ayarlar. Türkçe karakter, çok sözcüklü sorgu, Tümü/Uygulamalar/Ayarlar filtresi, yön tuşları, Enter ve Esc. |
 | Denetim Merkezi | Üstteki denetim simgesi veya `oguzdows-hub --controls`. Ağ, ses, ekran, görünüm, güç, bildirim, kilit ve sistem araçlarına gerçek bağlantılar. NetworkManager/UPower varsa yerel D-Bus durumunu okur. |
 | Ses sürgüsü | `pactl` ile mevcut varsayılan çıkışın gerçek yüzdesi okunursa açılır. Fare/klavye bırakıldığında veya tekerlek hareketi bittiğinde 0–100 arası değer uygulanır; aygıt/hizmet yoksa devre dışıdır. Sahte Bluetooth/Wi-Fi/ekran parlaklığı anahtarı gösterilmez. |
@@ -117,6 +117,17 @@ Mevcut kurulumda geliştirici yükseltme adımları:
   diye sunulmaz. Dock ayrıca destekleyen WM’ler için gerçek EWMH simge konumunu
   bildirir. Çoklu monitörde Dock olmayan ekranda da hedef o ekranın alt ortasıdır.
   Dört sabit reçete blur/Snap bileşimlerini korur; ikinci kompozitör açılmaz.
+- Debian'ın `appmenu-gtk3-module` paketi kendi lisans/telif dosyalarıyla
+  kullanılır; modül kaynakları kopyalanmaz. Mac seçiminde `/Gtk/Modules` listesine
+  yalnız eksikse `appmenu-gtk-module` jetonu eklenir. Önceki modüller ve günlük
+  korunur; başka düzende/geri almada yalnız son değerimiz hâlâ duruyorsa geri alınır.
+  OğuzDows yardımcısı `ShellShowsMenubar/AppMenu` değiştirmez ve kendi paneli bir
+  canonical AppMenu registrar'ı açmaz; olağan OğuzDows oturumunda yerel menü
+  görünür kalır. Kullanıcının zaten çalıştırdığı başka bir registrar, paket modülünün
+  GTK kabuk bayraklarını değiştirmesine neden olabilir; o dış servisin tercihi
+  korunur ve yerel menünün görünürlüğü zorla vaat edilmez. GTK, zaten yüklediği
+  modülü süreç içinde kaldırmaz; yeni profil sonraki uygulama başlangıçları için
+  yükleme tercihini geri alır, mevcut yerel menüler kullanılabilir.
 - Yeni panel eklentisi yerel C’dir. Etkin pencere değişimini dinler; boşta
   Python çizicisi, HTTP, dosya indeksi, zamanlayıcılı pencere/süreç taraması yoktur.
 - Arama/denetim yüzeyleri mevcut tek `GApplication` altında istek üzerine açılır;
@@ -162,10 +173,10 @@ Mevcut kurulumda geliştirici yükseltme adımları:
 - `tests/smoke-profiles.py`: gerçek Xfce’de yeni modülün iki rolü, üç çözünürlük,
   altı düzen, geometri, açık uygulama ve tipli geri alma.
 - PC ISO denetimi iki panel kütüphanesinin hedef ELF ABI’sini ve yeni kaynak
-  içeriğini kontrol eder. Yeni Pi sözleşmesi önceki 98 kaynağı koruyup 15 yeni
-  yolu ekleyerek **113 birebir hash** ve toplam sekiz hedef ELF’ini zorunlu kılar.
+  içeriğini kontrol eder. Yeni Pi sözleşmesi önceki 98 kaynağı koruyup 16 yeni
+  yolu ekleyerek **114 birebir hash** ve toplam sekiz hedef ELF’ini zorunlu kılar.
   Yeni `mac_desktop_schema: 1` işareti yoksa önceki yedi/üç ELF kapsamı korunur.
-  Aynı 43 yollu Mac kaynak listesi PC/Pi/release denetiminde ortaktır; eski
+  Aynı 44 yollu Mac kaynak listesi PC/Pi/release denetiminde ortaktır; eski
   2.1/ARM2 raporlarının 77/75 kapsamları değişmez. Mevcut hedef derleme tarifleri ortak kaynakları taşır.
 
 Test kaynaklarının eklenmesi tek başına testlerin geçtiği kanıt değildir.

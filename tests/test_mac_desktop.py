@@ -9,6 +9,7 @@ from unittest.mock import patch
 from support import ROOT
 import aero
 import desktop_preferences as preferences
+import desktop_appmenu
 import desktop_runtime as runtime
 import desktop_state as state
 import mac_desktop
@@ -84,6 +85,67 @@ class MacDesktopPreferences(unittest.TestCase):
             notify.assert_not_called(); self.assertEqual(state.load(), original)
 
 
+class AppMenuModuleTests(unittest.TestCase):
+    class Backend:
+        name = 'gtk-appmenu'
+        keys = {'modules'}
+        validate = desktop_appmenu.Settings.validate
+
+        def __init__(self, value):
+            self.value = value
+
+        def read(self, key):
+            self.validate(key, None)
+            return self.value
+
+        def write(self, key, value):
+            self.validate(key, value)
+            self.value = value
+
+    def test_appending_preserves_personal_modules_and_undo_restores_exact_value(self):
+        backend = self.Backend('gail:personal-module')
+        with tempfile.TemporaryDirectory() as temporary, patch.object(desktop_appmenu, 'normal_user', return_value=True), \
+                patch.object(desktop_appmenu, 'available', return_value=True), patch.object(desktop_appmenu, 'Settings', return_value=backend):
+            directory = Path(temporary); undo = []
+            desktop_appmenu.apply('mac', directory, undo=undo)
+            self.assertEqual(backend.value, 'gail:personal-module:appmenu-gtk-module')
+            desktop_appmenu.apply('mac', directory)
+            self.assertEqual(backend.value.count('appmenu-gtk-module'), 1)
+            undo[0](); self.assertEqual(backend.value, 'gail:personal-module')
+            self.assertEqual(state.read_json(directory / 'gtk-appmenu-settings.json'), {})
+
+    def test_mode_switch_and_restore_preserve_preexisting_module_and_external_edits(self):
+        for original in (None, 'personal:appmenu-gtk-module', 'personal'):
+            backend = self.Backend(original)
+            with self.subTest(original=original), tempfile.TemporaryDirectory() as temporary, \
+                    patch.object(desktop_appmenu, 'normal_user', return_value=True), patch.object(desktop_appmenu, 'available', return_value=True), \
+                    patch.object(desktop_appmenu, 'Settings', return_value=backend):
+                directory = Path(temporary)
+                desktop_appmenu.apply('mac', directory); desktop_appmenu.apply('windows11', directory)
+                self.assertEqual(backend.value, original)
+                desktop_appmenu.apply('mac', directory); backend.value += ':external-new-module'
+                external = backend.value; desktop_appmenu.apply('gnome', directory)
+                self.assertEqual(backend.value, external)
+                self.assertEqual(desktop_appmenu.restore(directory), ['modules'])
+                self.assertEqual(backend.value, external)
+
+    def test_missing_package_and_root_never_write_runner_settings(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(desktop_appmenu, 'normal_user', return_value=True), \
+                patch.object(desktop_appmenu, 'available', return_value=False), patch.object(desktop_appmenu.Settings, 'write') as write:
+            self.assertTrue(desktop_appmenu.apply('mac', Path(temporary))); write.assert_not_called()
+        with patch.object(desktop_appmenu, 'normal_user', return_value=False), patch.object(desktop_appmenu, 'Settings') as factory:
+            self.assertEqual(desktop_appmenu.apply('mac', Path('/not-a-test-target')), []); factory.assert_not_called()
+
+    def test_backend_rejects_control_data_and_never_has_hide_menubar_keys(self):
+        backend = self.Backend(None)
+        for bad in ('module\nnext', 'x' * 4097, [], True):
+            with self.subTest(bad=bad), self.assertRaises(ValueError): backend.validate('modules', bad)
+        with self.assertRaises(ValueError): backend.validate('ShellShowsMenubar', True)
+        source = (ROOT / 'system/usr/lib/oguzdows/desktop_appmenu.py').read_text()
+        self.assertNotIn("'/Gtk/ShellShowsMenubar'", source)
+        self.assertNotIn("'/Gtk/ShellShowsAppMenu'", source)
+
+
 class DockPlanTests(unittest.TestCase):
     def test_dock_pull_requires_mac_opt_in_aero_gpu_budget_and_picom12(self):
         prefs = dict(state.DEFAULTS, effects='aero', dock_minimize=True)
@@ -117,6 +179,12 @@ class DockPlanTests(unittest.TestCase):
 
 
 class NativeIslandContracts(unittest.TestCase):
+    def test_utf8_locale_is_initialized_before_headless_version_and_media_json(self):
+        desktop = (ROOT / 'native/mac-desktop.c').read_text().split('int main(', 1)[1]
+        self.assertLess(desktop.index('setlocale(LC_ALL'), desktop.index('--version'))
+        probe = (ROOT / 'tests/native-mac-media.c').read_text().split('int main(', 1)[1]
+        self.assertLess(probe.index('setlocale(LC_ALL'), probe.index('g_main_loop_run'))
+
     def test_audio_is_measured_output_only_with_explicit_playback_motion_and_resource_gate(self):
         audio = (ROOT / 'native/mac-audio.c').read_text(); desktop = (ROOT / 'native/mac-desktop.c').read_text()
         for value in ('info->monitor_source_name', 'PA_CONTEXT_NOAUTOSPAWN', 'PA_STREAM_DONT_MOVE',

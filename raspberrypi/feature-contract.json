@@ -326,7 +326,8 @@
     "native-mac-island-cards": {
       "packages": [
         "libpulse-dev",
-        "libpulse-mainloop-glib0"
+        "libpulse-mainloop-glib0",
+        "appmenu-gtk3-module"
       ],
       "files": [
         "usr/lib/oguzdows/mac_desktop.py",
@@ -334,7 +335,8 @@
         "usr/share/oguzdows/native/mac-media.c",
         "usr/share/oguzdows/native/mac-audio.c",
         "usr/share/oguzdows/ui/mac-desktop.css",
-        "usr/share/oguzdows/compositor/dock.conf"
+        "usr/share/oguzdows/compositor/dock.conf",
+        "usr/lib/oguzdows/desktop_appmenu.py"
       ]
     }
   },

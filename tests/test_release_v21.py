@@ -56,15 +56,15 @@ class NearbyReleaseTests(unittest.TestCase):
                         self.assertEqual(reader.call_count, len(content))
                 self.assertFalse((work / 'amd64.squashfs').exists())
 
-    def test_current_pi_contract_binds_113_sources_including_all_43_mac_paths_for_both_abis(self):
+    def test_current_pi_contract_binds_114_sources_including_all_44_mac_paths_for_both_abis(self):
         for arch in release.PI_ARCHES:
             with self.subTest(arch=arch), tempfile.TemporaryDirectory() as tmp:
                 expected = release.pi_source_contract(arch, REVISION, Path(tmp) / 'config')
                 self.assertEqual(expected['source_revision'], REVISION)
                 self.assertEqual(expected['arch'], arch)
                 self.assertEqual(expected['suite'], 'bookworm')
-                self.assertEqual(release.PI_SOURCE_ASSET_COUNT, 113)
-                self.assertEqual(len(expected['asset_hashes']), 113)
+                self.assertEqual(release.PI_SOURCE_ASSET_COUNT, 114)
+                self.assertEqual(len(expected['asset_hashes']), 114)
                 self.assertEqual(expected['mac_shell_schema'], 1)
                 self.assertEqual(expected['appearance_runtime_schema'], 1)
                 self.assertEqual(expected['xfconf_locale_runtime_schema'], 1)
@@ -92,7 +92,7 @@ class NearbyReleaseTests(unittest.TestCase):
                 def run_path(path):
                     if Path(path).name == 'configure-pi.py': return {'configure': changed_recipe}
                     return original_run(path)
-                with patch.object(release.runpy, 'run_path', side_effect=run_path), self.assertRaisesRegex(ValueError, '113 exact sources'):
+                with patch.object(release.runpy, 'run_path', side_effect=run_path), self.assertRaisesRegex(ValueError, '114 exact sources'):
                     release.pi_source_contract('armhf', REVISION, Path(tmp) / 'config')
 
     def test_auditor_reopens_each_downloaded_image_and_revalidates_boot_and_low_ram_evidence(self):

@@ -12,6 +12,8 @@ xfce4-notifyd
 picom
 xfce4-power-manager
 xfce4-power-manager-plugins
+# Gerçek GTK menülerini dışa aktar; yalnız Mac düzeni yükleme jetonu ekler.
+appmenu-gtk3-module
 xfce4-whiskermenu-plugin
 xfce4-pulseaudio-plugin
 lightdm

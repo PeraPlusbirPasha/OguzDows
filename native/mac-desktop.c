@@ -28,7 +28,7 @@
 #endif
 typedef struct {
     GtkApplication *app;
-    GtkWidget *island, *button, *title, *wave, *popover, *track, *artist, *previous, *toggle, *next;
+    GtkWidget *island, *button, *title, *wave, *popover, *track, *artist, *previous, *toggle, *next, *sample_status;
     GtkWidget *cards, *date, *day, *calendar, *clocks[3];
     OgMedia *media; OgAudio *audio;
     WnckHandle *handle; WnckScreen *screen; WnckWindow *active;
@@ -66,6 +66,19 @@ static gboolean preferences(Desktop *desktop) {
     gboolean valid = object && json_object_get_size(object) == 15 && schema && revision
         && JSON_NODE_HOLDS_VALUE(schema) && json_node_get_value_type(schema) == G_TYPE_INT64 && json_node_get_int(schema) == 2
         && JSON_NODE_HOLDS_VALUE(revision) && json_node_get_value_type(revision) == G_TYPE_INT64 && json_node_get_int(revision) >= 0;
+    const gchar *strings[] = {"appearance", "effects", "motion", "accent", "accent_source", "wallpaper"};
+    for (guint i = 0; valid && i < G_N_ELEMENTS(strings); i++) {
+        JsonNode *node = json_object_get_member(object, strings[i]);
+        valid = node && JSON_NODE_HOLDS_VALUE(node) && json_node_get_value_type(node) == G_TYPE_STRING
+            && !strpbrk(json_node_get_string(node), "\r\n");
+    }
+    valid = valid && json_node_get_int(revision) < G_GINT64_CONSTANT(9007199254740992)
+        && g_regex_match_simple("^(light|dark)$", json_string(object, "appearance"), 0, 0)
+        && g_regex_match_simple("^(off|glass|aero)$", json_string(object, "effects"), 0, 0)
+        && g_regex_match_simple("^(reduced|smooth|spring)$", json_string(object, "motion"), 0, 0)
+        && g_regex_match_simple("^(theme|wallpaper)$", json_string(object, "accent_source"), 0, 0)
+        && g_regex_match_simple("^#[0-9a-fA-F]{6}$", json_string(object, "accent"), 0, 0)
+        && g_regex_match_simple("^[a-z0-9-]{0,80}$", json_string(object, "wallpaper"), 0, 0);
     const gchar *flags[] = {"dynamic_island", "island_waveform", "desktop_cards", "dock_minimize", "blur", "snap_animation", "feedback"};
     for (guint i = 0; valid && i < G_N_ELEMENTS(flags); i++) {
         JsonNode *node = json_object_get_member(object, flags[i]);
@@ -116,16 +129,27 @@ static gboolean draw_wave(GtkWidget *widget, cairo_t *cr, gpointer pointer) {
     }
     return FALSE;
 }
+static void sample_status(Desktop *desktop) {
+    if (!desktop->sample_status || desktop->closing) return;
+    const OgMediaState *state = og_media_state(desktop->media);
+    const gchar *text = !desktop->waveform_option ? "Ses örnekleme kapalı" :
+        !desktop->motion || !og_ui_motion_enabled() ? "Dalga kapalı · hareket / kaynak koruması" :
+        !desktop->visible ? "Ada gizli · ses örneklenmiyor" :
+        !state->playing ? "Duraklatıldı · ses örneklenmiyor" :
+        !og_audio_available(desktop->audio) ? "Çıkış monitörü kullanılamıyor" :
+        "Canlı çıkış karışımı · mikrofon kullanılmaz";
+    gtk_label_set_text(GTK_LABEL(desktop->sample_status), text);
+}
 static void audio_changed(gpointer pointer) {
     Desktop *desktop = pointer;
     if (desktop->closing || !desktop->wave) return;
-    gtk_widget_queue_draw(desktop->wave); publish(desktop);
+    gtk_widget_queue_draw(desktop->wave); sample_status(desktop); publish(desktop);
 }
 static void capture(Desktop *desktop) {
     const OgMediaState *state = og_media_state(desktop->media);
     og_audio_set_active(desktop->audio, desktop->visible && desktop->waveform_option && desktop->motion
         && og_ui_motion_enabled() && state->playing);
-    publish(desktop);
+    sample_status(desktop); publish(desktop);
 }
 static void control(GtkButton *button, gpointer pointer) {
     Desktop *desktop = pointer; og_media_command(desktop->media, g_object_get_data(G_OBJECT(button), "mpris-method"));
@@ -253,7 +277,10 @@ static void make_windows(Desktop *desktop) {
     desktop->next = media_button(desktop, "media-skip-forward-symbolic", "Sonraki parça", "Next");
     gtk_box_pack_start(GTK_BOX(row), desktop->previous, FALSE, FALSE, 0); gtk_box_pack_start(GTK_BOX(row), desktop->toggle, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(row), desktop->next, FALSE, FALSE, 0); gtk_box_pack_start(GTK_BOX(body), row, FALSE, FALSE, 4);
-    gtk_box_pack_start(GTK_BOX(body), label("Ses çıkışı · mikrofon kullanılmaz", "card-muted"), FALSE, FALSE, 0);
+    desktop->sample_status = label("Ses örnekleme kapalı", "card-muted");
+    gtk_label_set_line_wrap(GTK_LABEL(desktop->sample_status), TRUE);
+    gtk_label_set_max_width_chars(GTK_LABEL(desktop->sample_status), 36);
+    gtk_box_pack_start(GTK_BOX(body), desktop->sample_status, FALSE, FALSE, 0);
     gtk_container_add(GTK_CONTAINER(desktop->popover), body); gtk_widget_show_all(body);
     gtk_widget_set_no_show_all(desktop->popover, TRUE);
     g_signal_connect(desktop->popover, "destroy", G_CALLBACK(destroyed), desktop);
@@ -454,12 +481,20 @@ static int command_line(GApplication *app, GApplicationCommandLine *command, gpo
 }
 static gboolean stop(gpointer pointer) { g_application_quit(G_APPLICATION(pointer)); return G_SOURCE_CONTINUE; }
 int main(int argc, char **argv) {
+    setlocale(LC_ALL, ""); /* Also before --version in headless 32-bit ABI probes. */
     if (argc == 2 && !strcmp(argv[1], "--version")) { g_print("OğuzDows Mac Masaüstü · native 2 · GTK %u.%u.%u\n", gtk_get_major_version(), gtk_get_minor_version(), gtk_get_micro_version()); return 0; }
     const gchar *current = g_getenv("XDG_CURRENT_DESKTOP");
-    if (getuid() == 0 || !current || !strstr(current, "XFCE") || g_strcmp0(g_getenv("XDG_SESSION_TYPE"), "x11") || !g_getenv("DISPLAY")) {
+    gchar *upper = g_ascii_strup(current ? current : "", -1); gchar **desktops = g_strsplit(upper, ":", 0);
+    gboolean xfce = g_strv_contains((const gchar *const *)desktops, "XFCE")
+        && !g_strv_contains((const gchar *const *)desktops, "GNOME")
+        && !g_strv_contains((const gchar *const *)desktops, "GNOME-CLASSIC")
+        && !g_strv_contains((const gchar *const *)desktops, "UBUNTU")
+        && !g_strv_contains((const gchar *const *)desktops, "KDE") && !g_strv_contains((const gchar *const *)desktops, "PLASMA");
+    g_strfreev(desktops); g_free(upper);
+    if (getuid() == 0 || !xfce || g_strcmp0(g_getenv("XDG_SESSION_TYPE"), "x11") || !g_getenv("DISPLAY")) {
         g_printerr("Yalnız normal kullanıcı Xfce/X11 oturumu; diğer kabuklar korunur.\n"); return 1;
     }
-    setlocale(LC_ALL, ""); Desktop desktop = {0};
+    Desktop desktop = {0};
     desktop.monitors = g_ptr_array_new_with_free_func(g_object_unref); desktop.panels = g_ptr_array_new_with_free_func(g_object_unref);
     gchar *key = g_compute_checksum_for_string(G_CHECKSUM_SHA256, g_getenv("DISPLAY"), -1); key[16] = '\0';
     gchar *id = g_strconcat("org.oguzdows.MacDesktop.d", key, NULL); g_free(key);
