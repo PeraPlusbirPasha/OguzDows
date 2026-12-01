@@ -32,15 +32,15 @@ static const Setting settings[] = {
 typedef struct {
     GAppInfo *app;
     const Setting *setting;
-    gchar *title, *words;
+    gchar *title, *title_words, *detail, *words;
 } Result;
 typedef struct {
     GtkWidget *window, *entry, *list, *hint, *network, *battery, *volume, *volume_label;
     GtkWidget *filters[3];
     GPtrArray *results;
-    guint filter, shown, focus_source, deadline;
+    guint filter, shown, focus_source, deadline, volume_source;
     GdkRectangle work;
-    gboolean controls, closing, audio_write, volume_dirty;
+    gboolean controls, closing, audio_write, volume_dirty, updating_filters;
     GCancellable *cancel;
     GDBusProxy *network_proxy, *battery_proxy;
     GSubprocess *audio;
@@ -48,7 +48,8 @@ typedef struct {
 
 static void result_free(gpointer pointer) {
     Result *result = pointer;
-    g_clear_object(&result->app); g_free(result->title); g_free(result->words); g_free(result);
+    g_clear_object(&result->app); g_free(result->title); g_free(result->title_words);
+    g_free(result->detail); g_free(result->words); g_free(result);
 }
 static gchar *normalize(const gchar *text) {
     gchar *fold = g_utf8_casefold(text ? text : "", -1);
@@ -69,6 +70,7 @@ static void index_results(Surface *surface) {
     for (guint i = 0; i < G_N_ELEMENTS(settings); i++) {
         Result *result = g_new0(Result, 1);
         result->setting = &settings[i]; result->title = g_strdup(settings[i].title);
+        result->title_words = normalize(result->title); result->detail = g_strdup(settings[i].detail);
         gchar *text = g_strjoin(" ", settings[i].title, settings[i].detail, NULL);
         result->words = normalize(text); g_free(text); g_ptr_array_add(surface->results, result);
     }
@@ -78,8 +80,10 @@ static void index_results(Surface *surface) {
         const gchar *id = g_app_info_get_id(app), *name = g_app_info_get_display_name(app);
         if (!id || !name || !g_app_info_should_show(app) || strlen(id) > 256 || strlen(name) > 2048) continue;
         Result *result = g_new0(Result, 1);
-        result->app = g_object_ref(app); result->title = g_strdup(name);
-        gchar *text = g_strjoin(" ", name, id, g_app_info_get_description(app) ? g_app_info_get_description(app) : "", NULL);
+        result->app = g_object_ref(app); result->title = g_strdup(name); result->title_words = normalize(name);
+        const gchar *detail = g_app_info_get_description(app);
+        result->detail = g_strdup(detail && strlen(detail) <= 8192 ? detail : "");
+        gchar *text = g_strjoin(" ", name, id, result->detail, NULL);
         result->words = normalize(text); g_free(text); g_ptr_array_add(surface->results, result);
     }
     g_list_free_full(apps, g_object_unref); g_ptr_array_sort(surface->results, compare_results);
@@ -87,6 +91,7 @@ static void index_results(Surface *surface) {
 static GtkWidget *label(const gchar *text, const gchar *style) {
     GtkWidget *widget = gtk_label_new(text);
     gtk_label_set_xalign(GTK_LABEL(widget), 0);
+    gtk_label_set_single_line_mode(GTK_LABEL(widget), TRUE);
     gtk_label_set_ellipsize(GTK_LABEL(widget), PANGO_ELLIPSIZE_END);
     gtk_label_set_max_width_chars(GTK_LABEL(widget), 44);
     if (style) gtk_style_context_add_class(gtk_widget_get_style_context(widget), style);
@@ -118,23 +123,22 @@ static void activate_result(GtkListBox *list, GtkListBoxRow *row, gpointer point
     }
     g_object_unref(context);
 }
-static gboolean matches(Result *result, const gchar *query) {
-    gchar **words = g_strsplit_set(query, " \t", -1); gboolean found = TRUE;
-    for (guint i = 0; words[i]; i++) if (*words[i] && !strstr(result->words, words[i])) found = FALSE;
-    g_strfreev(words); return found;
+static gboolean matches(Result *result, gchar **words) {
+    for (guint i = 0; words[i]; i++) if (*words[i] && !strstr(result->words, words[i])) return FALSE;
+    return TRUE;
 }
 static void populate(Surface *surface) {
     GList *children = gtk_container_get_children(GTK_CONTAINER(surface->list));
     for (GList *row = children; row; row = row->next) gtk_widget_destroy(row->data);
     g_list_free(children); surface->shown = 0;
     gchar *query = normalize(gtk_entry_get_text(GTK_ENTRY(surface->entry)));
+    gchar **terms = g_strsplit_set(query, " \t", -1);
     /* Exact/prefix title hits first, then other local metadata. Bounded UI. */
-    for (guint pass = 0; pass < 2; pass++) for (guint i = 0; i < surface->results->len; i++) {
+    for (guint pass = 0; pass < 2; pass++) for (guint i = 0; i < surface->results->len && surface->shown < 24; i++) {
         Result *result = g_ptr_array_index(surface->results, i);
         if ((surface->filter == 1 && !result->app) || (surface->filter == 2 && !result->setting)) continue;
-        gchar *title = normalize(result->title);
-        gboolean prefix = !*query || g_str_has_prefix(title, query); g_free(title);
-        if (prefix != (pass == 0) || !matches(result, query) || surface->shown >= 24) continue;
+        gboolean prefix = !*query || g_str_has_prefix(result->title_words, query);
+        if (prefix != (pass == 0) || !matches(result, terms)) continue;
         GtkWidget *row = gtk_list_box_row_new(), *line = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
         GtkWidget *words = gtk_box_new(GTK_ORIENTATION_VERTICAL, 3), *icon;
         if (result->app && g_app_info_get_icon(result->app))
@@ -143,14 +147,14 @@ static void populate(Surface *surface) {
         gtk_image_set_pixel_size(GTK_IMAGE(icon), 30);
         gtk_box_pack_start(GTK_BOX(line), icon, FALSE, FALSE, 0);
         gtk_box_pack_start(GTK_BOX(words), label(result->title, "mac-result-title"), FALSE, FALSE, 0);
-        const gchar *detail = result->setting ? result->setting->detail : g_app_info_get_description(result->app);
+        const gchar *detail = result->detail;
         gtk_box_pack_start(GTK_BOX(words), label(detail && *detail ? detail : "Kurulu uygulama", "dim-label"), FALSE, FALSE, 0);
         gtk_box_pack_start(GTK_BOX(line), words, TRUE, TRUE, 0);
         gtk_box_pack_end(GTK_BOX(line), label(result->setting ? "Ayar" : "Uygulama", "mac-result-kind"), FALSE, FALSE, 0);
         gtk_container_add(GTK_CONTAINER(row), line); gtk_container_add(GTK_CONTAINER(surface->list), row);
         g_object_set_data(G_OBJECT(row), "result", result); surface->shown++;
     }
-    g_free(query);
+    g_strfreev(terms); g_free(query);
     gtk_widget_show_all(surface->list);
     gtk_list_box_select_row(GTK_LIST_BOX(surface->list), gtk_list_box_get_row_at_index(GTK_LIST_BOX(surface->list), 0));
     gtk_label_set_text(GTK_LABEL(surface->hint), surface->shown ? "↑ ↓ seç   ↵ aç   Esc kapat  ·  Yalnız yerel uygulamalar ve ayarlar" : "Sonuç bulunamadı. Bir uygulama veya ayar adı dene.");
@@ -168,13 +172,25 @@ static gboolean entry_key(GtkWidget *widget, GdkEventKey *event, gpointer pointe
     gint index = row ? gtk_list_box_row_get_index(row) : -1;
     gint next = CLAMP(index + (event->keyval == GDK_KEY_Down ? 1 : -1), 0, MAX(0, (gint)surface->shown - 1));
     row = gtk_list_box_get_row_at_index(GTK_LIST_BOX(surface->list), next);
-    if (row) { gtk_list_box_select_row(GTK_LIST_BOX(surface->list), row); gtk_widget_grab_focus(GTK_WIDGET(row)); }
+    if (row) {
+        gtk_list_box_select_row(GTK_LIST_BOX(surface->list), row);
+        GtkWidget *scroll = gtk_widget_get_ancestor(surface->list, GTK_TYPE_SCROLLED_WINDOW);
+        gint x, y;
+        if (scroll && gtk_widget_translate_coordinates(GTK_WIDGET(row), surface->list, 0, 0, &x, &y)) {
+            GtkAdjustment *adjustment = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scroll));
+            gtk_adjustment_clamp_page(adjustment, y, y + gtk_widget_get_allocated_height(GTK_WIDGET(row)));
+        }
+    }
+    /* Keep typing in the entry after navigation; Enter activates selection. */
     return TRUE;
 }
 static void filter_clicked(GtkButton *button, gpointer pointer) {
     Surface *surface = pointer;
+    if (surface->updating_filters) return;
     surface->filter = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(button), "filter"));
+    surface->updating_filters = TRUE;
     for (guint i = 0; i < 3; i++) gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(surface->filters[i]), i == surface->filter);
+    surface->updating_filters = FALSE;
     populate(surface);
 }
 static GtkWidget *search_content(Surface *surface) {
@@ -191,7 +207,6 @@ static GtkWidget *search_content(Surface *surface) {
         surface->filters[i] = gtk_toggle_button_new_with_label(names[i]);
         gtk_style_context_add_class(gtk_widget_get_style_context(surface->filters[i]), "mac-filter");
         g_object_set_data(G_OBJECT(surface->filters[i]), "filter", GUINT_TO_POINTER(i));
-        g_signal_connect(surface->filters[i], "clicked", G_CALLBACK(filter_clicked), surface);
         gtk_box_pack_start(GTK_BOX(filters), surface->filters[i], FALSE, FALSE, 0);
     }
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(surface->filters[0]), TRUE);
@@ -208,6 +223,7 @@ static GtkWidget *search_content(Surface *surface) {
     gtk_label_set_ellipsize(GTK_LABEL(surface->hint), PANGO_ELLIPSIZE_NONE);
     gtk_box_pack_end(GTK_BOX(box), surface->hint, FALSE, FALSE, 0);
     index_results(surface); populate(surface);
+    for (guint i = 0; i < 3; i++) g_signal_connect(surface->filters[i], "clicked", G_CALLBACK(filter_clicked), surface);
     g_signal_connect(surface->entry, "search-changed", G_CALLBACK(search_changed), surface);
     g_signal_connect(surface->entry, "activate", G_CALLBACK(entry_activate), surface);
     g_signal_connect(surface->entry, "key-press-event", G_CALLBACK(entry_key), surface);
@@ -278,9 +294,21 @@ static void audio_command(Surface *surface, gboolean write) {
     g_subprocess_communicate_utf8_async(surface->audio, NULL, surface->cancel, audio_ready, g_object_ref(surface->window));
     surface->deadline = g_timeout_add(1500, audio_timeout, surface);
 }
+static gboolean commit_volume(gpointer pointer) {
+    Surface *surface = pointer; surface->volume_source = 0;
+    if (surface->volume_dirty) { surface->volume_dirty = FALSE; audio_command(surface, TRUE); }
+    return G_SOURCE_REMOVE;
+}
 static gboolean volume_released(GtkWidget *widget, GdkEvent *event, gpointer pointer) {
     (void)widget; (void)event; Surface *surface = pointer;
-    if (surface->volume_dirty) { surface->volume_dirty = FALSE; audio_command(surface, TRUE); }
+    if (surface->volume_source) { g_source_remove(surface->volume_source); surface->volume_source = 0; }
+    commit_volume(surface); return FALSE;
+}
+static gboolean volume_scrolled(GtkWidget *widget, GdkEventScroll *event, gpointer pointer) {
+    (void)widget; (void)event; Surface *surface = pointer;
+    if (surface->volume_source) g_source_remove(surface->volume_source);
+    /* One bounded debounce after an actual scroll, never idle polling. */
+    surface->volume_source = g_timeout_add(180, commit_volume, surface);
     return FALSE;
 }
 static void volume_changed(GtkRange *range, gpointer pointer) {
@@ -312,26 +340,33 @@ static void properties_changed(GDBusProxy *proxy, GVariant *changed, const gchar
         g_free(text); if (present) g_variant_unref(present); if (percent) g_variant_unref(percent);
     }
 }
+typedef struct { GtkWidget *window; gboolean network; } StatusRequest;
 static void proxy_ready(GObject *source, GAsyncResult *result, gpointer pointer) {
-    (void)source; GtkWidget *window = pointer;
-    Surface *surface = g_object_get_data(G_OBJECT(window), "mac-surface");
+    (void)source; StatusRequest *request = pointer;
+    Surface *surface = g_object_get_data(G_OBJECT(request->window), "mac-surface");
     GDBusProxy *proxy = g_dbus_proxy_new_for_bus_finish(result, NULL);
     if (proxy && !surface->closing) {
-        gboolean network = !strcmp(g_dbus_proxy_get_interface_name(proxy), "org.freedesktop.NetworkManager");
-        if (network) surface->network_proxy = proxy; else surface->battery_proxy = proxy;
+        if (request->network) surface->network_proxy = proxy; else surface->battery_proxy = proxy;
         g_signal_connect(proxy, "g-properties-changed", G_CALLBACK(properties_changed), surface);
         properties_changed(proxy, NULL, NULL, surface);
     } else {
-        if (!surface->closing) gtk_label_set_text(GTK_LABEL(surface->network), "Ağ durumu kullanılamıyor");
+        if (!surface->closing && request->network) gtk_label_set_text(GTK_LABEL(surface->network), "Ağ durumu kullanılamıyor");
         g_clear_object(&proxy);
     }
-    g_object_unref(window);
+    g_object_unref(request->window); g_free(request);
+}
+static void subscribe_status(Surface *surface, gboolean network) {
+    StatusRequest *request = g_new0(StatusRequest, 1);
+    request->window = g_object_ref(surface->window); request->network = network;
+    g_dbus_proxy_new_for_bus(G_BUS_TYPE_SYSTEM, G_DBUS_PROXY_FLAGS_DO_NOT_AUTO_START, NULL,
+        network ? "org.freedesktop.NetworkManager" : "org.freedesktop.UPower",
+        network ? "/org/freedesktop/NetworkManager" : "/org/freedesktop/UPower/devices/DisplayDevice",
+        network ? "org.freedesktop.NetworkManager" : "org.freedesktop.UPower.Device",
+        surface->cancel, proxy_ready, request);
 }
 static void services(Surface *surface) {
     /* No auto-start, no polling. These are local system-bus subscriptions. */
-    GDBusProxyFlags flags = G_DBUS_PROXY_FLAGS_DO_NOT_AUTO_START;
-    g_dbus_proxy_new_for_bus(G_BUS_TYPE_SYSTEM, flags, NULL, "org.freedesktop.NetworkManager", "/org/freedesktop/NetworkManager", "org.freedesktop.NetworkManager", surface->cancel, proxy_ready, g_object_ref(surface->window));
-    g_dbus_proxy_new_for_bus(G_BUS_TYPE_SYSTEM, flags, NULL, "org.freedesktop.UPower", "/org/freedesktop/UPower/devices/DisplayDevice", "org.freedesktop.UPower.Device", surface->cancel, proxy_ready, g_object_ref(surface->window));
+    subscribe_status(surface, TRUE); subscribe_status(surface, FALSE);
     audio_command(surface, FALSE);
 }
 static GtkWidget *controls_content(Surface *surface) {
@@ -360,6 +395,7 @@ static GtkWidget *controls_content(Surface *surface) {
     gtk_widget_add_events(surface->volume, GDK_BUTTON_RELEASE_MASK | GDK_KEY_RELEASE_MASK);
     g_signal_connect(surface->volume, "button-release-event", G_CALLBACK(volume_released), surface);
     g_signal_connect(surface->volume, "key-release-event", G_CALLBACK(volume_released), surface);
+    g_signal_connect(surface->volume, "scroll-event", G_CALLBACK(volume_scrolled), surface);
     g_signal_connect(surface->volume, "value-changed", G_CALLBACK(volume_changed), surface);
     gtk_box_pack_start(GTK_BOX(body), sound, FALSE, FALSE, 0);
     GtkWidget *bottom = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
@@ -398,6 +434,7 @@ static void destroy(GtkWidget *window, gpointer pointer) {
     (void)window; Surface *surface = pointer; surface->closing = TRUE;
     if (surface->focus_source) { g_source_remove(surface->focus_source); surface->focus_source = 0; }
     if (surface->deadline) { g_source_remove(surface->deadline); surface->deadline = 0; }
+    if (surface->volume_source) { g_source_remove(surface->volume_source); surface->volume_source = 0; }
     g_cancellable_cancel(surface->cancel);
     if (surface->audio) g_subprocess_force_exit(surface->audio);
     g_clear_object(&surface->network_proxy); g_clear_object(&surface->battery_proxy);
@@ -459,7 +496,15 @@ static gboolean smoke(gpointer pointer) {
         gtk_button_clicked(GTK_BUTTON(surface->filters[2]));
         g_assert_cmpuint(surface->filter, ==, 2); g_assert_cmpuint(surface->shown, ==, 1);
         gtk_entry_set_text(GTK_ENTRY(surface->entry), ""); populate(surface);
+        gtk_button_clicked(GTK_BUTTON(surface->filters[0])); g_assert_cmpuint(surface->filter, ==, 0);
+        g_assert_true(gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(surface->filters[0])));
+        g_assert_false(gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(surface->filters[2])));
+        GdkEventKey event = {0}; event.keyval = GDK_KEY_Down;
+        g_assert_true(entry_key(surface->entry, &event, surface));
+        g_assert_true(gtk_window_get_focus(GTK_WINDOW(window)) == surface->entry);
+        g_assert_cmpint(gtk_list_box_row_get_index(gtk_list_box_get_selected_row(GTK_LIST_BOX(surface->list))), ==, 1);
     } else {
+        g_assert_null(surface->network_proxy); g_assert_null(surface->battery_proxy); g_assert_null(surface->audio);
         g_assert_false(gtk_widget_get_sensitive(surface->volume));
         gtk_label_set_text(GTK_LABEL(surface->network), "Test · sistem hizmeti sorgulanmadı");
         gtk_label_set_text(GTK_LABEL(surface->volume_label), "Test · ses aygıtına dokunulmadı");

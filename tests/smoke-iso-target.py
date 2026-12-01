@@ -161,6 +161,7 @@ MODE_CONTENT.update({'usr/share/oguzdows/native/' + name: ROOT / 'native' / name
 MODE_CONTENT['usr/share/oguzdows/scripts/build-panel.sh'] = ROOT / 'scripts/build-panel.sh'
 MODE_CONTENT['usr/lib/oguzdows/render-assets.py'] = ROOT / 'scripts/render-assets.py'
 MODE_CONTENT['usr/share/doc/oguzdows/AKINCI-BAGLANTI.md'] = ROOT / 'docs/AKINCI-BAGLANTI.md'
+MODE_CONTENT.update(load('iso_mac_source_contract', 'scripts/desktop-source-contract.py').MAC_SHELL_CONTENT)
 for name in ('OguzDows', 'OguzDowsLight', 'OguzDowsEleven', 'OguzDowsElevenDark', 'OguzDowsMac', 'OguzDowsMacDark'):
     relative = 'usr/share/themes/' + name + '/gtk-3.0/gtk.css'
     MODE_CONTENT[relative] = ROOT / 'system' / relative

@@ -234,6 +234,17 @@ def main():
                     time.sleep(.05)
                 assert imported is not None, 'Native launcher import / delayed xfconf save never completed'
             assert sample.get_visible() and sample.get_window() is not None, 'Panel yenileme açık uygulamayı kapatmamalı'
+            if identifier == 'mac':
+                # Presence in xfconf is NOT evidence that a native module loaded.
+                top = next(item for item in docks() if item['y'] <= 3)
+                native = connection.create_resource_object('window', top['xid'])
+                for atom in ('_OGUZDOWS_MAC_ACTIVE_BOUNDS', '_OGUZDOWS_MAC_CONTROL_BOUNDS'):
+                    value = native.get_full_property(connection.intern_atom(atom), X.AnyPropertyType)
+                    assert value is not None and len(value.value) == 4, ('Native Mac module did not publish', atom)
+                    x, y, width, height = map(int, value.value)
+                    assert 0 <= x < screen_width and 0 <= y < 40 and width > 20 and height >= 16, (atom, list(value.value))
+                report['both_native_mac_menu_roles_loaded'] = True
+
             windows = docks()
             assert geometry_matches(identifier, windows), windows
             assert profiles.read_property('xfce4-panel', '/panels', 'int-array', profiles.run) == (['1', '90'] if identifier in profiles.DOCK_PROFILES else ['1'])

@@ -75,6 +75,7 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends python3 python3-apt python3-gi python3-pil \
             build-essential pkg-config libgtk-3-dev libjson-glib-dev ca-certificates tzdata \
+            libxfce4panel-2.0-dev libxfconf-0-dev libwnck-3-dev \
             xauth xvfb dbus-x11 adwaita-icon-theme fonts-dejavu-core librsvg2-common
           test "$(dpkg --print-architecture)" = arm64
       - name: Aynı Python araçları, geri alma ve kaynak güvenlik testleri
@@ -86,6 +87,7 @@ jobs:
         run: |
           mkdir -p test-results/bin
           sh scripts/test-native-files.sh
+          sh scripts/build-panel.sh /
           sh scripts/build-native.sh test-results/bin/store
           sh scripts/build-native.sh test-results/bin/store-test --test
           sh scripts/build-news.sh test-results/bin/news
@@ -95,6 +97,7 @@ jobs:
             sh scripts/build-desktop.sh "$component" "test-results/bin/$component-test" --test
           done
           for component in store news hub monitor; do "test-results/bin/$component" --version; done
+          python3 -W error::ResourceWarning -m unittest discover -s tests -p test_mac_shell.py -v
       - name: Normal kullanıcıda ARM64 Atölye ve yerel C eylemleri
         shell: bash
         run: |
@@ -110,6 +113,10 @@ jobs:
             python3 scripts/ci-run.py --title "ARM64 Atölye $screen · ${{ matrix.suite }}" -- \
               xvfb-run -a -s "-screen 0 ${screen}x24 -nolisten tcp" \
               python3 tests/smoke-workbench.py --appearance "$appearance" --output "test-results/arm64-workbench-$screen"
+            python3 scripts/ci-run.py --title "ARM64 native Mac palettes $screen · ${{ matrix.suite }}" -- \
+              xvfb-run -a -s "-screen 0 ${screen}x24 -nolisten tcp" \
+              python3 tests/smoke-desktop.py --mac-only --binaries test-results/bin \
+              --appearance "$appearance" --output "test-results/arm64-mac-$screen"
             for component in store news; do
               python3 scripts/ci-run.py --title "ARM64 C $component $screen · ${{ matrix.suite }}" -- \
                 xvfb-run -a -s "-screen 0 ${screen}x24 -nolisten tcp" dbus-run-session -- \

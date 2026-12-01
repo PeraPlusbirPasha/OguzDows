@@ -75,7 +75,12 @@
         "usr/share/oguzdows/native/mac-shell.c",
         "usr/share/oguzdows/native/mac-shell.h",
         "usr/share/oguzdows/native/mac-menu.c",
-        "usr/lib/oguzdows/oguzdows-hub-native"
+        "usr/lib/oguzdows/oguzdows-hub-native",
+        "usr/share/xfce4/panel/plugins/oguzdows-tasks.desktop",
+        "usr/local/bin/oguzdows-hub",
+        "usr/share/oguzdows/scripts/build-desktop.sh",
+        "usr/share/oguzdows/scripts/build-panel.sh",
+        "usr/share/doc/oguzdows/MAC-GORUNUM-VE-WACOS.md"
       ]
     },
     "welcome-rifki-narration": {
@@ -317,5 +322,6 @@
         "usr/share/applications/oguzdows-bridge.desktop"
       ]
     }
-  }
+  },
+  "mac_shell_schema": 1
 }

@@ -96,7 +96,7 @@ class MacNativeContracts(unittest.TestCase):
             for forbidden in ('system(', 'popen(', 'ShellExecute', 'DirectComposition', 'https://', 'eval(', 'clipboard_get'):
                 self.assertNotIn(forbidden, source)
         shell = (ROOT / 'native/mac-shell.c').read_text()
-        for marker in ('g_app_info_get_all', 'g_app_info_should_show', '4096', 'surface->shown >= 24',
+        for marker in ('g_app_info_get_all', 'g_app_info_should_show', '4096', 'surface->shown < 24',
                        'gtk_entry_set_max_length', 'G_DBUS_PROXY_FLAGS_DO_NOT_AUTO_START',
                        'g_cancellable_cancel', 'g_subprocess_force_exit', 'gtk_widget_set_sensitive(surface->volume, FALSE)'):
             self.assertIn(marker, shell)

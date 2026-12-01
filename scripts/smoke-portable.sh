@@ -62,7 +62,8 @@ stage=target-packages
 chroot "$root" /usr/bin/env DEBIAN_FRONTEND=noninteractive /bin/sh -ec '
     apt-get update
     apt-get install -y --no-install-recommends python3 python3-pil python3-gi \
-        tzdata build-essential pkg-config libgtk-3-dev libjson-glib-dev
+        tzdata build-essential pkg-config libgtk-3-dev libjson-glib-dev \
+        libxfce4panel-2.0-dev libxfconf-0-dev libwnck-3-dev
 '
 # debootstrap's second stage unmounts its temporary procfs. Target Python and
 # the native FD-leak tests need the real process view, not a missing /proc.
@@ -81,6 +82,8 @@ chroot "$root" /usr/bin/env LANG=C.UTF-8 LC_ALL=C.UTF-8 OGUZDOWS_TEST_PROBE="${p
     # rollback only, not an ARM Xfce session or physical-Pi appearance claim.
     $OGUZDOWS_TEST_PROBE /usr/bin/python3 -W error::ResourceWarning -m unittest discover -s tests -p test_wallpapers.py -v
     $OGUZDOWS_TEST_PROBE /usr/bin/python3 -W error::ResourceWarning -m unittest discover -s tests -p test_desktop_preferences.py -v
+    $OGUZDOWS_TEST_PROBE /usr/bin/python3 -W error::ResourceWarning -m unittest discover -s tests -p test_mac_shell.py -v
+    sh scripts/build-panel.sh /
     mkdir -p /src/test-results/portable-bin
     sh scripts/build-native.sh /src/test-results/portable-bin/store
     sh scripts/build-news.sh /src/test-results/portable-bin/news
@@ -92,6 +95,7 @@ chroot "$root" /usr/bin/env LANG=C.UTF-8 LC_ALL=C.UTF-8 OGUZDOWS_TARGET_ARCH="$a
 import hashlib
 import json
 import os
+import runpy
 import struct
 import subprocess
 from pathlib import Path
@@ -112,11 +116,14 @@ hashes = {name: hashlib.sha256((base / name).read_bytes()).hexdigest() for name 
     'system/usr/lib/oguzdows/desktop_runtime.py', 'system/usr/lib/oguzdows/desktop_state.py',
     'system/usr/lib/oguzdows/profiles.py', 'system/usr/lib/oguzdows/desktop_material.py',
     'native/store.c', 'native/news.c', 'native/hub.c', 'native/ui.c')}
+mac = runpy.run_path(str(base / 'scripts/desktop-source-contract.py'))['MAC_SHELL_CONTENT']
+hashes.update({str(source.relative_to(base)): hashlib.sha256(source.read_bytes()).hexdigest() for source in mac.values()})
 report = {'schema': 1, 'scope': 'target-user-QEMU-core-and-C-ABI-not-GUI-or-physical',
           'arch': arch, 'suite': os.environ['OGUZDOWS_TARGET_SUITE'], 'qemu_cpu_for_core_and_abi_probes': os.environ['QEMU_CPU'],
           'source_revision': os.environ['OGUZDOWS_SOURCE_REVISION'], 'pointer_bits': struct.calcsize('P') * 8,
           'core_and_bootstrap_tests_passed': True, 'native_versions': versions, 'source_hashes': hashes,
           'appearance_fixture_tests_passed': True, 'appearance_settings_backend': 'explicitly-mocked',
+          'mac_shell_fixture_tests_passed': True, 'both_panel_modules_compiled': True,
           'physical_device': False, 'gpu_or_performance_benchmark': False, 'armv6_tested': False}
 (base / 'test-results/portable.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
 print('::notice title=Portable target ABI and tools::' + json.dumps(report, ensure_ascii=False), flush=True)

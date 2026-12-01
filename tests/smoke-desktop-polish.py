@@ -238,7 +238,28 @@ def child(directory, hub):
                                      resources=policy(1048576), profile='mac')
         until(lambda: Gtk.Settings.get_default().get_property('gtk-theme-name').startswith('OguzDowsMac'),
               'Mac profile did not reach an already open GTK client')
+        start('mac-panel', ['/usr/bin/xfce4-panel', '--disable-wm-check'])
+        def mac_panel_property(name):
+            for client in clients():
+                prop = client.get_full_property(connection.intern_atom(name), X.AnyPropertyType)
+                if prop is not None: return prop.value
+            return None
+        until(lambda: mac_panel_property('_OGUZDOWS_MAC_CONTROL_BOUNDS') is not None and
+              mac_panel_property('_OGUZDOWS_MAC_ACTIVE_BOUNDS') is not None,
+              'The actual Mac strip modules did not load')
+        thunar_window = owned_window(thunar.pid)
+        thunar_window.configure(stack_mode=X.Above)
+        thunar_window.set_input_focus(X.RevertToParent, X.CurrentTime); connection.sync()
+        until(lambda: mac_panel_property('_OGUZDOWS_MAC_ACTIVE_APP') == 'Dosyalar'.encode(),
+              'The actual active-app menu did not follow real Thunar')
         screenshot('thunar-mac-dark.png')
+        preferences.update_and_apply({'appearance': 'light', 'effects': 'off'}, resources=policy(1048576))
+        until(lambda: 'Dark' not in Gtk.Settings.get_default().get_property('gtk-theme-name'),
+              'Already open Mac GTK client did not follow light preference')
+        screenshot('thunar-mac-light.png')
+        preferences.update_and_apply({'appearance': 'dark', 'effects': 'off'}, resources=policy(1048576))
+        until(lambda: 'Dark' in Gtk.Settings.get_default().get_property('gtk-theme-name'),
+              'Already open Mac GTK client did not return to dark preference')
         appdir = Path(os.environ['XDG_DATA_HOME']) / 'applications'; appdir.mkdir(parents=True, exist_ok=True)
         fixture = directory / 'fixed-launch.py'
         fixture.write_text('from pathlib import Path\nimport sys\nPath(sys.argv[1]).write_text(sys.argv[2])\n')
@@ -270,9 +291,34 @@ def child(directory, hub):
         pump(.4); key('Return')
         until(marker.is_file, 'Enter did not launch the matching real GAppInfo')
         assert marker.read_text() == 'fixed-argument'
+        until(lambda: search_window() is None, 'Successful native launch did not close search')
+        # Click both actual top-panel buttons through XTest; no command stub.
+        for fraction, title in ((.25, 'Hızlı Arama'), (.75, 'Denetim Merkezi')):
+            bounds = mac_panel_property('_OGUZDOWS_MAC_CONTROL_BOUNDS')
+            assert bounds is not None and len(bounds) == 4
+            x, y, width, height = map(int, bounds)
+            xtest.fake_input(connection, X.MotionNotify, x=int(x + width * fraction), y=y + height // 2)
+            xtest.fake_input(connection, X.ButtonPress, 1); xtest.fake_input(connection, X.ButtonRelease, 1)
+            connection.sync()
+            def actual_surface():
+                return next((client for client in clients() if title in (client.get_wm_name() or '')), None)
+            until(lambda: actual_surface() is not None, 'Real panel button did not open ' + title)
+            screenshot('mac-panel-' + ('search' if fraction < .5 else 'controls') + '.png')
+            actual_surface().set_input_focus(X.RevertToParent, X.CurrentTime); connection.sync(); key('Escape')
+            until(lambda: actual_surface() is None, 'Real panel surface did not close with Escape')
+        report['both_actual_mac_panel_buttons_launched_native_surfaces'] = True
+        report['active_app_strip_followed_real_Thunar'] = True
+        report['mac_dark_light_dark_with_real_panel_and_Thunar'] = True
         report['native_mac_search_controls_start_switch_and_escape'] = True
         report['real_Super_space_local_GAppInfo_launch'] = True
         report['mac_profile_low_resource_opaque'] = True
+    except BaseException:
+        # Artifact hosting can be unreachable. Preserve bounded private-child
+        # diagnostics in ci-run's annotation too, never a real user's log.
+        for name in ('mac-palettes', 'mac-panel', 'hub-escape', 'hub-toggle'):
+            path = directory / (name + '.log')
+            if path.is_file(): print(name + ':\n' + path.read_text(errors='replace')[-1600:], file=sys.stderr)
+        raise
     finally:
         if sample: sample.destroy()
         for process in reversed(processes): stop(process)

@@ -10,6 +10,7 @@
 #include <libwnck/libwnck.h>
 #include <libxfce4panel/libxfce4panel.h>
 #include <xfconf/xfconf.h>
+#include <X11/Xatom.h>
 #include <string.h>
 #ifndef OGUZDOWS_HUB
 #define OGUZDOWS_HUB "/usr/local/bin/oguzdows-hub"
@@ -22,6 +23,33 @@ typedef struct {
     WnckScreen *screen;
     WnckWindow *window;
 } Menu;
+/* Like the existing Dock bounds: read-only accessibility/integration metadata
+ * on our OWN panel window. No root/client property writes or window polling. */
+static void publish(Menu *menu) {
+    GtkWidget *top = gtk_widget_get_toplevel(menu->box);
+    GdkWindow *native = gtk_widget_get_window(top);
+    gint x, y, root_x, root_y;
+    if (!native || !GDK_IS_X11_WINDOW(native) ||
+            !gtk_widget_translate_coordinates(menu->box, top, 0, 0, &x, &y)) return;
+    gdk_window_get_origin(native, &root_x, &root_y);
+    Display *display = gdk_x11_display_get_xdisplay(gdk_window_get_display(native));
+    unsigned long bounds[] = {(unsigned long)MAX(0, root_x + x), (unsigned long)MAX(0, root_y + y),
+        (unsigned long)gtk_widget_get_allocated_width(menu->box), (unsigned long)gtk_widget_get_allocated_height(menu->box)};
+    XChangeProperty(display, GDK_WINDOW_XID(native), XInternAtom(display,
+        menu->active ? "_OGUZDOWS_MAC_ACTIVE_BOUNDS" : "_OGUZDOWS_MAC_CONTROL_BOUNDS", False),
+        XA_CARDINAL, 32, PropModeReplace, (unsigned char *)bounds, 4);
+    if (menu->active) {
+        const gchar *name = gtk_label_get_text(GTK_LABEL(menu->title));
+        gchar *limited = g_utf8_substring(name, 0, MIN(128, g_utf8_strlen(name, -1)));
+        XChangeProperty(display, GDK_WINDOW_XID(native), XInternAtom(display, "_OGUZDOWS_MAC_ACTIVE_APP", False),
+            XInternAtom(display, "UTF8_STRING", False), 8, PropModeReplace, (unsigned char *)limited, (gint)strlen(limited));
+        g_free(limited);
+    }
+}
+static void allocated(GtkWidget *widget, GtkAllocation *allocation, gpointer pointer) {
+    (void)widget; (void)allocation; publish(pointer);
+}
+static void mapped(GtkWidget *widget, gpointer pointer) { (void)widget; publish(pointer); }
 static void launch(GtkButton *button, gpointer pointer) {
     (void)pointer;
     const gchar *mode = g_object_get_data(G_OBJECT(button), "mode");
@@ -58,6 +86,7 @@ static void update_active(Menu *menu) {
     gtk_label_set_text(GTK_LABEL(menu->title), name);
     gtk_widget_set_tooltip_text(menu->active, window ? "Etkin uygulama · pencere işlemleri (global uygulama menüsü değil)" : "Masaüstü · hızlı arama");
     atk_object_set_name(gtk_widget_get_accessible(menu->active), name);
+    publish(menu);
 }
 static void active_changed(WnckScreen *screen, WnckWindow *previous, gpointer pointer) {
     (void)screen; (void)previous; update_active(pointer);
@@ -75,6 +104,12 @@ static void active_clicked(GtkButton *button, gpointer pointer) {
 }
 static void free_menu(XfcePanelPlugin *plugin, gpointer pointer) {
     (void)plugin; Menu *menu = pointer;
+    GdkWindow *native = gtk_widget_get_window(gtk_widget_get_toplevel(menu->box));
+    if (native && !gdk_window_is_destroyed(native)) {
+        gdk_property_delete(native, gdk_atom_intern_static_string(menu->active ?
+            "_OGUZDOWS_MAC_ACTIVE_BOUNDS" : "_OGUZDOWS_MAC_CONTROL_BOUNDS"));
+        if (menu->active) gdk_property_delete(native, gdk_atom_intern_static_string("_OGUZDOWS_MAC_ACTIVE_APP"));
+    }
     if (menu->menu) gtk_widget_destroy(menu->menu);
     if (menu->window) g_signal_handlers_disconnect_by_data(menu->window, menu);
     if (menu->screen) g_signal_handlers_disconnect_by_data(menu->screen, menu);
@@ -107,6 +142,8 @@ static void construct(XfcePanelPlugin *plugin) {
     } else gtk_box_pack_start(GTK_BOX(menu->box), gtk_label_new("OğuzDows"), FALSE, FALSE, 0);
     g_free(role);
     g_signal_connect(plugin, "free-data", G_CALLBACK(free_menu), menu);
+    g_signal_connect(menu->box, "size-allocate", G_CALLBACK(allocated), menu);
+    g_signal_connect(menu->box, "map", G_CALLBACK(mapped), menu);
     gtk_widget_show_all(menu->box);
 }
 XFCE_PANEL_PLUGIN_REGISTER(construct)

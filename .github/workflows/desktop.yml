@@ -66,7 +66,9 @@ jobs:
             system/usr/lib/oguzdows/bridge*.py tests/test_bridge*.py tests/smoke-bridge.py tests/smoke-nearby.py
           python3 scripts/ci-run.py --title 'Yerel masaüstü birim testleri' -- \
             python3 -W error::ResourceWarning -m unittest discover -s tests -p 'test_desktop_*.py' -v
-          shellcheck scripts/build-desktop.sh scripts/test-native-files.sh scripts/smoke-portable.sh system/usr/lib/oguzdows/session.sh
+          python3 scripts/ci-run.py --title 'Mac strip and palettes source / rollback tests' -- \
+            python3 -W error::ResourceWarning -m unittest discover -s tests -p test_mac_shell.py -v
+          shellcheck scripts/build-panel.sh scripts/build-desktop.sh scripts/test-native-files.sh scripts/smoke-portable.sh system/usr/lib/oguzdows/session.sh
           sh scripts/test-native-files.sh
           node --check system/usr/share/oguzdows/gnome/core.js
           node --check system/usr/share/kwin/effects/oguzdows-aero/contents/code/main.js
@@ -110,6 +112,12 @@ jobs:
               --appearance "$appearance" --output "test-results/desktop-$screen" || result=1
           done
           exit "$result"
+      - name: Yerel hızlı arama · gerçek GTK açık önizleme
+        if: ${{ !cancelled() }}
+        run: python3 scripts/ci-preview.py test-results/desktop-1024x768/mac-search.png
+      - name: Yerel denetim merkezi · gerçek GTK dar koyu önizleme
+        if: ${{ !cancelled() }}
+        run: python3 scripts/ci-preview.py test-results/desktop-360x800/mac-controls.png
       - name: OğuzKöprü · gerçek GTK / dosya onayı / TLS / özel Xvfb kareleri
         run: |
           for screen in 1024x768 360x800; do

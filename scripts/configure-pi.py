@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import runpy
 import shutil
 from pathlib import Path
 
@@ -147,6 +148,10 @@ def configure(arch: str, output: Path) -> None:
                         'usr/share/applications/oguzdows-workbench.desktop', 'usr/share/applications/oguzdows-software.desktop']
     desktop_content += [str(path.relative_to(overlay)) for path in sorted((overlay / 'usr/share/oguzdows/compositor').glob('*.conf'))]
     contract['asset_hashes'].update({name: hashlib.sha256((overlay / name).read_bytes()).hexdigest() for name in desktop_content})
+    mac = runpy.run_path(str(ROOT / 'scripts/desktop-source-contract.py'))
+    contract['mac_shell_schema'] = mac['MAC_SHELL_SCHEMA']
+    contract['asset_hashes'].update({name: hashlib.sha256((overlay / name).read_bytes()).hexdigest()
+                                      for name in mac['MAC_SHELL_CONTENT']})
     write(overlay / 'usr/share/oguzdows/pi-contract.json', json.dumps(contract, ensure_ascii=False, indent=2) + '\n')
     shutil.copy2(ROOT / 'scripts/pi-runtime-smoke.py', stage / '00-desktop/files/pi-runtime-smoke.py')
     shutil.copy2(ROOT / 'scripts/pi_contract.py', stage / '00-desktop/files/pi_contract.py')

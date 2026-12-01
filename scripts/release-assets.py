@@ -23,6 +23,11 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+MAC_SOURCE = runpy.run_path(str(ROOT / 'scripts/desktop-source-contract.py'))
+MAC_SHELL_CONTENT = MAC_SOURCE['MAC_SHELL_CONTENT']
+# 77 previous exact assets plus 21 newly bound desktop paths (7 overlap).
+# This new-source gate must NOT be backdated onto the immutable 2.1/ARM2 proof.
+PI_SOURCE_ASSET_COUNT = 98
 ARCHES = ('amd64', 'i386')
 PI_ARCHES = ('armhf', 'arm64')
 DESKTOP = {'xfce4-session', 'xfwm4', 'xfce4-panel', 'xfdesktop'}
@@ -194,9 +199,10 @@ def pi_source_contract(arch, revision, directory):
     expected = read_json(path)
     expected['source_revision'] = revision
     if (expected.get('appearance_runtime_schema') != 1 or expected.get('xfconf_locale_runtime_schema') != 1
-            or len(expected.get('asset_hashes', {})) != 77
-            or not set(NEARBY_CONTENT).issubset(expected['asset_hashes'])):
-        raise ValueError('2.1 Pi recipe must retain all 77 exact sources and the Turkish appearance gates.')
+            or type(expected.get('mac_shell_schema')) is not int or expected['mac_shell_schema'] != MAC_SOURCE['MAC_SHELL_SCHEMA']
+            or len(expected.get('asset_hashes', {})) != PI_SOURCE_ASSET_COUNT
+            or not (set(NEARBY_CONTENT) | set(MAC_SHELL_CONTENT)).issubset(expected['asset_hashes'])):
+        raise ValueError('Current Pi recipe must retain all 98 exact sources, Mac shell and Turkish appearance gates.')
     return expected
 
 
@@ -216,6 +222,13 @@ def inspect_pc(image, arch, revision, version, work):
                 if hashes[relative] != sha256(source):
                     raise ValueError('ISO nearby code/guide differs from the reviewed source: ' + relative)
             identity['nearby_content_sha256'] = hashes
+            mac_hashes = {}
+            for relative, source in MAC_SHELL_CONTENT.items():
+                payload = command_bytes('unsquashfs', '-cat', str(squash), relative)
+                mac_hashes[relative] = hashlib.sha256(payload).hexdigest()
+                if mac_hashes[relative] != sha256(source):
+                    raise ValueError('ISO Mac desktop differs from the reviewed source: ' + relative)
+            identity['mac_shell_content_sha256'] = mac_hashes
         return identity
     finally:
         squash.unlink(missing_ok=True)
@@ -842,7 +855,8 @@ def audit_release(release, work, *, repository, run_id, pi_run_id, release_id, r
               'all_release_assets_redownloaded_and_hashed': True,
               'release_modified': False, 'draft': True,
               'all_four_images_reinspected_read_only': tag == 'v2.1',
-              'nearby_source_bytes_and_77_pi_hashes_matched': tag == 'v2.1',
+              'nearby_and_mac_source_bytes_matched': tag == 'v2.1',
+              'pi_exact_source_asset_hashes': PI_SOURCE_ASSET_COUNT if tag == 'v2.1' else None,
               'mobile_nearby_and_background_acceptance_revalidated': tag == 'v2.1' and bool(mobile_run_id),
               'metadata_rechecked_live_by_auditor': read_grant is None,
               'publication_collector_must_recheck_live_metadata': read_grant is not None,

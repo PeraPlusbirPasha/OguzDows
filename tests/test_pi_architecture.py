@@ -114,17 +114,49 @@ class PiAbiAndFeatureTests(unittest.TestCase):
                 path = Path(temporary) / 'native'
                 expected = contract['architectures'][arch]
                 path.write_bytes(elf(expected))
-                self.assertEqual(runtime.elf_info(path, expected)['bits'], 32 if arch == 'armhf' else 64)
+                self.assertEqual(data.elf_info(path, expected)['bits'], 32 if arch == 'armhf' else 64)
                 other = contract['architectures']['arm64' if arch == 'armhf' else 'armhf']
                 with self.assertRaises(ValueError):
-                    runtime.elf_info(path, other)
+                    data.elf_info(path, other)
                 if arch == 'armhf':
                     path.write_bytes(elf(expected, hard_float=False))
                     with self.assertRaisesRegex(ValueError, 'hard-float'):
-                        runtime.elf_info(path, expected)
+                        data.elf_info(path, expected)
         source = (ROOT / 'scripts/build-native.sh').read_text()
         for flag in ('-march=native', '-mcpu=native', '-mfpu=neon'):
             self.assertNotIn(flag, source)
+
+    def test_mac_marker_extends_abi_gate_to_hub_observer_and_both_panel_modules(self):
+        feature = json.loads((ROOT / 'raspberrypi/feature-contract.json').read_text())
+        for arch, triplet in (('armhf', 'arm-linux-gnueabihf'), ('arm64', 'aarch64-linux-gnu')):
+            for tamper in ('none', 'wrong-abi', 'missing', 'duplicate', 'schema-bool', 'schema-unknown', 'symlink'):
+                with self.subTest(arch=arch, tamper=tamper), tempfile.TemporaryDirectory() as temporary:
+                    root = Path(temporary)
+                    contract = {**feature, 'arch': arch}
+                    expected = contract['architectures'][arch]
+                    paths = ['usr/bin/python3', 'usr/lib/oguzdows/oguzdows-store-native',
+                             'usr/lib/oguzdows/oguzdows-news-native', 'usr/lib/oguzdows/oguzdows-hub-native',
+                             'usr/lib/oguzdows/oguzdows-accent-watch']
+                    paths += ['usr/lib/' + triplet + '/xfce4/panel/plugins/liboguzdows-' + name + '.so'
+                              for name in ('tasks', 'mac-menu')]
+                    for relative in paths: write(root, relative, '').write_bytes(elf(expected))
+                    last = root / paths[-1]
+                    if tamper == 'wrong-abi': last.write_bytes(elf(feature['architectures']['arm64' if arch == 'armhf' else 'armhf']))
+                    if tamper == 'missing': last.unlink()
+                    if tamper == 'duplicate': write(root, 'usr/lib/xfce4/panel/plugins/' + last.name, '').write_bytes(elf(expected))
+                    if tamper == 'schema-bool': contract['mac_shell_schema'] = True
+                    if tamper == 'schema-unknown': contract['mac_shell_schema'] = 2
+                    if tamper == 'symlink':
+                        last.unlink(); last.symlink_to('/usr/bin/true')
+                    if tamper == 'none':
+                        result = data.native_abi(root, contract)
+                        self.assertEqual(set(result), {'/' + path for path in paths})
+                        self.assertTrue(all(value['bits'] == (32 if arch == 'armhf' else 64) for value in result.values()))
+                        # An old report keeps its old, smaller promises.
+                        del contract['mac_shell_schema']
+                        self.assertEqual(len(data.native_abi(root, contract)), 3)
+                    else:
+                        with self.assertRaises(ValueError): data.native_abi(root, contract)
 
     def test_version_gate_stays_strict_and_retains_the_actual_failure_output(self):
         valid = 'OğuzDows Mağaza · GTK 3.24.0'
@@ -189,7 +221,12 @@ class PiAbiAndFeatureTests(unittest.TestCase):
                 if arch == 'armhf':
                     self.assertTrue({'firefox-esr', 'firefox-esr-l10n-tr'}.isdisjoint(contract['required_packages']))
                     self.assertIn('netsurf-gtk', contract['required_packages'])
-                self.assertEqual(len(contract['asset_hashes']), 77)  # 75 previous + 2 exact nearby/legacy modules
+                self.assertEqual(len(contract['asset_hashes']), 98)  # Previous 77 retained + 21 new Mac paths
+                self.assertEqual(contract['mac_shell_schema'], 1)
+                mac = load('pi_mac_exact_sources', 'scripts/desktop-source-contract.py')
+                self.assertEqual(len(mac.MAC_SHELL_CONTENT), 28)
+                for relative, source in mac.MAC_SHELL_CONTENT.items():
+                    self.assertEqual(contract['asset_hashes'][relative], hashlib.sha256(source.read_bytes()).hexdigest())
                 bridge_files = contract['features']['pc-phone-arm-bridge']['files']
                 self.assertEqual(len(bridge_files), 10)
                 for module in ('bridge_nearby', 'bridge_legacy'):

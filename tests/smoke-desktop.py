@@ -31,7 +31,7 @@ def pump(predicate, seconds=4):
     raise AssertionError('GTK işlemi süre sınırında tamamlanmadı')
 
 
-def child(directory, binaries, appearance):
+def child(directory, binaries, appearance, mac_only=False):
     home = Path(os.environ.get('HOME', '/')).resolve()
     if (os.getuid() == 0 or not os.environ.get('DBUS_SESSION_BUS_ADDRESS')
             or directory.parent != Path(tempfile.gettempdir()) or not directory.name.startswith('oguzdows-desktop-ci-')
@@ -48,9 +48,21 @@ def child(directory, binaries, appearance):
     from desktop_ui import PreferencesPanel
     from resource_policy import policy
     state.atomic_json(state.config_path(), {**state.DEFAULTS, 'appearance': appearance})
-    report = {'scope': 'host-private-nonroot-real-GTK-GSettings-KConfig', 'physical_device': False,
+    report = {'scope': 'private-nonroot-real-GTK-native-palettes' if mac_only else 'host-private-nonroot-real-GTK-GSettings-KConfig', 'physical_device': False,
               'compositor_rendering_verified': False, 'performance_benchmark': False}
     provider = Gtk.CssProvider(); provider.load_from_path(str(ROOT / 'system/usr/share/oguzdows/ui/modern.css'))
+    screen = Gdk.Screen.get_default()
+    for mode in ('search', 'controls'):
+        subprocess.run([str(binaries / 'hub-test'), '--smoke-' + mode, str(directory)],
+                       check=True, timeout=20, env={**os.environ, 'G_DEBUG': 'fatal-warnings'})
+        data = json.loads((directory / ('mac-' + mode + '.json')).read_text())
+        assert data['native'] is True and data['services_disabled_in_this_test'] is True
+        assert data['window_width'] <= screen.get_width() and data['window_height'] <= screen.get_height(), data
+        report['mac-' + mode] = data
+    if mac_only:
+        (directory / 'desktop-native.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
+        print('::notice title=Native Mac palette GTK::' + json.dumps(report, ensure_ascii=False), flush=True)
+        return
     for target in ('monitor', 'hub'):
         subprocess.run([str(binaries / (target + '-test')), '--smoke-test', str(directory)],
                        check=True, timeout=20, env={**os.environ, 'G_DEBUG': 'fatal-warnings'})
@@ -66,13 +78,6 @@ def child(directory, binaries, appearance):
             assert image.width >= data['window_width'] and image.height >= data['window_height']
             data['surface_including_csd_shadow'] = list(image.size)
         report[target] = data
-    for mode in ('search', 'controls'):
-        subprocess.run([str(binaries / 'hub-test'), '--smoke-' + mode, str(directory)],
-                       check=True, timeout=20, env={**os.environ, 'G_DEBUG': 'fatal-warnings'})
-        data = json.loads((directory / ('mac-' + mode + '.json')).read_text())
-        assert data['native'] is True and data['services_disabled_in_this_test'] is True
-        assert data['window_width'] <= screen.get_width() and data['window_height'] <= screen.get_height(), data
-        report['mac-' + mode] = data
     # Gerçek bellek GSettings arka ucu: başka uzantı üyelikleri korunur.
     shell = Gio.Settings.new('org.gnome.shell')
     shell.set_strv('enabled-extensions', ['another-extension@example.test'])
@@ -174,11 +179,12 @@ def main():
     parser.add_argument('--appearance', choices=('light', 'dark'), default='light')
     parser.add_argument('--output', type=Path)
     parser.add_argument('--child', type=Path)
+    parser.add_argument('--mac-only', action='store_true', help='Yalnız yerel paletler; GSettings/KConfig veya paket eylemi yok')
     args = parser.parse_args()
     if os.environ.get('CI') != 'true':
         parser.error('Yalnız tek kullanımlık CI / özel Xvfb ekranı.')
     if args.child:
-        child(args.child, args.binaries.resolve(), args.appearance); return
+        child(args.child, args.binaries.resolve(), args.appearance, args.mac_only); return
     if args.output is None or not os.environ.get('XAUTHORITY'):
         parser.error('--output ve xvfb-run tarafından oluşturulan özel Xauthority gerekli.')
     output = args.output.resolve(); output.mkdir(parents=True, exist_ok=True)
@@ -193,6 +199,7 @@ def main():
             XDG_SESSION_TYPE='x11', GSETTINGS_BACKEND='memory', NO_AT_BRIDGE='1')
         command = ['/usr/bin/dbus-run-session', '--', sys.executable, str(Path(__file__).resolve()),
                    '--child', str(directory), '--binaries', str(args.binaries.resolve()), '--appearance', args.appearance]
+        if args.mac_only: command.append('--mac-only')
         if os.getuid() == 0:
             for path in [directory, *directory.rglob('*')]: os.chown(path, 65534, 65534, follow_symlinks=False)
             command = ['/usr/bin/setpriv', '--reuid=65534', '--regid=65534', '--clear-groups', *command]

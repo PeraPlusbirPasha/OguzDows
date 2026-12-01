@@ -409,16 +409,22 @@ class PiImageValidationTests(unittest.TestCase):
         struct.pack_into('<H', header, 18, expected['elf_machine'])
         if arch == 'armhf':
             struct.pack_into('<I', header, 36, 0x5000400)
-        for name in ('usr/bin/python3', 'usr/lib/oguzdows/oguzdows-store-native', 'usr/lib/oguzdows/oguzdows-news-native'):
-            write(root, name, '').write_bytes(header)
+        triplet = 'arm-linux-gnueabihf' if arch == 'armhf' else 'aarch64-linux-gnu'
+        native_paths = ['usr/bin/python3', 'usr/lib/oguzdows/oguzdows-store-native',
+                        'usr/lib/oguzdows/oguzdows-news-native', 'usr/lib/oguzdows/oguzdows-hub-native',
+                        'usr/lib/oguzdows/oguzdows-accent-watch']
+        native_paths += ['usr/lib/' + triplet + '/xfce4/panel/plugins/liboguzdows-' + name + '.so'
+                         for name in ('tasks', 'mac-menu')]
+        for name in native_paths: write(root, name, '').write_bytes(header)
         report = {'schema': 1, 'arch': arch, 'minimum_cpu': expected['cpu'], 'errors': [],
                   'scope': 'ARM-qemu-user-with-host-Xvfb', 'source_revision': contract['source_revision'],
                   'pi_gen_commit': contract['pi_gen_commit'], 'suite': contract['suite'],
-                  'gui': {'gtk_window': True, 'xfce_version': 'xfce4-session test', 'native_store_version': 'OğuzDows test', 'native_news_version': 'OğuzDows Haber · GTK 3.24.0'},
+                  'gui': {'gtk_window': True, 'xfce_version': 'xfce4-session test', 'native_store_version': 'OğuzDows test', 'native_news_version': 'OğuzDows Haber · GTK 3.24.0',
+                          'native_hub_version': 'OğuzDows Başlat · native test-fixture'},
                   'python_modules': contract['python_modules'],
                   'abi': {'/' + name: {'bits': 32 if arch == 'armhf' else 64,
                                       'machine': expected['elf_machine'], 'hard_float': True if arch == 'armhf' else None}
-                          for name in ('usr/bin/python3', 'usr/lib/oguzdows/oguzdows-store-native', 'usr/lib/oguzdows/oguzdows-news-native')},
+                          for name in native_paths},
                   'packages': {name: {'architecture': arch, 'version': 'test-verisi'} for name in contract['required_packages']},
                   'physical_boot': False, 'hardware_gpu': False, 'performance_measurement': False,
                   'real_package_transactions': False, 'real_audio_playback': False,
