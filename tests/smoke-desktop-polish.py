@@ -279,6 +279,32 @@ def child(directory, hub):
         until(lambda: mac_panel_property('_OGUZDOWS_MAC_ACTIVE_APP') == 'Dosyalar'.encode(),
               'The actual active-app menu did not follow real Thunar')
         screenshot('thunar-mac-dark.png')
+        menu_types = {connection.intern_atom('_NET_WM_WINDOW_TYPE_' + kind)
+                      for kind in ('POPUP_MENU', 'DROPDOWN_MENU', 'MENU')}
+        def visible_action_menu():
+            for client in root.query_tree().children:
+                try:
+                    prop = client.get_full_property(connection.intern_atom('_NET_WM_WINDOW_TYPE'), X.AnyPropertyType)
+                    if (prop is not None and menu_types.intersection(map(int, prop.value))
+                            and client.get_attributes().map_state == X.IsViewable):
+                        return client
+                except xerror.XError: pass
+            return None
+        for attempt in range(3):
+            # Repeatedly create/dismiss the real Wnck window-action menu. It
+            # must not close/minimize Thunar or retain a destroyed menu pointer.
+            bounds = mac_panel_property('_OGUZDOWS_MAC_ACTIVE_BOUNDS')
+            assert bounds is not None and len(bounds) == 4
+            x, y, width, height = map(int, bounds)
+            xtest.fake_input(connection, X.MotionNotify, x=x + width // 2, y=y + height // 2)
+            xtest.fake_input(connection, X.ButtonPress, 1); xtest.fake_input(connection, X.ButtonRelease, 1)
+            connection.sync()
+            until(lambda: visible_action_menu() is not None, 'Actual active-app window-action menu did not open')
+            if attempt == 0: screenshot('mac-active-window-menu.png')
+            key('Escape')
+            until(lambda: visible_action_menu() is None, 'Actual active-app window-action menu did not dismiss')
+            assert thunar.poll() is None
+        report['real_active_app_window_action_menu_and_escape'] = True
         preferences.update_and_apply({'appearance': 'light', 'effects': 'off'}, resources=policy(1048576))
         until(lambda: 'Dark' not in Gtk.Settings.get_default().get_property('gtk-theme-name'),
               'Already open Mac GTK client did not follow light preference')

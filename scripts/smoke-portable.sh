@@ -63,7 +63,7 @@ chroot "$root" /usr/bin/env DEBIAN_FRONTEND=noninteractive /bin/sh -ec '
     apt-get update
     apt-get install -y --no-install-recommends python3 python3-pil python3-gi \
         tzdata build-essential pkg-config libgtk-3-dev libjson-glib-dev \
-        libxfce4panel-2.0-dev libxfconf-0-dev libwnck-3-dev
+        libxfce4ui-2-dev libxfce4panel-2.0-dev libxfconf-0-dev libwnck-3-dev
 '
 # debootstrap's second stage unmounts its temporary procfs. Target Python and
 # the native FD-leak tests need the real process view, not a missing /proc.

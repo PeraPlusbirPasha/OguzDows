@@ -91,6 +91,12 @@ static void update_active(Menu *menu) {
 static void active_changed(WnckScreen *screen, WnckWindow *previous, gpointer pointer) {
     (void)screen; (void)previous; update_active(pointer);
 }
+static void menu_destroyed(GtkWidget *closed, gpointer pointer) {
+    Menu *menu = pointer;
+    if (menu->menu == closed) menu->menu = NULL;
+    /* A widget can be disposed after the panel plugin has already gone. */
+    g_signal_handlers_disconnect_by_data(closed, menu);
+}
 static void active_clicked(GtkButton *button, gpointer pointer) {
     Menu *menu = pointer;
     if (!menu->window) {
@@ -98,7 +104,7 @@ static void active_clicked(GtkButton *button, gpointer pointer) {
     }
     if (menu->menu) gtk_widget_destroy(menu->menu);
     menu->menu = wnck_action_menu_new(menu->window);
-    g_signal_connect(menu->menu, "destroy", G_CALLBACK(gtk_widget_destroyed), &menu->menu);
+    g_signal_connect(menu->menu, "destroy", G_CALLBACK(menu_destroyed), menu);
     gtk_widget_show_all(menu->menu);
     gtk_menu_popup_at_widget(GTK_MENU(menu->menu), GTK_WIDGET(button), GDK_GRAVITY_SOUTH_WEST, GDK_GRAVITY_NORTH_WEST, NULL);
 }

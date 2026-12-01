@@ -264,6 +264,18 @@ jobs:
             xvfb-run -a -s '-screen 0 1024x768x24 -nolisten tcp' \
             python3 tests/smoke-desktop-polish.py --hub /tmp/oguzdows-hub-polish --output test-results/desktop-polish
 
+      # Keep these next to their smoke: GitHub caps notices per job as well as
+      # per step. Later unrelated previews must not hide Mac acceptance pixels.
+      - name: Mac yerel masaüstü · gerçek Thunar ve iki panel · açık
+        if: ${{ !cancelled() && matrix.suite == 'bookworm' }}
+        run: python3 scripts/ci-preview.py test-results/desktop-polish/thunar-mac-light.png
+      - name: Mac yerel masaüstü · gerçek Thunar ve iki panel · koyu
+        if: ${{ !cancelled() && matrix.suite == 'trixie' }}
+        run: python3 scripts/ci-preview.py test-results/desktop-polish/thunar-mac-dark.png
+      - name: Mac gerçek panel düğmesi · yerel denetim merkezi
+        if: ${{ !cancelled() }}
+        run: python3 scripts/ci-preview.py test-results/desktop-polish/mac-panel-controls.png
+
       - name: Duvar kâğıdı olayı → native izleyici → GTK / Xfwm / gerçek Thunar
         run: |
           python3 scripts/ci-run.py --title 'Real native wallpaper accent / manual stop / Thunar' -- \
@@ -356,15 +368,6 @@ jobs:
         if: ${{ !cancelled() && matrix.suite == 'bookworm' }}
         run: python3 scripts/ci-preview.py test-results/profiles-1024x768/panels-mac.png --bottom 96
 
-      - name: Mac yerel masaüstü · gerçek Thunar ve iki panel · açık
-        if: ${{ !cancelled() && matrix.suite == 'bookworm' }}
-        run: python3 scripts/ci-preview.py test-results/desktop-polish/thunar-mac-light.png
-      - name: Mac yerel masaüstü · gerçek Thunar ve iki panel · koyu
-        if: ${{ !cancelled() && matrix.suite == 'trixie' }}
-        run: python3 scripts/ci-preview.py test-results/desktop-polish/thunar-mac-dark.png
-      - name: Mac gerçek panel düğmesi · yerel denetim merkezi
-        if: ${{ !cancelled() }}
-        run: python3 scripts/ci-preview.py test-results/desktop-polish/mac-panel-controls.png
       - name: Arayüz ekran görüntüleri
         if: always()
         uses: actions/upload-artifact@v4

@@ -143,6 +143,34 @@ class MacNativeContracts(unittest.TestCase):
         session = (ROOT / 'system/usr/lib/oguzdows/session.sh').read_text()
         self.assertNotIn('build-desktop', session); self.assertNotIn('build-panel', session)
 
+    def test_async_windows_are_disconnected_at_destroy_not_only_finalization(self):
+        hub = (ROOT / 'native/hub.c').read_text()
+        commands = hub[hub.index('static int command_line('):hub.index('int main(')]
+        self.assertIn('g_application_hold(application)', commands)
+        self.assertIn('g_application_release(application)', commands)
+        self.assertIn('if (window == closed) window = NULL', hub)
+        self.assertNotIn('G_CALLBACK(gtk_widget_destroyed), &window', hub)
+        surface = (ROOT / 'native/mac-shell.c').read_text()
+        for proxy in ('network_proxy', 'battery_proxy'):
+            disconnect = f'g_signal_handlers_disconnect_by_data(surface->{proxy}, surface)'
+            self.assertIn(disconnect, surface)
+            self.assertLess(surface.index(disconnect), surface.index(f'g_clear_object(&surface->{proxy})'))
+        self.assertIn('if (surface->closing) return;', surface)
+        shared = (ROOT / 'native/ui.c').read_text()
+        self.assertIn('G_CALLBACK(ui_destroy)', shared)
+        self.assertIn('g_file_monitor_cancel(monitor)', shared)
+        menu = (ROOT / 'native/mac-menu.c').read_text()
+        self.assertIn('if (menu->menu == closed) menu->menu = NULL', menu)
+        self.assertIn('g_signal_handlers_disconnect_by_data(closed, menu)', menu)
+
+    def test_direct_panel_ui_dependency_is_declared_on_both_portable_paths(self):
+        # Trixie's panel-dev .pc requires this, without a transitive apt Depends.
+        for name in ('.github/workflows/portable.yml', 'scripts/smoke-portable.sh', 'packages/common.list'):
+            with self.subTest(recipe=name):
+                source = (ROOT / name).read_text()
+                self.assertIn('libxfce4panel-2.0-dev', source)
+                self.assertIn('libxfce4ui-2-dev', source)
+
     def test_mac_only_stylesheet_is_packaged_and_hardware_gates_remain_explicit(self):
         source = (ROOT / 'system/usr/share/oguzdows/ui/mac-shell.css').read_text()
         self.assertIn('oguzdows-solid-dock', source)
