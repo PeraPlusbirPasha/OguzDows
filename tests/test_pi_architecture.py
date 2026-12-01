@@ -136,7 +136,7 @@ class PiAbiAndFeatureTests(unittest.TestCase):
                     expected = contract['architectures'][arch]
                     paths = ['usr/bin/python3', 'usr/lib/oguzdows/oguzdows-store-native',
                              'usr/lib/oguzdows/oguzdows-news-native', 'usr/lib/oguzdows/oguzdows-hub-native',
-                             'usr/lib/oguzdows/oguzdows-accent-watch']
+                             'usr/lib/oguzdows/oguzdows-accent-watch', 'usr/lib/oguzdows/oguzdows-mac-desktop-native']
                     paths += ['usr/lib/' + triplet + '/xfce4/panel/plugins/liboguzdows-' + name + '.so'
                               for name in ('tasks', 'mac-menu')]
                     for relative in paths: write(root, relative, '').write_bytes(elf(expected))
@@ -153,6 +153,8 @@ class PiAbiAndFeatureTests(unittest.TestCase):
                         self.assertEqual(set(result), {'/' + path for path in paths})
                         self.assertTrue(all(value['bits'] == (32 if arch == 'armhf' else 64) for value in result.values()))
                         # An old report keeps its old, smaller promises.
+                        del contract['mac_desktop_schema']
+                        self.assertEqual(len(data.native_abi(root, contract)), 7)
                         del contract['mac_shell_schema']
                         self.assertEqual(len(data.native_abi(root, contract)), 3)
                     else:
@@ -221,10 +223,10 @@ class PiAbiAndFeatureTests(unittest.TestCase):
                 if arch == 'armhf':
                     self.assertTrue({'firefox-esr', 'firefox-esr-l10n-tr'}.isdisjoint(contract['required_packages']))
                     self.assertIn('netsurf-gtk', contract['required_packages'])
-                self.assertEqual(len(contract['asset_hashes']), 98)  # Previous 77 retained + 21 new Mac paths
+                self.assertEqual(len(contract['asset_hashes']), 113)  # Previous 98 retained + 15 new desktop paths
                 self.assertEqual(contract['mac_shell_schema'], 1)
                 mac = load('pi_mac_exact_sources', 'scripts/desktop-source-contract.py')
-                self.assertEqual(len(mac.MAC_SHELL_CONTENT), 28)
+                self.assertEqual(len(mac.MAC_SHELL_CONTENT), 43)
                 for relative, source in mac.MAC_SHELL_CONTENT.items():
                     self.assertEqual(contract['asset_hashes'][relative], hashlib.sha256(source.read_bytes()).hexdigest())
                 bridge_files = contract['features']['pc-phone-arm-bridge']['files']
@@ -255,7 +257,7 @@ class PiAbiAndFeatureTests(unittest.TestCase):
                 reader = (ROOT / 'scripts/pi_contract.py').read_bytes()
                 self.assertEqual((overlay / 'usr/lib/oguzdows/pi_contract.py').read_bytes(), reader)
                 self.assertEqual((output / 'stage-oguzdows/00-desktop/files/pi_contract.py').read_bytes(), reader)
-                self.assertEqual(len(contract['features']), 13)
+                self.assertEqual(len(contract['features']), 14)
                 self.assertIn('lightweight-news', contract['features'])
                 self.assertIn('original-icons-and-budgeted-transitions', contract['features'])
                 self.assertIn('flatpak', contract['required_packages']) if arch == 'arm64' else self.assertNotIn('flatpak', contract['required_packages'])

@@ -404,6 +404,13 @@ static void place(Tasks *tasks) {
         Item *item = g_ptr_array_index(tasks->items, i);
         gtk_widget_set_size_request(item->button, cell, MAX(20, height - 2));
         gtk_fixed_move(GTK_FIXED(tasks->fixed), item->button, left + (gint)i * cell, 0);
+        /* Standard EWMH task-provider hint, not a screenshot overlay. WMs
+         * supporting per-icon minimize targets receive the REAL item slot. */
+        gint scale = gdk_window_get_scale_factor(window);
+        for (guint j = 0; j < item->windows->len; j++)
+            wnck_window_set_icon_geometry(g_ptr_array_index(item->windows, j),
+                (origin_x + left + (gint)i * cell) * scale, origin_y * scale,
+                cell * scale, MAX(20, height - 2) * scale);
     }
     /* Read-only geometry for accessibility / integration diagnostics. The
      * property is on our own panel window, never an arbitrary client/root. */

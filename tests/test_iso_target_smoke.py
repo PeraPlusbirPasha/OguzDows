@@ -40,7 +40,8 @@ class IsoTargetSmokeContractTests(unittest.TestCase):
             library = root / 'usr/lib/x86_64-linux-gnu/xfce4/panel/plugins/liboguzdows-tasks.so'
             library.parent.mkdir(parents=True); library.write_bytes(header)
             library.with_name('liboguzdows-mac-menu.so').write_bytes(header)
-            observer = root / 'usr/lib/oguzdows/oguzdows-accent-watch'; observer.write_bytes(header); observer.chmod(0o755)
+            for name in ('oguzdows-accent-watch', 'oguzdows-hub-native', 'oguzdows-mac-desktop-native'):
+                observer = root / 'usr/lib/oguzdows' / name; observer.write_bytes(header); observer.chmod(0o755)
             stat = Path.stat
             def owned(path, *, follow_symlinks=True):
                 values = list(stat(path, follow_symlinks=follow_symlinks)); values[4] = values[5] = 0

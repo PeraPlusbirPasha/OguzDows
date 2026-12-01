@@ -189,7 +189,9 @@ def mode_contract(root, arch):
             raise RuntimeError('ISO yerel panel eklentisi eksik veya belirsiz: ' + component)
         libraries[component] = selected[0]
     expected_class, expected_machine = (2, 62) if arch == 'amd64' else (1, 3)
-    for binary in (*libraries.values(), target_system.nonempty(root, 'usr/lib/oguzdows/oguzdows-accent-watch')):
+    workers = [target_system.nonempty(root, 'usr/lib/oguzdows/' + name) for name in
+               ('oguzdows-accent-watch', 'oguzdows-hub-native', 'oguzdows-mac-desktop-native')]
+    for binary in (*libraries.values(), *workers):
         info = binary.stat()
         with binary.open('rb') as stream: header = stream.read(20)
         if (len(header) < 20 or header[:4] != b'\x7fELF' or header[4] != expected_class or header[5] != 1

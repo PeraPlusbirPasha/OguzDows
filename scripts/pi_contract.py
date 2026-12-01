@@ -110,6 +110,11 @@ def native_abi(root, contract):
             if len(candidates) != 1:
                 raise ValueError('Pi panel hedef kütüphanesi eksik veya belirsiz: ' + component)
             paths += candidates
+    if 'mac_desktop_schema' in contract:
+        if (type(contract['mac_desktop_schema']) is not int or contract['mac_desktop_schema'] != 1
+                or contract.get('mac_shell_schema') != 1):
+            raise ValueError('Pi yerel müzik adası / kart sözleşmesi sürümü geçersiz.')
+        paths += ['usr/lib/oguzdows/oguzdows-mac-desktop-native']
     return {'/' + name: elf_info(checked_path(root, name), expected) for name in paths}
 
 

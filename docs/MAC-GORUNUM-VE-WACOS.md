@@ -1,4 +1,4 @@
-# macOS esintili görünüm · yerel arama ve denetim merkezi
+# Mac esintili görünüm · uygulama şeridi, müzik adası ve kartlar
 
 > **Kaynak geliştirmesidir; yayımlanmış 2.1 ISO/Pi imajlarının güncellendiği anlamına gelmez.**
 > Windows veya macOS kurulmaz. OğuzDows’un Xfce/X11 düzeni geliştirilir.
@@ -32,7 +32,7 @@ paketlemek için ayrıca yazılı izin ve gerçek bir Linux portu gerekir.
 
 | Bileşen | Gerçek davranış |
 | --- | --- |
-| Üst menü | OğuzDows uygulama menüsü ve Yerler korunur. Etkin uygulamanın adı Wnck olayıyla değişir; adına tıklamak o pencerenin yerel küçült/büyüt/çalışma alanı/kapat menüsünü açar. Uydurma Dosya/Düzen menüleri yoktur. |
+| Üst menü | İnce şerit, gerçek etkin uygulama adı, arama, denetimler ve saat. `_GTK_*` ile GMenu/eylem grubu aktaran uygulamaların gerçek menüleri gösterilir. En fazla 16 üst öğe, ilk üçü ve gerçek öğeleri gruplayan Diğer menüsü. Aktarmayan uygulamanın yerel menüsü korunur; ad düğmesi Wnck pencere işlemlerini açar. Qt/DBusMenu evrensel desteği iddia edilmez, dekoratif Dosya/Düzen düğmesi yoktur. |
 | Hızlı Arama | Üstteki arama simgesi veya `oguzdows-hub --search`. Kurulu, görünür `GAppInfo` uygulamaları ve izin listeli yerel ayarlar. Türkçe karakter, çok sözcüklü sorgu, Tümü/Uygulamalar/Ayarlar filtresi, yön tuşları, Enter ve Esc. |
 | Denetim Merkezi | Üstteki denetim simgesi veya `oguzdows-hub --controls`. Ağ, ses, ekran, görünüm, güç, bildirim, kilit ve sistem araçlarına gerçek bağlantılar. NetworkManager/UPower varsa yerel D-Bus durumunu okur. |
 | Ses sürgüsü | `pactl` ile mevcut varsayılan çıkışın gerçek yüzdesi okunursa açılır. Fare/klavye bırakıldığında veya tekerlek hareketi bittiğinde 0–100 arası değer uygulanır; aygıt/hizmet yoksa devre dışıdır. Sahte Bluetooth/Wi-Fi/ekran parlaklığı anahtarı gösterilmez. |
@@ -40,7 +40,12 @@ paketlemek için ayrıca yazılı izin ve gerçek bir Linux portu gerekir.
 | Dosya yöneticisi | Gerçek Thunar’ın birleşik araç çubuğu/yan bölümü temalanır; dosya listesi ve yazı alanları opak kalır. Finder klonu veya yeni dosya sistemi katmanı yoktur. |
 | Pencere düğmeleri | Mevcut sol trafik ışıkları ve gerçek Xfwm/GTK pencere davranışı korunur. Uygulamaların sürecine kod enjekte edilmez. |
 
-**Global uygulama menüsü, Genie animasyonu, Dynamic Island, Siri, Stage Manager,
+| Müzik adası | İsteğe bağlı, gerçek ekran ortasında kapsül. MPRIS parça/sanatçı/durum değişiklikleri ve Önceki/Oynat-Duraklat/Sonraki eylemleri; oynatıcı yetkileri desteklemiyorsa düğmeler devre dışıdır. Oynatıcı zorla açılmaz. |
+| Ses dalgası | Ayrıca açık onay ister. Varsayılan **çıkışın monitöründen** ölçülen RMS zarfı; sistemde çalan seslerin karışımıdır, tek parça spektrumu değildir. Mikrofon, rastgele/sinüs çubuklar, disk kaydı veya ağ yoktur. Çıkış yoksa düz çizgi; duraklatmada örnekleme kapanır. |
+| Sağ kartlar | Bugünün gerçek yerel tarihi, takvim ve İstanbul/Londra/Tokyo saatleri. Saat dilimi veritabanı kullanılır; konum izni veya ağ gerekmez. Masaüstü katmanında, uygulamaların altında. Hava durumu, gün doğumu ve kişisel etkinlik uydurulmaz. |
+| Küçült / geri getir | Açık onay + Mac + Aero + Picom 12+ + gerçek hızlandırılmış GLX + kaynak bütçesi: pencere alt-orta Dock yönüne daralarak çekilir, geri açılış tersidir. Aç/kapat ve deneysel Snap ayrı tetikleyicidir. |
+
+**Apple’ın mesh/Genie efekti, evrensel global uygulama menüsü, Siri, Stage Manager,
 Apple simgeleri veya canlı kırılma/kromatik ayrışma shader’ı eklendiği iddia edilmez.**
 Cam hissi özgün renk/kenar/ışık dengesi ve destekli sistemde mevcut Picom blur’udur.
 
@@ -59,6 +64,15 @@ oguzdows-hub --controls
 # Yalnız uygun GPU/bütçede, açık onayla gerçek blur.
 oguzdows-desktop --apply --effects aero --blur --motion smooth
 
+# İsteğe bağlı ada ve kartlar. Ses örnekleme ayrıca seçilir.
+oguzdows-desktop --apply --dynamic-island --desktop-cards --island-waveform
+
+# Yalnız Mac / hızlandırılmış Picom 12+; destek yoksa statik fallback.
+oguzdows-desktop --apply --effects aero --motion smooth --dock-minimize
+
+# Kapat: kalıcı kart/medya işçisi de çıkar.
+oguzdows-desktop --apply --no-dynamic-island --no-island-waveform --no-desktop-cards
+
 # Hafif / statik görünüm.
 oguzdows-desktop --apply --effects off --no-blur --motion reduced
 
@@ -67,6 +81,8 @@ oguzdows-desktop --restore
 ```
 
 GUI: **Masaüstü Merkezi → Görünüm → macOS esintisi · Xfce** seçip uygulayın.
+Aynı ekrandaki **Mac düzeni · isteğe bağlı** bölümünden ada, gerçek çıkış dalgası,
+kartlar ve Dock küçültmesini ayrı seçin. Hepsi varsayılan kapalıdır.
 “Düzen değişirse paneli şimdi yenile” kutusu işaretlenmezse panel sonraki girişte
 yüklenir. Eski mac düzeni seçili olsa da aynı ekrandan uygulama, yeni bileşenleri
 yedekli işlemle ekler. Sonradan verilen yenileme onayı paneli yükler.
@@ -82,6 +98,25 @@ Mevcut kurulumda geliştirici yükseltme adımları:
 
 ## Kaynak, gizlilik ve geri alma sınırları
 
+- `desktop.json` şema 1’in **yalnız tam/eski biçimi**, dört yeni seçenek kapalı
+  olarak şema 2’ye bellekte taşınır. Salt okumak dosyayı değiştirmez; bozuk/eksik/
+  yabancı anahtarlı kayıt reddedilir. Başarısız işlem eski baytları korur.
+- Ada/kartlar ayrı **tek C/GTK GApplication**: görüntü başına tek örnek, Xfce/X11/
+  normal kullanıcı/Mac düzeni ve geri-alma makbuzu kapıları. Kapatma, profil değişimi
+  veya geri alma canlı uygulanır; GNOME/Plasma panelleri ve kişisel kısayollar korunur.
+  Açık ayar işlemi bitmeden dosya bildirimi commit sanılmaz. Saatler görünürken
+  30 saniyede bir yenilenir; dalga yalnız gerçek örnekte en fazla 20 Hz çizilir.
+- Çıkış dalgası `libpulse` ile PulseAudio veya PipeWire/Pulse monitöründen alınır.
+  Varsayılan kaynak/mikrofon API’si çağrılmaz. Çıkış değişimi olayla takip edilir;
+  eski Pulse işlemleri kapatılmadan bağlam serbest bırakılmaz. Tam ekranda veya
+  şeritte yer yoksa ada gizlenir ve örnekleme durur. Azaltılmış hareket, kapalı GTK
+  animasyonları, ≤2 GiB/mini/light/nomodeset/bilinmeyen GPU da örneklemeyi kapatır.
+  Kartlar 720px’den dar / sığ ekranda, ada 1000px’den dar ekranda gizlenir.
+- Picom 12, simge hedefini animasyon ifadesine sunmadığından çekilme hedefi
+  pencerenin monitörünün **alt ortasıdır**; her simgeye fiziksel mesh bükülmesi
+  diye sunulmaz. Dock ayrıca destekleyen WM’ler için gerçek EWMH simge konumunu
+  bildirir. Çoklu monitörde Dock olmayan ekranda da hedef o ekranın alt ortasıdır.
+  Dört sabit reçete blur/Snap bileşimlerini korur; ikinci kompozitör açılmaz.
 - Yeni panel eklentisi yerel C’dir. Etkin pencere değişimini dinler; boşta
   Python çizicisi, HTTP, dosya indeksi, zamanlayıcılı pencere/süreç taraması yoktur.
 - Arama/denetim yüzeyleri mevcut tek `GApplication` altında istek üzerine açılır;
@@ -107,7 +142,9 @@ Mevcut kurulumda geliştirici yükseltme adımları:
 
 - `tests/test_mac_shell.py`: profil kapsamı, eski kurulum/yeni yuva çakışması,
   geri alma/hata, kişisel kısayollar, yerel kaynak ve donanım kapısı sözleşmeleri.
-- `scripts/build-desktop.sh hub` ve `scripts/build-panel.sh`: hedef ABI’de
+- `tests/test_mac_desktop.py`: kapalı varsayılanlar, tam eski şema göçü, başarısız
+  commit, oturum/geri-alma sınırları ve tüm Dock/GPU/sürüm bileşimleri.
+- `scripts/build-desktop.sh mac-desktop`, `scripts/build-desktop.sh hub` ve `scripts/build-panel.sh`: hedef ABI’de
   `-Wall -Wextra -Werror` ile C/GTK derlemesi; girişte derleyici çalışmaz.
 - `tests/smoke-desktop.py`: gerçek GTK’de 1024×768 ve 360×800 arama/denetim
   yüzeyleri, CSS parser, Türkçe arama/filtre, boş sonuç ve ekran sınırı.
@@ -118,9 +155,10 @@ Mevcut kurulumda geliştirici yükseltme adımları:
 - `tests/smoke-profiles.py`: gerçek Xfce’de yeni modülün iki rolü, üç çözünürlük,
   altı düzen, geometri, açık uygulama ve tipli geri alma.
 - PC ISO denetimi iki panel kütüphanesinin hedef ELF ABI’sini ve yeni kaynak
-  içeriğini kontrol eder. Yeni Pi sözleşmesi önceki 77 kaynağı koruyup 21 yeni
-  yolu ekleyerek **98 birebir hash** ve iki panel ELF’ini zorunlu kılar.
-  Aynı 28 yollu Mac kaynak listesi PC/Pi/release denetiminde ortaktır; eski
+  içeriğini kontrol eder. Yeni Pi sözleşmesi önceki 98 kaynağı koruyup 15 yeni
+  yolu ekleyerek **113 birebir hash** ve toplam sekiz hedef ELF’ini zorunlu kılar.
+  Yeni `mac_desktop_schema: 1` işareti yoksa önceki yedi/üç ELF kapsamı korunur.
+  Aynı 43 yollu Mac kaynak listesi PC/Pi/release denetiminde ortaktır; eski
   2.1/ARM2 raporlarının 77/75 kapsamları değişmez. Mevcut hedef derleme tarifleri ortak kaynakları taşır.
 
 Test kaynaklarının eklenmesi tek başına testlerin geçtiği kanıt değildir.

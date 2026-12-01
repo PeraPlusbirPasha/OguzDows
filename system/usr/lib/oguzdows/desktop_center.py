@@ -11,6 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import desktop_preferences as preferences
 import desktop_runtime as runtime
+import desktop_state as state
 
 
 def gui():
@@ -102,6 +103,8 @@ def main(argv=None):
     parser.add_argument('--effects', choices=('off', 'glass', 'aero'))
     parser.add_argument('--blur', action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument('--motion', choices=('reduced', 'smooth', 'spring'))
+    for key in state.MAC_OPTIONS:
+        parser.add_argument('--' + key.replace('_', '-'), action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument('--accent-source', choices=('wallpaper', 'theme'))
     group.add_argument('--session', action='store_true')
     group.add_argument('--effects-session', action='store_true')
@@ -110,7 +113,7 @@ def main(argv=None):
     group.add_argument('--control', choices=tuple(runtime.ACTIONS))
     group.add_argument('--snap', choices=('left', 'right', 'maximize', 'restore', 'minimize'))
     args = parser.parse_args(argv)
-    changes = {key: getattr(args, key) for key in ('appearance', 'effects', 'blur', 'motion', 'accent_source') if getattr(args, key) is not None}
+    changes = {key: getattr(args, key) for key in ('appearance', 'effects', 'blur', 'motion', 'accent_source', *state.MAC_OPTIONS) if getattr(args, key) is not None}
     if (changes or args.refresh_panels) and not (args.profile or args.apply):
         parser.error('Bu seçenekler --profile veya --apply ile kullanılır.')
     try:

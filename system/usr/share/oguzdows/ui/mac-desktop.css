@@ -1,0 +1,41 @@
+/* Original native OğuzDows desktop cards and output-meter capsule.
+ * Opaque content in both palettes. No remote fonts, Apple assets or shaders.
+ */
+window#oguzdows-music-island,
+window#oguzdows-desktop-cards { background: transparent; border: 0; box-shadow: none; }
+#oguzdows-music-island button {
+  min-height: 20px; min-width: 0; padding: 1px 9px; margin: 0;
+  background: #101418; color: #f6fbff; border: 1px solid #39434c;
+  border-radius: 15px; box-shadow: inset 0 1px #252d35;
+  font-size: 10px; font-weight: 600;
+}
+#oguzdows-music-island button:hover { background: #1b252d; border-color: #7dbaa9; }
+#oguzdows-music-island button:focus { outline: 2px solid #81e1c2; outline-offset: -3px; }
+#oguzdows-music-island image { -gtk-icon-transform: scale(.85); }
+#oguzdows-music-island popover { background: #f4f7fb; color: #142b3e; border-radius: 18px; }
+#oguzdows-music-island popover button { padding: 9px; border-radius: 24px; }
+#oguzdows-music-island popover button:disabled { color: #9faeb8; background: #33404a; }
+#oguzdows-music-island .island-track { font-size: 15px; font-weight: 700; }
+#oguzdows-desktop-cards .desktop-card {
+  background: #f1f5fa; color: #172d40; border: 1px solid #c9d6e3;
+  border-radius: 20px; padding: 15px 17px; box-shadow: inset 0 1px white;
+}
+#oguzdows-desktop-cards .card-eyebrow { color: #346879; font-size: 10px; font-weight: 700; letter-spacing: 1px; }
+#oguzdows-desktop-cards .card-day { color: #19384d; font-size: 52px; font-weight: 300; }
+#oguzdows-desktop-cards .card-time { font-size: 20px; font-weight: 500; font-feature-settings: "tnum"; }
+#oguzdows-desktop-cards .card-muted, #oguzdows-music-island .card-muted { color: #51687a; font-size: 11px; }
+#oguzdows-desktop-cards calendar { font-size: 11px; }
+#oguzdows-desktop-cards calendar:selected { background: #247582; color: white; border-radius: 9px; }
+#oguzdows-desktop-cards.oguzdows-dark .desktop-card {
+  background: #172735; color: #f0f6fc; border-color: #3b5164; box-shadow: inset 0 1px #314556;
+}
+#oguzdows-desktop-cards.oguzdows-dark .card-eyebrow { color: #90d8cb; }
+#oguzdows-desktop-cards.oguzdows-dark .card-day { color: #f0f6fc; }
+#oguzdows-desktop-cards.oguzdows-dark .card-muted { color: #b2c5d8; }
+#oguzdows-music-island.oguzdows-dark popover { background: #172735; color: #f0f6fc; }
+#oguzdows-music-island.oguzdows-dark .card-muted { color: #b2c5d8; }
+/* No compositor: square, completely opaque bounds, not black ARGB corners. */
+window#oguzdows-music-island.solid-surface { background: #101418; }
+window#oguzdows-desktop-cards.solid-surface { background: #f1f5fa; }
+window#oguzdows-desktop-cards.solid-surface.oguzdows-dark { background: #172735; }
+#oguzdows-desktop-cards.solid-surface .desktop-card { border-radius: 0; }

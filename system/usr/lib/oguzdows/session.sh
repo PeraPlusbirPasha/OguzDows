@@ -21,4 +21,8 @@ if ! /usr/bin/python3 -I /usr/lib/oguzdows/desktop_center.py --effects-session; 
     echo "OğuzDows ortak tercihleri uzlaştırılamadı; masaüstü oturumu korunuyor." >&2
 fi
 /usr/bin/python3 -I /usr/lib/oguzdows/accent.py --session
+# Seçiliyse tek yerel GTK işçisi; kapalıyken kart / ses zamanlayıcısı yoktur.
+if ! /usr/bin/python3 -I /usr/lib/oguzdows/mac_desktop.py --session; then
+    echo "İsteğe bağlı Mac kartları / müzik adası açılamadı; masaüstü korunuyor." >&2
+fi
 exit 0

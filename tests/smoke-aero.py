@@ -91,7 +91,7 @@ def child(directory):
         capability = aero.probe(); report['production_probe'] = capability
         assert capability['accelerated'] is False  # CI llvmpipe, gerçek GPU gibi sunulmaz.
         names = ['still', 'blur9-still', 'blur9'] if major == 9 else ['still', 'blur-still', 'blur']
-        if major >= 12: names += ['motion', 'full', 'snap', 'full-snap']
+        if major >= 12: names += ['motion', 'full', 'snap', 'full-snap', 'dock', 'dock-blur', 'dock-snap', 'dock-blur-snap']
         for name in names:
             config = Path('/usr/share/oguzdows/compositor') / (name + '.conf')
             # Xvfb'de GLX swap-control uzantısı yok. 9'un legacy GLX'i

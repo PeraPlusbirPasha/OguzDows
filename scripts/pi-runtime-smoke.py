@@ -124,6 +124,11 @@ def target_check(arch, cpu, report):
         if 'OğuzDows Başlat · native ' not in hub:
             raise ValueError('Hedef yerel arama / denetim istemcisi sürümü geçersiz.')
         report['gui']['native_hub_version'] = hub
+    if 'mac_desktop_schema' in contract:
+        desktop = command([*prefix, '/usr/lib/oguzdows/oguzdows-mac-desktop-native', '--version'])
+        if 'OğuzDows Mac Masaüstü · native ' not in desktop:
+            raise ValueError('Hedef yerel müzik adası / kart bileşeni sürümü geçersiz.')
+        report['gui']['native_mac_desktop_version'] = desktop
     from pi_session_smoke import run_nonroot_session
     report['full_session'] = run_nonroot_session(cpu)
 

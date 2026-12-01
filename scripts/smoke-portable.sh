@@ -62,7 +62,7 @@ stage=target-packages
 chroot "$root" /usr/bin/env DEBIAN_FRONTEND=noninteractive /bin/sh -ec '
     apt-get update
     apt-get install -y --no-install-recommends python3 python3-pil python3-gi \
-        tzdata build-essential pkg-config libgtk-3-dev libjson-glib-dev \
+        tzdata build-essential pkg-config libgtk-3-dev libjson-glib-dev libpulse-dev \
         libxfce4ui-2-dev libxfce4panel-2.0-dev libxfconf-0-dev libwnck-3-dev
 '
 # debootstrap's second stage unmounts its temporary procfs. Target Python and
@@ -89,6 +89,7 @@ chroot "$root" /usr/bin/env LANG=C.UTF-8 LC_ALL=C.UTF-8 OGUZDOWS_TEST_PROBE="${p
     sh scripts/build-news.sh /src/test-results/portable-bin/news
     sh scripts/build-desktop.sh hub /src/test-results/portable-bin/hub
     sh scripts/build-desktop.sh monitor /src/test-results/portable-bin/monitor
+    sh scripts/build-desktop.sh mac-desktop /src/test-results/portable-bin/mac-desktop
 '
 chroot "$root" /usr/bin/env LANG=C.UTF-8 LC_ALL=C.UTF-8 OGUZDOWS_TARGET_ARCH="$arch" \
     OGUZDOWS_TARGET_SUITE="$suite" OGUZDOWS_SOURCE_REVISION="$revision" "${probe[@]}" /usr/bin/python3 - <<'PY'
@@ -104,7 +105,7 @@ arch = subprocess.check_output(['/usr/bin/dpkg', '--print-architecture'], text=T
 assert arch == os.environ['OGUZDOWS_TARGET_ARCH'], arch
 assert struct.calcsize('P') == (8 if arch == 'arm64' else 4)
 versions = {}
-for component in ('store', 'news', 'hub', 'monitor'):
+for component in ('store', 'news', 'hub', 'monitor', 'mac-desktop'):
     prefix = ['/usr/bin/qemu-i386-static'] if arch == 'i386' else []
     text = subprocess.check_output([*prefix, str(base / 'test-results/portable-bin' / component), '--version'], text=True).strip()
     assert 'OğuzDows' in text, text

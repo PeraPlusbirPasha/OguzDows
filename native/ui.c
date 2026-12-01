@@ -191,7 +191,7 @@ static gboolean confirmed_blur(GtkWidget *window) {
             gchar *cmd_path = g_build_filename(proc, "cmdline", NULL); gsize length = 0;
             const gchar *config = string(owner, "config");
             gchar *recipe = g_path_get_basename(config);
-            const gchar *blur_recipes[] = {"blur.conf", "blur-still.conf", "blur9.conf", "blur9-still.conf", "full.conf", "full-snap.conf"};
+            const gchar *blur_recipes[] = {"blur.conf", "blur-still.conf", "blur9.conf", "blur9-still.conf", "full.conf", "full-snap.conf", "dock-blur.conf", "dock-blur-snap.conf"};
             gboolean blur_recipe = FALSE;
             for (guint i = 0; i < G_N_ELEMENTS(blur_recipes); i++) if (!strcmp(recipe, blur_recipes[i])) blur_recipe = TRUE;
             valid = valid && blur_recipe && !strcmp(config, string(state, "config"));

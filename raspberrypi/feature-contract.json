@@ -24,7 +24,8 @@
     "workbench_core",
     "bridge_core",
     "bridge_capture",
-    "product_info"
+    "product_info",
+    "mac_desktop"
   ],
   "architectures": {
     "armhf": {
@@ -321,7 +322,22 @@
         "usr/local/bin/oguzdows-bridge",
         "usr/share/applications/oguzdows-bridge.desktop"
       ]
+    },
+    "native-mac-island-cards": {
+      "packages": [
+        "libpulse-dev",
+        "libpulse-mainloop-glib0"
+      ],
+      "files": [
+        "usr/lib/oguzdows/mac_desktop.py",
+        "usr/share/oguzdows/native/mac-desktop.c",
+        "usr/share/oguzdows/native/mac-media.c",
+        "usr/share/oguzdows/native/mac-audio.c",
+        "usr/share/oguzdows/ui/mac-desktop.css",
+        "usr/share/oguzdows/compositor/dock.conf"
+      ]
     }
   },
-  "mac_shell_schema": 1
+  "mac_shell_schema": 1,
+  "mac_desktop_schema": 1
 }

@@ -412,7 +412,7 @@ class PiImageValidationTests(unittest.TestCase):
         triplet = 'arm-linux-gnueabihf' if arch == 'armhf' else 'aarch64-linux-gnu'
         native_paths = ['usr/bin/python3', 'usr/lib/oguzdows/oguzdows-store-native',
                         'usr/lib/oguzdows/oguzdows-news-native', 'usr/lib/oguzdows/oguzdows-hub-native',
-                        'usr/lib/oguzdows/oguzdows-accent-watch']
+                        'usr/lib/oguzdows/oguzdows-accent-watch', 'usr/lib/oguzdows/oguzdows-mac-desktop-native']
         native_paths += ['usr/lib/' + triplet + '/xfce4/panel/plugins/liboguzdows-' + name + '.so'
                          for name in ('tasks', 'mac-menu')]
         for name in native_paths: write(root, name, '').write_bytes(header)
@@ -420,7 +420,7 @@ class PiImageValidationTests(unittest.TestCase):
                   'scope': 'ARM-qemu-user-with-host-Xvfb', 'source_revision': contract['source_revision'],
                   'pi_gen_commit': contract['pi_gen_commit'], 'suite': contract['suite'],
                   'gui': {'gtk_window': True, 'xfce_version': 'xfce4-session test', 'native_store_version': 'OğuzDows test', 'native_news_version': 'OğuzDows Haber · GTK 3.24.0',
-                          'native_hub_version': 'OğuzDows Başlat · native test-fixture'},
+                          'native_mac_desktop_version': 'OğuzDows Mac Masaüstü · native 2 · GTK 3.24.0', 'native_hub_version': 'OğuzDows Başlat · native test-fixture'},
                   'python_modules': contract['python_modules'],
                   'abi': {'/' + name: {'bits': 32 if arch == 'armhf' else 64,
                                       'machine': expected['elf_machine'], 'hard_float': True if arch == 'armhf' else None}

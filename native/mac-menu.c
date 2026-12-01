@@ -12,6 +12,7 @@
 #include <xfconf/xfconf.h>
 #include <X11/Xatom.h>
 #include <string.h>
+#include "mac-appmenu.h"
 #ifndef OGUZDOWS_HUB
 #define OGUZDOWS_HUB "/usr/local/bin/oguzdows-hub"
 #endif
@@ -22,6 +23,7 @@ typedef struct {
     WnckHandle *handle;
     WnckScreen *screen;
     WnckWindow *window;
+    OgAppMenu *appmenu;
 } Menu;
 /* Like the existing Dock bounds: read-only accessibility/integration metadata
  * on our OWN panel window. No root/client property writes or window polling. */
@@ -84,6 +86,7 @@ static void update_active(Menu *menu) {
     if (!name || !*name) name = "Uygulama";
     if (!g_ascii_strcasecmp(name, "Thunar")) name = "Dosyalar";
     gtk_label_set_text(GTK_LABEL(menu->title), name);
+    og_appmenu_set_window(menu->appmenu, window ? wnck_window_get_xid(window) : 0);
     gtk_widget_set_tooltip_text(menu->active, window ? "Etkin uygulama · pencere işlemleri (global uygulama menüsü değil)" : "Masaüstü · hızlı arama");
     atk_object_set_name(gtk_widget_get_accessible(menu->active), name);
     publish(menu);
@@ -119,6 +122,7 @@ static void free_menu(XfcePanelPlugin *plugin, gpointer pointer) {
     if (menu->menu) gtk_widget_destroy(menu->menu);
     if (menu->window) g_signal_handlers_disconnect_by_data(menu->window, menu);
     if (menu->screen) g_signal_handlers_disconnect_by_data(menu->screen, menu);
+    og_appmenu_free(menu->appmenu);
     g_clear_object(&menu->window); g_clear_object(&menu->handle);
     gtk_widget_destroy(menu->box); g_free(menu);
 }
@@ -144,6 +148,7 @@ static void construct(XfcePanelPlugin *plugin) {
         xfce_panel_plugin_add_action_widget(plugin, menu->active);
         g_signal_connect(menu->active, "clicked", G_CALLBACK(active_clicked), menu);
         g_signal_connect(menu->screen, "active-window-changed", G_CALLBACK(active_changed), menu);
+        menu->appmenu = og_appmenu_new(menu->box);
         wnck_screen_force_update(menu->screen); update_active(menu);
     } else gtk_box_pack_start(GTK_BOX(menu->box), gtk_label_new("OğuzDows"), FALSE, FALSE, 0);
     g_free(role);

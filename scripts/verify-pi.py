@@ -107,6 +107,8 @@ def validate_features(root: Path, arch: str) -> None:
     if report.get('feature_presence') != feature_presence(root, contract):
         raise ValueError('Pi özellik / doğal kayıt / galeri raporu export ile eşleşmedi.')
     abi = native_abi(root, contract)
+    if 'mac_desktop_schema' in contract and 'OğuzDows Mac Masaüstü · native ' not in report['gui'].get('native_mac_desktop_version', ''):
+        raise ValueError('Yerel Mac müzik adası / kart sürümü doğrulanamadı.')
     if 'mac_shell_schema' in contract and 'OğuzDows Başlat · native ' not in report['gui'].get('native_hub_version', ''):
         raise ValueError('Pi hedef yerel arama / denetim istemcisi çalıştırma kanıtı eksik.')
     if report.get('abi') != abi:

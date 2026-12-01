@@ -150,6 +150,7 @@ def configure(arch: str, output: Path) -> None:
     contract['asset_hashes'].update({name: hashlib.sha256((overlay / name).read_bytes()).hexdigest() for name in desktop_content})
     mac = runpy.run_path(str(ROOT / 'scripts/desktop-source-contract.py'))
     contract['mac_shell_schema'] = mac['MAC_SHELL_SCHEMA']
+    contract['mac_desktop_schema'] = mac['MAC_DESKTOP_SCHEMA']
     contract['asset_hashes'].update({name: hashlib.sha256((overlay / name).read_bytes()).hexdigest()
                                       for name in mac['MAC_SHELL_CONTENT']})
     write(overlay / 'usr/share/oguzdows/pi-contract.json', json.dumps(contract, ensure_ascii=False, indent=2) + '\n')

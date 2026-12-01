@@ -45,3 +45,9 @@ menuitem { border-radius: 8px; padding: 6px 10px; }
 .xfce4-panel.background.oguzdows-dock.oguzdows-solid-dock {
   border-radius: 0; box-shadow: none; background-image: none;
 }
+
+/* Real exported GTK application menus; local menus are never forcibly hidden. */
+.xfce4-panel.background .oguzdows-app-menubar { background: transparent; border: 0; padding: 0; }
+.xfce4-panel.background .oguzdows-app-menubar > menuitem {
+  padding: 1px 6px; margin: 1px 0; min-height: 20px; font-size: 9pt;
+}

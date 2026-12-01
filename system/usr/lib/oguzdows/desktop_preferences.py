@@ -45,7 +45,7 @@ def apply_current(preferences, directory, resources, *, wallpaper=False, undo=No
         import aero
         checkpoint = effects.prepare_undo(resources) if undo is not None else None
         capability = (aero.probe() if budget and preferences['effects'] == 'aero' and
-                      (preferences['blur'] or preferences['motion'] == 'spring') else None)
+                      (preferences['blur'] or preferences['motion'] == 'spring' or aero.dock_requested(preferences)) else None)
         planned = aero.plan(preferences, resources, capability)
         surface = dict(preferences, blur=planned['blur_configured'])
         from desktop_material import install
@@ -194,6 +194,11 @@ def update_and_apply(changes, resources=None, *, observed_wallpaper=None, profil
                                    + '; '.join(errors)) from failure
             raise
         result['revision'] = preferences['revision']
+        try:
+            from mac_desktop import ensure
+            ensure(preferences)
+        except (OSError, ValueError, RuntimeError, ImportError) as error:
+            result.setdefault('notes', []).append('Tercihler kaydedildi; Mac kartları / müzik adası başlatılamadı: ' + str(error))
         if accent_note:
             result.setdefault('notes', []).append(accent_note)
         # GApplication enforces one tiny native observer per display. Starting
@@ -262,8 +267,14 @@ def restore():
                 runtime.dbus('org.kde.KWin', '/KWin', 'org.kde.KWin', 'reconfigure')
         # Geri alma açık kullanıcı tercihidir: oturum bu sürümü tekrar zorlamaz.
         state.atomic_json(directory / (desktop + '-applied.json'), {'revision': state.load()['revision'], 'restored': True})
+        notes = []
+        try:
+            from mac_desktop import ensure
+            ensure()
+        except (OSError, ValueError, RuntimeError, ImportError) as error:
+            notes.append('Geri alma kaydedildi; isteğe bağlı Mac işçisine bildirim gönderilemedi: ' + str(error))
         return {'message': 'Bu masaüstünün yedekli ayarları geri alındı; diğer oturumların düzenlerine dokunulmadı.',
-                'preserved_external_changes': skipped}
+                'preserved_external_changes': skipped, 'notes': notes}
 
 
 def status():

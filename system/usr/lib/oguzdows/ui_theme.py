@@ -34,7 +34,7 @@ def blur_confirmed(screen, preferences, resources):
             return False
         config = Path(owner.get('config', ''))
         if (config.parent != Path('/usr/share/oguzdows/compositor')
-                or config.name not in ('blur.conf', 'blur-still.conf', 'blur9.conf', 'blur9-still.conf', 'full.conf', 'full-snap.conf')
+                or config.name not in ('blur.conf', 'blur-still.conf', 'blur9.conf', 'blur9-still.conf', 'full.conf', 'full-snap.conf', 'dock-blur.conf', 'dock-blur-snap.conf')
                 or status.get('config') != str(config)):
             return False
         x11 = effects.X11()

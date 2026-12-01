@@ -48,7 +48,7 @@ class PreferencesPanel(Gtk.Box):
             self.reload_profile = Gtk.CheckButton(label='Düzen değişirse paneli şimdi yenile · açık uygulamalar kapanmaz')
             self.reload_profile.get_child().set_line_wrap(True)
             self.pack_start(self.reload_profile, False, False, 0)
-            self.pack_start(note('Windows 11 esintisi: tek alt görev çubuğu. macOS esintisi: etkin uygulama / yerler menüsü, Hızlı Arama, Denetim Merkezi ve büyüyen Dock. Super + Boşluk arar; Super + virgül denetimleri açar. Bu bir macOS global uygulama menüsü değildir.'), False, False, 0)
+            self.pack_start(note('Windows 11 esintisi: tek alt görev çubuğu. Mac esintisi: ince uygulama şeridi, destekleyen GTK uygulamalarının gerçek menüleri, Hızlı Arama, Denetim Merkezi ve Dock. Menü aktarmayan uygulamalarda pencere işlemleri ve uygulamanın kendi menüsü korunur. Super + Boşluk arar; Super + virgül denetimleri açar.'), False, False, 0)
         self.appearance = self.combo('Açık / koyu tema', {'light': 'Açık', 'dark': 'Koyu'}, value['appearance'])
         self.effects = self.combo('Efekt düzeyi', {'off': 'Kapalı · en hafif', 'glass': 'Hafif cam', 'aero': 'Aero · gelişmiş seçenekler'}, value['effects'])
         self.motion = self.combo('Hareket', {'reduced': 'Azaltılmış · animasyon yok', 'smooth': 'Kısa / yerel geçişler', 'spring': 'Yay · desteklenen kompozitörde'}, value['motion'])
@@ -58,6 +58,21 @@ class PreferencesPanel(Gtk.Box):
         self.snap = Gtk.CheckButton(label='Deneysel geometri / Aero Snap animasyonu · sürüklemeyi de etkileyebilir')
         self.snap.set_active(value['snap_animation']); self.snap.get_child().set_line_wrap(True)
         self.pack_start(self.snap, False, False, 0)
+        self.mac_options = {}
+        if runtime.current() == 'xfce':
+            self.pack_start(note('Mac düzeni · isteğe bağlı', True), False, False, 0)
+            for key, title in (
+                ('dynamic_island', 'Ortada müzik adası · gerçek MPRIS parça bilgisi ve oynatma düğmeleri'),
+                ('island_waveform', 'Adada gerçek ses çıkışı dalgası · mikrofon açılmaz; yalnız çalarken örneklenir'),
+                ('desktop_cards', 'Sağda masaüstü kartları · yerel tarih, takvim ve dünya saatleri'),
+                ('dock_minimize', 'Dock’a doğru çekilerek küçült / geri getir · Aero + Picom 12+ + hızlandırma')):
+                toggle = Gtk.CheckButton(label=title)
+                toggle.get_child().set_line_wrap(True); toggle.set_active(value[key])
+                self.pack_start(toggle, False, False, 0); self.mac_options[key] = toggle
+            self.mac_options['island_waveform'].set_sensitive(value['dynamic_island'])
+            self.mac_options['dynamic_island'].connect('toggled', lambda button:
+                self.mac_options['island_waveform'].set_sensitive(button.get_active()))
+            self.pack_start(note('Yalnız Mac düzeninde çalışır. Dalga: PulseAudio / PipeWire çıkış karışımı, kayıt / disk / ağ yok. Azaltılmış harekette veya düşük kaynakta ses örneklenmez. Dar ekranda ada şeritte yer yoksa gizlenir. Kartlar hava durumu / konum verisi uydurmaz; açık pencerelerin altında kalır.'), False, False, 0)
         self.source = self.combo('Otomatik vurgu', {'theme': 'Elle seçtiğim renk · otomatik kapalı', 'wallpaper': 'Her duvar kâğıdında otomatik · Xfce dahil'}, value['accent_source'])
         row = Gtk.Box(spacing=10)
         row.pack_start(note('Vurgu rengi'), True, True, 0)
@@ -163,6 +178,7 @@ class PreferencesPanel(Gtk.Box):
             'motion': self.motion.get_active_id(), 'blur': self.blur.get_active(),
             'snap_animation': self.snap.get_active(), 'accent': color,
             'accent_source': self.source.get_active_id(), 'feedback': self.feedback.get_active()}
+        changes.update({key: toggle.get_active() for key, toggle in self.mac_options.items()})
         profile = None
         if self.profile is not None:
             import profiles

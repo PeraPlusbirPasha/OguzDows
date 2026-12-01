@@ -1,0 +1,462 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Original OğuzDows native Mac desktop: optional centre music island and
+ * desktop-layer date/calendar/world clocks. No Apple/WacOS assets or code.
+ * Settings/profile/restore are event-driven; only visible clock cards have
+ * a 30-second timer. The waveform is the measured OUTPUT mix, never a mic.
+ */
+#define _POSIX_C_SOURCE 200809L
+#define WNCK_I_KNOW_THIS_IS_UNSTABLE
+#include "ui.h"
+#include "mac-media.h"
+#include "mac-audio.h"
+#include <json-glib/json-glib.h>
+#include <gdk/gdkx.h>
+#include <libwnck/libwnck.h>
+#include <glib-unix.h>
+#include <X11/Xatom.h>
+#include <locale.h>
+#include <math.h>
+#include <signal.h>
+#include <string.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <errno.h>
+#include <sys/file.h>
+#include <sys/stat.h>
+#ifndef OGUZDOWS_MAC_DESKTOP_CSS
+#define OGUZDOWS_MAC_DESKTOP_CSS "/usr/share/oguzdows/ui/mac-desktop.css"
+#endif
+typedef struct {
+    GtkApplication *app;
+    GtkWidget *island, *button, *title, *wave, *popover, *track, *artist, *previous, *toggle, *next;
+    GtkWidget *cards, *date, *day, *calendar, *clocks[3];
+    OgMedia *media; OgAudio *audio;
+    WnckHandle *handle; WnckScreen *screen; WnckWindow *active;
+    GPtrArray *monitors, *panels;
+    guint reload, clock_timer, layout_idle, deferred;
+    gboolean closing, started, island_option, waveform_option, cards_option, motion, visible;
+} Desktop;
+static const gchar *zones[] = {"Europe/Istanbul", "Europe/London", "Asia/Tokyo"};
+static const gchar *cities[] = {"İstanbul", "Londra", "Tokyo"};
+static void layout(Desktop *desktop);
+static void media_changed(gpointer pointer);
+static gboolean queue_reload(gpointer pointer);
+static gboolean json_bool(JsonObject *object, const gchar *key) {
+    JsonNode *node = object ? json_object_get_member(object, key) : NULL;
+    return node && JSON_NODE_HOLDS_VALUE(node) && json_node_get_value_type(node) == G_TYPE_BOOLEAN && json_node_get_boolean(node);
+}
+static const gchar *json_string(JsonObject *object, const gchar *key) {
+    JsonNode *node = object ? json_object_get_member(object, key) : NULL;
+    return node && JSON_NODE_HOLDS_VALUE(node) && json_node_get_value_type(node) == G_TYPE_STRING ? json_node_get_string(node) : "";
+}
+static JsonObject *read_object(const gchar *path, JsonParser **parser) {
+    *parser = json_parser_new(); gchar *text = NULL;
+    if (!og_ui_read_file(path, 65536, &text)) return NULL;
+    gboolean valid = json_parser_load_from_data(*parser, text, -1, NULL); g_free(text);
+    JsonNode *node = valid ? json_parser_get_root(*parser) : NULL;
+    return node && JSON_NODE_HOLDS_OBJECT(node) ? json_node_get_object(node) : NULL;
+}
+static gboolean preferences(Desktop *desktop) {
+    gchar *path = g_build_filename(g_get_user_config_dir(), "oguzdows/desktop.json", NULL);
+    JsonParser *parser; JsonObject *object = read_object(path, &parser); g_free(path);
+    /* Missing/old/invalid config is fail-closed. The Python transaction is
+     * the only writer/migrator and never enables audio during an upgrade. */
+    JsonNode *schema = object ? json_object_get_member(object, "schema") : NULL;
+    JsonNode *revision = object ? json_object_get_member(object, "revision") : NULL;
+    gboolean valid = object && json_object_get_size(object) == 15 && schema && revision
+        && JSON_NODE_HOLDS_VALUE(schema) && json_node_get_value_type(schema) == G_TYPE_INT64 && json_node_get_int(schema) == 2
+        && JSON_NODE_HOLDS_VALUE(revision) && json_node_get_value_type(revision) == G_TYPE_INT64 && json_node_get_int(revision) >= 0;
+    const gchar *flags[] = {"dynamic_island", "island_waveform", "desktop_cards", "dock_minimize", "blur", "snap_animation", "feedback"};
+    for (guint i = 0; valid && i < G_N_ELEMENTS(flags); i++) {
+        JsonNode *node = json_object_get_member(object, flags[i]);
+        valid = node && JSON_NODE_HOLDS_VALUE(node) && json_node_get_value_type(node) == G_TYPE_BOOLEAN;
+    }
+    desktop->island_option = valid && json_bool(object, "dynamic_island");
+    desktop->waveform_option = valid && json_bool(object, "island_waveform");
+    desktop->cards_option = valid && json_bool(object, "desktop_cards");
+    desktop->motion = valid && (!strcmp(json_string(object, "motion"), "smooth") || !strcmp(json_string(object, "motion"), "spring"));
+    gint64 version = valid ? json_node_get_int(revision) : -1;
+    g_object_unref(parser);
+    gchar *selected = NULL; path = g_build_filename(g_get_user_state_dir(), "oguzdows/profiles/selected", NULL);
+    /* profiles.state_directory() is ~/.local/state/oguzdows/profiles, not a shell
+     * command. Only a bounded, same-UID regular marker may activate us. */
+    gboolean mac = og_ui_read_file(path, 32, &selected) && !strcmp(g_strstrip(selected), "mac");
+    g_free(selected); g_free(path);
+    path = g_build_filename(g_get_user_state_dir(), "oguzdows/desktop/xfce-applied.json", NULL);
+    JsonObject *receipt = read_object(path, &parser); g_free(path);
+    JsonNode *saved = receipt ? json_object_get_member(receipt, "revision") : NULL;
+    gboolean restored = saved && JSON_NODE_HOLDS_VALUE(saved) && json_node_get_value_type(saved) == G_TYPE_INT64
+        && json_node_get_int(saved) == version && json_bool(receipt, "restored");
+    g_object_unref(parser);
+    return valid && mac && !restored && (desktop->island_option || desktop->cards_option);
+}
+static void publish(Desktop *desktop) {
+    GdkWindow *window = gtk_widget_get_window(desktop->island);
+    if (!window || !GDK_IS_X11_WINDOW(window) || desktop->closing) return;
+    const OgMediaState *state = og_media_state(desktop->media); const float *levels = og_audio_levels(desktop->audio);
+    float peak = 0; for (guint i = 0; i < OG_WAVE_BARS; i++) peak = MAX(peak, levels[i]);
+    unsigned long status[] = {state->playing, og_audio_available(desktop->audio),
+        desktop->visible && desktop->waveform_option && desktop->motion && og_ui_motion_enabled(), (unsigned long)(peak * 1000)};
+    Display *display = gdk_x11_display_get_xdisplay(gdk_window_get_display(window));
+    XChangeProperty(display, GDK_WINDOW_XID(window), XInternAtom(display, "_OGUZDOWS_ISLAND_STATUS", False),
+        XA_CARDINAL, 32, PropModeReplace, (unsigned char *)status, 4);
+    /* Read-only integration metadata on OUR window; no captured audio is
+     * written to disk or exposed, just the displayed envelope's maximum. */
+}
+static gboolean draw_wave(GtkWidget *widget, cairo_t *cr, gpointer pointer) {
+    Desktop *desktop = pointer; const float *values = og_audio_levels(desktop->audio);
+    double width = gtk_widget_get_allocated_width(widget), height = gtk_widget_get_allocated_height(widget);
+    cairo_set_line_width(cr, 2.2); cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
+    for (guint i = 0; i < OG_WAVE_BARS; i++) {
+        double value = desktop->visible && desktop->motion && og_ui_motion_enabled() ? values[i] : 0;
+        double amplitude = MAX(1.0, value * (height - 4));
+        cairo_set_source_rgb(cr, .37 + .25 * i / OG_WAVE_BARS, .91, .79);
+        double x = (i + .5) * width / OG_WAVE_BARS;
+        cairo_move_to(cr, x, (height - amplitude) / 2); cairo_line_to(cr, x, (height + amplitude) / 2); cairo_stroke(cr);
+    }
+    return FALSE;
+}
+static void audio_changed(gpointer pointer) {
+    Desktop *desktop = pointer;
+    if (desktop->closing || !desktop->wave) return;
+    gtk_widget_queue_draw(desktop->wave); publish(desktop);
+}
+static void capture(Desktop *desktop) {
+    const OgMediaState *state = og_media_state(desktop->media);
+    og_audio_set_active(desktop->audio, desktop->visible && desktop->waveform_option && desktop->motion
+        && og_ui_motion_enabled() && state->playing);
+    publish(desktop);
+}
+static void control(GtkButton *button, gpointer pointer) {
+    Desktop *desktop = pointer; og_media_command(desktop->media, g_object_get_data(G_OBJECT(button), "mpris-method"));
+}
+static GtkWidget *media_button(Desktop *desktop, const gchar *icon, const gchar *title, const gchar *method) {
+    GtkWidget *button = gtk_button_new_from_icon_name(icon, GTK_ICON_SIZE_BUTTON);
+    gtk_widget_set_tooltip_text(button, title); atk_object_set_name(gtk_widget_get_accessible(button), title);
+    g_object_set_data_full(G_OBJECT(button), "mpris-method", g_strdup(method), g_free);
+    g_signal_connect(button, "clicked", G_CALLBACK(control), desktop); return button;
+}
+static void toggle_popover(GtkButton *button, gpointer pointer) {
+    (void)button; Desktop *desktop = pointer;
+    if (gtk_widget_get_visible(desktop->popover)) gtk_popover_popdown(GTK_POPOVER(desktop->popover));
+    else gtk_popover_popup(GTK_POPOVER(desktop->popover));
+}
+static void media_changed(gpointer pointer) {
+    Desktop *desktop = pointer;
+    if (desktop->closing || !desktop->title) return;
+    const OgMediaState *state = og_media_state(desktop->media);
+    const gchar *title = *state->title ? state->title : state->available ? "Medya oynatıcısı" : "Müzik adası";
+    gtk_label_set_text(GTK_LABEL(desktop->title), state->available ? title : "OğuzDows");
+    gtk_label_set_text(GTK_LABEL(desktop->track), title);
+    gtk_label_set_text(GTK_LABEL(desktop->artist), *state->artist ? state->artist : state->available ? state->player : "MPRIS destekleyen bir oynatıcı açın");
+    gtk_widget_set_sensitive(desktop->previous, state->can_previous); gtk_widget_set_sensitive(desktop->next, state->can_next);
+    gtk_widget_set_sensitive(desktop->toggle, state->can_toggle);
+    gtk_button_set_image(GTK_BUTTON(desktop->toggle), gtk_image_new_from_icon_name(state->playing ? "media-playback-pause-symbolic" : "media-playback-start-symbolic", GTK_ICON_SIZE_BUTTON));
+    const gchar *verb = state->playing ? "Duraklat" : "Oynat";
+    gtk_widget_set_tooltip_text(desktop->toggle, verb); atk_object_set_name(gtk_widget_get_accessible(desktop->toggle), verb);
+    gchar *tip = g_strdup_printf("%s%s%s\n%s · %s", title, *state->artist ? " — " : "", state->artist,
+        state->playing ? "Çalıyor" : state->available ? "Duraklatıldı / durdu" : "Oynatıcı yok",
+        desktop->waveform_option ? "Dalga: izinli ses çıkışı karışımı; mikrofon değil" : "Ses örnekleme kapalı");
+    gtk_widget_set_tooltip_text(desktop->button, tip); atk_object_set_name(gtk_widget_get_accessible(desktop->button), tip); g_free(tip);
+    layout(desktop); capture(desktop);
+}
+static GtkWidget *label(const gchar *text, const gchar *style) {
+    GtkWidget *widget = gtk_label_new(text); gtk_label_set_xalign(GTK_LABEL(widget), 0);
+    if (style) gtk_style_context_add_class(gtk_widget_get_style_context(widget), style);
+    return widget;
+}
+static gboolean update_time(gpointer pointer) {
+    Desktop *desktop = pointer;
+    if (desktop->closing || !desktop->cards_option) return G_SOURCE_REMOVE;
+    GDateTime *now = g_date_time_new_now_local();
+    gchar *date = g_date_time_format(now, "%A, %B %Y"), *day = g_date_time_format(now, "%e");
+    gtk_label_set_text(GTK_LABEL(desktop->date), date); gtk_label_set_text(GTK_LABEL(desktop->day), g_strstrip(day));
+    guint year, month, selected; gtk_calendar_get_date(GTK_CALENDAR(desktop->calendar), &year, &month, &selected);
+    (void)selected;
+    if (year != (guint)g_date_time_get_year(now) || month != (guint)g_date_time_get_month(now) - 1)
+        gtk_calendar_select_month(GTK_CALENDAR(desktop->calendar), g_date_time_get_month(now) - 1, g_date_time_get_year(now));
+    gtk_calendar_select_day(GTK_CALENDAR(desktop->calendar), g_date_time_get_day_of_month(now));
+    for (guint i = 0; i < G_N_ELEMENTS(zones); i++) {
+        GTimeZone *zone = g_time_zone_new_identifier(zones[i]); GDateTime *there = g_date_time_to_timezone(now, zone);
+        gchar *time = g_date_time_format(there, "%H:%M"); gtk_label_set_text(GTK_LABEL(desktop->clocks[i]), time);
+        g_free(time); g_date_time_unref(there); g_time_zone_unref(zone);
+    }
+    g_free(date); g_free(day); g_date_time_unref(now); return G_SOURCE_CONTINUE;
+}
+static void style_window(GtkWidget *window, const gchar *name) {
+    gtk_widget_set_name(window, name); gtk_window_set_decorated(GTK_WINDOW(window), FALSE);
+    gtk_window_set_resizable(GTK_WINDOW(window), FALSE); gtk_window_set_skip_taskbar_hint(GTK_WINDOW(window), TRUE);
+    gtk_window_set_skip_pager_hint(GTK_WINDOW(window), TRUE); gtk_window_set_focus_on_map(GTK_WINDOW(window), FALSE);
+    GdkVisual *visual = gdk_screen_get_rgba_visual(gtk_widget_get_screen(window));
+    if (visual) gtk_widget_set_visual(window, visual);
+    og_ui_setup(window);
+}
+static void destroyed(GtkWidget *widget, gpointer pointer) {
+    Desktop *desktop = pointer;
+    if (widget == desktop->popover) { desktop->popover = NULL; return; }
+    if (widget == desktop->island) desktop->island = NULL;
+    if (widget == desktop->cards) desktop->cards = NULL;
+    desktop->closing = TRUE; g_application_quit(G_APPLICATION(desktop->app));
+}
+static void make_windows(Desktop *desktop) {
+    desktop->island = gtk_application_window_new(desktop->app); style_window(desktop->island, "oguzdows-music-island");
+    gtk_window_set_title(GTK_WINDOW(desktop->island), "OğuzDows · Müzik adası");
+    gtk_window_set_type_hint(GTK_WINDOW(desktop->island), GDK_WINDOW_TYPE_HINT_DOCK);
+    gtk_window_set_keep_above(GTK_WINDOW(desktop->island), TRUE);
+    desktop->button = gtk_button_new(); GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    GtkWidget *icon = gtk_image_new_from_icon_name("audio-x-generic-symbolic", GTK_ICON_SIZE_MENU);
+    desktop->title = label("OğuzDows", NULL); gtk_label_set_ellipsize(GTK_LABEL(desktop->title), PANGO_ELLIPSIZE_END);
+    desktop->wave = gtk_drawing_area_new(); gtk_widget_set_size_request(desktop->wave, 48, 18);
+    gtk_box_pack_start(GTK_BOX(row), icon, FALSE, FALSE, 0); gtk_box_pack_start(GTK_BOX(row), desktop->title, TRUE, TRUE, 0);
+    gtk_box_pack_end(GTK_BOX(row), desktop->wave, FALSE, FALSE, 0); gtk_container_add(GTK_CONTAINER(desktop->button), row);
+    gtk_container_add(GTK_CONTAINER(desktop->island), desktop->button);
+    g_signal_connect(desktop->wave, "draw", G_CALLBACK(draw_wave), desktop);
+    desktop->popover = gtk_popover_new(desktop->button); gtk_popover_set_position(GTK_POPOVER(desktop->popover), GTK_POS_BOTTOM);
+    gtk_popover_set_modal(GTK_POPOVER(desktop->popover), FALSE);
+    GtkWidget *body = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8); gtk_container_set_border_width(GTK_CONTAINER(body), 16);
+    desktop->track = label("Müzik adası", "island-track"); desktop->artist = label("Oynatıcı bekleniyor", "card-muted");
+    for (guint i = 0; i < 2; i++) {
+        GtkWidget *text = i ? desktop->artist : desktop->track;
+        gtk_label_set_max_width_chars(GTK_LABEL(text), 32); gtk_label_set_ellipsize(GTK_LABEL(text), PANGO_ELLIPSIZE_END);
+        gtk_box_pack_start(GTK_BOX(body), text, FALSE, FALSE, 0);
+    }
+    row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12); gtk_widget_set_halign(row, GTK_ALIGN_CENTER);
+    desktop->previous = media_button(desktop, "media-skip-backward-symbolic", "Önceki parça", "Previous");
+    desktop->toggle = media_button(desktop, "media-playback-start-symbolic", "Oynat", "PlayPause");
+    desktop->next = media_button(desktop, "media-skip-forward-symbolic", "Sonraki parça", "Next");
+    gtk_box_pack_start(GTK_BOX(row), desktop->previous, FALSE, FALSE, 0); gtk_box_pack_start(GTK_BOX(row), desktop->toggle, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(row), desktop->next, FALSE, FALSE, 0); gtk_box_pack_start(GTK_BOX(body), row, FALSE, FALSE, 4);
+    gtk_box_pack_start(GTK_BOX(body), label("Ses çıkışı · mikrofon kullanılmaz", "card-muted"), FALSE, FALSE, 0);
+    gtk_container_add(GTK_CONTAINER(desktop->popover), body); gtk_widget_show_all(body);
+    gtk_widget_set_no_show_all(desktop->popover, TRUE);
+    g_signal_connect(desktop->popover, "destroy", G_CALLBACK(destroyed), desktop);
+    g_signal_connect(desktop->island, "destroy", G_CALLBACK(destroyed), desktop);
+    g_signal_connect(desktop->button, "clicked", G_CALLBACK(toggle_popover), desktop);
+    desktop->cards = gtk_application_window_new(desktop->app); style_window(desktop->cards, "oguzdows-desktop-cards");
+    gtk_window_set_title(GTK_WINDOW(desktop->cards), "OğuzDows · Masaüstü kartları");
+    gtk_window_set_type_hint(GTK_WINDOW(desktop->cards), GDK_WINDOW_TYPE_HINT_DESKTOP);
+    gtk_window_set_keep_below(GTK_WINDOW(desktop->cards), TRUE);
+    g_signal_connect(desktop->cards, "destroy", G_CALLBACK(destroyed), desktop);
+    /* Read-only cards never take keyboard focus from an application. */
+    gtk_window_set_accept_focus(GTK_WINDOW(desktop->cards), FALSE);
+    GtkWidget *column = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10); gtk_container_add(GTK_CONTAINER(desktop->cards), column);
+    GtkWidget *today = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
+    gtk_style_context_add_class(gtk_widget_get_style_context(today), "desktop-card");
+    gtk_box_pack_start(GTK_BOX(today), label("BUGÜN", "card-eyebrow"), FALSE, FALSE, 0);
+    desktop->day = label("", "card-day"); desktop->date = label("", "card-muted");
+    gtk_box_pack_start(GTK_BOX(today), desktop->day, FALSE, FALSE, 0); gtk_box_pack_start(GTK_BOX(today), desktop->date, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(column), today, FALSE, FALSE, 0);
+    GtkWidget *world = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
+    gtk_style_context_add_class(gtk_widget_get_style_context(world), "desktop-card");
+    gtk_box_pack_start(GTK_BOX(world), label("DÜNYA SAATLERİ", "card-eyebrow"), FALSE, FALSE, 0);
+    row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12); gtk_box_set_homogeneous(GTK_BOX(row), TRUE);
+    for (guint i = 0; i < G_N_ELEMENTS(zones); i++) {
+        GtkWidget *city = gtk_box_new(GTK_ORIENTATION_VERTICAL, 5);
+        desktop->clocks[i] = label("", "card-time"); gtk_box_pack_start(GTK_BOX(city), desktop->clocks[i], FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(city), label(cities[i], "card-muted"), FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(row), city, TRUE, TRUE, 0);
+    }
+    gtk_box_pack_start(GTK_BOX(world), row, FALSE, FALSE, 0); gtk_box_pack_start(GTK_BOX(column), world, FALSE, FALSE, 0);
+    desktop->calendar = gtk_calendar_new();
+    gtk_calendar_set_display_options(GTK_CALENDAR(desktop->calendar), GTK_CALENDAR_SHOW_HEADING | GTK_CALENDAR_SHOW_DAY_NAMES);
+    gtk_widget_set_can_focus(desktop->calendar, FALSE);
+    gtk_style_context_add_class(gtk_widget_get_style_context(desktop->calendar), "desktop-card");
+    gtk_box_pack_start(GTK_BOX(column), desktop->calendar, FALSE, FALSE, 0);
+    GtkCssProvider *css = gtk_css_provider_new();
+    if (gtk_css_provider_load_from_path(css, OGUZDOWS_MAC_DESKTOP_CSS, NULL))
+        gtk_style_context_add_provider_for_screen(gdk_screen_get_default(), GTK_STYLE_PROVIDER(css), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION + 2);
+    g_object_unref(css);
+}
+static gboolean read_bounds(GdkDisplay *gdk, Window xid, unsigned long bounds[4]) {
+    Display *display = gdk_x11_display_get_xdisplay(gdk); Atom actual; int format; unsigned long count, extra; unsigned char *data = NULL;
+    gdk_x11_display_error_trap_push(gdk);
+    int result = XGetWindowProperty(display, xid, XInternAtom(display, "_OGUZDOWS_MAC_ACTIVE_BOUNDS", False), 0, 4, False,
+        XA_CARDINAL, &actual, &format, &count, &extra, &data);
+    int error = gdk_x11_display_error_trap_pop(gdk);
+    gboolean valid = !error && result == Success && actual == XA_CARDINAL && format == 32 && count == 4 && !extra && data;
+    if (valid) memcpy(bounds, data, 4 * sizeof(unsigned long));
+    if (data) XFree(data);
+    return valid;
+}
+static gboolean layout_later(gpointer pointer) {
+    Desktop *desktop = pointer; desktop->layout_idle = 0;
+    if (!desktop->closing) layout(desktop);
+    return G_SOURCE_REMOVE;
+}
+static GdkFilterReturn property_event(GdkXEvent *event, GdkEvent *unused, gpointer pointer) {
+    (void)unused; Desktop *desktop = pointer; XEvent *xevent = event;
+    if (!desktop->closing && xevent->type == PropertyNotify && xevent->xproperty.atom == XInternAtom(xevent->xproperty.display, "_OGUZDOWS_MAC_ACTIVE_BOUNDS", False)
+            && !desktop->layout_idle) desktop->layout_idle = g_idle_add(layout_later, desktop);
+    return GDK_FILTER_CONTINUE;
+}
+static void watch_panel(Desktop *desktop, Window xid) {
+    GdkDisplay *display = gdk_display_get_default();
+    for (guint i = 0; i < desktop->panels->len; i++)
+        if (GDK_WINDOW_XID(g_ptr_array_index(desktop->panels, i)) == xid) return;
+    if (desktop->panels->len >= 8) return;
+    GdkWindow *window = gdk_x11_window_foreign_new_for_display(display, xid);
+    if (window) {
+        gdk_window_set_events(window, gdk_window_get_events(window) | GDK_PROPERTY_CHANGE_MASK);
+        g_ptr_array_add(desktop->panels, window);
+    }
+}
+static void layout(Desktop *desktop) {
+    if (desktop->closing || !desktop->island) return;
+    GdkDisplay *display = gdk_display_get_default(); GdkMonitor *monitor = gdk_display_get_primary_monitor(display);
+    if (!monitor && gdk_display_get_n_monitors(display)) monitor = gdk_display_get_monitor(display, 0);
+    if (!monitor) return;
+    GdkRectangle geometry, area; gdk_monitor_get_geometry(monitor, &geometry); gdk_monitor_get_workarea(monitor, &area);
+    gboolean fullscreen = desktop->active && wnck_window_is_fullscreen(desktop->active);
+    if (fullscreen) {
+        gint x, y, width, height; wnck_window_get_geometry(desktop->active, &x, &y, &width, &height);
+        GdkRectangle client = {x, y, width, height}, overlap;
+        fullscreen = gdk_rectangle_intersect(&geometry, &client, &overlap);
+    }
+    const OgMediaState *state = og_media_state(desktop->media);
+    gint width = state->playing && geometry.width >= 1280 ? 252 : 150;
+    gint x = geometry.x + (geometry.width - width) / 2;
+    gboolean fits = geometry.width >= 1000; /* Don't cover narrow-screen status icons. */
+    for (GList *row = wnck_screen_get_windows(desktop->screen); row; row = row->next) {
+        WnckWindow *window = row->data; if (wnck_window_get_window_type(window) != WNCK_WINDOW_DOCK) continue;
+        unsigned long bounds[4];
+        if (read_bounds(display, wnck_window_get_xid(window), bounds)) {
+            watch_panel(desktop, wnck_window_get_xid(window));
+            if ((guint64)bounds[0] + bounds[2] > (guint64)MAX(0, x - 16) && bounds[1] < (guint64)MAX(0, geometry.y + 32)) fits = FALSE;
+        }
+    }
+    desktop->visible = desktop->island_option && fits && !fullscreen;
+    if (desktop->visible) {
+        gtk_widget_set_size_request(desktop->island, width, 24);
+        gtk_window_resize(GTK_WINDOW(desktop->island), width, 24);
+        gtk_label_set_max_width_chars(GTK_LABEL(desktop->title), width > 200 ? 18 : 6);
+        gtk_window_move(GTK_WINDOW(desktop->island), x, geometry.y + 3);
+        gtk_widget_show_all(desktop->island);
+    } else { gtk_popover_popdown(GTK_POPOVER(desktop->popover)); gtk_widget_hide(desktop->island); }
+    if (desktop->cards_option && area.width >= 720 && area.height >= 580) {
+        gtk_widget_show_all(desktop->cards);
+        GtkRequisition minimum, natural; gtk_widget_get_preferred_size(desktop->cards, &minimum, &natural);
+        gint card_width = MAX(292, natural.width), card_height = natural.height;
+        if (card_height + 40 <= area.height && card_width + 32 <= area.width) {
+            gtk_window_move(GTK_WINDOW(desktop->cards), area.x + area.width - card_width - 20, area.y + 20);
+            gtk_window_resize(GTK_WINDOW(desktop->cards), card_width, card_height);
+        } else gtk_widget_hide(desktop->cards);
+    } else gtk_widget_hide(desktop->cards);
+    if (gtk_widget_get_visible(desktop->cards)) {
+        if (!desktop->clock_timer) desktop->clock_timer = g_timeout_add_seconds(30, update_time, desktop);
+    } else if (desktop->clock_timer) { g_source_remove(desktop->clock_timer); desktop->clock_timer = 0; }
+    capture(desktop);
+}
+static void window_state(WnckWindow *window, WnckWindowState changed, WnckWindowState state, gpointer pointer) {
+    (void)window; (void)changed; (void)state; layout(pointer);
+}
+static void active_changed(WnckScreen *screen, WnckWindow *previous, gpointer pointer) {
+    (void)previous; Desktop *desktop = pointer;
+    if (desktop->active) g_signal_handlers_disconnect_by_data(desktop->active, desktop);
+    g_set_object(&desktop->active, wnck_screen_get_active_window(screen));
+    if (desktop->active) g_signal_connect(desktop->active, "state-changed", G_CALLBACK(window_state), desktop);
+    layout(desktop);
+}
+static void window_changed(WnckScreen *screen, WnckWindow *window, gpointer pointer) { (void)screen; (void)window; layout(pointer); }
+static void display_changed(GdkScreen *screen, gpointer pointer) { (void)screen; layout(pointer); }
+static void settings_changed(GObject *settings, GParamSpec *spec, gpointer pointer) { (void)settings; (void)spec; capture(pointer); }
+static void file_changed(GFileMonitor *monitor, GFile *file, GFile *other, GFileMonitorEvent event, gpointer pointer) {
+    (void)monitor; (void)file; (void)other; (void)event; Desktop *desktop = pointer;
+    if (!desktop->closing && !desktop->reload) desktop->reload = g_idle_add(queue_reload, desktop);
+}
+static void watch(Desktop *desktop, const gchar *base, const gchar *relative) {
+    gchar *path = g_build_filename(base, relative, NULL); GFile *file = g_file_new_for_path(path);
+    GFileMonitor *monitor = g_file_monitor_directory(file, G_FILE_MONITOR_WATCH_MOVES, NULL, NULL);
+    if (monitor) { g_signal_connect(monitor, "changed", G_CALLBACK(file_changed), desktop); g_ptr_array_add(desktop->monitors, monitor); }
+    g_object_unref(file); g_free(path);
+}
+static gboolean transaction_busy(void) {
+    const gchar *locks[] = {"oguzdows/desktop/.lock", "oguzdows/profiles/.lock"};
+    for (guint i = 0; i < G_N_ELEMENTS(locks); i++) {
+        gchar *path = g_build_filename(g_get_user_state_dir(), locks[i], NULL);
+        int fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC); g_free(path);
+        if (fd < 0) continue;
+        struct stat info; gboolean busy = FALSE;
+        if (!fstat(fd, &info) && S_ISREG(info.st_mode) && info.st_uid == getuid())
+            busy = flock(fd, LOCK_SH | LOCK_NB) < 0 && (errno == EWOULDBLOCK || errno == EAGAIN);
+        close(fd); if (busy) return TRUE;
+    }
+    return FALSE;
+}
+static gboolean queue_reload(gpointer pointer) {
+    Desktop *desktop = pointer; desktop->reload = 0;
+    if (desktop->closing) return G_SOURCE_REMOVE;
+    if (transaction_busy()) {
+        /* A file notification can precede commit/rollback. Wait only for an
+         * in-flight transaction, bounded to 30 seconds; no idle polling. */
+        if (++desktop->deferred <= 300) desktop->reload = g_timeout_add(100, queue_reload, desktop);
+        return G_SOURCE_REMOVE;
+    }
+    desktop->deferred = 0;
+    if (!preferences(desktop)) { g_application_quit(G_APPLICATION(desktop->app)); return G_SOURCE_REMOVE; }
+    if (desktop->island_option && !desktop->media) desktop->media = og_media_new(media_changed, desktop);
+    else if (!desktop->island_option && desktop->media) { og_media_free(desktop->media); desktop->media = NULL; }
+    if (desktop->cards_option) update_time(desktop);
+    media_changed(desktop); return G_SOURCE_REMOVE;
+}
+static int command_line(GApplication *app, GApplicationCommandLine *command, gpointer pointer) {
+    Desktop *desktop = pointer; gint count; gchar **args = g_application_command_line_get_arguments(command, &count);
+    gboolean quit = count == 2 && !strcmp(args[1], "--quit");
+    gboolean valid = count == 1 || (count == 2 && (!strcmp(args[1], "--reload") || quit));
+    g_strfreev(args);
+    if (!valid) { g_application_command_line_printerr(command, "Kullanım: oguzdows-mac-desktop-native [--reload|--quit|--version]\n"); return 2; }
+    if (quit) { g_application_quit(app); return 0; }
+    if (!desktop->started) {
+        if (!preferences(desktop)) { g_application_quit(app); return 0; }
+        desktop->started = TRUE; g_application_hold(app);
+        desktop->audio = og_audio_new(audio_changed, desktop);
+        make_windows(desktop);
+        desktop->handle = wnck_handle_new(WNCK_CLIENT_TYPE_PAGER); desktop->screen = wnck_handle_get_default_screen(desktop->handle);
+        g_signal_connect(desktop->screen, "active-window-changed", G_CALLBACK(active_changed), desktop);
+        g_signal_connect(desktop->screen, "window-opened", G_CALLBACK(window_changed), desktop);
+        g_signal_connect(desktop->screen, "window-closed", G_CALLBACK(window_changed), desktop);
+        g_signal_connect(gdk_screen_get_default(), "monitors-changed", G_CALLBACK(display_changed), desktop);
+        g_signal_connect(gtk_settings_get_default(), "notify::gtk-enable-animations", G_CALLBACK(settings_changed), desktop);
+        wnck_screen_force_update(desktop->screen);
+        watch(desktop, g_get_user_config_dir(), "oguzdows"); watch(desktop, g_get_user_state_dir(), "oguzdows/profiles");
+        watch(desktop, g_get_user_state_dir(), "oguzdows/desktop");
+        gdk_window_add_filter(NULL, property_event, desktop); active_changed(desktop->screen, NULL, desktop);
+    }
+    if (desktop->reload) { g_source_remove(desktop->reload); desktop->reload = 0; }
+    desktop->deferred = 0; queue_reload(desktop); return 0;
+}
+static gboolean stop(gpointer pointer) { g_application_quit(G_APPLICATION(pointer)); return G_SOURCE_CONTINUE; }
+int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--version")) { g_print("OğuzDows Mac Masaüstü · native 2 · GTK %u.%u.%u\n", gtk_get_major_version(), gtk_get_minor_version(), gtk_get_micro_version()); return 0; }
+    const gchar *current = g_getenv("XDG_CURRENT_DESKTOP");
+    if (getuid() == 0 || !current || !strstr(current, "XFCE") || g_strcmp0(g_getenv("XDG_SESSION_TYPE"), "x11") || !g_getenv("DISPLAY")) {
+        g_printerr("Yalnız normal kullanıcı Xfce/X11 oturumu; diğer kabuklar korunur.\n"); return 1;
+    }
+    setlocale(LC_ALL, ""); Desktop desktop = {0};
+    desktop.monitors = g_ptr_array_new_with_free_func(g_object_unref); desktop.panels = g_ptr_array_new_with_free_func(g_object_unref);
+    gchar *key = g_compute_checksum_for_string(G_CHECKSUM_SHA256, g_getenv("DISPLAY"), -1); key[16] = '\0';
+    gchar *id = g_strconcat("org.oguzdows.MacDesktop.d", key, NULL); g_free(key);
+    desktop.app = gtk_application_new(id, G_APPLICATION_HANDLES_COMMAND_LINE); g_free(id);
+    g_signal_connect(desktop.app, "command-line", G_CALLBACK(command_line), &desktop);
+    guint term = g_unix_signal_add(SIGTERM, stop, desktop.app), interrupt = g_unix_signal_add(SIGINT, stop, desktop.app);
+    int result = g_application_run(G_APPLICATION(desktop.app), argc, argv);
+    desktop.closing = TRUE;
+    g_source_remove(term); g_source_remove(interrupt);
+    if (desktop.reload) g_source_remove(desktop.reload);
+    if (desktop.layout_idle) g_source_remove(desktop.layout_idle);
+    if (desktop.clock_timer) g_source_remove(desktop.clock_timer);
+    for (guint i = 0; i < desktop.monitors->len; i++) g_file_monitor_cancel(g_ptr_array_index(desktop.monitors, i));
+    g_ptr_array_unref(desktop.monitors);
+    if (desktop.started) {
+        gdk_window_remove_filter(NULL, property_event, &desktop);
+        g_signal_handlers_disconnect_by_data(gdk_screen_get_default(), &desktop);
+        g_signal_handlers_disconnect_by_data(gtk_settings_get_default(), &desktop);
+        g_signal_handlers_disconnect_by_data(desktop.screen, &desktop);
+        if (desktop.active) g_signal_handlers_disconnect_by_data(desktop.active, &desktop);
+    }
+    og_audio_free(desktop.audio); og_media_free(desktop.media);
+    if (desktop.popover) gtk_widget_destroy(desktop.popover);
+    if (desktop.island) gtk_widget_destroy(desktop.island);
+    if (desktop.cards) gtk_widget_destroy(desktop.cards);
+    g_ptr_array_unref(desktop.panels); g_clear_object(&desktop.active); g_clear_object(&desktop.handle); g_object_unref(desktop.app);
+    return result;
+}
