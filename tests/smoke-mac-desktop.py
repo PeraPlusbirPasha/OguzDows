@@ -130,8 +130,11 @@ def child(directory, desktop, probe):
         return None
 
     def click(x, y):
-        xtest.fake_input(connection, X.MotionNotify, x=int(x), y=int(y)); xtest.fake_input(connection, X.ButtonPress, 1)
-        xtest.fake_input(connection, X.ButtonRelease, 1); connection.sync(); pump(.15)
+        xtest.fake_input(connection, X.MotionNotify, x=int(x), y=int(y)); connection.sync()
+        child = root.query_pointer().child
+        target = getattr(child, 'id', 0) if child is not None else 0
+        xtest.fake_input(connection, X.ButtonPress, 1); xtest.fake_input(connection, X.ButtonRelease, 1)
+        connection.sync(); pump(.15); return int(target)
 
     def key(name):
         code = connection.keysym_to_keycode(XK.string_to_keysym(name)); assert code
@@ -273,8 +276,10 @@ def child(directory, desktop, probe):
             return values if len(values) == 12 and all(values[index] > 2 for index in (2, 3, 6, 7, 10, 11)) else None
         until(lambda: controls_ready() is not None, 'Native popover did not expose actionable control bounds')
         controls = controls_ready(); report['native_popover_control_bounds'] = controls
-        click(controls[8] + controls[10] // 2, controls[9] + controls[11] // 2)
-        until(lambda: 'Next' in calls, 'Actual native popover Next did not reach the MPRIS service')
+        next_x, next_y = controls[8] + controls[10] // 2, controls[9] + controls[11] // 2
+        report['native_popover_next_click'] = {'point': [next_x, next_y], 'root_child': click(next_x, next_y)}
+        until(lambda: 'Next' in calls, 'Actual native popover Next did not reach the MPRIS service · controls='
+              + json.dumps(report['native_popover_next_click'], ensure_ascii=False))
         screenshot('native-mac-island-controls-dark.png')
         report['actual_native_popover_mpris_next'] = True
         command('Previous'); until(lambda: 'Previous' in calls, 'Previous action was not delivered')
