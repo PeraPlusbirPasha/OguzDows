@@ -78,10 +78,10 @@ jobs:
             fonts-dejavu-core adwaita-icon-theme xauth xvfb dbus-x11 pciutils usbutils rfkill openssl iproute2 \
             gsettings-desktop-schemas dconf-gsettings-backend xdg-desktop-portal xdg-desktop-portal-gtk gir1.2-gtk-4.0 gir1.2-adw-1 \
             calamares thunar xfce4-terminal xfce4-screenshooter x11-utils xfconf xfwm4 picom xfce4-panel xfce4-settings xfce4-whiskermenu-plugin \
-            xfce4-pulseaudio-plugin xfce4-power-manager xfce4-power-manager-plugins libxcursor1 python3-apt python3-xlib \
+            xfdesktop4 xfce4-pulseaudio-plugin xfce4-power-manager xfce4-power-manager-plugins libxcursor1 python3-apt python3-xlib \
             gpgv ca-certificates flatpak gnome-software gnome-software-plugin-flatpak libglib2.0-bin \
             librsvg2-common shared-mime-info iso-codes gdb \
-            build-essential pkg-config libgtk-3-dev libjson-glib-dev libpulse-dev libxfce4ui-2-dev libxfce4panel-2.0-dev libxfconf-0-dev libwnck-3-dev gir1.2-flatpak-1.0 \
+            build-essential pkg-config libgtk-3-dev libjson-glib-dev libpulse-dev pulseaudio pulseaudio-utils libxfce4ui-2-dev libxfce4panel-2.0-dev libxfconf-0-dev libwnck-3-dev gir1.2-flatpak-1.0 \
             initramfs-tools-core cpio gzip xz-utils
 
       - name: Yerel görev çubuğu / Dock ve otomatik renk izleyicisini derle
@@ -250,6 +250,18 @@ jobs:
               python3 tests/smoke-session-ui.py --component "$component" --output test-results
           done
 
+      - name: Mac masaüstü · gerçek MPRIS, ses çıkışı dalgası, takvim ve uygulama menüsü
+        if: ${{ !cancelled() }}
+        run: |
+          sh scripts/build-desktop.sh mac-desktop /tmp/oguzdows-mac-desktop-integration
+          sh scripts/build-mac-media-probe.sh /tmp/oguzdows-mac-media-probe
+          /tmp/oguzdows-mac-media-probe --self-test
+          python3 scripts/ci-run.py --title 'Native island cards MPRIS and output monitor' -- \
+            xvfb-run -a -s '-screen 0 1366x900x24 -nolisten tcp' \
+            python3 tests/smoke-mac-desktop.py --desktop /tmp/oguzdows-mac-desktop-integration --probe /tmp/oguzdows-mac-media-probe --output test-results/native-island
+      - name: Mac ada/kartlar · yalnız başarısız özel fixture ekranı
+        if: ${{ failure() }}
+        run: python3 scripts/ci-preview.py test-results/native-island/native-mac-island-failure.png
       - name: Açık GTK3 / libadwaita uygulamalarında koyu-açık senkronu, gerçek Print ve Başlat
         if: ${{ !cancelled() }}
         run: |

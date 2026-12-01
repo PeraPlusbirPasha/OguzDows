@@ -152,6 +152,13 @@ Mevcut kurulumda geliştirici yükseltme adımları:
 - `tests/smoke-desktop-polish.py`: özel normal kullanıcı/Xvfb’de gerçek
   Başlat ↔ Arama ↔ Denetim geçişi, Esc, gerçek `Super+Boşluk` ve tek kullanımlık
   `.desktop` fixture’ının `GAppInfo` ile açılması; gerçek Thunar mac teması.
+- `tests/smoke-mac-desktop.py`: özel normal kullanıcı/Xvfb/Xfce, gerçek dışa
+  aktarılmış GMenu → GAction, gerçek MPRIS servisine yerel ada düğmesi, merkez
+  geometrisi, uygulama altı kartlar, tam ekran, canlı kapatma/geri alma/profil.
+  **Ayrı ve ürüne kurulmayan** C probe, aynı medya/ses kaynaklarını özel Pulse
+  null sink ve bilinen PCM ile sınar: mikrofon varsayılan olsa da yalnız çıkış
+  monitörü, sessizlik=0, duraklatma/izin kapatma ve çıkış değiştirme. Bu, üretim
+  GPU kapısını gevşetmek veya fiziksel ses aygıtı testi değildir.
 - `tests/smoke-profiles.py`: gerçek Xfce’de yeni modülün iki rolü, üç çözünürlük,
   altı düzen, geometri, açık uygulama ve tipli geri alma.
 - PC ISO denetimi iki panel kütüphanesinin hedef ELF ABI’sini ve yeni kaynak

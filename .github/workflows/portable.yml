@@ -96,9 +96,11 @@ jobs:
             python3 scripts/ci-run.py --title "ARM64 C $component compile · ${{ matrix.suite }}" -- sh scripts/build-desktop.sh "$component" "test-results/bin/$component"
             python3 scripts/ci-run.py --title "ARM64 C $component compile · ${{ matrix.suite }}" -- sh scripts/build-desktop.sh "$component" "test-results/bin/$component-test" --test
           done
+          sh scripts/build-mac-media-probe.sh test-results/bin/mac-media-probe
+          test-results/bin/mac-media-probe --self-test
           for component in store news hub monitor mac-desktop; do "test-results/bin/$component" --version; done
           python3 scripts/ci-run.py --title "ARM64 Mac source / restore · ${{ matrix.suite }}" -- \
-            python3 -W error::ResourceWarning -m unittest discover -s tests -p test_mac_shell.py -v
+            python3 -W error::ResourceWarning -m unittest discover -s tests -p 'test_mac_*.py' -v
       - name: Normal kullanıcıda ARM64 Atölye ve yerel C eylemleri
         shell: bash
         run: |

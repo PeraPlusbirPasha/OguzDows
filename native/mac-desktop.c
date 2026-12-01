@@ -96,7 +96,7 @@ static void publish(Desktop *desktop) {
     const OgMediaState *state = og_media_state(desktop->media); const float *levels = og_audio_levels(desktop->audio);
     float peak = 0; for (guint i = 0; i < OG_WAVE_BARS; i++) peak = MAX(peak, levels[i]);
     unsigned long status[] = {state->playing, og_audio_available(desktop->audio),
-        desktop->visible && desktop->waveform_option && desktop->motion && og_ui_motion_enabled(), (unsigned long)(peak * 1000)};
+        desktop->visible && desktop->waveform_option && desktop->motion && og_ui_motion_enabled() && state->playing, (unsigned long)(peak * 1000)};
     Display *display = gdk_x11_display_get_xdisplay(gdk_window_get_display(window));
     XChangeProperty(display, GDK_WINDOW_XID(window), XInternAtom(display, "_OGUZDOWS_ISLAND_STATUS", False),
         XA_CARDINAL, 32, PropModeReplace, (unsigned char *)status, 4);
@@ -136,6 +136,27 @@ static GtkWidget *media_button(Desktop *desktop, const gchar *icon, const gchar 
     g_object_set_data_full(G_OBJECT(button), "mpris-method", g_strdup(method), g_free);
     g_signal_connect(button, "clicked", G_CALLBACK(control), desktop); return button;
 }
+static void publish_controls(GtkWidget *widget, gpointer pointer) {
+    (void)widget; Desktop *desktop = pointer;
+    if (desktop->closing || !desktop->island) return;
+    GdkWindow *window = gtk_widget_get_window(desktop->island);
+    if (!window || !GDK_IS_X11_WINDOW(window)) return;
+    GtkWidget *buttons[] = {desktop->previous, desktop->toggle, desktop->next};
+    unsigned long bounds[12] = {0};
+    for (guint i = 0; i < G_N_ELEMENTS(buttons); i++) {
+        GdkWindow *native = gtk_widget_get_window(buttons[i]); GtkWidget *owner = buttons[i];
+        while (gtk_widget_get_parent(owner) && gtk_widget_get_window(gtk_widget_get_parent(owner)) == native)
+            owner = gtk_widget_get_parent(owner);
+        gint x = 0, y = 0, root_x = 0, root_y = 0;
+        if (!native || !gtk_widget_translate_coordinates(buttons[i], owner, 0, 0, &x, &y)) continue;
+        gdk_window_get_origin(native, &root_x, &root_y);
+        bounds[i * 4] = (unsigned long)MAX(0, root_x + x); bounds[i * 4 + 1] = (unsigned long)MAX(0, root_y + y);
+        bounds[i * 4 + 2] = gtk_widget_get_allocated_width(buttons[i]); bounds[i * 4 + 3] = gtk_widget_get_allocated_height(buttons[i]);
+    }
+    Display *display = gdk_x11_display_get_xdisplay(gdk_window_get_display(window));
+    XChangeProperty(display, GDK_WINDOW_XID(window), XInternAtom(display, "_OGUZDOWS_ISLAND_CONTROL_BOUNDS", False),
+        XA_CARDINAL, 32, PropModeReplace, (unsigned char *)bounds, 12);
+}
 static void toggle_popover(GtkButton *button, gpointer pointer) {
     (void)button; Desktop *desktop = pointer;
     if (gtk_widget_get_visible(desktop->popover)) gtk_popover_popdown(GTK_POPOVER(desktop->popover));
@@ -152,6 +173,12 @@ static void media_changed(gpointer pointer) {
     gtk_widget_set_sensitive(desktop->previous, state->can_previous); gtk_widget_set_sensitive(desktop->next, state->can_next);
     gtk_widget_set_sensitive(desktop->toggle, state->can_toggle);
     gtk_button_set_image(GTK_BUTTON(desktop->toggle), gtk_image_new_from_icon_name(state->playing ? "media-playback-pause-symbolic" : "media-playback-start-symbolic", GTK_ICON_SIZE_BUTTON));
+    GdkWindow *native = gtk_widget_get_window(desktop->island);
+    if (native && GDK_IS_X11_WINDOW(native)) {
+        Display *display = gdk_x11_display_get_xdisplay(gdk_window_get_display(native));
+        XChangeProperty(display, GDK_WINDOW_XID(native), XInternAtom(display, "_OGUZDOWS_ISLAND_TRACK", False),
+            XInternAtom(display, "UTF8_STRING", False), 8, PropModeReplace, (const unsigned char *)title, (gint)strlen(title));
+    }
     const gchar *verb = state->playing ? "Duraklat" : "Oynat";
     gtk_widget_set_tooltip_text(desktop->toggle, verb); atk_object_set_name(gtk_widget_get_accessible(desktop->toggle), verb);
     gchar *tip = g_strdup_printf("%s%s%s\n%s · %s", title, *state->artist ? " — " : "", state->artist,
@@ -230,6 +257,7 @@ static void make_windows(Desktop *desktop) {
     gtk_container_add(GTK_CONTAINER(desktop->popover), body); gtk_widget_show_all(body);
     gtk_widget_set_no_show_all(desktop->popover, TRUE);
     g_signal_connect(desktop->popover, "destroy", G_CALLBACK(destroyed), desktop);
+    g_signal_connect(desktop->popover, "map", G_CALLBACK(publish_controls), desktop);
     g_signal_connect(desktop->island, "destroy", G_CALLBACK(destroyed), desktop);
     g_signal_connect(desktop->button, "clicked", G_CALLBACK(toggle_popover), desktop);
     desktop->cards = gtk_application_window_new(desktop->app); style_window(desktop->cards, "oguzdows-desktop-cards");

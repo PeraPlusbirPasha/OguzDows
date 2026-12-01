@@ -152,5 +152,6 @@ void og_appmenu_free(OgAppMenu *menu) {
     menu->closing = TRUE; g_cancellable_cancel(menu->cancel);
     if (menu->idle) g_source_remove(menu->idle);
     gdk_window_remove_filter(NULL, event, menu); clear_model(menu); g_clear_object(&menu->foreign);
+    g_signal_handlers_disconnect_by_data(menu->slot, menu);
     gtk_widget_destroy(menu->slot); menu->slot = NULL; unref_menu(menu);
 }

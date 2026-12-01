@@ -1,12 +1,10 @@
 """Native desktop policy / migration tests, NOT physical sound/GPU evidence."""
-import copy
 import json
 import os
 import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace as NS
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 from support import ROOT
 import aero

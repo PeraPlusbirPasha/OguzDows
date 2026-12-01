@@ -82,7 +82,7 @@ chroot "$root" /usr/bin/env LANG=C.UTF-8 LC_ALL=C.UTF-8 OGUZDOWS_TEST_PROBE="${p
     # rollback only, not an ARM Xfce session or physical-Pi appearance claim.
     $OGUZDOWS_TEST_PROBE /usr/bin/python3 -W error::ResourceWarning -m unittest discover -s tests -p test_wallpapers.py -v
     $OGUZDOWS_TEST_PROBE /usr/bin/python3 -W error::ResourceWarning -m unittest discover -s tests -p test_desktop_preferences.py -v
-    $OGUZDOWS_TEST_PROBE /usr/bin/python3 -W error::ResourceWarning -m unittest discover -s tests -p test_mac_shell.py -v
+    $OGUZDOWS_TEST_PROBE /usr/bin/python3 -W error::ResourceWarning -m unittest discover -s tests -p "test_mac_*.py" -v
     sh scripts/build-panel.sh /
     mkdir -p /src/test-results/portable-bin
     sh scripts/build-native.sh /src/test-results/portable-bin/store
@@ -90,6 +90,8 @@ chroot "$root" /usr/bin/env LANG=C.UTF-8 LC_ALL=C.UTF-8 OGUZDOWS_TEST_PROBE="${p
     sh scripts/build-desktop.sh hub /src/test-results/portable-bin/hub
     sh scripts/build-desktop.sh monitor /src/test-results/portable-bin/monitor
     sh scripts/build-desktop.sh mac-desktop /src/test-results/portable-bin/mac-desktop
+    sh scripts/build-mac-media-probe.sh /src/test-results/portable-bin/mac-media-probe
+    $OGUZDOWS_TEST_PROBE /src/test-results/portable-bin/mac-media-probe --self-test
 '
 chroot "$root" /usr/bin/env LANG=C.UTF-8 LC_ALL=C.UTF-8 OGUZDOWS_TARGET_ARCH="$arch" \
     OGUZDOWS_TARGET_SUITE="$suite" OGUZDOWS_SOURCE_REVISION="$revision" "${probe[@]}" /usr/bin/python3 - <<'PY'
