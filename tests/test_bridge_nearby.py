@@ -20,7 +20,7 @@ import bridge_nearby as near
 
 
 def device(name='İstanbul Pi', kind='pi'):
-    return dict(id=os.urandom(16).hex(), name=name, os='OğuzDows 2.1 · Raspberry Pi arm64 · Bookworm', kind=kind)
+    return dict(id=os.urandom(16).hex(), name=name, os='OğuzDows 2.2 · Raspberry Pi arm64 · Bookworm', kind=kind)
 
 
 def metadata(raw=b'hello', name='İmece.txt'):

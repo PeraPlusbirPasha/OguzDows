@@ -2,6 +2,7 @@
 import hashlib
 import json
 import re
+import subprocess
 import unittest
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
@@ -174,9 +175,14 @@ class ReadmeTests(unittest.TestCase):
             self.assertIsNone(image['build']['source_dirty'])  # Archive checkout is NOT a false clean flag.
             self.assertEqual(len(image['nearby_content_sha256']), 9)
             for relative, digest in image['nearby_content_sha256'].items():
-                path = (ROOT / 'docs/AKINCI-BAGLANTI.md' if relative.endswith('/AKINCI-BAGLANTI.md')
-                        else ROOT / 'system' / relative)
-                self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), digest)
+                # The published v2.1 bytes are immutable historical evidence.
+                # Current source is allowed to advance for a new release, so read
+                # the exact recorded source tree rather than falsely requiring it
+                # to keep shipping v2.1 product metadata forever.
+                tracked = ('docs/AKINCI-BAGLANTI.md' if relative.endswith('/AKINCI-BAGLANTI.md')
+                           else 'system/' + relative)
+                payload = subprocess.check_output(['git', 'show', source + ':' + tracked], cwd=ROOT)
+                self.assertEqual(hashlib.sha256(payload).hexdigest(), digest)
         for arch in ('rpi-armhf', 'rpi-arm64'):
             self.assertIs(record['image_identity'][arch]['build']['source_dirty'], False)
         self.assertIs(record['image_source_metadata_limit']['in_image_metadata_changed_or_null_relabelled_as_false'], False)

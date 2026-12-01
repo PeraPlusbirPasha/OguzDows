@@ -1,17 +1,17 @@
 {
   "schema_version": 1,
   "product": "OğuzDows",
-  "version": "2.1",
+  "version": "2.2",
   "codename": "Akıncı",
   "slug": "akinci",
-  "release_tag": "v2.1",
-  "mobile_version_name": "2.1.0-akinci",
-  "mobile_version_code": 21,
-  "mobile_apk": "OguzDows-Mobile-2.1-Akinci-debug.apk",
-  "mobile_tests_apk": "OguzDows-Mobile-2.1-Akinci-tests.apk",
-  "web_bundle": "OguzDows-Web-2.1-Akinci.tar.gz",
+  "release_tag": "v2.2",
+  "mobile_version_name": "2.2.0-akinci",
+  "mobile_version_code": 22,
+  "mobile_apk": "OguzDows-Mobile-2.2-Akinci-debug.apk",
+  "mobile_tests_apk": "OguzDows-Mobile-2.2-Akinci-tests.apk",
+  "web_bundle": "OguzDows-Web-2.2-Akinci.tar.gz",
   "bridge_protocol": 2,
-  "release_url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v2.1",
-  "connection_guide_url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.1/BAGLANTI-REHBERI.md",
-  "apk_url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.1/OguzDows-Mobile-2.1-Akinci-debug.apk"
+  "release_url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v2.2",
+  "connection_guide_url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.2/BAGLANTI-REHBERI.md",
+  "apk_url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.2/OguzDows-Mobile-2.2-Akinci-debug.apk"
 }

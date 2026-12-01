@@ -1,4 +1,4 @@
-"""Fail-closed 2.1 source/auditor regressions, not image or device acceptance."""
+"""Fail-closed 2.2 source/auditor regressions, not image or device acceptance."""
 import json
 from pathlib import Path
 import shutil
@@ -17,10 +17,10 @@ release = load('release_v21_checks', 'scripts/release-assets.py')
 
 
 class NearbyReleaseTests(unittest.TestCase):
-    def test_full_download_allowlist_has_26_specific_files_and_native_v21_apk(self):
-        names = release.release_asset_names('v2.1', mobile=True)
+    def test_full_download_allowlist_has_26_specific_files_and_native_v22_apk(self):
+        names = release.release_asset_names('v2.2', mobile=True)
         self.assertEqual(len(names), 26)
-        self.assertIn('OguzDows-Mobile-2.1-Akinci-debug.apk', names)
+        self.assertIn('OguzDows-Mobile-2.2-Akinci-debug.apk', names)
         self.assertIn('release-manifest.json', names)
         self.assertFalse(any('/' in name or '2.0' in name for name in names))
         for arch in release.ARCHES:
@@ -34,7 +34,7 @@ class NearbyReleaseTests(unittest.TestCase):
 
     def test_current_iso_reads_actual_nearby_and_mac_bytes_not_just_version_labels(self):
         build = dict(arch='amd64', source_revision=REVISION, source_dirty=None)
-        lsb = 'DISTRIB_ID=OguzDows\nDISTRIB_RELEASE=2.1\n'
+        lsb = 'DISTRIB_ID=OguzDows\nDISTRIB_RELEASE=2.2\n'
         content = {**release.NEARBY_CONTENT, **release.MAC_SHELL_CONTENT}
         for tamper in (None, 'bridge_nearby.py', 'mac-shell.c', 'mac-shell.css', 'oguzdows-mac-menu.desktop'):
             with self.subTest(tamper=tamper), tempfile.TemporaryDirectory() as tmp:
@@ -47,9 +47,9 @@ class NearbyReleaseTests(unittest.TestCase):
                         patch.object(release, 'command_bytes', side_effect=payload) as reader:
                     if tamper:
                         with self.assertRaisesRegex(ValueError, 'differs from the reviewed source'):
-                            release.inspect_pc(work / 'fixture.iso', 'amd64', REVISION, '2.1', work)
+                            release.inspect_pc(work / 'fixture.iso', 'amd64', REVISION, '2.2', work)
                     else:
-                        report = release.inspect_pc(work / 'fixture.iso', 'amd64', REVISION, '2.1', work)
+                        report = release.inspect_pc(work / 'fixture.iso', 'amd64', REVISION, '2.2', work)
                         for key, sources in (('nearby_content_sha256', release.NEARBY_CONTENT),
                                              ('mac_shell_content_sha256', release.MAC_SHELL_CONTENT)):
                             self.assertEqual(report[key], {name: release.sha256(path) for name, path in sources.items()})
@@ -114,20 +114,20 @@ class NearbyReleaseTests(unittest.TestCase):
             with patch.object(release, 'inspect_pc', side_effect=lambda _, arch, *rest: identities[arch]) as pc, \
                     patch.object(release, 'inspect_pi', side_effect=lambda _, arch, *rest, **kw: identities['rpi-' + arch]) as pi, \
                     patch.object(release, 'pi_source_contract', side_effect=lambda arch, *_: {'arch': arch, 'synthetic': True}) as recipe:
-                self.assertEqual(release.reinspect_downloaded_images(root / 'download', REVISION, 'v2.1', evidence, root), identities)
+                self.assertEqual(release.reinspect_downloaded_images(root / 'download', REVISION, 'v2.2', evidence, root), identities)
                 self.assertEqual(pc.call_count, 2)
                 self.assertEqual(pi.call_count, 2)
                 self.assertEqual(recipe.call_count, 2)
                 for call in pc.call_args_list + pi.call_args_list:
                     self.assertEqual(call.args[0].parent, root / 'download')
-                    self.assertEqual(call.args[2:4], (REVISION, '2.1'))
+                    self.assertEqual(call.args[2:4], (REVISION, '2.2'))
                 for call in pi.call_args_list:
                     self.assertEqual(call.kwargs['expected_contract'], {'arch': call.args[1], 'synthetic': True})
                 self.assertFalse((root / 'read-only-image-reinspection').exists())
                 target = evidence / 'target-os-result-amd64.json'
                 data = json.loads(target.read_text()); data['modes'] = ['bios']; target.write_text(json.dumps(data))
                 with self.assertRaisesRegex(ValueError, 'Redownloaded target boot evidence'):
-                    release.reinspect_downloaded_images(root / 'download', REVISION, 'v2.1', evidence, root)
+                    release.reinspect_downloaded_images(root / 'download', REVISION, 'v2.2', evidence, root)
 
     def test_get_grant_and_independent_auditor_have_separate_permissions_no_publish_and_valid_shell(self):
         workflow = yaml.safe_load((ROOT / '.github/workflows/main.yml').read_text())

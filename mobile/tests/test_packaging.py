@@ -34,7 +34,7 @@ class MobilePackagingTests(unittest.TestCase):
         # A benign ordering change must not swap the main/test/fixture APKs.
         build['assembled'].reverse()
         metadata = root / 'mobile/android/app/build/outputs/apk/debug/output-metadata.json'
-        metadata.write_text(json.dumps(dict(applicationId='org.oguzdows.mobile', elements=[dict(versionCode=21, versionName='2.1.0-akinci')])))
+        metadata.write_text(json.dumps(dict(applicationId='org.oguzdows.mobile', elements=[dict(versionCode=22, versionName='2.2.0-akinci')])))
         output = root / 'test-results/mobile'; output.mkdir(parents=True)
         for name, data in [('build.json', build), ('emulator/evidence.json', device),
                            ('acceptance.json', dict(source_sha='a' * 40, passed=True))]:
@@ -55,10 +55,10 @@ class MobilePackagingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp); output = self.fixture(root); self.run_package(root)
             receipt = json.loads((output / 'release-package.json').read_text())
-            self.assertEqual(receipt['version_code'], 21)
+            self.assertEqual(receipt['version_code'], 22)
             self.assertEqual(len(receipt['certificate_sha256']), 3)
             self.assertFalse(receipt['production_signing'])
-            self.assertTrue((output / 'OguzDows-Web-2.1-Akinci.tar.gz').is_file())
+            self.assertTrue((output / 'OguzDows-Web-2.2-Akinci.tar.gz').is_file())
             main = next(item for item in receipt['files'] if item['file'].endswith('-debug.apk'))
             self.assertEqual((output / 'package' / main['file']).read_bytes(), b'Synthetic APK bytes: 0')
 

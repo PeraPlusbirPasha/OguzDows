@@ -28,7 +28,7 @@ class NearbyUiRelayTests(unittest.TestCase):
         receipt = dict(passed=True, source_sha=REVISION, native_cases=27, jvm_cases=20, interop_files=4,
                        nearby_interop_files=2, nearby_protocol=2, nearby_native_and_background_accepted=True,
                        physical_devices_tested=False)
-        package = dict(source_sha=REVISION, version_code=21, version='2.1.0-akinci', bridge_protocol=2,
+        package = dict(source_sha=REVISION, version_code=22, version='2.2.0-akinci', bridge_protocol=2,
                        apksigner_verified=True, production_signing=False)
         relay.validate_acceptance(receipt, package, REVISION)
         for name in receipt:
