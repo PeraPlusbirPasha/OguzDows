@@ -168,11 +168,14 @@ static void publish_controls(GtkWidget *widget, gpointer pointer) {
     GtkWidget *buttons[] = {desktop->previous, desktop->toggle, desktop->next};
     unsigned long bounds[12] = {0};
     for (guint i = 0; i < G_N_ELEMENTS(buttons); i++) {
-        GdkWindow *native = gtk_widget_get_window(buttons[i]); GtkWidget *owner = buttons[i];
-        while (gtk_widget_get_parent(owner) && gtk_widget_get_window(gtk_widget_get_parent(owner)) == native)
-            owner = gtk_widget_get_parent(owner);
+        /* A GtkPopover may have a different native surface from its anchor.
+         * Translate through the button's real toplevel, never by guessing
+         * which ancestor happens to share a GdkWindow. */
+        GtkWidget *toplevel = gtk_widget_get_toplevel(buttons[i]);
+        GdkWindow *native = toplevel ? gtk_widget_get_window(toplevel) : NULL;
         gint x = 0, y = 0, root_x = 0, root_y = 0;
-        if (!native || !gtk_widget_translate_coordinates(buttons[i], owner, 0, 0, &x, &y)) continue;
+        if (!native || !GTK_IS_WINDOW(toplevel)
+                || !gtk_widget_translate_coordinates(buttons[i], toplevel, 0, 0, &x, &y)) continue;
         gdk_window_get_origin(native, &root_x, &root_y);
         bounds[i * 4] = (unsigned long)MAX(0, root_x + x); bounds[i * 4 + 1] = (unsigned long)MAX(0, root_y + y);
         bounds[i * 4 + 2] = gtk_widget_get_allocated_width(buttons[i]); bounds[i * 4 + 3] = gtk_widget_get_allocated_height(buttons[i]);

@@ -269,6 +269,9 @@ def child(directory, desktop, probe):
         click(point.x + geometry.width // 2, point.y + geometry.height // 2)
         until(lambda: prop(island, '_OGUZDOWS_ISLAND_CONTROL_BOUNDS') is not None, 'Native media popover did not map')
         controls = list(map(int, prop(island, '_OGUZDOWS_ISLAND_CONTROL_BOUNDS')))
+        assert len(controls) == 12 and all(controls[index] > 2 for index in (2, 3, 6, 7, 10, 11)), \
+            ('Native popover exposed incomplete actionable bounds', controls)
+        report['native_popover_control_bounds'] = controls
         click(controls[8] + controls[10] // 2, controls[9] + controls[11] // 2)
         until(lambda: 'Next' in calls, 'Actual native popover Next did not reach the MPRIS service')
         screenshot('native-mac-island-controls-dark.png')
