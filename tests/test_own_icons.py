@@ -66,7 +66,7 @@ class OwnIconTests(unittest.TestCase):
             self.assertEqual(values['/panels/panel-90/length'], '1')
             self.assertEqual(values['/panels/panel-90/length-adjust'], 'true')
             self.assertNotIn('3', values['/panels/panel-90/plugin-ids'])
-            self.assertEqual(values['/panels/panel-90/icon-size'], '36')
+            self.assertEqual(values['/panels/panel-90/icon-size'], '32' if identifier == 'mac' else '36')
         for appearance, expected in (('light', 'OguzDowsMac'), ('dark', 'OguzDowsMacDark')):
             for eligible in (False, True):
                 values = {key: value for _ch, key, _kind, value in profiles.settings('mac', appearance, effects='aero', resources={'compositing': eligible})}

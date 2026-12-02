@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import argparse
 import os
+import time
 from pathlib import Path
+
+from desktop_state import atomic_json
 
 TOOL = Path('/usr/bin/xfce4-screenshooter')
 MODES = {'fullscreen': '-f', 'region': '-r', 'window': '-w'}
@@ -21,6 +24,18 @@ def command(mode, tool=TOOL):
     return [str(tool), MODES[mode]]
 
 
+def notify_island(mode, now=time.time):
+    """Record that the native save/copy dialog was opened by the user.
+
+    This is intentionally not a claim that a capture was saved: the external
+    dialog can still be cancelled. It lets the optional Mac-style island give a
+    short, truthful launch acknowledgement without observing the screen.
+    """
+    state = Path(os.environ.get('XDG_STATE_HOME', str(Path.home() / '.local/state')))
+    atomic_json(state / 'oguzdows' / 'screenshot-launch.json',
+                {'schema': 1, 'created': int(now() * 1000), 'mode': mode})
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
@@ -32,6 +47,11 @@ def main(argv=None):
         if os.getuid() == 0 or not os.environ.get('DISPLAY'):
             raise ValueError('Ekran görüntüsü açık Xfce/X11 oturumunda normal kullanıcıyla alınır.')
         argv = command(args.mode)
+        try:
+            notify_island(args.mode)
+        except (OSError, ValueError):
+            # Capturing is more important than an optional desktop flourish.
+            pass
         os.execv(argv[0], argv)
     except (OSError, ValueError) as error:
         import sys

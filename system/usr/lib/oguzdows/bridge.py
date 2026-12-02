@@ -13,11 +13,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bridge_core as core
 import bridge_nearby as nearby
 from bridge_legacy import dropped_paths
+from desktop_state import atomic_json
 from product_info import product_info
 
 
 def settings_path():
     return Path(os.environ.get('XDG_CONFIG_HOME', str(Path.home() / '.config'))) / 'oguzdows/bridge.json'
+
+
+def island_status_path():
+    return Path(os.environ.get('XDG_STATE_HOME', str(Path.home() / '.local/state'))) / 'oguzdows/bridge-island.json'
 
 
 def read_settings():
@@ -57,6 +62,7 @@ def application():
             self.generation = 0
             self.pool = ThreadPoolExecutor(max_workers=3, thread_name_prefix='oguzkopru-files')
             self.signature = None
+            self.island_status = None
 
         @staticmethod
         def label(value, style=None):
@@ -85,6 +91,22 @@ def application():
         def tell(self, value):
             if not self.closed:
                 self.status.set_text(value)
+
+        def publish_island_status(self, incoming=()):
+            """Publish only a bounded aggregate for the optional island.
+
+            The island never receives file names, addresses, PINs, destinations
+            or consent controls. The actual approve/reject/cancel decisions
+            remain in this focused OğuzKöprü window.
+            """
+            active = [row for row in incoming if row.get('status') in {'pending', 'approved', 'receiving'}]
+            active += [row for row in self.jobs.values() if not row.get('done')]
+            total = sum(max(0, int(row.get('bytes', row.get('total', 0)))) for row in active)
+            current = sum(max(0, int(row.get('progress', row.get('current', 0)))) for row in active)
+            value = {'schema': 1, 'active': min(8, len(active)), 'progress': round(min(1, current / max(1, total)), 3)}
+            if value != self.island_status:
+                atomic_json(island_status_path(), value)
+                self.island_status = value
 
         def do_activate(self):
             if self.window:
@@ -346,6 +368,12 @@ def application():
                     self.tell('Bir saatlik görünürlük doldu. Devam etmek için görünürlüğü aç.')
             devices = self.discovery.directory.snapshot() if self.discovery else []
             incoming = self.session.snapshot() if self.session else []
+            try:
+                self.publish_island_status(incoming)
+            except (OSError, ValueError, TypeError):
+                # The transfer UI remains authoritative if this optional,
+                # same-user visual receipt cannot be refreshed.
+                pass
             signature = repr((devices, incoming, [{k: v for k, v in row.items() if k not in {'cancel', 'client'}} for row in self.jobs.values()], self.selected))
             if signature == self.signature:
                 return True
@@ -427,6 +455,11 @@ def application():
             self.discovery = self.server = self.session = None
             self.selected = None
             self.signature = None
+            try:
+                self.island_status = {'schema': 1, 'active': 0, 'progress': 0.0}
+                atomic_json(island_status_path(), self.island_status)
+            except (OSError, ValueError):
+                pass
             self.send_button.set_sensitive(False)
             def close():
                 if discovery:

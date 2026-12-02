@@ -37,7 +37,7 @@ def main():
     ui_theme.setup(window)
     window.set_default_size(min(380, window.get_screen().get_width() - 24), 180)
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-    note = Gtk.Label(label='Hoş geldin! Düşük RAM için rehber ve donanım taraması yalnızca istediğinde yüklenir.\n\nBaşlat → OğuzDows Rehberi içinde tarzlar, Rıfkı, sesli paneller ve tüm araçlar yerinde.', wrap=True, xalign=0)
+    note = Gtk.Label(label='Hoş geldin! Düşük RAM için rehber ve donanım taraması yalnızca istediğinde yüklenir.\n\nBaşlat → OğuzDows Karşılayıcı içinde tarzlar, Rıfkı, sesli paneller ve tüm araçlar yerinde.', wrap=True, xalign=0)
     note.set_max_width_chars(42)
     box.pack_start(note, True, True, 0)
     button = Gtk.Button(label='Tam rehberi ve sesli panelleri aç')

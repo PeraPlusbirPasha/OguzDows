@@ -1,5 +1,6 @@
 """GTK3 / GTK4 / portal choice, exact key ownership and rollback without GI."""
 import configparser
+import json
 import os
 import stat
 import tempfile
@@ -184,6 +185,13 @@ class ScreenshotTests(unittest.TestCase):
             for mode, argument in screenshot.MODES.items():
                 self.assertEqual(screenshot.command(mode, tool), [str(tool), argument])
             with self.assertRaises(ValueError): screenshot.command('--upload', tool)
+
+    def test_user_invocation_writes_only_a_private_short_lived_island_launch_notice(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ, {'XDG_STATE_HOME': temporary}):
+            screenshot.notify_island('region', now=lambda: 1234.567)
+            path = Path(temporary) / 'oguzdows' / 'screenshot-launch.json'
+            self.assertEqual(json.loads(path.read_text()), {'schema': 1, 'created': 1234567, 'mode': 'region'})
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
 
 
 if __name__ == '__main__':

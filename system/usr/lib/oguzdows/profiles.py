@@ -85,7 +85,7 @@ def settings(identifier, appearance=None, effects='off', resources=None):
         # Başlat + simgeleri sola itemez. Dar ekranda da çakışma olmaz.
         ('xfce4-panel', '/panels/panel-1/plugin-ids', 'int-array', ['95', '3', '4', '5', '6', '7'] if identifier == 'windows11' else ['1', '97', '96', '3', '4', '5', '6', '98', '7'] if identifier == 'mac' else ['1', '3', '4', '5', '6', '7'] if dock else ['1', '2', '3', '4', '5', '6', '7']),
         ('xfce4-panel', '/plugins/plugin-1/button-title', 'string', 'Başlat' if identifier == 'oguzdows' else 'Etkinlikler' if identifier == 'gnome' else 'Uygulamalar' if identifier == 'mac' else 'OğuzDows'),
-        ('xfce4-panel', '/plugins/plugin-1/button-icon', 'string', 'oguzdows-desktops' if identifier == 'mac' else 'oguzdows-start'),
+        ('xfce4-panel', '/plugins/plugin-1/button-icon', 'string', 'oguzdows-start'),
         ('xfce4-panel', '/plugins/plugin-1/show-button-title', 'bool', str(identifier not in ('windows11', 'mac')).lower()),
         ('xfce4-panel', '/plugins/plugin-1/show-button-icon', 'bool', 'true'),
         ('xfce4-panel', '/plugins/plugin-1/view-mode', 'int', '0'),
@@ -113,8 +113,8 @@ def settings(identifier, appearance=None, effects='off', resources=None):
     dock_values = [('position', 'string', 'p=7;x=0;y=0' if identifier == 'gnome' else 'p=10;x=0;y=0'),
                    ('mode', 'uint', '1' if identifier == 'gnome' else '0'),
                    ('length', 'double', '1'),
-                   ('length-adjust', 'bool', 'true'), ('size', 'uint', '50' if identifier == 'gnome' else '72'),
-                   ('icon-size', 'uint', '36'), ('nrows', 'uint', '1'), ('position-locked', 'bool', 'true'),
+                   ('length-adjust', 'bool', 'true'), ('size', 'uint', '50' if identifier == 'gnome' else '62'),
+                   ('icon-size', 'uint', '36' if identifier == 'gnome' else '32'), ('nrows', 'uint', '1'), ('position-locked', 'bool', 'true'),
                    ('autohide-behavior', 'uint', '0'), ('enter-opacity', 'uint', '100'), ('leave-opacity', 'uint', '100'),
                    ('background-style', 'uint', '1'), ('background-rgba', 'double-array', rgba),
                    ('plugin-ids', 'int-array', ['95'] if identifier == 'mac' else ['90', '91', '92', '93', '94', '2'])]

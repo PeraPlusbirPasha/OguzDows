@@ -241,5 +241,49 @@ class NativeIslandContracts(unittest.TestCase):
         self.assertFalse(list((ROOT / 'system').rglob('oguzdows-mac-desktop-native')))
 
 
+class MacIslandProductSurfaceTests(unittest.TestCase):
+    def test_island_extends_real_local_desktop_state_without_remote_or_capture_shortcuts(self):
+        desktop = (ROOT / 'native/mac-desktop.c').read_text()
+        for marker in ('XkbGetIndicatorState', 'cpu_percent', 'ALTILI ODAK SAYACI',
+                       'timer_names[] = {"1 dk", "5 dk", "10 dk", "25 dk", "45 dk", "60 dk"}',
+                       'bridge-island.json', 'screenshot-launch.json', 'Aktarımları yönet', 'GTK_REVEALER_TRANSITION_TYPE_SLIDE_DOWN'):
+            self.assertIn(marker, desktop)
+        self.assertIn('g_timeout_add_seconds(1, update_status, desktop)', desktop)
+        self.assertIn('g_source_remove(desktop->status_timer)', desktop)
+        self.assertNotIn('https://', desktop)
+        self.assertNotIn('default_source_name', desktop)
+        css = (ROOT / 'system/usr/share/oguzdows/ui/mac-desktop.css').read_text()
+        for marker in ('caps-on', 'island-shot', 'island-timer.timer-running', 'island-bridge'):
+            self.assertIn(marker, css)
+
+    def test_screenshot_and_bridge_receipts_are_private_bounded_aggregate_state(self):
+        screenshot = (ROOT / 'system/usr/lib/oguzdows/screenshot.py').read_text()
+        bridge = (ROOT / 'system/usr/lib/oguzdows/bridge.py').read_text()
+        self.assertIn('atomic_json', screenshot)
+        self.assertIn("'screenshot-launch.json'", screenshot)
+        self.assertIn('not a claim that a capture was saved', screenshot)
+        self.assertIn('publish_island_status', bridge)
+        self.assertIn('bridge-island.json', bridge)
+        self.assertIn('never receives file names, addresses, PINs, destinations', bridge)
+        self.assertIn("'active': min(8, len(active))", bridge)
+
+    def test_mac_identity_compact_dock_and_human_facing_launchers_are_original(self):
+        values = {key: value for _channel, key, _kind, value in profiles.settings('mac')}
+        self.assertEqual(values['/plugins/plugin-1/button-icon'], 'oguzdows-start')
+        self.assertEqual(values['/panels/panel-90/size'], '62')
+        self.assertEqual(values['/panels/panel-90/icon-size'], '32')
+        tasks = (ROOT / 'native/tasks.c').read_text()
+        self.assertIn('oguzdows-rifki.desktop', tasks)
+        self.assertIn('downloads_drawer', tasks)
+        self.assertIn('İndirilenler çekmecesi', tasks)
+        self.assertIn('36.0', tasks)
+        self.assertIn('1.18', tasks)
+        welcome = (ROOT / 'system/usr/share/applications/oguzdows-welcome.desktop').read_text()
+        browser = (ROOT / 'system/usr/share/applications/oguzdows-browser.desktop').read_text()
+        self.assertIn('Name=OğuzDows Karşılayıcı', welcome)
+        self.assertIn('Name=Firefox', browser)
+        self.assertNotIn('firefox-esr.desktop', (ROOT / 'system/etc/skel/.config/xfce4/panel/whiskermenu-1.rc').read_text())
+
+
 if __name__ == '__main__':
     unittest.main()

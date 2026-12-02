@@ -27,7 +27,7 @@ typedef struct {
     gchar *id, *uri;
     GAppInfo *app;
     GPtrArray *windows;
-    GtkWidget *button, *area, *menu;
+    GtkWidget *button, *area, *menu, *drawer;
     GdkPixbuf *icon;
     gboolean start, active, hover, divider;
     double scale, from, target;
@@ -53,7 +53,9 @@ typedef struct { GtkFixed parent; } TaskStrip;
 typedef struct { GtkFixedClass parent; } TaskStripClass;
 G_DEFINE_TYPE(TaskStrip, task_strip, GTK_TYPE_FIXED)
 static gint dock_width(Tasks *tasks) {
-    gint width = (gint)tasks->items->len * 58 + 16;
+    /* Compact fixed slots keep the original dock legible without the wide
+     * blank shelf common to taskbar-shaped imitations. */
+    gint width = (gint)tasks->items->len * 52 + 14;
     GdkDisplay *display = gdk_display_get_default();
     GdkMonitor *monitor = gdk_display_get_primary_monitor(display);
     if (gtk_widget_get_realized(tasks->fixed)) {
@@ -84,6 +86,7 @@ static gboolean animations(void) {
 static void item_free(gpointer pointer) {
     Item *item = pointer;
     if (item->menu) gtk_widget_destroy(item->menu);
+    if (item->drawer) gtk_widget_destroy(item->drawer);
     g_clear_object(&item->app);
     g_clear_object(&item->icon);
     g_ptr_array_unref(item->windows);
@@ -93,7 +96,7 @@ static void item_free(gpointer pointer) {
 static gboolean draw_icon(GtkWidget *widget, cairo_t *cr, gpointer pointer) {
     Item *item = pointer;
     gint width = gtk_widget_get_allocated_width(widget), height = gtk_widget_get_allocated_height(widget);
-    double base = MIN(item->owner->mac ? 40.0 : 30.0, width - 8.0);
+    double base = MIN(item->owner->mac ? 36.0 : 30.0, width - 8.0);
     double pixels = MIN(height - 12.0, base * item->scale);
     gboolean pressed = (gtk_widget_get_state_flags(item->button) & GTK_STATE_FLAG_ACTIVE) != 0;
     double lift = item->owner->mac ? 3 : (item->scale > 1 ? 2 * (item->scale - 1) / .06 : 0);
@@ -144,7 +147,7 @@ static void retarget(Item *item) {
     if (tasks->disposing || gtk_widget_in_destruction(item->button)) return;
     gboolean pressed = (gtk_widget_get_state_flags(item->button) & GTK_STATE_FLAG_ACTIVE) != 0;
     item->from = item->scale;
-    item->target = !animations() ? 1 : pressed ? .90 : item->hover ? (tasks->mac ? 1.24 : 1.06) : 1;
+    item->target = !animations() ? 1 : pressed ? .90 : item->hover ? (tasks->mac ? 1.18 : 1.06) : 1;
     item->began = g_get_monotonic_time();
     if (fabs(item->target - item->scale) < .001) { gtk_widget_queue_draw(item->area); return; }
     if (!tasks->animation) tasks->animation = g_timeout_add(16, animate, tasks);
@@ -182,6 +185,45 @@ static void launch(Item *item) {
     if (error) { g_warning("OğuzDows görev başlatma: %s", error->message); g_error_free(error); }
 }
 
+static void drawer_destroyed(GtkWidget *widget, gpointer pointer) {
+    Item *item = pointer;
+    if (item->drawer == widget) item->drawer = NULL;
+}
+static void drawer_open(GtkButton *button, gpointer pointer) {
+    (void)button; Item *item = pointer; launch(item);
+    if (item->drawer) gtk_widget_hide(item->drawer);
+}
+static GtkWidget *drawer_label(const gchar *text, const gchar *style) {
+    gchar *safe = g_utf8_make_valid(text ? text : "", -1);
+    GtkWidget *label = gtk_label_new(safe); g_free(safe);
+    gtk_label_set_xalign(GTK_LABEL(label), 0); gtk_label_set_ellipsize(GTK_LABEL(label), PANGO_ELLIPSIZE_END);
+    gtk_label_set_max_width_chars(GTK_LABEL(label), 28);
+    if (style) gtk_style_context_add_class(gtk_widget_get_style_context(label), style);
+    return label;
+}
+static void downloads_drawer(Item *item) {
+    if (item->drawer) { gtk_widget_destroy(item->drawer); return; }
+    GtkWidget *drawer = gtk_popover_new(item->button); item->drawer = drawer;
+    gtk_popover_set_position(GTK_POPOVER(drawer), GTK_POS_TOP);
+    gtk_style_context_add_class(gtk_widget_get_style_context(drawer), "oguzdows-download-drawer");
+    GtkWidget *body = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6); gtk_container_set_border_width(GTK_CONTAINER(body), 10);
+    gtk_box_pack_start(GTK_BOX(body), drawer_label("İndirilenler çekmecesi", "drawer-title"), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(body), drawer_label("Dosyalar yalnız bu tıklamada listelenir.", "drawer-note"), FALSE, FALSE, 0);
+    gchar *directory = g_filename_from_uri(item->uri, NULL, NULL);
+    GDir *folder = directory ? g_dir_open(directory, 0, NULL) : NULL; guint shown = 0;
+    const gchar *name;
+    while (folder && shown < 5 && (name = g_dir_read_name(folder))) {
+        if (!strcmp(name, ".") || !strcmp(name, "..")) continue;
+        GtkWidget *entry = drawer_label(name, "drawer-entry"); gtk_box_pack_start(GTK_BOX(body), entry, FALSE, FALSE, 0); shown++;
+    }
+    if (folder) g_dir_close(folder); g_free(directory);
+    if (!shown) gtk_box_pack_start(GTK_BOX(body), drawer_label("Bu klasörde gösterilecek öğe yok.", "drawer-note"), FALSE, FALSE, 0);
+    GtkWidget *open = gtk_button_new_with_label("İndirilenler klasörünü aç");
+    gtk_widget_set_tooltip_text(open, "İndirilenler klasörünü Dosyalar ile aç");
+    gtk_box_pack_start(GTK_BOX(body), open, FALSE, FALSE, 3); g_signal_connect(open, "clicked", G_CALLBACK(drawer_open), item);
+    gtk_container_add(GTK_CONTAINER(drawer), body); g_signal_connect(drawer, "destroy", G_CALLBACK(drawer_destroyed), item);
+    gtk_widget_show_all(drawer);
+}
 static void activate_window(GtkMenuItem *menu, gpointer pointer) {
     (void)menu;
     WnckWindow *window = pointer;
@@ -219,7 +261,10 @@ static void clicked(GtkButton *button, gpointer pointer) {
     (void)button;
     Item *item = pointer;
     if (item->windows->len > 1) { popup(item, NULL); return; }
-    if (!item->windows->len) { launch(item); return; }
+    if (!item->windows->len) {
+        if (!g_strcmp0(item->id, "oguzdows-downloads")) downloads_drawer(item); else launch(item);
+        return;
+    }
     WnckWindow *window = g_ptr_array_index(item->windows, 0);
     if (wnck_window_is_active(window) && !wnck_window_is_minimized(window)) wnck_window_minimize(window);
     else activate_window(NULL, window);
@@ -321,7 +366,9 @@ static gboolean rebuild(gpointer pointer) {
     if (!lstat(path, &details) && S_ISREG(details.st_mode) && details.st_uid == getuid() && details.st_size < 65536)
         g_key_file_load_from_file(pins, path, G_KEY_FILE_NONE, NULL);
     g_free(path);
-    const gchar *defaults[] = {"oguzdows-browser.desktop", "oguzdows-files.desktop", "oguzdows-store.desktop", "oguzdows-terminal.desktop", NULL};
+    /* Rıfkı is the original OğuzDows dock identity; third-party browser and
+     * file-manager icons stay their real applications, never surrogate logos. */
+    const gchar *defaults[] = {"oguzdows-rifki.desktop", "oguzdows-browser.desktop", "oguzdows-files.desktop", "oguzdows-store.desktop", "oguzdows-terminal.desktop", NULL};
     GPtrArray *ids = g_ptr_array_new_with_free_func(g_free);
     for (guint i = 0; defaults[i]; i++)
         if (!g_key_file_has_key(pins, "Pins", defaults[i], NULL) || g_key_file_get_boolean(pins, "Pins", defaults[i], NULL))
