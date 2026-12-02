@@ -190,21 +190,22 @@ static void publish_controls(GtkWidget *widget, gpointer pointer) {
     unsigned long bounds[12] = {0}, tab_bounds[16] = {0};
     gint root_x = 0, root_y = 0; gdk_window_get_origin(native, &root_x, &root_y);
     for (guint i = 0; i < G_N_ELEMENTS(buttons); i++) {
-        /* Children without their own GdkWindow are allocated directly in the
-         * popup's GdkWindow coordinate space; adding ancestor allocations
-         * would count its GTK box offsets more than once. */
-        GtkAllocation allocation = {0};
-        gtk_widget_get_allocation(buttons[i], &allocation);
-        bounds[i * 4] = (unsigned long)MAX(0, root_x + allocation.x);
-        bounds[i * 4 + 1] = (unsigned long)MAX(0, root_y + allocation.y);
+        /* Stack pages are nested below the popup. Translate from the actual
+         * child, not an allocation local to its immediate parent, before a
+         * root-space XTEST hit is published. */
+        gint x = 0, y = 0;
+        if (!gtk_widget_translate_coordinates(buttons[i], desktop->popover, 0, 0, &x, &y)) continue;
+        bounds[i * 4] = (unsigned long)MAX(0, root_x + x);
+        bounds[i * 4 + 1] = (unsigned long)MAX(0, root_y + y);
         bounds[i * 4 + 2] = gtk_widget_get_allocated_width(buttons[i]); bounds[i * 4 + 3] = gtk_widget_get_allocated_height(buttons[i]);
     }
     GList *tabs = desktop->tabs ? gtk_container_get_children(GTK_CONTAINER(desktop->tabs)) : NULL;
     guint index = 0;
     for (GList *node = tabs; node && index < 4; node = node->next, index++) {
-        GtkWidget *tab = node->data; GtkAllocation allocation = {0}; gtk_widget_get_allocation(tab, &allocation);
-        tab_bounds[index * 4] = (unsigned long)MAX(0, root_x + allocation.x);
-        tab_bounds[index * 4 + 1] = (unsigned long)MAX(0, root_y + allocation.y);
+        GtkWidget *tab = node->data; gint x = 0, y = 0;
+        if (!gtk_widget_translate_coordinates(tab, desktop->popover, 0, 0, &x, &y)) continue;
+        tab_bounds[index * 4] = (unsigned long)MAX(0, root_x + x);
+        tab_bounds[index * 4 + 1] = (unsigned long)MAX(0, root_y + y);
         tab_bounds[index * 4 + 2] = gtk_widget_get_allocated_width(tab); tab_bounds[index * 4 + 3] = gtk_widget_get_allocated_height(tab);
     }
     g_list_free(tabs);
