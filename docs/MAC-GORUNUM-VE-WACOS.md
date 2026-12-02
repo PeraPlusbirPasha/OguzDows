@@ -40,10 +40,19 @@ paketlemek için ayrıca yazılı izin ve gerçek bir Linux portu gerekir.
 | Dosya yöneticisi | Gerçek Thunar’ın birleşik araç çubuğu/yan bölümü temalanır; dosya listesi ve yazı alanları opak kalır. Finder klonu veya yeni dosya sistemi katmanı yoktur. |
 | Pencere düğmeleri | Mevcut sol trafik ışıkları ve gerçek Xfwm/GTK pencere davranışı korunur. Uygulamaların sürecine kod enjekte edilmez. |
 
-| Müzik adası | İsteğe bağlı, gerçek ekran ortasında kapsül. MPRIS parça/sanatçı/durum değişiklikleri ve Önceki/Oynat-Duraklat/Sonraki eylemleri; oynatıcı yetkileri desteklemiyorsa düğmeler devre dışıdır. Oynatıcı zorla açılmaz. |
+| Müzik adası | İsteğe bağlı, gerçek ekran ortasında kapsül. Kapsülde CPU sürekli gösterilmez; tıklayınca **Oynatıcı / Sistem / Odak / Paylaş** sekmeleri açılır. Sistem sekmesinde yerel CPU ve Caps Lock, Odak sekmesinde altı süre, Paylaş sekmesinde OğuzKöprü özeti yer alır. MPRIS parça/sanatçı/durum değişiklikleri ve Önceki/Oynat-Duraklat/Sonraki eylemleri gerçek oynatıcı yetkilerine bağlıdır; oynatıcı zorla açılmaz. Kapat düğmesi, Esc veya dışarı tıklama adayı kapatır. |
 | Ses dalgası | Ayrıca açık onay ister. Varsayılan **çıkışın monitöründen** ölçülen RMS zarfı; sistemde çalan seslerin karışımıdır, tek parça spektrumu değildir. Mikrofon, rastgele/sinüs çubuklar, disk kaydı veya ağ yoktur. Çıkış yoksa düz çizgi; duraklatmada örnekleme kapanır. |
 | Sağ kartlar | Bugünün gerçek yerel tarihi, takvim ve İstanbul/Londra/Tokyo saatleri. Saat dilimi veritabanı kullanılır; konum izni veya ağ gerekmez. Masaüstü katmanında, uygulamaların altında. Hava durumu, gün doğumu ve kişisel etkinlik uydurulmaz. |
 | Küçült / geri getir | Açık onay + Mac + Aero + Picom 12+ + gerçek hızlandırılmış GLX + kaynak bütçesi: pencere alt-orta Dock yönüne daralarak çekilir, geri açılış tersidir. Aç/kapat ve deneysel Snap ayrı tetikleyicidir. |
+
+Odak sayacı bittiğinde ada altı saniye görünür bir “Süre bitti” uyarısı verir ve
+bir kez yerel sistem zili çalar; döngüsel alarm veya arka plan sesi yoktur. Caps
+Lock değiştiğinde Sistem sekmesinde kısa, hareket tercihlerine uyan bir bildirim
+belirir: açılış yeşil, kapanış gri. PrintScreen yalnız yerel yakalama iletişim
+kutusunu **açtığı** anda ada bildirim verir; kaydetme/kopyalama işlemi kullanıcı
+ile `xfce4-screenshooter` iletişim kutusunda kalır, iptal edilen işlem başarı
+olarak sunulmaz. Üst şeritte ham `welcome.py` / `firefox-esr` sınıf adları yerine
+OğuzDows Rehber ve Firefox gibi insan odaklı adlar gösterilir.
 
 **Apple’ın mesh/Genie efekti, evrensel global uygulama menüsü, Siri, Stage Manager,
 Apple simgeleri veya canlı kırılma/kromatik ayrışma shader’ı eklendiği iddia edilmez.**

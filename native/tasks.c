@@ -328,6 +328,9 @@ static gchar *window_id(WnckWindow *window) {
     else if (strstr(lower, "oguzdows") && strstr(lower, "monitor")) known = "oguzdows-monitor.desktop";
     else if (strstr(lower, "oguzdows") && strstr(lower, "hub")) known = "oguzdows-hub.desktop";
     else if (strstr(lower, "oguzdows") && strstr(lower, "desktop")) known = "oguzdows-desktop.desktop";
+    else if (strstr(lower, "welcome.py") || strstr(lower, "welcome_start.py") || strstr(lower, "org.oguzdows.rehber")) known = "oguzdows-welcome.desktop";
+    else if (strstr(lower, "bridge.py") || strstr(lower, "org.oguzdows.bridge")) known = "oguzdows-bridge.desktop";
+    else if (strstr(lower, "workbench.py") || strstr(lower, "org.oguzdows.workbench")) known = "oguzdows-workbench.desktop";
     if (known) { g_free(lower); return g_strdup(known); }
     return lower;
 }

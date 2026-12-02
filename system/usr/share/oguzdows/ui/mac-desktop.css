@@ -16,12 +16,21 @@ window#oguzdows-desktop-cards { background: transparent; border: 0; box-shadow: 
 window#oguzdows-music-popover { background: #f4f7fb; color: #142b3e; border-radius: 18px; }
 #oguzdows-music-popover button { padding: 9px; border-radius: 24px; }
 #oguzdows-music-popover button:disabled { color: #9faeb8; background: #33404a; }
+#oguzdows-music-popover button.island-close { min-height: 25px; padding: 4px 9px; border-radius: 11px; }
+#oguzdows-music-popover .island-tabs { margin: 0 0 3px; }
+#oguzdows-music-popover .island-tabs button { min-height: 26px; padding: 4px 8px; border-radius: 9px; font-size: 10px; }
+#oguzdows-music-popover .island-tabs button:checked { color: #fff; background: #247582; }
 #oguzdows-music-popover .island-track { font-size: 15px; font-weight: 700; }
 #oguzdows-music-popover .island-section { color: #346879; font-size: 10px; font-weight: 800; letter-spacing: 1px; }
 #oguzdows-music-popover .island-signals { padding: 7px 9px; border-radius: 11px; background: #e4edf3; }
 #oguzdows-music-popover .island-signal { font-size: 11px; font-weight: 700; color: #31546b; transition: 140ms ease-out; }
 #oguzdows-music-popover .island-signal.caps-on { color: #147f50; }
-#oguzdows-music-popover .island-shot { color: #137b59; font-size: 11px; font-weight: 700; padding: 7px 9px; border-radius: 10px; background: #d8f4e8; }
+#oguzdows-music-popover .caps-notice, #oguzdows-music-popover .timer-alert,
+#oguzdows-music-popover .island-shot { font-size: 11px; font-weight: 700; padding: 7px 9px; border-radius: 10px; }
+#oguzdows-music-popover .caps-notice.caps-notice-on { color: #0d6d43; background: #d8f4e8; }
+#oguzdows-music-popover .caps-notice.caps-notice-off { color: #52616d; background: #e3e8ed; }
+#oguzdows-music-popover .timer-alert { color: #fff; background: #a64235; }
+#oguzdows-music-popover .island-shot { color: #137b59; background: #d8f4e8; }
 #oguzdows-music-popover button.island-timer { min-width: 76px; min-height: 45px; padding: 5px 8px; border-radius: 11px; background: #e8eef4; color: #234057; }
 #oguzdows-music-popover button.island-timer:hover { background: #d7f0e8; }
 #oguzdows-music-popover button.island-timer.timer-running { color: #fff; background: #167a62; }
@@ -52,6 +61,10 @@ window#oguzdows-music-popover.oguzdows-dark { background: #172735; color: #f0f6f
 #oguzdows-music-popover.oguzdows-dark .island-bridge { background: #233b4d; }
 #oguzdows-music-popover.oguzdows-dark .island-signal { color: #d0e1ee; }
 #oguzdows-music-popover.oguzdows-dark .island-signal.caps-on { color: #73dca8; }
+#oguzdows-music-popover.oguzdows-dark .island-tabs button:checked { background: #219174; }
+#oguzdows-music-popover.oguzdows-dark .caps-notice.caps-notice-on { color: #d5f6e4; background: #175943; }
+#oguzdows-music-popover.oguzdows-dark .caps-notice.caps-notice-off { color: #d6e0e8; background: #3a4c5b; }
+#oguzdows-music-popover.oguzdows-dark .timer-alert { color: #fff; background: #a94e43; }
 #oguzdows-music-popover.oguzdows-dark .island-shot { color: #d5f6e4; background: #175943; }
 #oguzdows-music-popover.oguzdows-dark button.island-timer { background: #294456; color: #e9f4fb; }
 #oguzdows-music-popover.oguzdows-dark button.island-timer:hover { background: #285b5b; }

@@ -11,6 +11,7 @@
 #include "mac-audio.h"
 #include <json-glib/json-glib.h>
 #include <gdk/gdkx.h>
+#include <gdk/gdkkeysyms.h>
 #include <libwnck/libwnck.h>
 #include <glib-unix.h>
 #include <X11/Xatom.h>
@@ -29,17 +30,18 @@
 #endif
 typedef struct {
     GtkApplication *app;
-    GtkWidget *island, *button, *title, *wave, *popover, *track, *artist, *previous, *toggle, *next, *sample_status;
-    GtkWidget *island_mode, *cpu, *caps, *bridge, *shot, *shot_revealer, *timer_labels[6], *timer_buttons[6];
+    GtkWidget *island, *button, *title, *wave, *popover, *tabs, *stack, *track, *artist, *previous, *toggle, *next, *sample_status;
+    GtkWidget *island_mode, *cpu, *caps, *bridge, *shot, *shot_revealer, *timer_alert, *timer_revealer;
+    GtkWidget *caps_notice, *caps_revealer, *timer_labels[6], *timer_buttons[6];
     GtkWidget *cards, *date, *day, *calendar, *clocks[3];
     OgMedia *media; OgAudio *audio;
     WnckHandle *handle; WnckScreen *screen; WnckWindow *active;
     GPtrArray *monitors, *panels;
     guint reload, clock_timer, status_timer, layout_idle, deferred;
     guint timer_active;
-    gint64 timer_ends[6], screenshot_notice_until, screenshot_stamp;
+    gint64 timer_ends[6], screenshot_notice_until, timer_notice_until, caps_notice_until, screenshot_stamp;
     guint64 cpu_total, cpu_idle;
-    gboolean caps_on;
+    gboolean caps_on, caps_known;
     gboolean closing, started, island_option, waveform_option, cards_option, motion, visible;
 } Desktop;
 static const gchar *zones[] = {"Europe/Istanbul", "Europe/London", "Asia/Tokyo"};
@@ -166,28 +168,52 @@ static GtkWidget *media_button(Desktop *desktop, const gchar *icon, const gchar 
     g_object_set_data_full(G_OBJECT(button), "mpris-method", g_strdup(method), g_free);
     g_signal_connect(button, "clicked", G_CALLBACK(control), desktop); return button;
 }
+static void publish_active_tab(Desktop *desktop) {
+    if (desktop->closing || !desktop->island || !desktop->stack) return;
+    GdkWindow *window = gtk_widget_get_window(desktop->island);
+    const gchar *name = gtk_stack_get_visible_child_name(GTK_STACK(desktop->stack));
+    if (!window || !GDK_IS_X11_WINDOW(window) || !name) return;
+    Display *display = gdk_x11_display_get_xdisplay(gdk_window_get_display(window));
+    XChangeProperty(display, GDK_WINDOW_XID(window), XInternAtom(display, "_OGUZDOWS_ISLAND_ACTIVE_TAB", False),
+        XInternAtom(display, "UTF8_STRING", False), 8, PropModeReplace, (const unsigned char *)name, (gint)strlen(name));
+}
+static void active_tab_changed(GObject *object, GParamSpec *spec, gpointer pointer) {
+    (void)object; (void)spec; publish_active_tab(pointer);
+}
 static void publish_controls(GtkWidget *widget, gpointer pointer) {
     (void)widget; Desktop *desktop = pointer;
     if (desktop->closing || !desktop->island) return;
     GdkWindow *window = gtk_widget_get_window(desktop->island);
-    if (!window || !GDK_IS_X11_WINDOW(window)) return;
+    GdkWindow *native = desktop->popover ? gtk_widget_get_window(desktop->popover) : NULL;
+    if (!window || !native || !GDK_IS_X11_WINDOW(window)) return;
     GtkWidget *buttons[] = {desktop->previous, desktop->toggle, desktop->next};
-    unsigned long bounds[12] = {0};
+    unsigned long bounds[12] = {0}, tab_bounds[16] = {0};
+    gint root_x = 0, root_y = 0; gdk_window_get_origin(native, &root_x, &root_y);
     for (guint i = 0; i < G_N_ELEMENTS(buttons); i++) {
         /* Children without their own GdkWindow are allocated directly in the
          * popup's GdkWindow coordinate space; adding ancestor allocations
          * would count its GTK box offsets more than once. */
-        GdkWindow *native = desktop->popover ? gtk_widget_get_window(desktop->popover) : NULL;
-        GtkAllocation allocation = {0}; gint root_x = 0, root_y = 0;
-        if (!native) continue;
-        gtk_widget_get_allocation(buttons[i], &allocation); gdk_window_get_origin(native, &root_x, &root_y);
+        GtkAllocation allocation = {0};
+        gtk_widget_get_allocation(buttons[i], &allocation);
         bounds[i * 4] = (unsigned long)MAX(0, root_x + allocation.x);
         bounds[i * 4 + 1] = (unsigned long)MAX(0, root_y + allocation.y);
         bounds[i * 4 + 2] = gtk_widget_get_allocated_width(buttons[i]); bounds[i * 4 + 3] = gtk_widget_get_allocated_height(buttons[i]);
     }
+    GList *tabs = desktop->tabs ? gtk_container_get_children(GTK_CONTAINER(desktop->tabs)) : NULL;
+    guint index = 0;
+    for (GList *node = tabs; node && index < 4; node = node->next, index++) {
+        GtkWidget *tab = node->data; GtkAllocation allocation = {0}; gtk_widget_get_allocation(tab, &allocation);
+        tab_bounds[index * 4] = (unsigned long)MAX(0, root_x + allocation.x);
+        tab_bounds[index * 4 + 1] = (unsigned long)MAX(0, root_y + allocation.y);
+        tab_bounds[index * 4 + 2] = gtk_widget_get_allocated_width(tab); tab_bounds[index * 4 + 3] = gtk_widget_get_allocated_height(tab);
+    }
+    g_list_free(tabs);
     Display *display = gdk_x11_display_get_xdisplay(gdk_window_get_display(window));
     XChangeProperty(display, GDK_WINDOW_XID(window), XInternAtom(display, "_OGUZDOWS_ISLAND_CONTROL_BOUNDS", False),
         XA_CARDINAL, 32, PropModeReplace, (unsigned char *)bounds, 12);
+    XChangeProperty(display, GDK_WINDOW_XID(window), XInternAtom(display, "_OGUZDOWS_ISLAND_TAB_BOUNDS", False),
+        XA_CARDINAL, 32, PropModeReplace, (unsigned char *)tab_bounds, 16);
+    publish_active_tab(desktop);
 }
 static gboolean publish_controls_later(gpointer pointer) {
     Desktop *desktop = pointer;
@@ -208,8 +234,11 @@ static void controls_allocated(GtkWidget *widget, GtkAllocation *allocation, gpo
 static void controls_unmapped(GtkWidget *widget, gpointer pointer) {
     (void)widget; Desktop *desktop = pointer;
     GdkWindow *window = desktop->island ? gtk_widget_get_window(desktop->island) : NULL;
-    if (window && !gdk_window_is_destroyed(window))
+    if (window && !gdk_window_is_destroyed(window)) {
         gdk_property_delete(window, gdk_atom_intern_static_string("_OGUZDOWS_ISLAND_CONTROL_BOUNDS"));
+        gdk_property_delete(window, gdk_atom_intern_static_string("_OGUZDOWS_ISLAND_TAB_BOUNDS"));
+        gdk_property_delete(window, gdk_atom_intern_static_string("_OGUZDOWS_ISLAND_ACTIVE_TAB"));
+    }
 }
 static void position_popover(Desktop *desktop) {
     if (!desktop->island || !desktop->popover) return;
@@ -223,6 +252,17 @@ static void position_popover(Desktop *desktop) {
     gtk_window_resize(GTK_WINDOW(desktop->popover), width, height);
     gtk_window_move(GTK_WINDOW(desktop->popover), root_x + (island.width - width) / 2, root_y + island.height + 4);
 }
+static void hide_popover(GtkWidget *widget, gpointer pointer) {
+    (void)widget; Desktop *desktop = pointer;
+    if (desktop->popover) gtk_widget_hide(desktop->popover);
+}
+static gboolean popover_key(GtkWidget *widget, GdkEventKey *event, gpointer pointer) {
+    if (event->keyval == GDK_KEY_Escape) { hide_popover(widget, pointer); return TRUE; }
+    return FALSE;
+}
+static gboolean popover_focus_out(GtkWidget *widget, GdkEventFocus *event, gpointer pointer) {
+    (void)event; hide_popover(widget, pointer); return FALSE;
+}
 static void toggle_popover(GtkButton *button, gpointer pointer) {
     (void)button; Desktop *desktop = pointer;
     if (gtk_widget_get_visible(desktop->popover)) gtk_widget_hide(desktop->popover);
@@ -231,6 +271,7 @@ static void toggle_popover(GtkButton *button, gpointer pointer) {
          * 24px surface. Use a dedicated GTK popup surface so its visible media
          * controls also receive their real X pointer events. */
         position_popover(desktop); gtk_widget_show_all(desktop->popover);
+        gtk_window_present(GTK_WINDOW(desktop->popover));
     }
 }
 static void media_changed(gpointer pointer) {
@@ -320,9 +361,15 @@ static void timer_clicked(GtkButton *button, gpointer pointer) {
     static const guint seconds[] = {60, 5 * 60, 10 * 60, 25 * 60, 45 * 60, 60 * 60};
     if (!slot || slot > G_N_ELEMENTS(seconds)) return;
     guint index = slot - 1; gint64 now = g_get_monotonic_time();
-    if (desktop->timer_active == slot && desktop->timer_ends[index] > now) {
-        desktop->timer_ends[index] = 0; desktop->timer_active = 0;
-    } else { desktop->timer_ends[index] = now + (gint64)seconds[index] * G_USEC_PER_SEC; desktop->timer_active = slot; }
+    gboolean cancel = desktop->timer_active == slot && desktop->timer_ends[index] > now;
+    /* This is one deliberate focus timer, not six hidden concurrent alarms.
+     * Selecting another duration replaces the prior countdown predictably. */
+    memset(desktop->timer_ends, 0, sizeof(desktop->timer_ends));
+    desktop->timer_active = 0; desktop->timer_notice_until = 0;
+    if (!cancel) {
+        desktop->timer_ends[index] = now + (gint64)seconds[index] * G_USEC_PER_SEC;
+        desktop->timer_active = slot;
+    }
 }
 static void screenshot_notice(Desktop *desktop, gint64 now) {
     gchar *path = g_build_filename(g_get_user_state_dir(), "oguzdows/screenshot-launch.json", NULL);
@@ -341,15 +388,38 @@ static gboolean update_status(gpointer pointer) {
     if (desktop->closing || !desktop->island_option || !desktop->island_mode) return G_SOURCE_REMOVE;
     gint64 now = g_get_monotonic_time(); guint cpu = cpu_percent(desktop);
     gchar *cpu_text = g_strdup_printf("CPU · %u%%", cpu); gtk_label_set_text(GTK_LABEL(desktop->cpu), cpu_text); g_free(cpu_text);
-    desktop->caps_on = caps_lock(desktop); gtk_label_set_text(GTK_LABEL(desktop->caps), desktop->caps_on ? "Caps Lock · açık" : "Caps Lock · kapalı");
+
+    gboolean caps_now = caps_lock(desktop);
+    if (desktop->caps_known && caps_now != desktop->caps_on) {
+        desktop->caps_notice_until = now + 3 * G_USEC_PER_SEC;
+        gtk_label_set_text(GTK_LABEL(desktop->caps_notice), caps_now ? "Caps Lock açıldı" : "Caps Lock kapandı");
+    }
+    desktop->caps_on = caps_now; desktop->caps_known = TRUE;
+    gtk_label_set_text(GTK_LABEL(desktop->caps), desktop->caps_on ? "Caps Lock · açık" : "Caps Lock · kapalı");
     GtkStyleContext *caps = gtk_widget_get_style_context(desktop->caps);
-    if (desktop->caps_on) gtk_style_context_add_class(caps, "caps-on"); else gtk_style_context_remove_class(caps, "caps-on");
+    GtkStyleContext *caps_notice = gtk_widget_get_style_context(desktop->caps_notice);
+    gtk_style_context_remove_class(caps_notice, "caps-notice-on");
+    gtk_style_context_remove_class(caps_notice, "caps-notice-off");
+    if (desktop->caps_on) {
+        gtk_style_context_add_class(caps, "caps-on");
+        gtk_style_context_add_class(caps_notice, "caps-notice-on");
+    } else {
+        gtk_style_context_remove_class(caps, "caps-on");
+        gtk_style_context_add_class(caps_notice, "caps-notice-off");
+    }
+
     bridge_summary(desktop); screenshot_notice(desktop, now);
     guint remaining = 0;
     if (desktop->timer_active) {
         guint index = desktop->timer_active - 1;
-        if (desktop->timer_ends[index] <= now) { desktop->timer_active = 0; desktop->timer_ends[index] = 0; }
-        else remaining = (guint)((desktop->timer_ends[index] - now + G_USEC_PER_SEC - 1) / G_USEC_PER_SEC);
+        if (desktop->timer_ends[index] <= now) {
+            desktop->timer_active = 0; desktop->timer_ends[index] = 0;
+            desktop->timer_notice_until = now + 6 * G_USEC_PER_SEC;
+            gtk_label_set_text(GTK_LABEL(desktop->timer_alert), "Süre bitti · odak zamanlayıcısı tamamlandı");
+            /* A short system bell is bounded to this one explicit timer event;
+             * it is not a recorder, a looping alarm, or a background worker. */
+            gdk_display_beep(gdk_display_get_default());
+        } else remaining = (guint)((desktop->timer_ends[index] - now + G_USEC_PER_SEC - 1) / G_USEC_PER_SEC);
     }
     for (guint i = 0; i < G_N_ELEMENTS(desktop->timer_labels); i++) {
         guint left = desktop->timer_ends[i] > now ? (guint)((desktop->timer_ends[i] - now + G_USEC_PER_SEC - 1) / G_USEC_PER_SEC) : 0;
@@ -358,18 +428,27 @@ static gboolean update_status(gpointer pointer) {
         GtkStyleContext *context = gtk_widget_get_style_context(desktop->timer_buttons[i]);
         if (desktop->timer_active == i + 1 && left) gtk_style_context_add_class(context, "timer-running"); else gtk_style_context_remove_class(context, "timer-running");
     }
+
     guint animation = desktop->motion && og_ui_motion_enabled() ? 260 : 0;
     gtk_revealer_set_transition_duration(GTK_REVEALER(desktop->shot_revealer), animation);
+    gtk_revealer_set_transition_duration(GTK_REVEALER(desktop->timer_revealer), animation);
+    gtk_revealer_set_transition_duration(GTK_REVEALER(desktop->caps_revealer), animation);
+    gtk_revealer_set_reveal_child(GTK_REVEALER(desktop->shot_revealer), desktop->screenshot_notice_until > now);
+    gtk_revealer_set_reveal_child(GTK_REVEALER(desktop->timer_revealer), desktop->timer_notice_until > now);
+    gtk_revealer_set_reveal_child(GTK_REVEALER(desktop->caps_revealer), desktop->caps_notice_until > now);
+    /* The compact capsule deliberately never exposes CPU. CPU remains useful,
+     * but is opt-in inside the Sistem tab when the user opens the island. */
     if (desktop->screenshot_notice_until > now) {
-        gtk_label_set_text(GTK_LABEL(desktop->island_mode), "Ekran yakalama açıldı");
-        gtk_revealer_set_reveal_child(GTK_REVEALER(desktop->shot_revealer), TRUE);
+        gtk_label_set_text(GTK_LABEL(desktop->island_mode), "Ekran aracı açıldı");
+    } else if (desktop->timer_notice_until > now) {
+        gtk_label_set_text(GTK_LABEL(desktop->island_mode), "Süre bitti · uyarı");
+    } else if (desktop->caps_notice_until > now) {
+        gtk_label_set_text(GTK_LABEL(desktop->island_mode), desktop->caps_on ? "Caps Lock açıldı" : "Caps Lock kapandı");
     } else if (remaining) {
-        gchar *text = g_strdup_printf("Sayaç · %u:%02u", remaining / 60, remaining % 60);
+        gchar *text = g_strdup_printf("Odak · %u:%02u", remaining / 60, remaining % 60);
         gtk_label_set_text(GTK_LABEL(desktop->island_mode), text); g_free(text);
-        gtk_revealer_set_reveal_child(GTK_REVEALER(desktop->shot_revealer), FALSE);
     } else {
-        gchar *text = g_strdup_printf("CPU %u%%", cpu); gtk_label_set_text(GTK_LABEL(desktop->island_mode), text); g_free(text);
-        gtk_revealer_set_reveal_child(GTK_REVEALER(desktop->shot_revealer), FALSE);
+        gtk_label_set_text(GTK_LABEL(desktop->island_mode), "Denetimler");
     }
     return G_SOURCE_CONTINUE;
 }
@@ -426,7 +505,7 @@ static void make_windows(Desktop *desktop) {
     desktop->button = gtk_button_new(); GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     GtkWidget *icon = gtk_image_new_from_icon_name("audio-x-generic-symbolic", GTK_ICON_SIZE_MENU);
     desktop->title = label("OğuzDows", NULL); gtk_label_set_ellipsize(GTK_LABEL(desktop->title), PANGO_ELLIPSIZE_END);
-    desktop->island_mode = label("CPU", "island-mode"); gtk_label_set_ellipsize(GTK_LABEL(desktop->island_mode), PANGO_ELLIPSIZE_END);
+    desktop->island_mode = label("Denetimler", "island-mode"); gtk_label_set_ellipsize(GTK_LABEL(desktop->island_mode), PANGO_ELLIPSIZE_END);
     desktop->wave = gtk_drawing_area_new(); gtk_widget_set_size_request(desktop->wave, 40, 18);
     gtk_box_pack_start(GTK_BOX(row), icon, FALSE, FALSE, 0); gtk_box_pack_start(GTK_BOX(row), desktop->title, TRUE, TRUE, 0);
     gtk_box_pack_end(GTK_BOX(row), desktop->wave, FALSE, FALSE, 0); gtk_box_pack_end(GTK_BOX(row), desktop->island_mode, FALSE, FALSE, 0);
@@ -438,34 +517,71 @@ static void make_windows(Desktop *desktop) {
     gtk_window_set_type_hint(GTK_WINDOW(desktop->popover), GDK_WINDOW_TYPE_HINT_POPUP_MENU);
     gtk_window_set_transient_for(GTK_WINDOW(desktop->popover), GTK_WINDOW(desktop->island));
     gtk_window_set_keep_above(GTK_WINDOW(desktop->popover), TRUE);
+    /* The capsule stays compact. Opening it exposes independent local pages,
+     * so CPU is useful without being permanently imposed on the desktop. */
+    gtk_window_set_accept_focus(GTK_WINDOW(desktop->popover), TRUE);
+    gtk_window_set_focus_on_map(GTK_WINDOW(desktop->popover), TRUE);
     GtkWidget *body = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8); gtk_container_set_border_width(GTK_CONTAINER(body), 16);
+    GtkWidget *header = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    gtk_box_pack_start(GTK_BOX(header), label("OĞUZDOWS ADA", "island-section"), TRUE, TRUE, 0);
+    GtkWidget *close = gtk_button_new_with_label("Kapat");
+    gtk_style_context_add_class(gtk_widget_get_style_context(close), "island-close");
+    gtk_widget_set_tooltip_text(close, "Adayı kapat · Esc veya dışarı tıklama da kapatır");
+    atk_object_set_name(gtk_widget_get_accessible(close), "Adayı kapat");
+    gtk_box_pack_end(GTK_BOX(header), close, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(body), header, FALSE, FALSE, 0);
+
+    desktop->tabs = gtk_stack_switcher_new(); desktop->stack = gtk_stack_new();
+    gtk_style_context_add_class(gtk_widget_get_style_context(desktop->tabs), "island-tabs");
+    gtk_stack_switcher_set_stack(GTK_STACK_SWITCHER(desktop->tabs), GTK_STACK(desktop->stack));
+    gtk_stack_set_transition_type(GTK_STACK(desktop->stack), GTK_STACK_TRANSITION_TYPE_SLIDE_LEFT_RIGHT);
+    gtk_stack_set_transition_duration(GTK_STACK(desktop->stack), desktop->motion && og_ui_motion_enabled() ? 180 : 0);
+    gtk_box_pack_start(GTK_BOX(body), desktop->tabs, FALSE, FALSE, 0);
+
+    GtkWidget *player = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
     desktop->track = label("Müzik adası", "island-track"); desktop->artist = label("Oynatıcı bekleniyor", "card-muted");
     for (guint i = 0; i < 2; i++) {
         GtkWidget *text = i ? desktop->artist : desktop->track;
         gtk_label_set_max_width_chars(GTK_LABEL(text), 32); gtk_label_set_ellipsize(GTK_LABEL(text), PANGO_ELLIPSIZE_END);
-        gtk_box_pack_start(GTK_BOX(body), text, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(player), text, FALSE, FALSE, 0);
     }
     row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12); gtk_widget_set_halign(row, GTK_ALIGN_CENTER);
     desktop->previous = media_button(desktop, "media-skip-backward-symbolic", "Önceki parça", "Previous");
     desktop->toggle = media_button(desktop, "media-playback-start-symbolic", "Oynat", "PlayPause");
     desktop->next = media_button(desktop, "media-skip-forward-symbolic", "Sonraki parça", "Next");
     gtk_box_pack_start(GTK_BOX(row), desktop->previous, FALSE, FALSE, 0); gtk_box_pack_start(GTK_BOX(row), desktop->toggle, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(row), desktop->next, FALSE, FALSE, 0); gtk_box_pack_start(GTK_BOX(body), row, FALSE, FALSE, 4);
+    gtk_box_pack_start(GTK_BOX(row), desktop->next, FALSE, FALSE, 0); gtk_box_pack_start(GTK_BOX(player), row, FALSE, FALSE, 4);
     desktop->sample_status = label("Ses örnekleme kapalı", "card-muted");
     gtk_label_set_line_wrap(GTK_LABEL(desktop->sample_status), TRUE);
     gtk_label_set_max_width_chars(GTK_LABEL(desktop->sample_status), 36);
-    gtk_box_pack_start(GTK_BOX(body), desktop->sample_status, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(player), desktop->sample_status, FALSE, FALSE, 0);
+    gtk_stack_add_titled(GTK_STACK(desktop->stack), player, "player", "Oynatıcı");
+
+    GtkWidget *system = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    gtk_box_pack_start(GTK_BOX(system), label("SİSTEM DURUMU", "island-section"), FALSE, FALSE, 0);
     GtkWidget *signals = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     gtk_style_context_add_class(gtk_widget_get_style_context(signals), "island-signals");
     desktop->cpu = label("CPU · ölçülüyor", "island-signal"); desktop->caps = label("Caps Lock · kapalı", "island-signal");
     gtk_box_pack_start(GTK_BOX(signals), desktop->cpu, TRUE, TRUE, 0); gtk_box_pack_start(GTK_BOX(signals), desktop->caps, TRUE, TRUE, 0);
-    gtk_box_pack_start(GTK_BOX(body), signals, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(system), signals, FALSE, FALSE, 0);
+    desktop->caps_notice = label("Caps Lock durumu", "caps-notice");
+    desktop->caps_revealer = gtk_revealer_new(); gtk_revealer_set_transition_type(GTK_REVEALER(desktop->caps_revealer), GTK_REVEALER_TRANSITION_TYPE_SLIDE_DOWN);
+    gtk_revealer_set_reveal_child(GTK_REVEALER(desktop->caps_revealer), FALSE); gtk_container_add(GTK_CONTAINER(desktop->caps_revealer), desktop->caps_notice);
+    gtk_box_pack_start(GTK_BOX(system), desktop->caps_revealer, FALSE, FALSE, 0);
     desktop->shot = label("Ekran yakalama aracı açıldı · kaydetmeyi sen onaylarsın", "island-shot");
     gtk_label_set_line_wrap(GTK_LABEL(desktop->shot), TRUE);
     desktop->shot_revealer = gtk_revealer_new(); gtk_revealer_set_transition_type(GTK_REVEALER(desktop->shot_revealer), GTK_REVEALER_TRANSITION_TYPE_SLIDE_DOWN);
     gtk_revealer_set_reveal_child(GTK_REVEALER(desktop->shot_revealer), FALSE); gtk_container_add(GTK_CONTAINER(desktop->shot_revealer), desktop->shot);
-    gtk_box_pack_start(GTK_BOX(body), desktop->shot_revealer, FALSE, FALSE, 0);
-    GtkWidget *timer_title = label("ALTILI ODAK SAYACI", "island-section"); gtk_box_pack_start(GTK_BOX(body), timer_title, FALSE, FALSE, 2);
+    gtk_box_pack_start(GTK_BOX(system), desktop->shot_revealer, FALSE, FALSE, 0);
+    gtk_stack_add_titled(GTK_STACK(desktop->stack), system, "system", "Sistem");
+
+    GtkWidget *focus = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    desktop->timer_alert = label("Süre bitti · odak zamanlayıcısı tamamlandı", "timer-alert");
+    gtk_label_set_line_wrap(GTK_LABEL(desktop->timer_alert), TRUE);
+    desktop->timer_revealer = gtk_revealer_new(); gtk_revealer_set_transition_type(GTK_REVEALER(desktop->timer_revealer), GTK_REVEALER_TRANSITION_TYPE_SLIDE_DOWN);
+    gtk_revealer_set_reveal_child(GTK_REVEALER(desktop->timer_revealer), FALSE); gtk_container_add(GTK_CONTAINER(desktop->timer_revealer), desktop->timer_alert);
+    gtk_box_pack_start(GTK_BOX(focus), desktop->timer_revealer, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(focus), label("ALTILI ODAK SAYACI", "island-section"), FALSE, FALSE, 2);
     GtkWidget *timers = gtk_grid_new(); gtk_grid_set_row_spacing(GTK_GRID(timers), 6); gtk_grid_set_column_spacing(GTK_GRID(timers), 6);
     static const gchar *timer_names[] = {"1 dk", "5 dk", "10 dk", "25 dk", "45 dk", "60 dk"};
     for (guint i = 0; i < G_N_ELEMENTS(timer_names); i++) {
@@ -473,22 +589,30 @@ static void make_windows(Desktop *desktop) {
         gtk_style_context_add_class(gtk_widget_get_style_context(button), "island-timer");
         gtk_box_pack_start(GTK_BOX(inside), label(timer_names[i], "timer-name"), FALSE, FALSE, 0);
         desktop->timer_labels[i] = label("Başlat", "timer-value"); gtk_box_pack_start(GTK_BOX(inside), desktop->timer_labels[i], FALSE, FALSE, 0);
-        gtk_container_add(GTK_CONTAINER(button), inside); gtk_widget_set_tooltip_text(button, "Sayacı başlat veya iptal et");
+        gtk_container_add(GTK_CONTAINER(button), inside); gtk_widget_set_tooltip_text(button, "Tek odak sayacını başlat veya iptal et");
         atk_object_set_name(gtk_widget_get_accessible(button), timer_names[i]); g_object_set_data(G_OBJECT(button), "timer-slot", GUINT_TO_POINTER(i + 1));
         g_signal_connect(button, "clicked", G_CALLBACK(timer_clicked), desktop); desktop->timer_buttons[i] = button;
         gtk_grid_attach(GTK_GRID(timers), button, i % 3, i / 3, 1, 1);
     }
-    gtk_box_pack_start(GTK_BOX(body), timers, FALSE, FALSE, 0);
-    GtkWidget *bridge_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4); gtk_style_context_add_class(gtk_widget_get_style_context(bridge_box), "island-bridge");
-    gtk_box_pack_start(GTK_BOX(bridge_box), label("OĞUZKÖPRÜ · YEREL PAYLAŞIM", "island-section"), FALSE, FALSE, 0);
-    desktop->bridge = label("Paylaşım beklemede · yalnız yerel ağ", "card-muted"); gtk_box_pack_start(GTK_BOX(bridge_box), desktop->bridge, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(focus), timers, FALSE, FALSE, 0);
+    gtk_stack_add_titled(GTK_STACK(desktop->stack), focus, "focus", "Odak");
+
+    GtkWidget *share = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4); gtk_style_context_add_class(gtk_widget_get_style_context(share), "island-bridge");
+    gtk_box_pack_start(GTK_BOX(share), label("OĞUZKÖPRÜ · YEREL PAYLAŞIM", "island-section"), FALSE, FALSE, 0);
+    desktop->bridge = label("Paylaşım beklemede · yalnız yerel ağ", "card-muted"); gtk_box_pack_start(GTK_BOX(share), desktop->bridge, FALSE, FALSE, 0);
     GtkWidget *bridge_open = gtk_button_new_with_label("Aktarımları yönet"); gtk_widget_set_tooltip_text(bridge_open, "OğuzKöprü'yü aç");
-    gtk_box_pack_start(GTK_BOX(bridge_box), bridge_open, FALSE, FALSE, 0); g_signal_connect(bridge_open, "clicked", G_CALLBACK(launch_bridge), desktop);
-    gtk_box_pack_start(GTK_BOX(body), bridge_box, FALSE, FALSE, 2);
+    gtk_box_pack_start(GTK_BOX(share), bridge_open, FALSE, FALSE, 0); g_signal_connect(bridge_open, "clicked", G_CALLBACK(launch_bridge), desktop);
+    gtk_stack_add_titled(GTK_STACK(desktop->stack), share, "share", "Paylaş");
+
+    gtk_box_pack_start(GTK_BOX(body), desktop->stack, FALSE, FALSE, 0);
     gtk_container_add(GTK_CONTAINER(desktop->popover), body); gtk_widget_show_all(body);
+    g_signal_connect(desktop->stack, "notify::visible-child-name", G_CALLBACK(active_tab_changed), desktop);
+    g_signal_connect(close, "clicked", G_CALLBACK(hide_popover), desktop);
     g_signal_connect(desktop->popover, "destroy", G_CALLBACK(destroyed), desktop);
     g_signal_connect(desktop->popover, "map", G_CALLBACK(controls_mapped), desktop);
     g_signal_connect(desktop->popover, "unmap", G_CALLBACK(controls_unmapped), desktop);
+    g_signal_connect(desktop->popover, "key-press-event", G_CALLBACK(popover_key), desktop);
+    g_signal_connect(desktop->popover, "focus-out-event", G_CALLBACK(popover_focus_out), desktop);
     g_signal_connect_after(desktop->popover, "size-allocate", G_CALLBACK(controls_allocated), desktop);
     g_signal_connect(desktop->island, "destroy", G_CALLBACK(destroyed), desktop);
     g_signal_connect(desktop->button, "clicked", G_CALLBACK(toggle_popover), desktop);

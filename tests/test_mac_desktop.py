@@ -206,11 +206,16 @@ class NativeIslandContracts(unittest.TestCase):
         self.assertIn('gdk_window_get_origin(native, &root_x, &root_y)', desktop)
         self.assertNotIn('allocation_offset(', desktop)
         self.assertIn('g_idle_add(publish_controls_later', desktop)
+        self.assertIn('_OGUZDOWS_ISLAND_TAB_BOUNDS', desktop)
+        self.assertIn('_OGUZDOWS_ISLAND_ACTIVE_TAB', desktop)
+        self.assertIn('notify::visible-child-name', desktop)
         self.assertIn('"size-allocate", G_CALLBACK(controls_allocated)', desktop)
         self.assertIn('"unmap", G_CALLBACK(controls_unmapped)', desktop)
         self.assertIn('gtk_widget_show_all(desktop->popover)', desktop)
         self.assertIn('gtk_window_new(GTK_WINDOW_POPUP)', desktop)
         self.assertIn('GDK_WINDOW_TYPE_HINT_POPUP_MENU', desktop)
+        self.assertIn('GDK_KEY_Escape', desktop)
+        self.assertIn('"focus-out-event", G_CALLBACK(popover_focus_out)', desktop)
         self.assertIn('position_popover(desktop)', desktop)
         smoke = (ROOT / 'tests/smoke-mac-desktop.py').read_text()
         self.assertIn('dedicated native popup', smoke)
@@ -246,8 +251,11 @@ class MacIslandProductSurfaceTests(unittest.TestCase):
         desktop = (ROOT / 'native/mac-desktop.c').read_text()
         for marker in ('XkbGetIndicatorState', 'cpu_percent', 'ALTILI ODAK SAYACI',
                        'timer_names[] = {"1 dk", "5 dk", "10 dk", "25 dk", "45 dk", "60 dk"}',
-                       'bridge-island.json', 'screenshot-launch.json', 'Aktarımları yönet', 'GTK_REVEALER_TRANSITION_TYPE_SLIDE_DOWN'):
+                       'bridge-island.json', 'screenshot-launch.json', 'Aktarımları yönet', 'GTK_REVEALER_TRANSITION_TYPE_SLIDE_DOWN',
+                       'gtk_stack_add_titled', '"Oynatıcı"', '"Sistem"', '"Odak"', '"Paylaş"',
+                       'gdk_display_beep', 'Caps Lock açıldı', 'Caps Lock kapandı', '"Kapat"', 'GDK_KEY_Escape'):
             self.assertIn(marker, desktop)
+        self.assertNotIn('g_strdup_printf("CPU %u%%", cpu); gtk_label_set_text(GTK_LABEL(desktop->island_mode)', desktop)
         self.assertIn('g_timeout_add_seconds(1, update_status, desktop)', desktop)
         self.assertIn('g_source_remove(desktop->status_timer)', desktop)
         self.assertNotIn('https://', desktop)
@@ -282,6 +290,9 @@ class MacIslandProductSurfaceTests(unittest.TestCase):
         browser = (ROOT / 'system/usr/share/applications/oguzdows-browser.desktop').read_text()
         self.assertIn('Name=OğuzDows Karşılayıcı', welcome)
         self.assertIn('Name=Firefox', browser)
+        menu = (ROOT / 'native/mac-menu.c').read_text()
+        for marker in ('human_app_name', 'Firefox', 'OğuzDows Rehber', 'welcome.py', 'org.oguzdows.rehber'):
+            self.assertIn(marker, menu)
         self.assertNotIn('firefox-esr.desktop', (ROOT / 'system/etc/skel/.config/xfce4/panel/whiskermenu-1.rc').read_text())
 
 

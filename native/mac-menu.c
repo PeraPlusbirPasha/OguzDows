@@ -74,6 +74,28 @@ static GtkWidget *launch_button(Menu *menu, const gchar *icon, const gchar *titl
     g_signal_connect(button, "clicked", G_CALLBACK(launch), NULL);
     return button;
 }
+static const gchar *human_app_name(WnckWindow *window) {
+    const gchar *group = window ? wnck_window_get_class_group_name(window) : NULL;
+    const gchar *title = window ? wnck_window_get_name(window) : NULL;
+    if (!group || !*group) return title && *title ? title : "Uygulama";
+    gchar *lower = g_ascii_strdown(group, -1); const gchar *name = NULL;
+    if (strstr(lower, "thunar")) name = "Dosyalar";
+    else if (strstr(lower, "firefox")) name = "Firefox";
+    else if (strstr(lower, "xfce4-terminal")) name = "Uçbirim";
+    else if (strstr(lower, "welcome.py") || strstr(lower, "welcome_start.py") || strstr(lower, "org.oguzdows.rehber")) name = "OğuzDows Rehber";
+    else if (strstr(lower, "desktop_center.py") || strstr(lower, "org.oguzdows.desktopcenter")) name = "OğuzDows Masaüstü Merkezi";
+    else if (strstr(lower, "workbench.py") || strstr(lower, "org.oguzdows.workbench")) name = "OğuzDows Atölye";
+    else if (strstr(lower, "bridge.py") || strstr(lower, "org.oguzdows.bridge")) name = "OğuzKöprü · Yakındaki Cihazlar";
+    else if (strstr(lower, "store.py") || strstr(lower, "org.oguzdows.magaza")) name = "OğuzDows Mağaza";
+    else if (strstr(lower, "updater.py") || strstr(lower, "org.oguzdows.guncelleyici")) name = "OğuzDows Güncelleyici";
+    else if (strstr(lower, "devices.py") || strstr(lower, "org.oguzdows.cihazlar")) name = "OğuzDows Cihaz Merkezi";
+    else if (strstr(lower, "compatibility.py") || strstr(lower, "org.oguzdows.uyumluluk")) name = "OğuzDows Uyumluluk";
+    else if (strstr(lower, "culture.py") || strstr(lower, "org.oguzdows.imece")) name = "İmece · OğuzDows Araçları";
+    /* Python's WM_CLASS can be generic. A supplied, branded window title is
+     * a better human-facing name than the interpreter or a .py filename. */
+    else if (title && g_str_has_prefix(title, "OğuzDows")) name = title;
+    g_free(lower); return name ? name : group;
+}
 static void update_active(Menu *menu) {
     WnckWindow *window = wnck_screen_get_active_window(menu->screen);
     if (window && (wnck_window_is_skip_tasklist(window) || wnck_window_get_window_type(window) != WNCK_WINDOW_NORMAL)) window = NULL;
@@ -82,9 +104,7 @@ static void update_active(Menu *menu) {
         if (menu->window) g_signal_handlers_disconnect_by_data(menu->window, menu);
         g_set_object(&menu->window, window);
     }
-    const gchar *name = window ? wnck_window_get_class_group_name(window) : "Masaüstü";
-    if (!name || !*name) name = "Uygulama";
-    if (!g_ascii_strcasecmp(name, "Thunar")) name = "Dosyalar";
+    const gchar *name = window ? human_app_name(window) : "Masaüstü";
     gtk_label_set_text(GTK_LABEL(menu->title), name);
     og_appmenu_set_window(menu->appmenu, window ? wnck_window_get_xid(window) : 0);
     gtk_widget_set_tooltip_text(menu->active, window ? "Etkin uygulama · pencere işlemleri (global uygulama menüsü değil)" : "Masaüstü · hızlı arama");

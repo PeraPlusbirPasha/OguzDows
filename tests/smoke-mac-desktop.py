@@ -286,6 +286,14 @@ def child(directory, desktop, probe):
             values = list(map(int, raw)) if raw is not None else []
             return values if len(values) == 12 and all(values[index + 2] >= 10 and values[index + 3] >= 10
                                                         for index in range(0, 12, 4)) else None
+        def tab_bounds():
+            raw = prop(island, '_OGUZDOWS_ISLAND_TAB_BOUNDS')
+            values = list(map(int, raw)) if raw is not None else []
+            return values if len(values) == 16 and all(values[index + 2] >= 10 and values[index + 3] >= 10
+                                                        for index in range(0, 16, 4)) else None
+        def active_tab():
+            raw = prop(island, '_OGUZDOWS_ISLAND_ACTIVE_TAB')
+            return bytes(raw).decode('utf-8', 'replace') if raw is not None else None
         def popover_diagnostics():
             root_geometry = root.get_geometry()
             return {'root': [int(root_geometry.width), int(root_geometry.height)],
@@ -304,6 +312,21 @@ def child(directory, desktop, probe):
         if controls is None:
             raise AssertionError('Native media popover did not publish allocated controls · diagnostics='
                                  + json.dumps(popover_diagnostics(), ensure_ascii=False))
+        tabs = None; deadline = time.monotonic() + 12
+        while time.monotonic() < deadline:
+            pump(); tabs = tab_bounds()
+            if tabs is not None and active_tab() == 'player': break
+        if tabs is None or active_tab() != 'player':
+            raise AssertionError('Native popover did not publish clickable tab allocations · diagnostics='
+                                 + json.dumps(popover_diagnostics(), ensure_ascii=False) + ' · active=' + repr(active_tab()))
+        for index, name in enumerate(('player', 'system', 'focus', 'share')):
+            tab_x, tab_y = tabs[index * 4] + tabs[index * 4 + 2] // 2, tabs[index * 4 + 1] + tabs[index * 4 + 3] // 2
+            click(tab_x, tab_y)
+            until(lambda: active_tab() == name, 'Island tab did not activate ' + name)
+        report['native_popup_tabs_clickable'] = True
+        # Restore the player page before using the MPRIS controls below.
+        click(tabs[0] + tabs[2] // 2, tabs[1] + tabs[3] // 2)
+        until(lambda: active_tab() == 'player', 'Island player tab did not restore')
         next_x, next_y = controls[8] + controls[10] // 2, controls[9] + controls[11] // 2
         root_geometry = root.get_geometry()
         assert 0 <= next_x < root_geometry.width and 0 <= next_y < root_geometry.height
@@ -316,6 +339,15 @@ def child(directory, desktop, probe):
               + json.dumps(report['native_popover_next_click'], ensure_ascii=False))
         screenshot('native-mac-island-controls-dark.png')
         report['actual_native_popover_mpris_next'] = True
+        # Escape and a genuine click in the underlying real GTK window both
+        # close the dedicated popup; this is independent of the capsule toggle.
+        key('Escape')
+        until(lambda: control_bounds() is None, 'Escape did not dismiss the native island popup')
+        click(point.x + geometry.width // 2, point.y + geometry.height // 2)
+        until(lambda: control_bounds() is not None, 'Native island popup did not re-open after Escape')
+        click(80, 330)
+        until(lambda: control_bounds() is None, 'Outside click did not dismiss the native island popup')
+        report['native_popup_escape_and_outside_dismissal'] = True
         command('Previous'); until(lambda: 'Previous' in calls, 'Previous action was not delivered')
         emit(CanControl=GLib.Variant('b', False)); before = len(calls); command('Next'); command('PlayPause')
         assert len(calls) == before; report['mpris_capabilities_reject_unsupported_actions'] = True
