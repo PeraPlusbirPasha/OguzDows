@@ -255,7 +255,14 @@ static void position_popover(Desktop *desktop) {
 }
 static void hide_popover(GtkWidget *widget, gpointer pointer) {
     (void)widget; Desktop *desktop = pointer;
-    if (desktop->popover) gtk_widget_hide(desktop->popover);
+    if (desktop->popover && gtk_widget_get_visible(desktop->popover)) {
+        /* The short-lived keyboard grab belongs only to this visible popup.
+         * A popup-menu hint is not focusable on every Xfce policy, yet Escape
+         * must still be a dependable local dismissal route. */
+        GdkSeat *seat = gdk_display_get_default_seat(gtk_widget_get_display(desktop->popover));
+        if (seat) gdk_seat_ungrab(seat);
+        gtk_widget_hide(desktop->popover);
+    }
 }
 static gboolean popover_key(GtkWidget *widget, GdkEventKey *event, gpointer pointer) {
     if (event->keyval == GDK_KEY_Escape) { hide_popover(widget, pointer); return TRUE; }
@@ -273,6 +280,9 @@ static void toggle_popover(GtkButton *button, gpointer pointer) {
          * controls also receive their real X pointer events. */
         position_popover(desktop); gtk_widget_show_all(desktop->popover);
         gtk_window_present(GTK_WINDOW(desktop->popover));
+        GdkWindow *surface = gtk_widget_get_window(desktop->popover);
+        GdkSeat *seat = gdk_display_get_default_seat(gtk_widget_get_display(desktop->popover));
+        if (surface && seat) gdk_seat_grab(seat, surface, GDK_SEAT_CAPABILITY_KEYBOARD, FALSE, NULL, NULL, NULL, NULL);
     }
 }
 static void media_changed(gpointer pointer) {
