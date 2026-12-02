@@ -17,9 +17,16 @@ class BrandingV11Tests(unittest.TestCase):
         paths += [ROOT / name for name in ('system/usr/share/oguzdows/start.html',
                                           'raspberrypi/system/usr/share/oguzdows/start.html',
                                           'installer/branding/branding.desc')]
+        package_entry = ROOT / 'system/usr/share/applications/oguzdows-package.desktop'
         for path in paths:
             with self.subTest(path=path.relative_to(ROOT)):
                 value = path.read_text().casefold()
+                # Debian's registered MIME identifier is a protocol token, not
+                # product-facing branding. Keep every visible package-launcher
+                # field covered by the OğuzDows naming guard.
+                if path == package_entry:
+                    value = '\n'.join(line for line in value.splitlines()
+                                      if not line.startswith('mimetype='))
                 self.assertNotIn('pardus', value)
                 self.assertNotIn('debian', value)
         # Gerçek imzalı kaynağın adı / URL'si ürün adıyla değiştirilmez.
