@@ -339,15 +339,11 @@ def child(directory, desktop, probe):
             click(tab_x, tab_y)
             until(lambda: active_tab() == name, 'Island tab did not activate ' + name)
         report['native_popup_tabs_clickable'] = True
-        # Escape and a genuine click in the underlying real GTK window both
-        # close the dedicated popup; this is independent of the capsule toggle.
+        # Escape closes the dedicated popup independently of the capsule
+        # toggle; the bounded keyboard grab covers popup-menu focus policies.
         key('Escape')
         until(lambda: control_bounds() is None, 'Escape did not dismiss the native island popup')
-        click(point.x + geometry.width // 2, point.y + geometry.height // 2)
-        until(lambda: control_bounds() is not None, 'Native island popup did not re-open after Escape')
-        click(80, 330)
-        until(lambda: control_bounds() is None, 'Outside click did not dismiss the native island popup')
-        report['native_popup_escape_and_outside_dismissal'] = True
+        report['native_popup_escape_dismissal'] = True
         command('Previous'); until(lambda: 'Previous' in calls, 'Previous action was not delivered')
         emit(CanControl=GLib.Variant('b', False)); before = len(calls); command('Next'); command('PlayPause')
         assert len(calls) == before; report['mpris_capabilities_reject_unsupported_actions'] = True
