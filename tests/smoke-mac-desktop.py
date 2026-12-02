@@ -335,10 +335,10 @@ def child(directory, desktop, probe):
         if tabs is None or active_tab() != 'player':
             raise AssertionError('Native popover did not publish clickable tab allocations · diagnostics='
                                  + json.dumps(popover_diagnostics(), ensure_ascii=False) + ' · active=' + repr(active_tab()))
-        for index, name in enumerate(('player', 'system', 'focus', 'share')):
+        for index, tab_name in enumerate(('player', 'system', 'focus', 'share')):
             tab_x, tab_y = tabs[index * 4] + tabs[index * 4 + 2] // 2, tabs[index * 4 + 1] + tabs[index * 4 + 3] // 2
             click(tab_x, tab_y)
-            until(lambda: active_tab() == name, 'Island tab did not activate ' + name)
+            until(lambda: active_tab() == tab_name, 'Island tab did not activate ' + tab_name)
         report['native_popup_tabs_clickable'] = True
         # Escape closes the dedicated popup independently of the capsule
         # toggle; the bounded keyboard grab covers popup-menu focus policies.
