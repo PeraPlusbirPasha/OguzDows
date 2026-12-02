@@ -184,7 +184,7 @@ def child(directory, hub):
         assert len(daemon) == 1 and Path(daemon[0]).name == 'xfconfd'
         start('xfconf', daemon); pump(.3)
         start('xfwm', ['/usr/bin/xfwm4', '--compositor=off']); pump(.4)
-        start('xsettings', ['/usr/bin/xfsettingsd', '--no-daemon']); pump(.4)
+        xsettings = start('xsettings', ['/usr/bin/xfsettingsd', '--no-daemon']); pump(.4)
         assert all(process.poll() is None for process in processes)
         state.atomic_json(state.config_path(), {**state.DEFAULTS, 'accent_source': 'theme'})
         sample = Gtk.Window(title='TEST · already open standard GTK3 application')
@@ -234,7 +234,13 @@ def child(directory, hub):
         migrated = shortcuts.install()
         assert 'Print' in migrated['changed'] and '<Shift>Print' in migrated['personal_bindings_preserved'], migrated
         assert not shortcuts.install()['changed']
-        pump(.4); key('Print')
+        # The product writes these keys during Xfce session setup. Recreate that
+        # ordering with the real daemon: a live xfconf write is not a reliable
+        # shortcut-regrab signal on every supported Xfce release.
+        stop(xsettings)
+        xsettings = start('xsettings-shortcuts', ['/usr/bin/xfsettingsd', '--no-daemon'])
+        pump(.5); assert xsettings.poll() is None
+        key('Print')
         def screenshot_dialog():
             for window in clients():
                 value = window.get_wm_class()
