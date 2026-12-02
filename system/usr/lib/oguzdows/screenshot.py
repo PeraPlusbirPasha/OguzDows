@@ -3,11 +3,39 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
+import stat
+import tempfile
 import time
 from pathlib import Path
 
-from desktop_state import atomic_json
+
+def atomic_json(path, value):
+    """Tiny isolated-mode-safe receipt writer for the executable shortcut.
+
+    The launcher deliberately runs Python with -I, so it cannot import sibling
+    product modules. Keep this narrow receipt implementation here rather than
+    weakening that isolation just to acknowledge a user-opened dialog.
+    """
+    path = Path(path); directory = path.parent
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    details = directory.lstat()
+    if (not stat.S_ISDIR(details.st_mode) or details.st_uid != os.getuid()
+            or details.st_mode & 0o022 or path.is_symlink()
+            or path.exists() and not path.is_file()):
+        raise ValueError('Ekran yakalama kaydı güvenli bir özel dosya değil.')
+    payload = json.dumps(value, ensure_ascii=False, separators=(',', ':')) + '\n'
+    if len(payload.encode('utf-8')) > 512:
+        raise ValueError('Ekran yakalama kaydı sınırı aşıyor.')
+    descriptor, temporary = tempfile.mkstemp(prefix='.screenshot-', dir=directory)
+    try:
+        os.fchmod(descriptor, 0o600)
+        with os.fdopen(descriptor, 'w', encoding='utf-8') as stream:
+            stream.write(payload); stream.flush(); os.fsync(stream.fileno())
+        Path(temporary).replace(path)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
 
 TOOL = Path('/usr/bin/xfce4-screenshooter')
 MODES = {'fullscreen': '-f', 'region': '-r', 'window': '-w'}
