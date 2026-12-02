@@ -434,7 +434,16 @@ def main():
         if os.getuid() == 0:
             for path in [directory, *directory.rglob('*')]: os.chown(path, 65534, 65534, follow_symlinks=False)
             command = ['/usr/bin/setpriv', '--reuid=65534', '--regid=65534', '--clear-groups', *command]
-        try: subprocess.run(command, env=env, check=True, timeout=150)
+        try:
+            completed = subprocess.run(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                       text=True, errors='replace', timeout=150)
+            if completed.stdout: print(completed.stdout, end='', flush=True)
+            completed.check_returncode()
+        except subprocess.TimeoutExpired as error:
+            captured = (error.stdout or '')[-6000:]
+            if isinstance(captured, bytes): captured = captured.decode('utf-8', 'replace')
+            print('::error title=Mac desktop child timeout::' + captured.replace('%', '%25').replace('\n', '%0A'), flush=True)
+            raise
         finally:
             for path in directory.iterdir():
                 if path.is_file() and path.suffix in ('.log', '.json', '.png'): shutil.copy2(path, output / path.name)
