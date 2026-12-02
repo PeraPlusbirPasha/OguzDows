@@ -72,7 +72,7 @@ class PreferencesPanel(Gtk.Box):
             self.mac_options['island_waveform'].set_sensitive(value['dynamic_island'])
             self.mac_options['dynamic_island'].connect('toggled', lambda button:
                 self.mac_options['island_waveform'].set_sensitive(button.get_active()))
-            self.pack_start(note('Yalnız Mac düzeninde çalışır. Dalga: PulseAudio / PipeWire çıkış karışımı, kayıt / disk / ağ yok. Azaltılmış harekette veya düşük kaynakta ses örneklenmez. Dar ekranda ada şeritte yer yoksa gizlenir. Kartlar hava durumu / konum verisi uydurmaz; açık pencerelerin altında kalır.'), False, False, 0)
+            self.pack_start(note('Yalnız Mac düzeninde çalışır. Ada; kısa Caps Lock HUD’u ve ekran yakalama penceresi açıldığında sağ kenarda nötr küçük önizlemeyi gösterir; yakalamanın kaydedildiğini iddia etmez. Dalga: PulseAudio / PipeWire çıkış karışımı, kayıt / disk / ağ yok. Azaltılmış harekette veya düşük kaynakta ses örneklenmez. Dar ekranda ada şeritte yer yoksa gizlenir. Kartlar hava durumu / konum verisi uydurmaz; açık pencerelerin altında kalır.'), False, False, 0)
         self.source = self.combo('Otomatik vurgu', {'theme': 'Elle seçtiğim renk · otomatik kapalı', 'wallpaper': 'Her duvar kâğıdında otomatik · Xfce dahil'}, value['accent_source'])
         row = Gtk.Box(spacing=10)
         row.pack_start(note('Vurgu rengi'), True, True, 0)
@@ -80,7 +80,7 @@ class PreferencesPanel(Gtk.Box):
         color = Gdk.RGBA(); color.parse(value['accent']); self.color.set_rgba(color)
         self.color.set_use_alpha(False); self.color.set_title('OğuzDows vurgu rengi')
         row.pack_end(self.color, False, False, 0); self.pack_start(row, False, False, 0)
-        self.feedback = Gtk.CheckButton(label='Başarılı başlatmada kısa sesli geri bildirim · varsayılan kapalı')
+        self.feedback = Gtk.CheckButton(label='Kısa yerel sonuç geri bildirimi (başlatma / araç sonucu) · varsayılan kapalı')
         self.feedback.get_child().set_line_wrap(True); self.feedback.set_active(value['feedback'])
         self.pack_start(self.feedback, False, False, 0)
         self.pack_start(note('Gerçek blur: Xfce/Picom 9+ hızlandırılmış GLX; GNOME Shell 43/44 veya 45–48 uzantısı; Plasma/KWin. GNOME uygulama çerçeveleri evrensel olarak blur almaz; Plasma’da kurulu Aurorae için özgün cam kenarlar üretilir; CSD uygulamalar kendi blur bölgesini bildirmelidir. Üst çubuk yazıları ve kapatma düğmeleri opaktır. Picom yayı 12+ ister. 2 GiB ve altı / ARMv6 / nomodeset / bilinmeyen GPU statik kalır. Wayland’ın zorunlu kompozitörü kapatılmaz.'), False, False, 0)

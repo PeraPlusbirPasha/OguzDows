@@ -11,6 +11,7 @@
 #include <libwnck/libwnck.h>
 #include <libxfce4panel/libxfce4panel.h>
 #include <xfconf/xfconf.h>
+#include <json-glib/json-glib.h>
 #include <X11/Xatom.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -30,8 +31,8 @@ typedef struct {
     GtkWidget *button, *area, *menu, *drawer;
     GdkPixbuf *icon;
     gboolean start, active, hover, divider;
-    double scale, from, target;
-    gint64 began;
+    double scale, from, target, bounce;
+    gint64 began, bounce_began;
 } Item;
 struct Tasks {
     XfcePanelPlugin *plugin;
@@ -40,11 +41,11 @@ struct Tasks {
     WnckHandle *handle;
     WnckScreen *screen;
     GPtrArray *items, *watched;
-    GFileMonitor *pins_monitor;
+    GFileMonitor *pins_monitor, *downloads_monitor;
     gchar *style_key;
     guint refresh, animation;
     gint size;
-    gboolean mac, disposing;
+    gboolean mac, motion, disposing;
 };
 
 /* GtkFixed normally includes absolute child offsets in its minimum width.
@@ -77,10 +78,29 @@ static void task_strip_init(TaskStrip *strip) { (void)strip; }
 static void queue_refresh(Tasks *tasks);
 static void place(Tasks *tasks);
 
-static gboolean animations(void) {
+static gboolean motion_preference(void) {
+    /* This reads only on construction or a desktop.json file event; the 16 ms
+     * paint timer never polls preferences/filesystem. Missing config uses the
+     * product default, while malformed data fails closed for custom motion. */
+    gchar *path = g_build_filename(g_get_user_config_dir(), "oguzdows/desktop.json", NULL), *data = NULL;
+    if (!g_file_get_contents(path, &data, NULL, NULL)) { g_free(path); return TRUE; }
+    g_free(path);
+    if (strlen(data) > 65536) { g_free(data); return FALSE; }
+    JsonParser *parser = json_parser_new();
+    gboolean valid = json_parser_load_from_data(parser, data, -1, NULL); g_free(data);
+    JsonNode *root = valid ? json_parser_get_root(parser) : NULL;
+    JsonObject *object = root && JSON_NODE_HOLDS_OBJECT(root) ? json_node_get_object(root) : NULL;
+    JsonNode *motion = object ? json_object_get_member(object, "motion") : NULL;
+    const gchar *mode = motion && JSON_NODE_HOLDS_VALUE(motion) && json_node_get_value_type(motion) == G_TYPE_STRING
+        ? json_node_get_string(motion) : "";
+    gboolean allowed = !g_strcmp0(mode, "smooth") || !g_strcmp0(mode, "spring");
+    g_object_unref(parser);
+    return allowed;
+}
+static gboolean animations(Tasks *tasks) {
     gboolean enabled = FALSE;
     g_object_get(gtk_settings_get_default(), "gtk-enable-animations", &enabled, NULL);
-    return enabled;
+    return enabled && tasks->motion;
 }
 
 static void item_free(gpointer pointer) {
@@ -97,9 +117,11 @@ static gboolean draw_icon(GtkWidget *widget, cairo_t *cr, gpointer pointer) {
     Item *item = pointer;
     gint width = gtk_widget_get_allocated_width(widget), height = gtk_widget_get_allocated_height(widget);
     double base = MIN(item->owner->mac ? 36.0 : 30.0, width - 8.0);
-    double pixels = MIN(height - 12.0, base * item->scale);
+    /* Bounce affects only the painted pixbuf inside a fixed slot. It never
+     * changes GtkFixed positions, dock width or window minimize geometry. */
+    double pixels = MIN(height - 12.0, base * item->scale * (1 + item->bounce * .045));
     gboolean pressed = (gtk_widget_get_state_flags(item->button) & GTK_STATE_FLAG_ACTIVE) != 0;
-    double lift = item->owner->mac ? 3 : (item->scale > 1 ? 2 * (item->scale - 1) / .06 : 0);
+    double lift = (item->owner->mac ? 3 : (item->scale > 1 ? 2 * (item->scale - 1) / .06 : 0)) + item->bounce * 9;
     if (item->icon && pixels > 0) {
         cairo_save(cr);
         cairo_translate(cr, (width - pixels) / 2, (height - pixels) / 2 - lift + (pressed ? 1 : 0));
@@ -132,9 +154,18 @@ static gboolean animate(gpointer pointer) {
     for (guint i = 0; i < tasks->items->len; i++) {
         Item *item = g_ptr_array_index(tasks->items, i);
         double t = CLAMP((now - item->began) / 150000.0, 0.0, 1.0);
-        if (!animations()) { item->target = 1; t = 1; }
+        gboolean motion = animations(tasks);
+        if (!motion) { item->target = 1; t = 1; item->bounce = 0; }
         double ease = 1 - pow(1 - t, 3);
         item->scale = item->from + (item->target - item->from) * ease;
+        if (motion && item->bounce_began) {
+            double bounce_t = (now - item->bounce_began) / 620000.0;
+            if (bounce_t < 1) {
+                /* Two short, damped rises for download start/finish. */
+                item->bounce = fabs(sin(bounce_t * 2 * G_PI)) * (1 - bounce_t);
+                moving = TRUE;
+            } else { item->bounce = 0; item->bounce_began = 0; }
+        }
         gtk_widget_queue_draw(item->area);
         moving |= t < 1 && fabs(item->scale - item->target) > .001;
     }
@@ -147,7 +178,7 @@ static void retarget(Item *item) {
     if (tasks->disposing || gtk_widget_in_destruction(item->button)) return;
     gboolean pressed = (gtk_widget_get_state_flags(item->button) & GTK_STATE_FLAG_ACTIVE) != 0;
     item->from = item->scale;
-    item->target = !animations() ? 1 : pressed ? .90 : item->hover ? (tasks->mac ? 1.18 : 1.06) : 1;
+    item->target = !animations(tasks) ? 1 : pressed ? .90 : item->hover ? (tasks->mac ? 1.18 : 1.06) : 1;
     item->began = g_get_monotonic_time();
     if (fabs(item->target - item->scale) < .001) { gtk_widget_queue_draw(item->area); return; }
     if (!tasks->animation) tasks->animation = g_timeout_add(16, animate, tasks);
@@ -158,6 +189,36 @@ static gboolean hover(GtkWidget *widget, GdkEventCrossing *event, gpointer point
 }
 static void button_state(GtkWidget *widget, GtkStateFlags previous, gpointer pointer) {
     (void)widget; (void)previous; retarget(pointer);
+}
+
+static void download_bounce(Tasks *tasks) {
+    if (tasks->disposing || !tasks->mac || !animations(tasks)) return;
+    for (guint i = 0; i < tasks->items->len; i++) {
+        Item *item = g_ptr_array_index(tasks->items, i);
+        if (g_strcmp0(item->id, "oguzdows-downloads")) continue;
+        item->bounce_began = g_get_monotonic_time();
+        if (!tasks->animation) tasks->animation = g_timeout_add(16, animate, tasks);
+        gtk_widget_queue_draw(item->area);
+        break;
+    }
+}
+static void downloads_changed(GFileMonitor *monitor, GFile *file, GFile *other, GFileMonitorEvent event, gpointer pointer) {
+    (void)monitor; (void)file; (void)other;
+    /* CREATED is the start cue; atomic rename / moved-in is the completion
+     * cue used by browsers and download managers. Directory events only—no
+     * scans, content reads or filename collection. */
+    if (event == G_FILE_MONITOR_EVENT_CREATED || event == G_FILE_MONITOR_EVENT_MOVED_IN
+            || event == G_FILE_MONITOR_EVENT_RENAMED || event == G_FILE_MONITOR_EVENT_CHANGES_DONE_HINT)
+        download_bounce(pointer);
+}
+static void watch_downloads(Tasks *tasks) {
+    if (tasks->downloads_monitor || !tasks->mac) return;
+    const gchar *directory = g_get_user_special_dir(G_USER_DIRECTORY_DOWNLOAD);
+    if (!directory || !g_file_test(directory, G_FILE_TEST_IS_DIR)) return;
+    GFile *file = g_file_new_for_path(directory);
+    tasks->downloads_monitor = g_file_monitor_directory(file, G_FILE_MONITOR_WATCH_MOVES, NULL, NULL);
+    g_object_unref(file);
+    if (tasks->downloads_monitor) g_signal_connect(tasks->downloads_monitor, "changed", G_CALLBACK(downloads_changed), tasks);
 }
 
 static void uri_opened(GObject *source, GAsyncResult *result, gpointer data) {
@@ -414,6 +475,7 @@ static gboolean rebuild(gpointer pointer) {
         gchar *uri = g_filename_to_uri(downloads ? downloads : g_get_home_dir(), NULL, NULL);
         if (uri) add_place(tasks, "oguzdows-downloads", "İndirilenler", "folder-download", uri, TRUE);
         g_free(uri);
+        watch_downloads(tasks);
         add_place(tasks, "oguzdows-trash", "Çöp · yalnız görüntüle", "user-trash", "trash:///", FALSE);
     }
     for (guint i = 0; i < tasks->items->len; i++) {
@@ -511,10 +573,18 @@ static void property_changed(XfconfChannel *channel, const gchar *property, cons
     if (!g_strcmp0(property, tasks->style_key)) set_style(tasks);
 }
 static void pins_changed(GFileMonitor *monitor, GFile *file, GFile *other, GFileMonitorEvent event, gpointer pointer) {
-    (void)monitor; (void)other; (void)event;
-    gchar *name = g_file_get_basename(file);
-    if (!g_strcmp0(name, "pins.ini")) queue_refresh(pointer);
-    g_free(name);
+    (void)monitor; (void)event; Tasks *tasks = pointer;
+    gchar *name = g_file_get_basename(file), *destination = other ? g_file_get_basename(other) : NULL;
+    if (!g_strcmp0(name, "pins.ini") || !g_strcmp0(destination, "pins.ini")) queue_refresh(tasks);
+    if (!g_strcmp0(name, "desktop.json") || !g_strcmp0(destination, "desktop.json")) {
+        tasks->motion = motion_preference();
+        for (guint i = 0; i < tasks->items->len; i++) {
+            Item *item = g_ptr_array_index(tasks->items, i);
+            if (!tasks->motion) { item->bounce = 0; item->bounce_began = 0; }
+            retarget(item);
+        }
+    }
+    g_free(name); g_free(destination);
 }
 
 static void free_tasks(XfcePanelPlugin *plugin, gpointer pointer) {
@@ -534,6 +604,8 @@ static void free_tasks(XfcePanelPlugin *plugin, gpointer pointer) {
     }
     g_signal_handlers_disconnect_by_data(tasks->fixed, tasks);
     gtk_widget_destroy(tasks->fixed);
+    if (tasks->downloads_monitor) g_file_monitor_cancel(tasks->downloads_monitor);
+    g_clear_object(&tasks->downloads_monitor);
     g_clear_object(&tasks->pins_monitor);
     g_ptr_array_unref(tasks->items); g_ptr_array_unref(tasks->watched);
     g_object_unref(tasks->handle); g_object_unref(tasks->channel);
@@ -546,7 +618,7 @@ static void construct(XfcePanelPlugin *plugin) {
         gtk_container_add(GTK_CONTAINER(plugin), label); gtk_widget_show(label); return;
     }
     Tasks *tasks = g_new0(Tasks, 1); tasks->plugin = plugin;
-    tasks->size = xfce_panel_plugin_get_size(plugin);
+    tasks->size = xfce_panel_plugin_get_size(plugin); tasks->motion = motion_preference();
     tasks->items = g_ptr_array_new_with_free_func(item_free);
     tasks->watched = g_ptr_array_new_with_free_func(g_object_unref);
     tasks->channel = g_object_ref(xfconf_channel_get("xfce4-panel"));

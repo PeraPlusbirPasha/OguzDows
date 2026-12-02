@@ -33,6 +33,7 @@ typedef struct {
     GtkWidget *island, *button, *title, *wave, *popover, *tabs, *stack, *track, *artist, *previous, *toggle, *next, *sample_status;
     GtkWidget *island_mode, *cpu, *caps, *bridge, *shot, *shot_revealer, *timer_alert, *timer_revealer;
     GtkWidget *caps_notice, *caps_revealer, *timer_labels[6], *timer_buttons[6];
+    GtkWidget *caps_hud, *caps_hud_revealer, *caps_hud_label, *shot_hud, *shot_hud_revealer, *shot_hud_label;
     GtkWidget *cards, *date, *day, *calendar, *clocks[3];
     OgMedia *media; OgAudio *audio;
     WnckHandle *handle; WnckScreen *screen; WnckWindow *active;
@@ -49,6 +50,7 @@ static const gchar *cities[] = {"İstanbul", "Londra", "Tokyo"};
 static void layout(Desktop *desktop);
 static void media_changed(gpointer pointer);
 static gboolean queue_reload(gpointer pointer);
+static void refresh_huds(Desktop *desktop, gint64 now);
 static gboolean json_bool(JsonObject *object, const gchar *key) {
     JsonNode *node = object ? json_object_get_member(object, key) : NULL;
     return node && JSON_NODE_HOLDS_VALUE(node) && json_node_get_value_type(node) == G_TYPE_BOOLEAN && json_node_get_boolean(node);
@@ -113,7 +115,7 @@ static gboolean preferences(Desktop *desktop) {
 }
 static void publish(Desktop *desktop) {
     GdkWindow *window = gtk_widget_get_window(desktop->island);
-    if (!window || !GDK_IS_X11_WINDOW(window) || desktop->closing) return;
+    if (!window || !GDK_IS_X11_WINDOW(window) || desktop->closing || !desktop->media) return;
     const OgMediaState *state = og_media_state(desktop->media); const float *levels = og_audio_levels(desktop->audio);
     float peak = 0; for (guint i = 0; i < OG_WAVE_BARS; i++) peak = MAX(peak, levels[i]);
     unsigned long status[] = {state->playing, og_audio_available(desktop->audio),
@@ -138,7 +140,7 @@ static gboolean draw_wave(GtkWidget *widget, cairo_t *cr, gpointer pointer) {
     return FALSE;
 }
 static void sample_status(Desktop *desktop) {
-    if (!desktop->sample_status || desktop->closing) return;
+    if (!desktop->sample_status || desktop->closing || !desktop->media) return;
     const OgMediaState *state = og_media_state(desktop->media);
     const gchar *text = !desktop->waveform_option ? "Ses örnekleme kapalı" :
         !desktop->motion || !og_ui_motion_enabled() ? "Dalga kapalı · hareket / kaynak koruması" :
@@ -150,10 +152,14 @@ static void sample_status(Desktop *desktop) {
 }
 static void audio_changed(gpointer pointer) {
     Desktop *desktop = pointer;
-    if (desktop->closing || !desktop->wave) return;
+    if (desktop->closing || !desktop->wave || !desktop->media) return;
     gtk_widget_queue_draw(desktop->wave); sample_status(desktop); publish(desktop);
 }
 static void capture(Desktop *desktop) {
+    if (!desktop->media) {
+        og_audio_set_active(desktop->audio, FALSE);
+        return;
+    }
     const OgMediaState *state = og_media_state(desktop->media);
     og_audio_set_active(desktop->audio, desktop->visible && desktop->waveform_option && desktop->motion
         && og_ui_motion_enabled() && state->playing);
@@ -287,7 +293,7 @@ static void toggle_popover(GtkButton *button, gpointer pointer) {
 }
 static void media_changed(gpointer pointer) {
     Desktop *desktop = pointer;
-    if (desktop->closing || !desktop->title) return;
+    if (desktop->closing || !desktop->title || !desktop->media) return;
     const OgMediaState *state = og_media_state(desktop->media);
     const gchar *title = *state->title ? state->title : state->available ? "Medya oynatıcısı" : "Müzik adası";
     gtk_label_set_text(GTK_LABEL(desktop->title), state->available ? title : "OğuzDows");
@@ -390,6 +396,8 @@ static void screenshot_notice(Desktop *desktop, gint64 now) {
         gint64 stamp = json_node_get_int(created), wall = g_get_real_time() / 1000;
         if (stamp != desktop->screenshot_stamp && stamp <= wall && wall - stamp < 8000) {
             desktop->screenshot_stamp = stamp; desktop->screenshot_notice_until = now + 3 * G_USEC_PER_SEC;
+            gtk_label_set_text(GTK_LABEL(desktop->shot_hud_label), "Ekran yakalama penceresi açıldı");
+            og_ui_feedback();
         }
     }
     g_object_unref(parser);
@@ -404,6 +412,10 @@ static gboolean update_status(gpointer pointer) {
     if (desktop->caps_known && caps_now != desktop->caps_on) {
         desktop->caps_notice_until = now + 3 * G_USEC_PER_SEC;
         gtk_label_set_text(GTK_LABEL(desktop->caps_notice), caps_now ? "Caps Lock açıldı" : "Caps Lock kapandı");
+        gtk_label_set_text(GTK_LABEL(desktop->caps_hud_label), caps_now ? "Caps Lock açıldı" : "Caps Lock kapandı");
+        /* ui.c honours the explicit feedback preference and silently skips
+         * playback when PulseAudio/PipeWire is unavailable. */
+        og_ui_feedback();
     }
     desktop->caps_on = caps_now; desktop->caps_known = TRUE;
     gtk_label_set_text(GTK_LABEL(desktop->caps), desktop->caps_on ? "Caps Lock · açık" : "Caps Lock · kapalı");
@@ -447,6 +459,7 @@ static gboolean update_status(gpointer pointer) {
     gtk_revealer_set_reveal_child(GTK_REVEALER(desktop->shot_revealer), desktop->screenshot_notice_until > now);
     gtk_revealer_set_reveal_child(GTK_REVEALER(desktop->timer_revealer), desktop->timer_notice_until > now);
     gtk_revealer_set_reveal_child(GTK_REVEALER(desktop->caps_revealer), desktop->caps_notice_until > now);
+    refresh_huds(desktop, now);
     /* The compact capsule deliberately never exposes CPU. CPU remains useful,
      * but is opt-in inside the Sistem tab when the user opens the island. */
     if (desktop->screenshot_notice_until > now) {
@@ -489,6 +502,41 @@ static void style_window(GtkWidget *window, const gchar *name) {
     if (visual) gtk_widget_set_visual(window, visual);
     og_ui_setup(window);
 }
+static void place_hud(GtkWidget *widget, gboolean screenshot) {
+    if (!widget) return;
+    GdkDisplay *display = gtk_widget_get_display(widget); GdkMonitor *monitor = gdk_display_get_primary_monitor(display);
+    if (!monitor && gdk_display_get_n_monitors(display)) monitor = gdk_display_get_monitor(display, 0);
+    if (!monitor) return;
+    GdkRectangle area; gdk_monitor_get_workarea(monitor, &area);
+    /* A hidden GtkRevealer may report its collapsed size. Position from its
+     * actual child so the first edge animation never flashes at 1×1 pixels. */
+    GtkWidget *revealer = gtk_bin_get_child(GTK_BIN(widget));
+    GtkWidget *content = revealer && GTK_IS_BIN(revealer) ? gtk_bin_get_child(GTK_BIN(revealer)) : widget;
+    GtkRequisition minimum, natural; gtk_widget_get_preferred_size(content, &minimum, &natural);
+    gint width = MAX(minimum.width, natural.width), height = MAX(minimum.height, natural.height);
+    gtk_window_resize(GTK_WINDOW(widget), width, height);
+    gint x = screenshot ? area.x + area.width - width - 24 : area.x + (area.width - width) / 2;
+    gint y = screenshot ? area.y + area.height - height - 24 : area.y + 40;
+    gtk_window_move(GTK_WINDOW(widget), x, y);
+}
+static void refresh_huds(Desktop *desktop, gint64 now) {
+    gboolean surface = desktop->visible;
+    guint duration = desktop->motion && og_ui_motion_enabled() ? 220 : 0;
+    if (desktop->caps_hud && surface && desktop->caps_notice_until > now) {
+        gtk_revealer_set_transition_duration(GTK_REVEALER(desktop->caps_hud_revealer), duration);
+        gtk_widget_show_all(desktop->caps_hud); place_hud(desktop->caps_hud, FALSE);
+        gtk_revealer_set_reveal_child(GTK_REVEALER(desktop->caps_hud_revealer), TRUE);
+    } else if (desktop->caps_hud) {
+        gtk_revealer_set_reveal_child(GTK_REVEALER(desktop->caps_hud_revealer), FALSE); gtk_widget_hide(desktop->caps_hud);
+    }
+    if (desktop->shot_hud && surface && desktop->screenshot_notice_until > now) {
+        gtk_revealer_set_transition_duration(GTK_REVEALER(desktop->shot_hud_revealer), duration);
+        gtk_widget_show_all(desktop->shot_hud); place_hud(desktop->shot_hud, TRUE);
+        gtk_revealer_set_reveal_child(GTK_REVEALER(desktop->shot_hud_revealer), TRUE);
+    } else if (desktop->shot_hud) {
+        gtk_revealer_set_reveal_child(GTK_REVEALER(desktop->shot_hud_revealer), FALSE); gtk_widget_hide(desktop->shot_hud);
+    }
+}
 static void island_allocated(GtkWidget *widget, GtkAllocation *allocation, gpointer pointer) {
     Desktop *desktop = pointer;
     if (desktop->closing || !desktop->visible || allocation->width <= 0) return;
@@ -504,6 +552,8 @@ static void island_allocated(GtkWidget *widget, GtkAllocation *allocation, gpoin
 static void destroyed(GtkWidget *widget, gpointer pointer) {
     Desktop *desktop = pointer;
     if (widget == desktop->popover) { desktop->popover = NULL; return; }
+    if (widget == desktop->caps_hud) { desktop->caps_hud = NULL; return; }
+    if (widget == desktop->shot_hud) { desktop->shot_hud = NULL; return; }
     if (widget == desktop->island) desktop->island = NULL;
     if (widget == desktop->cards) desktop->cards = NULL;
     desktop->closing = TRUE; g_application_quit(G_APPLICATION(desktop->app));
@@ -524,6 +574,34 @@ static void make_windows(Desktop *desktop) {
     gtk_container_add(GTK_CONTAINER(desktop->island), desktop->button);
     g_signal_connect_after(desktop->island, "size-allocate", G_CALLBACK(island_allocated), desktop);
     g_signal_connect(desktop->wave, "draw", G_CALLBACK(draw_wave), desktop);
+    /* Short, non-focusable desktop feedback surfaces. They do not capture a
+     * screen image: the screenshot message truthfully says only that Xfce's
+     * save/copy dialog opened. The thumbnail is an original neutral glyph. */
+    desktop->caps_hud = gtk_window_new(GTK_WINDOW_POPUP); style_window(desktop->caps_hud, "oguzdows-caps-hud");
+    gtk_window_set_type_hint(GTK_WINDOW(desktop->caps_hud), GDK_WINDOW_TYPE_HINT_NOTIFICATION);
+    gtk_window_set_keep_above(GTK_WINDOW(desktop->caps_hud), TRUE); gtk_window_set_accept_focus(GTK_WINDOW(desktop->caps_hud), FALSE);
+    GtkWidget *caps_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 9); gtk_container_set_border_width(GTK_CONTAINER(caps_box), 10);
+    gtk_style_context_add_class(gtk_widget_get_style_context(caps_box), "desktop-hud");
+    GtkWidget *caps_icon = gtk_image_new_from_icon_name("input-keyboard-symbolic", GTK_ICON_SIZE_BUTTON);
+    desktop->caps_hud_label = label("Caps Lock", "desktop-hud-title");
+    gtk_box_pack_start(GTK_BOX(caps_box), caps_icon, FALSE, FALSE, 0); gtk_box_pack_start(GTK_BOX(caps_box), desktop->caps_hud_label, FALSE, FALSE, 0);
+    desktop->caps_hud_revealer = gtk_revealer_new(); gtk_revealer_set_transition_type(GTK_REVEALER(desktop->caps_hud_revealer), GTK_REVEALER_TRANSITION_TYPE_SLIDE_DOWN);
+    gtk_revealer_set_reveal_child(GTK_REVEALER(desktop->caps_hud_revealer), FALSE); gtk_container_add(GTK_CONTAINER(desktop->caps_hud_revealer), caps_box);
+    gtk_container_add(GTK_CONTAINER(desktop->caps_hud), desktop->caps_hud_revealer); g_signal_connect(desktop->caps_hud, "destroy", G_CALLBACK(destroyed), desktop);
+    desktop->shot_hud = gtk_window_new(GTK_WINDOW_POPUP); style_window(desktop->shot_hud, "oguzdows-screenshot-hud");
+    gtk_window_set_type_hint(GTK_WINDOW(desktop->shot_hud), GDK_WINDOW_TYPE_HINT_NOTIFICATION);
+    gtk_window_set_keep_above(GTK_WINDOW(desktop->shot_hud), TRUE); gtk_window_set_accept_focus(GTK_WINDOW(desktop->shot_hud), FALSE);
+    GtkWidget *shot_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10); gtk_container_set_border_width(GTK_CONTAINER(shot_box), 10);
+    gtk_style_context_add_class(gtk_widget_get_style_context(shot_box), "screenshot-hud");
+    GtkWidget *thumbnail = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0); gtk_widget_set_size_request(thumbnail, 54, 38);
+    gtk_style_context_add_class(gtk_widget_get_style_context(thumbnail), "screenshot-thumbnail");
+    GtkWidget *shot_icon = gtk_image_new_from_icon_name("camera-photo-symbolic", GTK_ICON_SIZE_MENU);
+    gtk_widget_set_halign(shot_icon, GTK_ALIGN_CENTER); gtk_widget_set_valign(shot_icon, GTK_ALIGN_CENTER); gtk_box_pack_start(GTK_BOX(thumbnail), shot_icon, TRUE, TRUE, 0);
+    desktop->shot_hud_label = label("Ekran yakalama penceresi açıldı", "desktop-hud-title");
+    gtk_box_pack_start(GTK_BOX(shot_box), thumbnail, FALSE, FALSE, 0); gtk_box_pack_start(GTK_BOX(shot_box), desktop->shot_hud_label, FALSE, FALSE, 0);
+    desktop->shot_hud_revealer = gtk_revealer_new(); gtk_revealer_set_transition_type(GTK_REVEALER(desktop->shot_hud_revealer), GTK_REVEALER_TRANSITION_TYPE_SLIDE_LEFT);
+    gtk_revealer_set_reveal_child(GTK_REVEALER(desktop->shot_hud_revealer), FALSE); gtk_container_add(GTK_CONTAINER(desktop->shot_hud_revealer), shot_box);
+    gtk_container_add(GTK_CONTAINER(desktop->shot_hud), desktop->shot_hud_revealer); g_signal_connect(desktop->shot_hud, "destroy", G_CALLBACK(destroyed), desktop);
     desktop->popover = gtk_window_new(GTK_WINDOW_POPUP); style_window(desktop->popover, "oguzdows-music-popover");
     gtk_window_set_type_hint(GTK_WINDOW(desktop->popover), GDK_WINDOW_TYPE_HINT_POPUP_MENU);
     gtk_window_set_transient_for(GTK_WINDOW(desktop->popover), GTK_WINDOW(desktop->island));
@@ -707,11 +785,11 @@ static void layout(Desktop *desktop) {
         GdkRectangle client = {x, y, width, height}, overlap;
         fullscreen = gdk_rectangle_intersect(&geometry, &client, &overlap);
     }
-    const OgMediaState *state = og_media_state(desktop->media);
+    const OgMediaState *state = desktop->media ? og_media_state(desktop->media) : NULL;
     /* CPU/timer state adds a compact second label even with no player. Honour
      * GTK's real minimum width before calculating X root coordinates: otherwise
      * an unthemed/fallback GTK surface can widen after centring. */
-    gint requested = state->playing && geometry.width >= 1280 ? 268 : 210;
+    gint requested = state && state->playing && geometry.width >= 1280 ? 268 : 210;
     gtk_label_set_max_width_chars(GTK_LABEL(desktop->title), requested > 200 ? 18 : 6);
     GtkRequisition minimum, natural; gtk_widget_get_preferred_size(desktop->button, &minimum, &natural);
     gint width = MAX(requested, minimum.width);
@@ -742,6 +820,9 @@ static void layout(Desktop *desktop) {
         if (gtk_widget_get_visible(desktop->popover)) position_popover(desktop);
     } else {
         gtk_widget_hide(desktop->popover); gtk_widget_hide(desktop->island);
+        /* Fullscreen / narrow layouts also dismiss transient feedback rather
+         * than leaving a HUD over another application's content. */
+        refresh_huds(desktop, g_get_monotonic_time());
         if (desktop->status_timer) { g_source_remove(desktop->status_timer); desktop->status_timer = 0; }
     }
     if (desktop->cards_option && area.width >= 720 && area.height >= 580) {
@@ -808,7 +889,8 @@ static gboolean queue_reload(gpointer pointer) {
     if (desktop->island_option && !desktop->media) desktop->media = og_media_new(media_changed, desktop);
     else if (!desktop->island_option && desktop->media) { og_media_free(desktop->media); desktop->media = NULL; }
     if (desktop->cards_option) update_time(desktop);
-    media_changed(desktop); return G_SOURCE_REMOVE;
+    if (desktop->media) media_changed(desktop); else layout(desktop);
+    return G_SOURCE_REMOVE;
 }
 static int command_line(GApplication *app, GApplicationCommandLine *command, gpointer pointer) {
     Desktop *desktop = pointer; gint count; gchar **args = g_application_command_line_get_arguments(command, &count);
@@ -876,6 +958,8 @@ int main(int argc, char **argv) {
     }
     og_audio_free(desktop.audio); og_media_free(desktop.media);
     if (desktop.popover) gtk_widget_destroy(desktop.popover);
+    if (desktop.caps_hud) gtk_widget_destroy(desktop.caps_hud);
+    if (desktop.shot_hud) gtk_widget_destroy(desktop.shot_hud);
     if (desktop.island) gtk_widget_destroy(desktop.island);
     if (desktop.cards) gtk_widget_destroy(desktop.cards);
     g_ptr_array_unref(desktop.panels); g_clear_object(&desktop.active); g_clear_object(&desktop.handle); g_object_unref(desktop.app);

@@ -255,6 +255,7 @@ class MacIslandProductSurfaceTests(unittest.TestCase):
         for marker in ('XkbGetIndicatorState', 'cpu_percent', 'ALTILI ODAK SAYACI',
                        'timer_names[] = {"1 dk", "5 dk", "10 dk", "25 dk", "45 dk", "60 dk"}',
                        'bridge-island.json', 'screenshot-launch.json', 'Aktarımları yönet', 'GTK_REVEALER_TRANSITION_TYPE_SLIDE_DOWN',
+                       'oguzdows-caps-hud', 'oguzdows-screenshot-hud', 'screenshot-thumbnail', 'refresh_huds',
                        'gtk_stack_add_titled', '"Oynatıcı"', '"Sistem"', '"Odak"', '"Paylaş"',
                        'gdk_display_beep', 'Caps Lock açıldı', 'Caps Lock kapandı', '"Kapat"', 'GDK_KEY_Escape'):
             self.assertIn(marker, desktop)
@@ -287,6 +288,9 @@ class MacIslandProductSurfaceTests(unittest.TestCase):
         self.assertIn('oguzdows-rifki.desktop', tasks)
         self.assertIn('downloads_drawer', tasks)
         self.assertIn('İndirilenler çekmecesi', tasks)
+        self.assertIn('watch_downloads', tasks)
+        self.assertIn('download_bounce', tasks)
+        self.assertIn('G_FILE_MONITOR_EVENT_MOVED_IN', tasks)
         self.assertIn('36.0', tasks)
         self.assertIn('1.18', tasks)
         welcome = (ROOT / 'system/usr/share/applications/oguzdows-welcome.desktop').read_text()

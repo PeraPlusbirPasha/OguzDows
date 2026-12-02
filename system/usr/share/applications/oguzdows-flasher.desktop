@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=OğuzDows İmaj Yazıcı
+Comment=Yerel imajı doğrulanabilir biçimde çıkarılabilir USB diske yaz
+Exec=/usr/local/bin/oguzdows-image-flasher %f
+Icon=oguzdows-flasher
+Terminal=false
+Categories=System;Utility;
+MimeType=application/x-cd-image;application/x-iso9660-image;application/x-raw-disk-image;
+StartupNotify=true

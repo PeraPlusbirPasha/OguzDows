@@ -2,7 +2,23 @@
  * Opaque content in both palettes. No remote fonts, Apple assets or shaders.
  */
 window#oguzdows-music-island,
-window#oguzdows-desktop-cards { background: transparent; border: 0; box-shadow: none; }
+window#oguzdows-desktop-cards,
+window#oguzdows-caps-hud,
+window#oguzdows-screenshot-hud { background: transparent; border: 0; box-shadow: none; }
+/* Brief, native GTK desktop feedback. The screenshot surface deliberately
+ * draws a neutral thumbnail glyph, never a covert preview of screen pixels. */
+#oguzdows-caps-hud .desktop-hud, #oguzdows-screenshot-hud .screenshot-hud {
+  background: #172735; color: #f4fbff; border: 1px solid #527080;
+  border-radius: 17px; box-shadow: inset 0 1px #38576a;
+}
+#oguzdows-caps-hud .desktop-hud-title, #oguzdows-screenshot-hud .desktop-hud-title {
+  font-size: 11px; font-weight: 700;
+}
+#oguzdows-caps-hud image { color: #9be4ca; }
+#oguzdows-screenshot-hud .screenshot-thumbnail {
+  background: #2f8490; border: 1px solid #a5e1d4; border-radius: 7px;
+}
+#oguzdows-screenshot-hud .screenshot-thumbnail image { color: #f8f3df; }
 #oguzdows-music-island button {
   min-height: 20px; min-width: 0; padding: 1px 9px; margin: 0;
   background: #101418; color: #f6fbff; border: 1px solid #39434c;
@@ -75,4 +91,5 @@ window#oguzdows-music-popover.solid-surface { background: #f4f7fb; }
 window#oguzdows-music-popover.solid-surface.oguzdows-dark { background: #172735; }
 window#oguzdows-desktop-cards.solid-surface { background: #f1f5fa; }
 window#oguzdows-desktop-cards.solid-surface.oguzdows-dark { background: #172735; }
+window#oguzdows-caps-hud.solid-surface, window#oguzdows-screenshot-hud.solid-surface { background: #172735; }
 #oguzdows-desktop-cards.solid-surface .desktop-card { border-radius: 0; }

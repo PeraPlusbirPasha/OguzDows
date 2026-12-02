@@ -68,6 +68,8 @@ def gui():
             actions.pack_start(control_grid(self.window, status), False, False, 0)
             for title, command in (('OğuzKöprü · PC / telefon / ARM', '/usr/local/bin/oguzdows-bridge'),
                                    ('Atölye · 16 çevrimdışı araç', '/usr/local/bin/oguzdows-workbench'),
+                                   ('Yerel .deb paketi kur…', '/usr/local/bin/oguzdows-package-installer'),
+                                   ('USB imaj yazıcı…', '/usr/local/bin/oguzdows-image-flasher'),
                                    ('Modern Başlat menüsünü aç', '/usr/local/bin/oguzdows-hub'),
                                    ('Gerçek GNOME / Plasma oturumlarını yönet…', '/usr/local/bin/oguzdows-desktops'),
                                    ('Türkiye duvar kâğıtları…', '/usr/local/bin/oguzdows-welcome')):

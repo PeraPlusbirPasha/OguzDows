@@ -10,9 +10,15 @@ done
 chown -R root:root /usr/lib/oguzdows /usr/share/oguzdows/native /usr/share/oguzdows/scripts
 chmod -R go-w /usr/lib/oguzdows /usr/share/oguzdows/native /usr/share/oguzdows/scripts
 chown root:root /usr/local/sbin/oguzdows-maintenance \
-    /usr/share/polkit-1/actions/org.oguzdows.maintenance.policy
-chmod 0755 /usr/local/sbin/oguzdows-maintenance
-chmod 0644 /usr/share/polkit-1/actions/org.oguzdows.maintenance.policy
+    /usr/local/sbin/oguzdows-package-helper /usr/local/sbin/oguzdows-image-helper \
+    /usr/share/polkit-1/actions/org.oguzdows.maintenance.policy \
+    /usr/share/polkit-1/actions/org.oguzdows.package-install.policy \
+    /usr/share/polkit-1/actions/org.oguzdows.image-flasher.policy
+chmod 0755 /usr/local/sbin/oguzdows-maintenance \
+    /usr/local/sbin/oguzdows-package-helper /usr/local/sbin/oguzdows-image-helper
+chmod 0644 /usr/share/polkit-1/actions/org.oguzdows.maintenance.policy \
+    /usr/share/polkit-1/actions/org.oguzdows.package-install.policy \
+    /usr/share/polkit-1/actions/org.oguzdows.image-flasher.policy
 # Kimlik, yetkili köken / mimari kapısının girdisidir; normal kullanıcı yazamaz.
 chown root:root /usr/share/oguzdows/build-info.json
 chmod 0644 /usr/share/oguzdows/build-info.json

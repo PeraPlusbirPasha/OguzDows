@@ -30,7 +30,8 @@ class ContractsTests(unittest.TestCase):
                 text = path.read_text().replace('DEBIAN_FRONTEND', 'PACKAGE_FRONTEND').lower()
                 # İmzalı APT Origin alanı ve açık depo kökeni teknik gerçektir;
                 # bunları markalamak imza / taban sürümü denetimini bozar.
-                provenance = {'system/usr/lib/oguzdows/maintenance.py', 'system/usr/lib/oguzdows/updater.py'}
+                provenance = {'system/usr/lib/oguzdows/maintenance.py', 'system/usr/lib/oguzdows/updater.py',
+                              'system/etc/xdg/mimeapps.list', 'system/usr/share/applications/oguzdows-package.desktop'}
                 technical = str(path.relative_to(ROOT)) in provenance or '/usr/share/doc/oguzdows/' in str(path)
                 with self.subTest(path=path.relative_to(ROOT)):
                     if not technical:
