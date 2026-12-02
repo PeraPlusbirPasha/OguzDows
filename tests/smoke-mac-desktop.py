@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import traceback
 from pathlib import Path
 
 from support import ROOT
@@ -396,6 +397,8 @@ def child(directory, desktop, probe):
         report['player_owner_replacement_and_async_teardown'] = True
     except Exception:
         screenshot('native-mac-island-failure.png')
+        detail = traceback.format_exc()[-6000:].replace('%', '%25').replace('\n', '%0A')
+        print('::error title=Mac desktop smoke assertion::' + detail, flush=True)
         for path in directory.glob('*.log'):
             print('::error title=Mac desktop ' + path.stem + '::' + path.read_text(errors='replace')[-1800:].replace('%', '%25').replace('\n', '%0A'), flush=True)
         raise
