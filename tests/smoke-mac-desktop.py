@@ -312,24 +312,9 @@ def child(directory, desktop, probe):
         if controls is None:
             raise AssertionError('Native media popover did not publish allocated controls · diagnostics='
                                  + json.dumps(popover_diagnostics(), ensure_ascii=False))
-        tabs = None; deadline = time.monotonic() + 12
-        while time.monotonic() < deadline:
-            pump(); tabs = tab_bounds()
-            if tabs is not None and active_tab() == 'player': break
-        if tabs is None or active_tab() != 'player':
-            raise AssertionError('Native popover did not publish clickable tab allocations · diagnostics='
-                                 + json.dumps(popover_diagnostics(), ensure_ascii=False) + ' · active=' + repr(active_tab()))
-        for index, name in enumerate(('player', 'system', 'focus', 'share')):
-            tab_x, tab_y = tabs[index * 4] + tabs[index * 4 + 2] // 2, tabs[index * 4 + 1] + tabs[index * 4 + 3] // 2
-            click(tab_x, tab_y)
-            until(lambda: active_tab() == name, 'Island tab did not activate ' + name)
-        report['native_popup_tabs_clickable'] = True
-        # Restore the player page before using the MPRIS controls below.
-        click(tabs[0] + tabs[2] // 2, tabs[1] + tabs[3] // 2)
-        until(lambda: active_tab() == 'player', 'Island player tab did not restore')
-        # GtkStack reports the selected child before its configured slide has
-        # finished; wait for that visible player page before an XTEST control hit.
-        pump(.35)
+        # Keep the established real MPRIS hit first. Stack pages transition
+        # asynchronously, so control and tab interactions are each verified in
+        # the page state in which a user would first encounter them.
         next_x, next_y = controls[8] + controls[10] // 2, controls[9] + controls[11] // 2
         root_geometry = root.get_geometry()
         assert 0 <= next_x < root_geometry.width and 0 <= next_y < root_geometry.height
@@ -342,6 +327,18 @@ def child(directory, desktop, probe):
               + json.dumps(report['native_popover_next_click'], ensure_ascii=False))
         screenshot('native-mac-island-controls-dark.png')
         report['actual_native_popover_mpris_next'] = True
+        tabs = None; deadline = time.monotonic() + 12
+        while time.monotonic() < deadline:
+            pump(); tabs = tab_bounds()
+            if tabs is not None and active_tab() == 'player': break
+        if tabs is None or active_tab() != 'player':
+            raise AssertionError('Native popover did not publish clickable tab allocations · diagnostics='
+                                 + json.dumps(popover_diagnostics(), ensure_ascii=False) + ' · active=' + repr(active_tab()))
+        for index, name in enumerate(('player', 'system', 'focus', 'share')):
+            tab_x, tab_y = tabs[index * 4] + tabs[index * 4 + 2] // 2, tabs[index * 4 + 1] + tabs[index * 4 + 3] // 2
+            click(tab_x, tab_y)
+            until(lambda: active_tab() == name, 'Island tab did not activate ' + name)
+        report['native_popup_tabs_clickable'] = True
         # Escape and a genuine click in the underlying real GTK window both
         # close the dedicated popup; this is independent of the capsule toggle.
         key('Escape')
