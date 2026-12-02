@@ -327,6 +327,9 @@ def child(directory, desktop, probe):
         # Restore the player page before using the MPRIS controls below.
         click(tabs[0] + tabs[2] // 2, tabs[1] + tabs[3] // 2)
         until(lambda: active_tab() == 'player', 'Island player tab did not restore')
+        # GtkStack reports the selected child before its configured slide has
+        # finished; wait for that visible player page before an XTEST control hit.
+        pump(.35)
         next_x, next_y = controls[8] + controls[10] // 2, controls[9] + controls[11] // 2
         root_geometry = root.get_geometry()
         assert 0 <= next_x < root_geometry.width and 0 <= next_y < root_geometry.height
