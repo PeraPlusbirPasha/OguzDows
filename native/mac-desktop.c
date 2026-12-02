@@ -399,6 +399,18 @@ static void style_window(GtkWidget *window, const gchar *name) {
     if (visual) gtk_widget_set_visual(window, visual);
     og_ui_setup(window);
 }
+static void island_allocated(GtkWidget *widget, GtkAllocation *allocation, gpointer pointer) {
+    Desktop *desktop = pointer;
+    if (desktop->closing || !desktop->visible || allocation->width <= 0) return;
+    GdkDisplay *display = gtk_widget_get_display(widget);
+    GdkMonitor *monitor = gdk_display_get_primary_monitor(display);
+    if (!monitor && gdk_display_get_n_monitors(display)) monitor = gdk_display_get_monitor(display, 0);
+    if (!monitor) return;
+    GdkRectangle geometry; gdk_monitor_get_geometry(monitor, &geometry);
+    /* GTK applies CSS minimums after mapping. Centre again from the definitive
+     * allocation so the X11 client bounds, not merely its request, stay true. */
+    gtk_window_move(GTK_WINDOW(widget), geometry.x + (geometry.width - allocation->width) / 2, geometry.y + 3);
+}
 static void destroyed(GtkWidget *widget, gpointer pointer) {
     Desktop *desktop = pointer;
     if (widget == desktop->popover) { desktop->popover = NULL; return; }
@@ -420,6 +432,7 @@ static void make_windows(Desktop *desktop) {
     gtk_box_pack_end(GTK_BOX(row), desktop->wave, FALSE, FALSE, 0); gtk_box_pack_end(GTK_BOX(row), desktop->island_mode, FALSE, FALSE, 0);
     gtk_container_add(GTK_CONTAINER(desktop->button), row);
     gtk_container_add(GTK_CONTAINER(desktop->island), desktop->button);
+    g_signal_connect_after(desktop->island, "size-allocate", G_CALLBACK(island_allocated), desktop);
     g_signal_connect(desktop->wave, "draw", G_CALLBACK(draw_wave), desktop);
     desktop->popover = gtk_window_new(GTK_WINDOW_POPUP); style_window(desktop->popover, "oguzdows-music-popover");
     gtk_window_set_type_hint(GTK_WINDOW(desktop->popover), GDK_WINDOW_TYPE_HINT_POPUP_MENU);
