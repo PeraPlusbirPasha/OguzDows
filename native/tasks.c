@@ -216,7 +216,8 @@ static void downloads_drawer(Item *item) {
         if (!strcmp(name, ".") || !strcmp(name, "..")) continue;
         GtkWidget *entry = drawer_label(name, "drawer-entry"); gtk_box_pack_start(GTK_BOX(body), entry, FALSE, FALSE, 0); shown++;
     }
-    if (folder) g_dir_close(folder); g_free(directory);
+    if (folder) g_dir_close(folder);
+    g_free(directory);
     if (!shown) gtk_box_pack_start(GTK_BOX(body), drawer_label("Bu klasörde gösterilecek öğe yok.", "drawer-note"), FALSE, FALSE, 0);
     GtkWidget *open = gtk_button_new_with_label("İndirilenler klasörünü aç");
     gtk_widget_set_tooltip_text(open, "İndirilenler klasörünü Dosyalar ile aç");

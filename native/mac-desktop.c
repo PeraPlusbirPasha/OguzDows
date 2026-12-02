@@ -560,7 +560,9 @@ static void layout(Desktop *desktop) {
         fullscreen = gdk_rectangle_intersect(&geometry, &client, &overlap);
     }
     const OgMediaState *state = og_media_state(desktop->media);
-    gint width = state->playing && geometry.width >= 1280 ? 268 : 178;
+    /* CPU/timer state adds a compact second label even with no player. Keep
+     * enough fixed room that GTK's natural width cannot shift it off centre. */
+    gint width = state->playing && geometry.width >= 1280 ? 268 : 210;
     gint x = geometry.x + (geometry.width - width) / 2;
     gboolean fits = geometry.width >= 1000; /* Don't cover narrow-screen status icons. */
     for (GList *row = wnck_screen_get_windows(desktop->screen); row; row = row->next) {
