@@ -271,6 +271,14 @@ static gboolean popover_key(GtkWidget *widget, GdkEventKey *event, gpointer poin
 static gboolean popover_focus_out(GtkWidget *widget, GdkEventFocus *event, gpointer pointer) {
     (void)event; hide_popover(widget, pointer); return FALSE;
 }
+static gboolean popover_button(GtkWidget *widget, GdkEventButton *event, gpointer pointer) {
+    Desktop *desktop = pointer;
+    gint width = gtk_widget_get_allocated_width(widget), height = gtk_widget_get_allocated_height(widget);
+    if (event->x < 0 || event->y < 0 || event->x >= width || event->y >= height) {
+        hide_popover(widget, desktop); return TRUE;
+    }
+    return FALSE;
+}
 static void toggle_popover(GtkButton *button, gpointer pointer) {
     (void)button; Desktop *desktop = pointer;
     if (gtk_widget_get_visible(desktop->popover)) gtk_widget_hide(desktop->popover);
@@ -282,7 +290,8 @@ static void toggle_popover(GtkButton *button, gpointer pointer) {
         gtk_window_present(GTK_WINDOW(desktop->popover));
         GdkWindow *surface = gtk_widget_get_window(desktop->popover);
         GdkSeat *seat = gdk_display_get_default_seat(gtk_widget_get_display(desktop->popover));
-        if (surface && seat) gdk_seat_grab(seat, surface, GDK_SEAT_CAPABILITY_KEYBOARD, FALSE, NULL, NULL, NULL, NULL);
+        if (surface && seat) gdk_seat_grab(seat, surface, GDK_SEAT_CAPABILITY_POINTER | GDK_SEAT_CAPABILITY_KEYBOARD,
+                                            FALSE, NULL, NULL, NULL, NULL);
     }
 }
 static void media_changed(gpointer pointer) {
@@ -624,6 +633,7 @@ static void make_windows(Desktop *desktop) {
     g_signal_connect(desktop->popover, "unmap", G_CALLBACK(controls_unmapped), desktop);
     g_signal_connect(desktop->popover, "key-press-event", G_CALLBACK(popover_key), desktop);
     g_signal_connect(desktop->popover, "focus-out-event", G_CALLBACK(popover_focus_out), desktop);
+    g_signal_connect(desktop->popover, "button-press-event", G_CALLBACK(popover_button), desktop);
     g_signal_connect_after(desktop->popover, "size-allocate", G_CALLBACK(controls_allocated), desktop);
     g_signal_connect(desktop->island, "destroy", G_CALLBACK(destroyed), desktop);
     g_signal_connect(desktop->button, "clicked", G_CALLBACK(toggle_popover), desktop);
