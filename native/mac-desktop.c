@@ -583,8 +583,14 @@ static void layout(Desktop *desktop) {
         update_status(desktop);
         gtk_widget_set_size_request(desktop->island, width, 24);
         gtk_window_resize(GTK_WINDOW(desktop->island), width, 24);
-        gtk_window_move(GTK_WINDOW(desktop->island), x, geometry.y + 3);
         gtk_widget_show_all(desktop->island);
+        /* A dock-type GTK window can be allocated wider by the active theme
+         * only after it maps. Re-read its actual outer size, then centre that
+         * exact X11 surface rather than the requested size. */
+        gint actual_width = width;
+        gtk_window_get_size(GTK_WINDOW(desktop->island), &actual_width, NULL);
+        if (actual_width > 0) x = geometry.x + (geometry.width - actual_width) / 2;
+        gtk_window_move(GTK_WINDOW(desktop->island), x, geometry.y + 3);
         if (gtk_widget_get_visible(desktop->popover)) position_popover(desktop);
     } else {
         gtk_widget_hide(desktop->popover); gtk_widget_hide(desktop->island);
