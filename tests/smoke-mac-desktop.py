@@ -241,7 +241,11 @@ def child(directory, desktop, probe):
               'Production native island/card windows did not map')
         island = owned(native.pid, 'Müzik adası'); cards = owned(native.pid, 'Masaüstü kartları')
         point = root.translate_coords(island, 0, 0); geometry = island.get_geometry()
-        assert abs(point.x + geometry.width / 2 - connection.screen().width_in_pixels / 2) <= 2
+        island_centre = point.x + geometry.width / 2
+        screen_centre = connection.screen().width_in_pixels / 2
+        assert abs(island_centre - screen_centre) <= 2, (
+            'Native island is not centered: x=%s width=%s centre=%s screen-width=%s' % (
+                point.x, geometry.width, island_centre, connection.screen().width_in_pixels))
         assert point.y < 10 and geometry.height <= 30
         report['native_capsule_exact_monitor_centre'] = True
         # A REAL ordinary GTK MenuBar exported by the packaged module. This
