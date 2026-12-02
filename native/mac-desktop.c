@@ -560,9 +560,13 @@ static void layout(Desktop *desktop) {
         fullscreen = gdk_rectangle_intersect(&geometry, &client, &overlap);
     }
     const OgMediaState *state = og_media_state(desktop->media);
-    /* CPU/timer state adds a compact second label even with no player. Keep
-     * enough fixed room that GTK's natural width cannot shift it off centre. */
-    gint width = state->playing && geometry.width >= 1280 ? 268 : 210;
+    /* CPU/timer state adds a compact second label even with no player. Honour
+     * GTK's real minimum width before calculating X root coordinates: otherwise
+     * an unthemed/fallback GTK surface can widen after centring. */
+    gint requested = state->playing && geometry.width >= 1280 ? 268 : 210;
+    gtk_label_set_max_width_chars(GTK_LABEL(desktop->title), requested > 200 ? 18 : 6);
+    GtkRequisition minimum, natural; gtk_widget_get_preferred_size(desktop->button, &minimum, &natural);
+    gint width = MAX(requested, minimum.width);
     gint x = geometry.x + (geometry.width - width) / 2;
     gboolean fits = geometry.width >= 1000; /* Don't cover narrow-screen status icons. */
     for (GList *row = wnck_screen_get_windows(desktop->screen); row; row = row->next) {
@@ -579,7 +583,6 @@ static void layout(Desktop *desktop) {
         update_status(desktop);
         gtk_widget_set_size_request(desktop->island, width, 24);
         gtk_window_resize(GTK_WINDOW(desktop->island), width, 24);
-        gtk_label_set_max_width_chars(GTK_LABEL(desktop->title), width > 200 ? 18 : 6);
         gtk_window_move(GTK_WINDOW(desktop->island), x, geometry.y + 3);
         gtk_widget_show_all(desktop->island);
         if (gtk_widget_get_visible(desktop->popover)) position_popover(desktop);
