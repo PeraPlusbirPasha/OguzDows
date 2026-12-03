@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import runpy
 import shutil
 from pathlib import Path
 
@@ -91,7 +92,9 @@ def configure(arch: str, output: Path) -> None:
     shutil.copy2(ROOT / "docs/NATIVE-MATERYAL-HABER-MAGAZA.md", documentation / "NATIVE-MATERYAL-HABER-MAGAZA.md")
     shutil.copy2(ROOT / "docs/ATOLYE-VE-MAGAZA-YENILEME.md", documentation / "ATOLYE-VE-MAGAZA-YENILEME.md")
     shutil.copy2(ROOT / 'docs/MODLAR-VE-OTOMATIK-RENK.md', documentation / 'MODLAR-VE-OTOMATIK-RENK.md')
+    shutil.copy2(ROOT / 'docs/MAC-GORUNUM-VE-WACOS.md', documentation / 'MAC-GORUNUM-VE-WACOS.md')
     shutil.copy2(ROOT / "docs/CIHAZLAR-VE-UYUMLULUK.md", documentation / "cihazlar-ve-uyumluluk.md")
+    shutil.copy2(ROOT / "docs/YEREL-PAKET-VE-IMAJ.md", documentation / "yerel-paket-ve-imaj.md")
     shutil.copy2(ROOT / "scripts/render-assets.py", overlay / "usr/lib/oguzdows/render-assets.py")
     shutil.copytree(ROOT / 'native', overlay / 'usr/share/oguzdows/native')
     (overlay / 'usr/share/oguzdows/scripts').mkdir(parents=True, exist_ok=True)
@@ -146,6 +149,11 @@ def configure(arch: str, output: Path) -> None:
                         'usr/share/applications/oguzdows-workbench.desktop', 'usr/share/applications/oguzdows-software.desktop']
     desktop_content += [str(path.relative_to(overlay)) for path in sorted((overlay / 'usr/share/oguzdows/compositor').glob('*.conf'))]
     contract['asset_hashes'].update({name: hashlib.sha256((overlay / name).read_bytes()).hexdigest() for name in desktop_content})
+    mac = runpy.run_path(str(ROOT / 'scripts/desktop-source-contract.py'))
+    contract['mac_shell_schema'] = mac['MAC_SHELL_SCHEMA']
+    contract['mac_desktop_schema'] = mac['MAC_DESKTOP_SCHEMA']
+    contract['asset_hashes'].update({name: hashlib.sha256((overlay / name).read_bytes()).hexdigest()
+                                      for name in mac['MAC_SHELL_CONTENT']})
     write(overlay / 'usr/share/oguzdows/pi-contract.json', json.dumps(contract, ensure_ascii=False, indent=2) + '\n')
     shutil.copy2(ROOT / 'scripts/pi-runtime-smoke.py', stage / '00-desktop/files/pi-runtime-smoke.py')
     shutil.copy2(ROOT / 'scripts/pi_contract.py', stage / '00-desktop/files/pi_contract.py')

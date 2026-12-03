@@ -23,11 +23,19 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+MAC_SOURCE = runpy.run_path(str(ROOT / 'scripts/desktop-source-contract.py'))
+MAC_SHELL_CONTENT = MAC_SOURCE['MAC_SHELL_CONTENT']
+# 98 previous exact assets plus 16 newly bound island/menu/card/compositor paths.
+# This new-source gate must NOT be backdated onto the immutable 2.1/ARM2 proof.
+PI_SOURCE_ASSET_COUNT = 114
 ARCHES = ('amd64', 'i386')
 PI_ARCHES = ('armhf', 'arm64')
 DESKTOP = {'xfce4-session', 'xfwm4', 'xfce4-panel', 'xfdesktop'}
 # v1.0.0 korunur; v1.1 ara güncelleme, sonraki ana yayınlar v2.0 / v3.0.
 TAG = re.compile(r'v[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?')
+# The sole release identity carried by the candidate images. Historical public
+# releases remain immutable and are never re-audited against current source bytes.
+CURRENT_RELEASE_TAG = 'v2.2'
 
 
 def sha256(path):
@@ -194,9 +202,11 @@ def pi_source_contract(arch, revision, directory):
     expected = read_json(path)
     expected['source_revision'] = revision
     if (expected.get('appearance_runtime_schema') != 1 or expected.get('xfconf_locale_runtime_schema') != 1
-            or len(expected.get('asset_hashes', {})) != 77
-            or not set(NEARBY_CONTENT).issubset(expected['asset_hashes'])):
-        raise ValueError('2.1 Pi recipe must retain all 77 exact sources and the Turkish appearance gates.')
+            or type(expected.get('mac_shell_schema')) is not int or expected['mac_shell_schema'] != MAC_SOURCE['MAC_SHELL_SCHEMA']
+            or type(expected.get('mac_desktop_schema')) is not int or expected['mac_desktop_schema'] != MAC_SOURCE['MAC_DESKTOP_SCHEMA']
+            or len(expected.get('asset_hashes', {})) != PI_SOURCE_ASSET_COUNT
+            or not (set(NEARBY_CONTENT) | set(MAC_SHELL_CONTENT)).issubset(expected['asset_hashes'])):
+        raise ValueError('Current Pi recipe must retain all 114 exact sources, Mac shell and Turkish appearance gates.')
     return expected
 
 
@@ -208,7 +218,7 @@ def inspect_pc(image, arch, revision, version, work):
         lsb = command('unsquashfs', '-cat', str(squash), 'etc/lsb-release')
         validate_identity(build, lsb, arch, revision, version)
         identity = {'scope': 'read-only-ISO-squashfs-identity-not-physical-boot', 'build': build, 'version': version}
-        if version == '2.1':
+        if version == CURRENT_RELEASE_TAG[1:]:
             hashes = {}
             for relative, source in NEARBY_CONTENT.items():
                 payload = command_bytes('unsquashfs', '-cat', str(squash), relative)
@@ -216,6 +226,13 @@ def inspect_pc(image, arch, revision, version, work):
                 if hashes[relative] != sha256(source):
                     raise ValueError('ISO nearby code/guide differs from the reviewed source: ' + relative)
             identity['nearby_content_sha256'] = hashes
+            mac_hashes = {}
+            for relative, source in MAC_SHELL_CONTENT.items():
+                payload = command_bytes('unsquashfs', '-cat', str(squash), relative)
+                mac_hashes[relative] = hashlib.sha256(payload).hexdigest()
+                if mac_hashes[relative] != sha256(source):
+                    raise ValueError('ISO Mac desktop differs from the reviewed source: ' + relative)
+            identity['mac_shell_content_sha256'] = mac_hashes
         return identity
     finally:
         squash.unlink(missing_ok=True)
@@ -289,7 +306,7 @@ def inspect_images(inputs, revision, tag, runtime):
     for arch in PI_ARCHES:
         print('Pi ham imajı salt okunur inceleniyor: ' + arch, flush=True)
         expected = None
-        if tag == 'v2.1':
+        if tag == CURRENT_RELEASE_TAG:
             with tempfile.TemporaryDirectory(prefix='source-contract-', dir=work) as temporary:
                 expected = pi_source_contract(arch, revision, Path(temporary) / 'config')
         identities['rpi-' + arch] = inspect_pi(inputs / ('rpi-' + arch) / f'OguzDows-rpi-{arch}.img.xz',
@@ -350,10 +367,10 @@ MOBILE_EVIDENCE = {
 
 def mobile_product(tag):
     product = read_json(ROOT / 'system/usr/share/oguzdows/product.json')
-    if (tag != product.get('release_tag') or product.get('version') != tag[1:]
+    if (tag != CURRENT_RELEASE_TAG or tag != product.get('release_tag') or product.get('version') != tag[1:]
             or product.get('bridge_protocol') != 2 or product.get('codename') != 'Akıncı'
-            or product.get('mobile_version_code') != 21 or product.get('mobile_version_name') != '2.1.0-akinci'):
-        raise ValueError('Mobil yayın gerçek ortak Akıncı ürün kimliğiyle eşleşmeli.')
+            or product.get('mobile_version_code') != 22 or product.get('mobile_version_name') != '2.2.0-akinci'):
+        raise ValueError('Mobil yayın güncel ortak Akıncı ürün kimliğiyle eşleşmeli.')
     for key in ('mobile_apk', 'mobile_tests_apk', 'web_bundle'):
         if not re.fullmatch(r'[A-Za-z0-9_.-]+', product.get(key, '')):
             raise ValueError('Sabit/güvenli mobil dosya adı gerekli.')
@@ -632,8 +649,8 @@ def prepare_pi(inputs, output, revision, checksums, evidence):
 
 def prepare(inputs, output, *, repository, run_id, release_id, revision, publisher_revision, tag,
             pi_run_id=None, mobile_run_id=None, source_artifacts=None):
-    if tag in {'v2.0', 'v2.1'} and not (pi_run_id and mobile_run_id):
-        raise ValueError('Akıncı yayını aynı kaynaklı PC + iki Pi + tam kabul edilmiş mobil paket gerektirir.')
+    if tag == CURRENT_RELEASE_TAG and not (pi_run_id and mobile_run_id):
+        raise ValueError('Güncel tam yayın aynı kaynaklı PC + iki Pi + tam kabul edilmiş mobil paket gerektirir.')
     if mobile_run_id and not pi_run_id:
         raise ValueError('Birleşik mobil yayında iki Pi imajı da gerekli.')
     output.mkdir(parents=True, exist_ok=False)
@@ -751,8 +768,8 @@ def audit_release(release, work, *, repository, run_id, pi_run_id, release_id, r
     """Yüklenmiş tüm dosyaları tekrar indir/hash'le; release'e hiçbir şey YAZMA."""
     if not pi_run_id:
         raise ValueError('Dört imajlı release denetiminde Pi kaynak çalışması gerekli.')
-    if tag in {'v2.0', 'v2.1'} and not mobile_run_id:
-        raise ValueError('Akıncı denetiminde tam kabul edilmiş mobil kaynak çalışması gerekli.')
+    if tag == CURRENT_RELEASE_TAG and not mobile_run_id:
+        raise ValueError('Güncel tam yayın denetiminde tam kabul edilmiş mobil kaynak çalışması gerekli.')
     work.mkdir(parents=True, exist_ok=False)
     metadata, downloaded = work / 'metadata', work / 'download'
     if read_grant is not None:
@@ -829,7 +846,7 @@ def audit_release(release, work, *, repository, run_id, pi_run_id, release_id, r
     identities = manifest.get('image_identity', {})
     if set(identities) != set(ARCHES) | {'rpi-' + arch for arch in PI_ARCHES}:
         raise ValueError('Yüklü manifestte dört iç imaj kimliği gerekli.')
-    if tag == 'v2.1':
+    if tag == CURRENT_RELEASE_TAG:
         actual = reinspect_downloaded_images(downloaded, revision, tag, evidence_dir, work)
         if actual != identities:
             raise ValueError('Independent read-only image reinspection differs from the transfer manifest.')
@@ -841,9 +858,10 @@ def audit_release(release, work, *, repository, run_id, pi_run_id, release_id, r
               'evidence_file_count': len(evidence), 'mobile_source_run_id': mobile_run_id,
               'all_release_assets_redownloaded_and_hashed': True,
               'release_modified': False, 'draft': True,
-              'all_four_images_reinspected_read_only': tag == 'v2.1',
-              'nearby_source_bytes_and_77_pi_hashes_matched': tag == 'v2.1',
-              'mobile_nearby_and_background_acceptance_revalidated': tag == 'v2.1' and bool(mobile_run_id),
+              'all_four_images_reinspected_read_only': tag == CURRENT_RELEASE_TAG,
+              'nearby_and_mac_source_bytes_matched': tag == CURRENT_RELEASE_TAG,
+              'pi_exact_source_asset_hashes': PI_SOURCE_ASSET_COUNT if tag == CURRENT_RELEASE_TAG else None,
+              'mobile_nearby_and_background_acceptance_revalidated': tag == CURRENT_RELEASE_TAG and bool(mobile_run_id),
               'metadata_rechecked_live_by_auditor': read_grant is None,
               'publication_collector_must_recheck_live_metadata': read_grant is not None,
               'metadata_snapshot_sha256': read_grant['snapshot_sha256'] if read_grant is not None else None}
@@ -895,8 +913,8 @@ def main():
         pi_revision = validate_run(api(f'repos/{repository}/actions/runs/{args.pi_run}'), args.pi_run, repository, branch, pi=True)
         if pi_revision != revision or f'actions/runs/{args.pi_run}' not in notes:
             raise ValueError('PC/Pi imajları aynı kaynaktan gelmeli ve Pi çalışması notlarda bulunmalı.')
-    if args.tag in {'v2.0', 'v2.1'} and not (args.pi_run and args.mobile_run):
-        raise ValueError('Akıncı için PC/Pi/mobil kaynakları birlikte zorunlu.')
+    if args.tag == CURRENT_RELEASE_TAG and not (args.pi_run and args.mobile_run):
+        raise ValueError('Güncel tam yayın için PC/Pi/mobil kaynakları birlikte zorunlu.')
     if args.mobile_run:
         mobile_revision = validate_run(api(f'repos/{repository}/actions/runs/{args.mobile_run}'),
                                        args.mobile_run, repository, branch, mobile=True)

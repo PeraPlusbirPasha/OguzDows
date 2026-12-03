@@ -16,7 +16,8 @@ from pathlib import Path
 from desktop_state import private_directory
 from profiles import atomic_text, theme, PROFILES
 
-MARKER = 'oguzdows-generated-material-v5\n'
+# Rekey the immutable cache so an explicit reapply reloads the new Mac chrome.
+MARKER = 'oguzdows-generated-material-v7\n'
 PREFIX = 'OguzDowsAeroGlassUser-'
 
 

@@ -1,0 +1,3 @@
+#!/bin/sh
+# Ham imaj aracı kendi başına root olmaz; dar yazma yardımcısı Polkit ile çağrılır.
+exec /usr/bin/python3 -I /usr/lib/oguzdows/image_flasher.py "$@"

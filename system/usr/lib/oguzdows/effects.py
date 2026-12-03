@@ -412,7 +412,7 @@ def reconcile(effect=None, resources=None, *, directory=None, connect=X11, prefe
                         result = {'engine': engine, 'transitions': False,
                                   'message': 'Geçiş motoru açılamadı; statik Aero / uygun olduğunda xfwm gölgesi korundu. Efekt günlüğünü inceleyebilirsin.'}
             rich_running = result['engine'] == 'picom' and configuration == plan['config']
-            result.update({key: bool(plan[key] and rich_running) for key in ('blur_configured', 'spring_configured', 'snap_configured')})
+            result.update({key: bool(plan[key] and rich_running) for key in ('blur_configured', 'spring_configured', 'snap_configured', 'dock_configured')})
             if plan['note']:
                 result['message'] += ' ' + plan['note']
             if result['engine'] == 'picom':

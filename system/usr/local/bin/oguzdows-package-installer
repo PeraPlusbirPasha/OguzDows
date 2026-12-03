@@ -1,0 +1,3 @@
+#!/bin/sh
+# Yerel .deb aracı: önce salt-okunur inceleme, sonra ayrı Polkit yardımcısı.
+exec /usr/bin/python3 -I /usr/lib/oguzdows/package_installer.py "$@"

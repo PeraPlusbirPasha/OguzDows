@@ -91,7 +91,7 @@ def child(directory):
         capability = aero.probe(); report['production_probe'] = capability
         assert capability['accelerated'] is False  # CI llvmpipe, gerçek GPU gibi sunulmaz.
         names = ['still', 'blur9-still', 'blur9'] if major == 9 else ['still', 'blur-still', 'blur']
-        if major >= 12: names += ['motion', 'full', 'snap', 'full-snap']
+        if major >= 12: names += ['motion', 'full', 'snap', 'full-snap', 'dock', 'dock-blur', 'dock-snap', 'dock-blur-snap']
         for name in names:
             config = Path('/usr/share/oguzdows/compositor') / (name + '.conf')
             # Xvfb'de GLX swap-control uzantısı yok. 9'un legacy GLX'i
@@ -117,8 +117,55 @@ def child(directory):
             if name in ('blur9-still', 'full-snap', 'blur-still'):
                 capture = Gdk.pixbuf_get_from_window(Gdk.get_default_root_window(), 0, 0, 1024, 768)
                 capture.savev(str(directory / (name + '.png')), 'png', [], [])
-            front.iconify(); pump(.3); front.deiconify(); front.present(); pump(.35)
-            if name in ('snap', 'full-snap'):
+            if name == 'dock-blur':
+                # Real compositor frames from this disposable software-GLX
+                # fixture, not generated UI or physical-GPU/FPS evidence.
+                from PIL import Image
+                frames = []
+                def frame():
+                    pixbuf = Gdk.pixbuf_get_from_window(Gdk.get_default_root_window(), 0, 0, 1024, 768)
+                    assert pixbuf is not None
+                    mode = 'RGBA' if pixbuf.get_has_alpha() else 'RGB'
+                    frames.append(Image.frombytes(mode, (1024, 768), bytes(pixbuf.get_pixels()),
+                                                  'raw', mode, pixbuf.get_rowstride(), 1).convert('RGB'))
+                frame(); front.iconify()
+                for _ in range(10): pump(.035); frame()
+                pump(.15); frame(); assert front.get_window().get_state() & Gdk.WindowState.ICONIFIED
+                front.deiconify(); front.present()
+                for _ in range(12): pump(.035); frame()
+                pump(.15); assert not front.get_window().get_state() & Gdk.WindowState.ICONIFIED
+                # More than the two mapped/unmapped endpoint images: reject
+                # an animation recipe that parses but produces no transition.
+                import hashlib
+                distinct = len({hashlib.sha256(image.tobytes()).digest() for image in frames})
+                assert distinct >= 4, ('Dock recipe produced no measured transition frames', distinct)
+                frames[0].save(directory / 'dock-pull-real-compositor.webp', save_all=True, append_images=frames[1:],
+                               duration=70, loop=0, quality=70, method=4)
+                report['recipes'][name].update(actual_minimize_restore_frames=len(frames), sampled_distinct_frames=distinct)
+                # Picom's hide/show triggers also include workspace changes;
+                # verify a round trip never leaves a window minimized/stuck.
+                # This is not a claim of minimize-only trigger support.
+                from Xlib import X, display, protocol
+                connection = display.Display()
+                try:
+                    root = connection.screen().root; current = connection.intern_atom('_NET_CURRENT_DESKTOP')
+                    count = root.get_full_property(connection.intern_atom('_NET_NUMBER_OF_DESKTOPS'), X.AnyPropertyType)
+                    assert count is not None and int(count.value[0]) >= 2
+                    original = int(root.get_full_property(current, X.AnyPropertyType).value[0])
+                    other = (original + 1) % int(count.value[0])
+                    for workspace in (other, original):
+                        root.send_event(protocol.event.ClientMessage(window=root, client_type=current,
+                            data=(32, [workspace, X.CurrentTime, 0, 0, 0])),
+                            event_mask=X.SubstructureRedirectMask | X.SubstructureNotifyMask)
+                        connection.sync(); pump(.6)
+                        assert int(root.get_full_property(current, X.AnyPropertyType).value[0]) == workspace
+                    assert not front.get_window().get_state() & Gdk.WindowState.ICONIFIED
+                    report['recipes'][name]['workspace_roundtrip_preserves_non_minimized_window'] = True
+                finally:
+                    connection.close()
+            else:
+                front.iconify(); pump(.3); front.deiconify(); front.present(); pump(.35)
+            if name in ('snap', 'full-snap', 'dock-snap', 'dock-blur-snap'):
                 desktop_x11.snap('left'); pump(.35)
                 desktop_x11.snap('right'); pump(.35)
                 desktop_x11.snap('restore'); pump(.35)
@@ -162,7 +209,7 @@ def main():
         try: subprocess.run(command, env=env, check=True, timeout=100)
         finally:
             for path in directory.iterdir():
-                if path.is_file() and path.suffix in ('.log', '.json', '.png'): shutil.copy2(path, output / path.name)
+                if path.is_file() and path.suffix in ('.log', '.json', '.png', '.webp'): shutil.copy2(path, output / path.name)
 
 
 if __name__ == '__main__':

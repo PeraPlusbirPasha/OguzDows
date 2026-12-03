@@ -28,6 +28,8 @@
     "browser": "Küre ve yörünge",
     "files": "Açık klasör",
     "terminal": "Komut balonu",
-    "workbench": "Açık çalışma defteri, görev işareti ve araçlar"
+    "workbench": "Açık çalışma defteri, görev işareti ve araçlar",
+    "package": "Onay işaretli yerel paket kutusu",
+    "flasher": "Işıklı USB ve imaj oku"
   }
 }

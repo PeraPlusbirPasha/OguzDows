@@ -25,7 +25,7 @@ class IsoTargetSmokeContractTests(unittest.TestCase):
                 target.write_bytes(source.read_bytes())
             with patch('builtins.print'):
                 hashes = smoke.native_material_contract(root)
-            self.assertEqual(len(hashes), 24)
+            self.assertEqual(len(hashes), 26)
             (root / 'usr/share/oguzdows/ui/modern.css').write_text('stale old theme')
             with self.assertRaisesRegex(RuntimeError, 'eşleşmiyor'):
                 smoke.native_material_contract(root)
@@ -39,7 +39,9 @@ class IsoTargetSmokeContractTests(unittest.TestCase):
             header = bytearray(20); header[:4] = b'\x7fELF'; header[4] = 2; header[5] = 1; header[18:20] = (62).to_bytes(2, 'little')
             library = root / 'usr/lib/x86_64-linux-gnu/xfce4/panel/plugins/liboguzdows-tasks.so'
             library.parent.mkdir(parents=True); library.write_bytes(header)
-            observer = root / 'usr/lib/oguzdows/oguzdows-accent-watch'; observer.write_bytes(header); observer.chmod(0o755)
+            library.with_name('liboguzdows-mac-menu.so').write_bytes(header)
+            for name in ('oguzdows-accent-watch', 'oguzdows-hub-native', 'oguzdows-mac-desktop-native'):
+                observer = root / 'usr/lib/oguzdows' / name; observer.write_bytes(header); observer.chmod(0o755)
             stat = Path.stat
             def owned(path, *, follow_symlinks=True):
                 values = list(stat(path, follow_symlinks=follow_symlinks)); values[4] = values[5] = 0
@@ -49,7 +51,8 @@ class IsoTargetSmokeContractTests(unittest.TestCase):
                 self.assertTrue(report['target_abi_verified'])
                 self.assertEqual(len(report['content_sha256']), len(smoke.MODE_CONTENT))
                 self.assertGreaterEqual(len(report['content_sha256']), 30)
-                for call in printed.call_args_list: self.assertLess(len(call.args[0].encode()), 4000)
+                self.assertLessEqual(len(printed.call_args_list), 4)  # Reserve the other six notices for source/boot/RAM.
+                for call in printed.call_args_list: self.assertLess(len(call.args[0].encode()), 3500)
                 header[4] = 1; library.write_bytes(header)
                 with self.assertRaisesRegex(RuntimeError, 'ABI'): smoke.mode_contract(root, 'amd64')
                 header[4] = 2; library.write_bytes(header)

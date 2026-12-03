@@ -20,7 +20,7 @@ from pathlib import Path
 # Her iki kapı da bu betiğin yanındaki incelenmiş okuyucuyu kullanır.
 # Host verifier bağlı imajın Python modülünü içe aktarmaz.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pi_contract import checked_path, elf_info, feature_presence, read_json
+from pi_contract import feature_presence, native_abi, read_json
 
 
 def package_versions(text, required, arch):
@@ -95,8 +95,7 @@ def target_check(arch, cpu, report):
     if contract['arch'] != arch or expected['cpu'] != cpu:
         raise ValueError('Minimum CPU / mimari sözleşmesi uyuşmuyor.')
     report.update(arch=arch, minimum_cpu=cpu, source_revision=contract['source_revision'], pi_gen_commit=contract['pi_gen_commit'])
-    report['abi'] = {str(path): elf_info(checked_path(root, str(path).removeprefix('/')), expected) for path in
-                     (Path('/usr/bin/python3'), Path('/usr/lib/oguzdows/oguzdows-store-native'), Path('/usr/lib/oguzdows/oguzdows-news-native'))}
+    report['abi'] = native_abi(root, contract)
     prefix = ['/tmp/oguzdows-qemu-static', '-cpu', cpu]
     command([*prefix, '/bin/true'])
     sys.path.insert(0, '/usr/lib/oguzdows')
@@ -120,6 +119,16 @@ def target_check(arch, cpu, report):
     if 'OğuzDows Haber · GTK ' not in news:
         raise ValueError('Hedef C haber okuyucusu sürümü geçersiz.')
     report['gui']['native_news_version'] = news
+    if 'mac_shell_schema' in contract:
+        hub = command([*prefix, '/usr/lib/oguzdows/oguzdows-hub-native', '--version'])
+        if 'OğuzDows Başlat · native ' not in hub:
+            raise ValueError('Hedef yerel arama / denetim istemcisi sürümü geçersiz.')
+        report['gui']['native_hub_version'] = hub
+    if 'mac_desktop_schema' in contract:
+        desktop = command([*prefix, '/usr/lib/oguzdows/oguzdows-mac-desktop-native', '--version'])
+        if 'OğuzDows Mac Masaüstü · native ' not in desktop:
+            raise ValueError('Hedef yerel müzik adası / kart bileşeni sürümü geçersiz.')
+        report['gui']['native_mac_desktop_version'] = desktop
     from pi_session_smoke import run_nonroot_session
     report['full_session'] = run_nonroot_session(cpu)
 

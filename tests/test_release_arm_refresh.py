@@ -122,9 +122,9 @@ class ArmRefreshTests(unittest.TestCase):
             with self.subTest(path=path), self.assertRaises(ValueError):
                 arm.validate_changes([path])
 
-    def test_historical_arm2_tool_refuses_new_77_hash_nearby_recipe(self):
+    def test_historical_arm2_tool_refuses_newer_nearby_and_mac_recipe(self):
         # The completed 2.0 ARM2 tool is deliberately pinned to its historical
-        # 75-file scope. Do not let a 2.1 recipe masquerade as a new ARM2 audit.
+        # 75-file scope. Do not let a later nearby/Mac recipe masquerade as a new ARM2 audit.
         for arch in arm.base.PI_ARCHES:
             with self.subTest(arch=arch), tempfile.TemporaryDirectory() as directory:
                 with self.assertRaisesRegex(ValueError, '75'):

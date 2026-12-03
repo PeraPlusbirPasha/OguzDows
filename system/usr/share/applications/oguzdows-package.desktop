@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=OğuzDows Yerel Paket
+Comment=Yerel .deb paketini incele ve açık yönetici onayıyla kur
+Exec=/usr/local/bin/oguzdows-package-installer %f
+Icon=oguzdows-package
+Terminal=false
+Categories=System;PackageManager;
+MimeType=application/vnd.debian.binary-package;application/x-deb;
+StartupNotify=true

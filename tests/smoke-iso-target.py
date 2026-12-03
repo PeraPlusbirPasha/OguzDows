@@ -127,7 +127,7 @@ NATIVE_CONTENT = {relative: ROOT / 'system' / relative for relative in (
     'usr/lib/oguzdows/store_core.py', 'usr/lib/oguzdows/store.py',
     'usr/lib/oguzdows/store_lifecycle.py', 'usr/share/applications/oguzdows-software.desktop')}
 NATIVE_CONTENT.update({'usr/share/oguzdows/native/' + name: ROOT / 'native' / name
-                       for name in ('ui.c', 'ui.h', 'news.c', 'store.c', 'hub.c', 'monitor.c')})
+                       for name in ('ui.c', 'ui.h', 'news.c', 'store.c', 'hub.c', 'monitor.c', 'mac-shell.c', 'mac-shell.h')})
 
 
 def native_material_contract(root):
@@ -154,11 +154,14 @@ MODE_CONTENT = {relative: ROOT / 'system' / relative for relative in (
     'usr/local/bin/oguzdows-bridge', 'usr/share/applications/oguzdows-bridge.desktop',
     'usr/lib/oguzdows/session.sh', 'usr/lib/oguzdows/wallpapers.py',
     'usr/local/bin/oguzdows-accent', 'usr/share/oguzdows/ui/window-geometry.css',
-    'usr/share/xfce4/panel/plugins/oguzdows-tasks.desktop', 'usr/share/oguzdows/picom.conf')}
-MODE_CONTENT.update({'usr/share/oguzdows/native/' + name: ROOT / 'native' / name for name in ('tasks.c', 'accent-watch.c')})
+    'usr/share/xfce4/panel/plugins/oguzdows-tasks.desktop',
+    'usr/share/xfce4/panel/plugins/oguzdows-mac-menu.desktop', 'usr/share/oguzdows/ui/mac-shell.css',
+    'usr/share/oguzdows/picom.conf')}
+MODE_CONTENT.update({'usr/share/oguzdows/native/' + name: ROOT / 'native' / name for name in ('tasks.c', 'accent-watch.c', 'mac-menu.c')})
 MODE_CONTENT['usr/share/oguzdows/scripts/build-panel.sh'] = ROOT / 'scripts/build-panel.sh'
 MODE_CONTENT['usr/lib/oguzdows/render-assets.py'] = ROOT / 'scripts/render-assets.py'
 MODE_CONTENT['usr/share/doc/oguzdows/AKINCI-BAGLANTI.md'] = ROOT / 'docs/AKINCI-BAGLANTI.md'
+MODE_CONTENT.update(load('iso_mac_source_contract', 'scripts/desktop-source-contract.py').MAC_SHELL_CONTENT)
 for name in ('OguzDows', 'OguzDowsLight', 'OguzDowsEleven', 'OguzDowsElevenDark', 'OguzDowsMac', 'OguzDowsMacDark'):
     relative = 'usr/share/themes/' + name + '/gtk-3.0/gtk.css'
     MODE_CONTENT[relative] = ROOT / 'system' / relative
@@ -177,13 +180,18 @@ def mode_contract(root, arch):
         if digest != hashlib.sha256(source.read_bytes()).hexdigest():
             raise RuntimeError('ISO mod / renk içeriği bu kaynakla eşleşmiyor: ' + relative)
         hashes[relative] = digest
-    libraries = list((root / 'usr/lib').glob('*/xfce4/panel/plugins/liboguzdows-tasks.so'))
-    fallback = root / 'usr/lib/xfce4/panel/plugins/liboguzdows-tasks.so'
-    if fallback.is_file(): libraries.append(fallback)
-    if len(libraries) != 1:
-        raise RuntimeError('ISO yerel görev / Dock eklentisi eksik veya belirsiz.')
+    libraries = {}
+    for component in ('tasks', 'mac-menu'):
+        selected = list((root / 'usr/lib').glob('*/xfce4/panel/plugins/liboguzdows-' + component + '.so'))
+        fallback = root / ('usr/lib/xfce4/panel/plugins/liboguzdows-' + component + '.so')
+        if fallback.is_file(): selected.append(fallback)
+        if len(selected) != 1:
+            raise RuntimeError('ISO yerel panel eklentisi eksik veya belirsiz: ' + component)
+        libraries[component] = selected[0]
     expected_class, expected_machine = (2, 62) if arch == 'amd64' else (1, 3)
-    for binary in (libraries[0], target_system.nonempty(root, 'usr/lib/oguzdows/oguzdows-accent-watch')):
+    workers = [target_system.nonempty(root, 'usr/lib/oguzdows/' + name) for name in
+               ('oguzdows-accent-watch', 'oguzdows-hub-native', 'oguzdows-mac-desktop-native')]
+    for binary in (*libraries.values(), *workers):
         info = binary.stat()
         with binary.open('rb') as stream: header = stream.read(20)
         if (len(header) < 20 or header[:4] != b'\x7fELF' or header[4] != expected_class or header[5] != 1
@@ -191,9 +199,10 @@ def mode_contract(root, arch):
                 or info.st_uid or info.st_gid or info.st_mode & 0o022):
             raise RuntimeError('ISO yerel mod bileşeni hedef ABI / güvenlik kontrolünü geçmedi: ' + str(binary))
     pairs = list(hashes.items())
-    for start in range(0, len(pairs), 12):
-        print('::notice title=Desktop mode exact content ' + str(start // 12 + 1) + '::' + json.dumps(dict(pairs[start:start + 12])))
-    return {'content_sha256': hashes, 'target_abi_verified': True, 'panel_library': str(libraries[0].relative_to(root))}
+    for start in range(0, len(pairs), 20):
+        print('::notice title=Desktop mode exact content ' + str(start // 20 + 1) + '::' + json.dumps(dict(pairs[start:start + 20])))
+    return {'content_sha256': hashes, 'target_abi_verified': True, 'panel_library': str(libraries['tasks'].relative_to(root)),
+            'mac_menu_library': str(libraries['mac-menu'].relative_to(root))}
 
 
 def desktop_contract(root):

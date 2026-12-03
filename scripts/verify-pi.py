@@ -11,7 +11,7 @@ from pathlib import Path
 
 # Yalnızca bu betiğin yanındaki kaynak; --root altından kod içe aktarılmaz.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pi_contract import checked_path, elf_info, feature_presence, read_bytes, read_json
+from pi_contract import checked_path, feature_presence, native_abi, read_bytes, read_json
 
 
 def read(root: Path, name: str) -> str:
@@ -106,8 +106,11 @@ def validate_features(root: Path, arch: str) -> None:
         raise ValueError('Ortak paket sürümü / yerel mimari raporu eksik.')
     if report.get('feature_presence') != feature_presence(root, contract):
         raise ValueError('Pi özellik / doğal kayıt / galeri raporu export ile eşleşmedi.')
-    abi = {'/' + name: elf_info(checked_path(root, name), expected)
-           for name in ('usr/bin/python3', 'usr/lib/oguzdows/oguzdows-store-native', 'usr/lib/oguzdows/oguzdows-news-native')}
+    abi = native_abi(root, contract)
+    if 'mac_desktop_schema' in contract and 'OğuzDows Mac Masaüstü · native ' not in report['gui'].get('native_mac_desktop_version', ''):
+        raise ValueError('Yerel Mac müzik adası / kart sürümü doğrulanamadı.')
+    if 'mac_shell_schema' in contract and 'OğuzDows Başlat · native ' not in report['gui'].get('native_hub_version', ''):
+        raise ValueError('Pi hedef yerel arama / denetim istemcisi çalıştırma kanıtı eksik.')
     if report.get('abi') != abi:
         raise ValueError('Pi hedef ABI raporu export içindeki Python / mağazayla eşleşmedi.')
     release = dict(line.split('=', 1) for line in read(root, 'usr/lib/os-release').splitlines() if '=' in line and not line.startswith('#'))

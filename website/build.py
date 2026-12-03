@@ -81,8 +81,15 @@ def validated_files(original, refresh):
 FILES = validated_files(RELEASE, ARM_RELEASE)
 # Candidate code/notes alone can never switch the live download page. A full,
 # independently audited public release receipt is the only activation gate.
-FULL_SITE = runpy.run_path(str(SOURCE / 'release21.py'))
-FULL_RELEASE_PATH = ROOT / 'docs/releases/v2.1-release.json'
+FULL_RELEASES = {
+    '2.1': ('release21.py', ROOT / 'docs/releases/v2.1-release.json'),
+    '2.2': ('release22.py', ROOT / 'docs/releases/v2.2-release.json'),
+}
+try:
+    _renderer, FULL_RELEASE_PATH = FULL_RELEASES[CONFIG['release']]
+except KeyError as error:
+    raise ValueError('Only an explicit, audited public release renderer may activate site downloads.') from error
+FULL_SITE = runpy.run_path(str(SOURCE / _renderer))
 FULL_RELEASE = (FULL_SITE['validate_receipt'](json.loads(FULL_RELEASE_PATH.read_text()), REPO, historical=FILES)
                 if FULL_RELEASE_PATH.is_file() else None)
 GUIDE = REPO + '/blob/' + CONFIG['source_branch'] + '/'

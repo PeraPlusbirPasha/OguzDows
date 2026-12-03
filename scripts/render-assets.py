@@ -377,6 +377,23 @@ def own_app_icon(identifier: str, size: int) -> Image.Image:
         d.rounded_rectangle((42, 85, 213, 163), radius=10, fill='#e6f2e7')
         d.polygon([(25, 116), (232, 116), (216, 214), (41, 214)], fill='#63bec9')
         d.line((44, 130, 215, 130), fill='#a8e5db', width=5)
+    elif identifier == 'package':
+        d.rounded_rectangle((31, 78, 225, 219), radius=24, fill='#2f7285')
+        d.polygon([(31, 78), (126, 31), (225, 78), (126, 127)], fill='#76c6bd')
+        d.polygon([(31, 78), (126, 127), (126, 219), (31, 173)], fill='#276477')
+        d.polygon([(126, 127), (225, 78), (225, 173), (126, 219)], fill='#348d91')
+        d.line((86, 160, 111, 185, 172, 120), fill=white, width=14, joint='curve')
+        d.ellipse((180, 178, 229, 227), fill='#e7b565', outline='#8b653a', width=4)
+        d.line((192, 202, 202, 212, 219, 188), fill='#fff8e8', width=6, joint='curve')
+    elif identifier == 'flasher':
+        d.rounded_rectangle((66, 34, 190, 202), radius=25, fill='#315a78')
+        d.rounded_rectangle((78, 48, 178, 142), radius=13, fill='#b8e4df')
+        d.rounded_rectangle((87, 57, 169, 133), radius=9, fill='#3c9aa5')
+        d.line((101, 83, 145, 83), fill='#eaf7e7', width=8)
+        d.line((101, 105, 130, 105), fill='#eaf7e7', width=8)
+        d.polygon([(123, 148), (123, 182), (104, 182), (128, 212), (152, 182), (133, 182), (133, 148)], fill='#f0bd6b')
+        d.rounded_rectangle((45, 201, 211, 230), radius=11, fill='#7db9bb')
+        d.ellipse((63, 209, 75, 221), fill='#f8e7a5'); d.ellipse((181, 209, 193, 221), fill='#f8e7a5')
     elif identifier == 'workbench':
         # Açık çalışma defteri + dört araç; özgün, statik ve saydam siluet.
         d.rounded_rectangle((31, 44, 207, 220), radius=22, fill='#285166')
@@ -572,7 +589,7 @@ def render_desktop_assets(root: Path) -> None:
     # An overlay already contains these files; an installed accent renderer
     # only calls window_theme() and never writes system styles at login.
     source_ui = Path(__file__).resolve().parents[1] / 'system/usr/share/oguzdows/ui'
-    for name in ('modern.css', 'window-geometry.css', 'shell.css'):
+    for name in ('modern.css', 'window-geometry.css', 'shell.css', 'mac-shell.css', 'mac-desktop.css'):
         source = source_ui / name
         target = root / 'usr/share/oguzdows/ui' / name
         if source.is_file() and source.resolve() != target.resolve():

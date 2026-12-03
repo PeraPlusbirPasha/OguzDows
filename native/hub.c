@@ -3,7 +3,9 @@
  * Bildirim hizmetini sahiplenmez: GNOME/Plasma/Xfce'nin merkezi korunur.
  */
 #define _POSIX_C_SOURCE 200809L
+#define G_LOG_DOMAIN "OguzDows-Hub"
 #include "ui.h"
+#include "mac-shell.h"
 #include <gio/gdesktopappinfo.h>
 #include <json-glib/json-glib.h>
 #include <glib/gstdio.h>
@@ -25,10 +27,20 @@ static guint clock_source, limit = 18;
 static GDBusProxy *network_proxy, *battery_proxy;
 static GCancellable *cancellable;
 static GSubprocess *volume_process;
-static guint volume_deadline;
+static guint volume_deadline, generation;
+typedef struct { guint generation; gboolean network; } ProxyRequest;
 #ifdef OGUZDOWS_HUB_TEST
 static const gchar *smoke_directory;
+static const gchar *smoke_mode;
 #endif
+
+static void forget_window(GtkWidget *closed, gpointer pointer) {
+    (void)pointer;
+    /* Destroy can be emitted again when an async-held old widget is finally
+     * disposed. It must never clear the pointer to its replacement surface. */
+    g_debug("forget window: current=%d", window == closed);
+    if (window == closed) window = NULL;
+}
 
 static void app_free(gpointer pointer) {
     App *app = pointer; g_object_unref(app->info); g_free(app->search); g_free(app->id); g_free(app);
@@ -381,7 +393,7 @@ static void unmap(GtkWidget *widget, gpointer data) { (void)widget; (void)data; 
 
 static void status_update(GDBusProxy *proxy, GVariant *changed, const gchar * const *invalidated, gpointer data) {
     (void)changed; (void)invalidated; (void)data;
-    if (!window) return;
+    if (!window || (proxy != network_proxy && proxy != battery_proxy)) return;
     if (proxy == network_proxy) {
         GVariant *value = g_dbus_proxy_get_cached_property(proxy, "State");
         if (value && g_variant_is_of_type(value, G_VARIANT_TYPE_UINT32)) {
@@ -403,11 +415,12 @@ static void status_update(GDBusProxy *proxy, GVariant *changed, const gchar * co
 }
 
 static void proxy_ready(GObject *source, GAsyncResult *result, gpointer pointer) {
-    (void)source;
-    gboolean network = GPOINTER_TO_INT(pointer);
+    (void)source; ProxyRequest *request = pointer;
+    gboolean network = request->network, current = request->generation == generation;
+    g_free(request);
     GDBusProxy *proxy = g_dbus_proxy_new_for_bus_finish(result, NULL);
     if (!proxy) return;
-    if (!window) { g_object_unref(proxy); return; }
+    if (!current || !window) { g_object_unref(proxy); return; }
     if (network) network_proxy = proxy; else battery_proxy = proxy;
     g_signal_connect(proxy, "g-properties-changed", G_CALLBACK(status_update), NULL);
     status_update(proxy, NULL, NULL, NULL);
@@ -422,6 +435,8 @@ static void volume_ready(GObject *source, GAsyncResult *result, gpointer data) {
     (void)data;
     gchar *output = NULL;
     gboolean success = g_subprocess_communicate_utf8_finish(G_SUBPROCESS(source), result, &output, NULL, NULL);
+    /* A closed Start may already have become a search/control surface. */
+    if (G_SUBPROCESS(source) != volume_process) { g_free(output); return; }
     if (volume_deadline) { g_source_remove(volume_deadline); volume_deadline = 0; }
     if (success && window && g_subprocess_get_successful(G_SUBPROCESS(source)) && output && strlen(output) < 4096) {
         gchar **parts = g_strsplit_set(output, " \t\n", -1);
@@ -439,8 +454,10 @@ static void services(void) {
     cancellable = g_cancellable_new();
     // Sistem D-Bus servisleri otomatik başlatılmaz; ana GTK döngüsü bloklanmaz.
     GDBusProxyFlags flags = G_DBUS_PROXY_FLAGS_DO_NOT_AUTO_START;
-    g_dbus_proxy_new_for_bus(G_BUS_TYPE_SYSTEM, flags, NULL, "org.freedesktop.NetworkManager", "/org/freedesktop/NetworkManager", "org.freedesktop.NetworkManager", cancellable, proxy_ready, GINT_TO_POINTER(TRUE));
-    g_dbus_proxy_new_for_bus(G_BUS_TYPE_SYSTEM, flags, NULL, "org.freedesktop.UPower", "/org/freedesktop/UPower/devices/DisplayDevice", "org.freedesktop.UPower.Device", cancellable, proxy_ready, GINT_TO_POINTER(FALSE));
+    ProxyRequest *network = g_new0(ProxyRequest, 1), *battery = g_new0(ProxyRequest, 1);
+    network->generation = battery->generation = generation; network->network = TRUE;
+    g_dbus_proxy_new_for_bus(G_BUS_TYPE_SYSTEM, flags, NULL, "org.freedesktop.NetworkManager", "/org/freedesktop/NetworkManager", "org.freedesktop.NetworkManager", cancellable, proxy_ready, network);
+    g_dbus_proxy_new_for_bus(G_BUS_TYPE_SYSTEM, flags, NULL, "org.freedesktop.UPower", "/org/freedesktop/UPower/devices/DisplayDevice", "org.freedesktop.UPower.Device", cancellable, proxy_ready, battery);
     if (g_file_test("/usr/bin/pactl", G_FILE_TEST_IS_EXECUTABLE)) {
         volume_process = g_subprocess_new(G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_SILENCE, NULL,
             "/usr/bin/pactl", "get-sink-volume", "@DEFAULT_SINK@", NULL);
@@ -452,12 +469,17 @@ static void services(void) {
 }
 
 static void destroy(GtkWidget *widget, gpointer data) {
-    (void)widget; (void)data; unmap(NULL, NULL);
+    (void)data;
+    if (widget != window) return;
+    unmap(NULL, NULL); generation++;
     if (focus_source) { g_source_remove(focus_source); focus_source = 0; }
     if (cancellable) g_cancellable_cancel(cancellable);
     if (volume_process) g_subprocess_force_exit(volume_process);
+    g_clear_object(&volume_process); g_clear_object(&cancellable);
     if (volume_deadline) g_source_remove(volume_deadline);
     volume_deadline = 0;
+    if (network_proxy) g_signal_handlers_disconnect_by_func(network_proxy, G_CALLBACK(status_update), NULL);
+    if (battery_proxy) g_signal_handlers_disconnect_by_func(battery_proxy, G_CALLBACK(status_update), NULL);
     g_clear_object(&network_proxy); g_clear_object(&battery_proxy);
 }
 
@@ -494,6 +516,7 @@ static gboolean smoke_finish(gpointer data) {
 static void activate(GtkApplication *application, gpointer data) {
     (void)data;
     if (window) { gtk_widget_show(window); gtk_window_present(GTK_WINDOW(window)); return; }
+    generation++;
     all_apps = FALSE; limit = 18; g_clear_pointer(&query, g_free);
     window = gtk_application_window_new(application);
     gtk_window_set_title(GTK_WINDOW(window), "OğuzDows · Başlat"); gtk_window_set_icon_name(GTK_WINDOW(window), "oguzdows-hub");
@@ -576,7 +599,7 @@ static void activate(GtkApplication *application, gpointer data) {
     g_signal_connect(window, "map", G_CALLBACK(map), NULL); g_signal_connect(window, "unmap", G_CALLBACK(unmap), NULL);
     g_signal_connect(window, "key-press-event", G_CALLBACK(key_pressed), NULL);
     g_signal_connect(window, "focus-out-event", G_CALLBACK(focus_out), NULL);
-    g_signal_connect(window, "destroy", G_CALLBACK(destroy), NULL); g_signal_connect(window, "destroy", G_CALLBACK(gtk_widget_destroyed), &window);
+    g_signal_connect(window, "destroy", G_CALLBACK(destroy), NULL); g_signal_connect(window, "destroy", G_CALLBACK(forget_window), NULL);
     gtk_widget_show_all(window); gtk_widget_grab_focus(search_entry); populate(); position_hub();
 #ifdef OGUZDOWS_HUB_TEST
     if (smoke_directory) g_timeout_add(900, smoke_finish, NULL); else services();
@@ -587,7 +610,38 @@ static void activate(GtkApplication *application, gpointer data) {
 
 static int command_line(GApplication *application, GApplicationCommandLine *line, gpointer data) {
     (void)data;
-    gboolean toggle = g_variant_dict_contains(g_application_command_line_get_options_dict(line), "toggle");
+    /* Keep the primary application alive across last-window removal and
+     * replacement. Release on every path: closing the final surface exits. */
+    g_application_hold(application);
+    GVariantDict *options = g_application_command_line_get_options_dict(line);
+    gboolean search = g_variant_dict_contains(options, "search");
+    gboolean controls = g_variant_dict_contains(options, "controls");
+#ifdef OGUZDOWS_HUB_TEST
+    search |= smoke_mode && !strcmp(smoke_mode, "search");
+    controls |= smoke_mode && !strcmp(smoke_mode, "controls");
+#endif
+    g_debug("request search=%d controls=%d open=%d", search, controls, window != NULL);
+    if (search || controls) {
+        if (window) {
+            gboolean same = g_object_get_data(G_OBJECT(window), "mac-surface") &&
+                GPOINTER_TO_INT(g_object_get_data(G_OBJECT(window), "mac-controls")) == controls;
+            if (same) { gtk_widget_destroy(window); g_application_release(application); return 0; }
+            gtk_widget_destroy(window);
+        }
+#ifdef OGUZDOWS_HUB_TEST
+        if (smoke_mode) g_object_set_data(G_OBJECT(application), "mac-smoke", GINT_TO_POINTER(TRUE));
+#endif
+        window = og_mac_surface(GTK_APPLICATION(application), controls);
+        g_signal_connect(window, "destroy", G_CALLBACK(forget_window), NULL);
+        gtk_window_present_with_time(GTK_WINDOW(window), gtk_get_current_event_time());
+#ifdef OGUZDOWS_HUB_TEST
+        if (smoke_mode) og_mac_smoke(window, smoke_directory);
+#endif
+        g_application_release(application); return 0;
+    }
+    /* A Start request must never reuse a palette's different widget tree. */
+    if (window && g_object_get_data(G_OBJECT(window), "mac-surface")) gtk_widget_destroy(window);
+    gboolean toggle = g_variant_dict_contains(options, "toggle");
     if (toggle && window && gtk_widget_get_mapped(window)) gtk_widget_destroy(window);
     else {
         g_application_activate(application);
@@ -595,22 +649,28 @@ static int command_line(GApplication *application, GApplicationCommandLine *line
             gtk_entry_set_text(GTK_ENTRY(search_entry), "> "); search_changed(GTK_SEARCH_ENTRY(search_entry), NULL);
         }
     }
-    return 0;
+    g_application_release(application); return 0;
 }
 
 int main(int argc, char **argv) {
     if (argc == 2 && !strcmp(argv[1], "--version")) { puts("OğuzDows Başlat · native 1"); return 0; }
     gboolean test = FALSE;
 #ifdef OGUZDOWS_HUB_TEST
-    if (argc == 3 && !strcmp(argv[1], "--smoke-test")) { smoke_directory = argv[2]; g_mkdir_with_parents(smoke_directory, 0700); argc = 1; test = TRUE; }
+    if (argc == 3 && (!strcmp(argv[1], "--smoke-test") || !strcmp(argv[1], "--smoke-search") || !strcmp(argv[1], "--smoke-controls"))) {
+        smoke_directory = argv[2];
+        if (strcmp(argv[1], "--smoke-test")) smoke_mode = argv[1] + strlen("--smoke-");
+        g_mkdir_with_parents(smoke_directory, 0700); argc = 1; test = TRUE;
+    }
 #endif
-    if (argc != 1 && !(argc == 2 && (!strcmp(argv[1], "--toggle") || !strcmp(argv[1], "--commands")))) { fputs("Kullanım: oguzdows-hub [--toggle|--commands|--version]\n", stderr); return 2; }
+    if (argc != 1 && !(argc == 2 && (!strcmp(argv[1], "--toggle") || !strcmp(argv[1], "--commands") || !strcmp(argv[1], "--search") || !strcmp(argv[1], "--controls")))) { fputs("Kullanım: oguzdows-hub [--toggle|--commands|--search|--controls|--version]\n", stderr); return 2; }
     if (!test && getuid() == 0) { fputs("Başlat normal kullanıcı hesabında çalışır.\n", stderr); return 1; }
     GtkApplication *application = gtk_application_new("org.oguzdows.Hub", G_APPLICATION_HANDLES_COMMAND_LINE);
     g_signal_connect(application, "activate", G_CALLBACK(activate), NULL);
     g_signal_connect(application, "command-line", G_CALLBACK(command_line), NULL);
     g_application_add_main_option(G_APPLICATION(application), "toggle", 0, G_OPTION_FLAG_NONE, G_OPTION_ARG_NONE, "Başlat menüsünü aç / kapat", NULL);
     g_application_add_main_option(G_APPLICATION(application), "commands", 0, G_OPTION_FLAG_NONE, G_OPTION_ARG_NONE, "Sabit araçların komut paleti", NULL);
+    g_application_add_main_option(G_APPLICATION(application), "search", 0, G_OPTION_FLAG_NONE, G_OPTION_ARG_NONE, "Yerel hızlı aramayı aç / kapat", NULL);
+    g_application_add_main_option(G_APPLICATION(application), "controls", 0, G_OPTION_FLAG_NONE, G_OPTION_ARG_NONE, "Denetim Merkezini aç / kapat", NULL);
     int result = g_application_run(G_APPLICATION(application), argc, argv);
     if (cancellable) g_cancellable_cancel(cancellable);
     g_clear_object(&cancellable); g_clear_object(&volume_process);

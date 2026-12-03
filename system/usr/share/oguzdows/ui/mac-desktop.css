@@ -1,0 +1,95 @@
+/* Original native OğuzDows desktop cards and output-meter capsule.
+ * Opaque content in both palettes. No remote fonts, Apple assets or shaders.
+ */
+window#oguzdows-music-island,
+window#oguzdows-desktop-cards,
+window#oguzdows-caps-hud,
+window#oguzdows-screenshot-hud { background: transparent; border: 0; box-shadow: none; }
+/* Brief, native GTK desktop feedback. The screenshot surface deliberately
+ * draws a neutral thumbnail glyph, never a covert preview of screen pixels. */
+#oguzdows-caps-hud .desktop-hud, #oguzdows-screenshot-hud .screenshot-hud {
+  background: #172735; color: #f4fbff; border: 1px solid #527080;
+  border-radius: 17px; box-shadow: inset 0 1px #38576a;
+}
+#oguzdows-caps-hud .desktop-hud-title, #oguzdows-screenshot-hud .desktop-hud-title {
+  font-size: 11px; font-weight: 700;
+}
+#oguzdows-caps-hud image { color: #9be4ca; }
+#oguzdows-screenshot-hud .screenshot-thumbnail {
+  background: #2f8490; border: 1px solid #a5e1d4; border-radius: 7px;
+}
+#oguzdows-screenshot-hud .screenshot-thumbnail image { color: #f8f3df; }
+#oguzdows-music-island button {
+  min-height: 20px; min-width: 0; padding: 1px 9px; margin: 0;
+  background: #101418; color: #f6fbff; border: 1px solid #39434c;
+  border-radius: 15px; box-shadow: inset 0 1px #252d35;
+  font-size: 10px; font-weight: 600;
+}
+#oguzdows-music-island button:hover { background: #1b252d; border-color: #7dbaa9; }
+#oguzdows-music-island button:focus { outline: 2px solid #81e1c2; outline-offset: -3px; }
+#oguzdows-music-island image { -gtk-icon-transform: scale(.85); }
+#oguzdows-music-island .island-mode { color: #9fded0; font-size: 9px; font-feature-settings: "tnum"; }
+window#oguzdows-music-popover { background: #f4f7fb; color: #142b3e; border-radius: 18px; }
+#oguzdows-music-popover button { padding: 9px; border-radius: 24px; }
+#oguzdows-music-popover button:disabled { color: #9faeb8; background: #33404a; }
+#oguzdows-music-popover button.island-close { min-height: 25px; padding: 4px 9px; border-radius: 11px; }
+#oguzdows-music-popover .island-tabs { margin: 0 0 3px; }
+#oguzdows-music-popover .island-tabs button { min-height: 26px; padding: 4px 8px; border-radius: 9px; font-size: 10px; }
+#oguzdows-music-popover .island-tabs button:checked { color: #fff; background: #247582; }
+#oguzdows-music-popover .island-track { font-size: 15px; font-weight: 700; }
+#oguzdows-music-popover .island-section { color: #346879; font-size: 10px; font-weight: 800; letter-spacing: 1px; }
+#oguzdows-music-popover .island-signals { padding: 7px 9px; border-radius: 11px; background: #e4edf3; }
+#oguzdows-music-popover .island-signal { font-size: 11px; font-weight: 700; color: #31546b; transition: 140ms ease-out; }
+#oguzdows-music-popover .island-signal.caps-on { color: #147f50; }
+#oguzdows-music-popover .caps-notice, #oguzdows-music-popover .timer-alert,
+#oguzdows-music-popover .island-shot { font-size: 11px; font-weight: 700; padding: 7px 9px; border-radius: 10px; }
+#oguzdows-music-popover .caps-notice.caps-notice-on { color: #0d6d43; background: #d8f4e8; }
+#oguzdows-music-popover .caps-notice.caps-notice-off { color: #52616d; background: #e3e8ed; }
+#oguzdows-music-popover .timer-alert { color: #fff; background: #a64235; }
+#oguzdows-music-popover .island-shot { color: #137b59; background: #d8f4e8; }
+#oguzdows-music-popover button.island-timer { min-width: 76px; min-height: 45px; padding: 5px 8px; border-radius: 11px; background: #e8eef4; color: #234057; }
+#oguzdows-music-popover button.island-timer:hover { background: #d7f0e8; }
+#oguzdows-music-popover button.island-timer.timer-running { color: #fff; background: #167a62; }
+#oguzdows-music-popover .timer-name { font-size: 10px; font-weight: 700; }
+#oguzdows-music-popover .timer-value { font-size: 10px; }
+#oguzdows-music-popover .island-bridge { padding: 9px; border-radius: 12px; background: #e8eef4; }
+#oguzdows-music-popover .island-bridge button { min-height: 26px; padding: 4px 8px; border-radius: 9px; }
+#oguzdows-desktop-cards .desktop-card {
+  background: #f1f5fa; color: #172d40; border: 1px solid #c9d6e3;
+  border-radius: 20px; padding: 15px 17px; box-shadow: inset 0 1px white;
+}
+#oguzdows-desktop-cards .card-eyebrow { color: #346879; font-size: 10px; font-weight: 700; letter-spacing: 1px; }
+#oguzdows-desktop-cards .card-day { color: #19384d; font-size: 52px; font-weight: 300; }
+#oguzdows-desktop-cards .card-time { font-size: 20px; font-weight: 500; font-feature-settings: "tnum"; }
+#oguzdows-desktop-cards .card-muted, #oguzdows-music-island .card-muted { color: #51687a; font-size: 11px; }
+#oguzdows-desktop-cards calendar { font-size: 11px; }
+#oguzdows-desktop-cards calendar:selected { background: #247582; color: white; border-radius: 9px; }
+#oguzdows-desktop-cards.oguzdows-dark .desktop-card {
+  background: #172735; color: #f0f6fc; border-color: #3b5164; box-shadow: inset 0 1px #314556;
+}
+#oguzdows-desktop-cards.oguzdows-dark .card-eyebrow { color: #90d8cb; }
+#oguzdows-desktop-cards.oguzdows-dark .card-day { color: #f0f6fc; }
+#oguzdows-desktop-cards.oguzdows-dark .card-muted { color: #b2c5d8; }
+window#oguzdows-music-popover.oguzdows-dark { background: #172735; color: #f0f6fc; }
+#oguzdows-music-popover.oguzdows-dark .card-muted { color: #b2c5d8; }
+#oguzdows-music-popover.oguzdows-dark .island-section { color: #91d9cc; }
+#oguzdows-music-popover.oguzdows-dark .island-signals,
+#oguzdows-music-popover.oguzdows-dark .island-bridge { background: #233b4d; }
+#oguzdows-music-popover.oguzdows-dark .island-signal { color: #d0e1ee; }
+#oguzdows-music-popover.oguzdows-dark .island-signal.caps-on { color: #73dca8; }
+#oguzdows-music-popover.oguzdows-dark .island-tabs button:checked { background: #219174; }
+#oguzdows-music-popover.oguzdows-dark .caps-notice.caps-notice-on { color: #d5f6e4; background: #175943; }
+#oguzdows-music-popover.oguzdows-dark .caps-notice.caps-notice-off { color: #d6e0e8; background: #3a4c5b; }
+#oguzdows-music-popover.oguzdows-dark .timer-alert { color: #fff; background: #a94e43; }
+#oguzdows-music-popover.oguzdows-dark .island-shot { color: #d5f6e4; background: #175943; }
+#oguzdows-music-popover.oguzdows-dark button.island-timer { background: #294456; color: #e9f4fb; }
+#oguzdows-music-popover.oguzdows-dark button.island-timer:hover { background: #285b5b; }
+#oguzdows-music-popover.oguzdows-dark button.island-timer.timer-running { background: #219174; color: #fff; }
+/* No compositor: square, completely opaque bounds, not black ARGB corners. */
+window#oguzdows-music-island.solid-surface { background: #101418; }
+window#oguzdows-music-popover.solid-surface { background: #f4f7fb; }
+window#oguzdows-music-popover.solid-surface.oguzdows-dark { background: #172735; }
+window#oguzdows-desktop-cards.solid-surface { background: #f1f5fa; }
+window#oguzdows-desktop-cards.solid-surface.oguzdows-dark { background: #172735; }
+window#oguzdows-caps-hud.solid-surface, window#oguzdows-screenshot-hud.solid-surface { background: #172735; }
+#oguzdows-desktop-cards.solid-surface .desktop-card { border-radius: 0; }

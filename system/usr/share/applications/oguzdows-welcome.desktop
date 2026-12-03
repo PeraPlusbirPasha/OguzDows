@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=OğuzDows Rehberi
-Comment=OğuzDows'u keşfet, donanımını tanı
+Name=OğuzDows Karşılayıcı
+Comment=OğuzDows'u keşfet, donanımını tanı ve masaüstünü kişiselleştir
 Exec=/usr/local/bin/oguzdows-welcome
 Icon=oguzdows-welcome
 Terminal=false

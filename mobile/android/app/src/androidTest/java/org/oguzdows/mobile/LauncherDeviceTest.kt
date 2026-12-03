@@ -14,6 +14,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
@@ -66,6 +67,32 @@ class LauncherDeviceTest {
         ?:DeviceDiagnostics.missing(device, tag)
     private fun desc(label:String):UiObject2 = DeviceDiagnostics.find(device, By.desc(label), 25000)
         ?:DeviceDiagnostics.missing(device, label)
+    /** Compose can replace a filtered drawer cell between lookup and UiAutomator's click.
+     * Re-resolve only that native node; the succeeding panel assertion still verifies
+     * the actual destination and no synthetic navigation is introduced. */
+    private fun tapDesc(label: String) {
+        repeat(3) {
+            try { desc(label).click(); return }
+            catch (_: StaleObjectException) { SystemClock.sleep(200) }
+        }
+        desc(label).click()
+    }
+    private fun openNativePanel(label: String, panelTag: String) {
+        repeat(3) {
+            try { desc(label).click() } catch (_: StaleObjectException) { }
+            if (DeviceDiagnostics.find(device, By.res(panelTag), 3000) != null) return
+            SystemClock.sleep(200)
+        }
+        node(panelTag)
+    }
+    private fun openNativeEditor(label: String) {
+        repeat(3) {
+            try { desc(label).click() } catch (_: StaleObjectException) { }
+            if (DeviceDiagnostics.find(device, By.text("Öne al"), 3000) != null) return
+            SystemClock.sleep(200)
+        }
+        DeviceDiagnostics.find(device, By.text("Öne al"), 10000) ?: DeviceDiagnostics.missing(device, "Öne al")
+    }
     private fun pins():List<String> {
         val out=AtomicReference<List<String>>()
         scenario.onActivity{out.set(it.model.ui.value.pins)}
@@ -102,19 +129,19 @@ class LauncherDeviceTest {
         assertFalse("home is native, not a WebView",device.hasObject(By.clazz("android.webkit.WebView")))
         screenshot("launcher-native-home")
         node("launcher-search-open").click(); node("launcher-search").text="cihazim"
-        desc("Modülü aç: Cihazım").click(); node("launcher-device-panel")
+        openNativePanel("Modülü aç: Cihazım", "launcher-device-panel")
         assertTrue(device.hasObject(By.textContains("Sistem belleği")))
         device.pressHome(); node("launcher-root")
         node("launcher-search-open").click(); node("launcher-search").text="koleksiyon"
-        desc("Modülü aç: Koleksiyon").click(); node("launcher-wallpapers")
-        desc("Duvar kâğıdı: Kapadokya ışığı").click()
+        openNativePanel("Modülü aç: Koleksiyon", "launcher-wallpapers")
+        tapDesc("Duvar kâğıdı: Kapadokya ışığı")
         waitFor("real persisted wallpaper choice") { LauncherStore(context).wallpaper()==1 }
         device.pressHome(); node("launcher-root")
     }
     @Test fun test02SearchLaunchesInstalledActivityAndHomeReturns() {
         node("launcher-search-open").click();node("launcher-drawer")
         node("launcher-search").text="test paketi"
-        desc("Uygulamayı aç: OğuzDows test paketi").click()
+        tapDesc("Uygulamayı aç: OğuzDows test paketi")
         assertTrue("real fixture foreground",device.wait(Until.hasObject(By.pkg("org.oguzdows.fixture")),15000))
         device.pressHome();node("launcher-root")
         assertEquals(context.packageName,device.currentPackageName)
@@ -124,7 +151,7 @@ class LauncherDeviceTest {
         desc("Uygulamayı sabitle: OğuzDows test paketi").click()
         waitFor("pin is in native layout"){pins().any{it.contains("org.oguzdows.fixture")}}
         val key=pins().first{it.contains("org.oguzdows.fixture")}
-        desc("Kısayolu düzenle: OğuzDows test paketi").click()
+        openNativeEditor("Kısayolu düzenle: OğuzDows test paketi")
         device.wait(Until.findObject(By.text("Öne al")),10000)!!.click()
         waitFor("move changed order"){pins().indexOf(key)==11}
         val expected=pins()

@@ -1,6 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=Web Tarayıcısı
+Name=Firefox
+Comment=Firefox ile web'i aç; düşük kaynaklı cihazlarda uygun hafif tarayıcı seçilir
 Exec=/usr/local/bin/oguzdows-browser %u
 Icon=oguzdows-browser
 Terminal=false

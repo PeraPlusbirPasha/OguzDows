@@ -235,6 +235,7 @@ Tam ISO derlemesi root, ağ ve yeterli disk alanı gerektirir. Hazırlık adıml
 | [Web sitesi ve ücretsiz görünürlük](docs/WEB-VE-GORUNURLUK.md) | GitHub Pages, sayfa/SEO altyapısı, Search Console adımları ve ücretsiz tanıtım planı. |
 | [Teknik rehber](docs/TEKNIK-REHBER.md) | Derleme, kurulum güvenliği, eski sürücüler, Rıfkı ve geliştirici testleri. |
 | [Masaüstü ve bakım](docs/MASAUSTU-VE-BAKIM.md) | Mağaza, güncelleyici, tarzlar, kültür araçları ve depo güveni. |
+| [macOS esintisi ve WacOS incelemesi](docs/MAC-GORUNUM-VE-WACOS.md) | Kaynak geliştirmesi: yerel hızlı arama, denetim merkezi ve Dock; lisans nedeniyle bağımsız uygulama. Mevcut 2.1 imajları güncellenmiş değildir. |
 | [2.1 Akıncı indirme ve test kanıtı](docs/releases/v2.1.md) | Aynı kaynaklı dört yeni imaj + APK, kodsuz cihaz seçimi ve bağımsız 26 dosya/dört imaj denetimi. |
 | [Tarihsel 2.0 Akıncı indirme ve test kanıtı](docs/releases/v2.0.md) | Aynı kaynaklı dört imaj + native APK/web, onaylı bağlantı, düşük RAM/ABI ve 26 dosyalı yayın denetimi. |
 | [Tarihsel ARM düzeltmesi 2](docs/releases/v2.0-arm2.md) | Türkçe Xfconf dizi/tema hatası, gerçek tipli yedek/geri alma ve ayrı 11 dosyalı denetim. |

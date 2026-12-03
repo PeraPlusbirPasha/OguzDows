@@ -1,0 +1,9 @@
+[Xfce Panel]
+Type=X-XFCE-PanelPlugin
+Encoding=UTF-8
+Name=OğuzDows üst menü / hızlı denetimler
+Comment=Etkin uygulamanın pencere işlemleri, yerel hızlı arama ve Denetim Merkezi
+Icon=oguzdows-desktop
+X-XFCE-Module=oguzdows-mac-menu
+X-XFCE-Internal=TRUE
+X-XFCE-API=2.0

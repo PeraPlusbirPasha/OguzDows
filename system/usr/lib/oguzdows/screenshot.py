@@ -3,8 +3,39 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
+import stat
+import tempfile
+import time
 from pathlib import Path
+
+
+def atomic_json(path, value):
+    """Tiny isolated-mode-safe receipt writer for the executable shortcut.
+
+    The launcher deliberately runs Python with -I, so it cannot import sibling
+    product modules. Keep this narrow receipt implementation here rather than
+    weakening that isolation just to acknowledge a user-opened dialog.
+    """
+    path = Path(path); directory = path.parent
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    details = directory.lstat()
+    if (not stat.S_ISDIR(details.st_mode) or details.st_uid != os.getuid()
+            or details.st_mode & 0o022 or path.is_symlink()
+            or path.exists() and not path.is_file()):
+        raise ValueError('Ekran yakalama kaydı güvenli bir özel dosya değil.')
+    payload = json.dumps(value, ensure_ascii=False, separators=(',', ':')) + '\n'
+    if len(payload.encode('utf-8')) > 512:
+        raise ValueError('Ekran yakalama kaydı sınırı aşıyor.')
+    descriptor, temporary = tempfile.mkstemp(prefix='.screenshot-', dir=directory)
+    try:
+        os.fchmod(descriptor, 0o600)
+        with os.fdopen(descriptor, 'w', encoding='utf-8') as stream:
+            stream.write(payload); stream.flush(); os.fsync(stream.fileno())
+        Path(temporary).replace(path)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
 
 TOOL = Path('/usr/bin/xfce4-screenshooter')
 MODES = {'fullscreen': '-f', 'region': '-r', 'window': '-w'}
@@ -21,6 +52,18 @@ def command(mode, tool=TOOL):
     return [str(tool), MODES[mode]]
 
 
+def notify_island(mode, now=time.time):
+    """Record that the native save/copy dialog was opened by the user.
+
+    This is intentionally not a claim that a capture was saved: the external
+    dialog can still be cancelled. It lets the optional Mac-style island give a
+    short, truthful launch acknowledgement without observing the screen.
+    """
+    state = Path(os.environ.get('XDG_STATE_HOME', str(Path.home() / '.local/state')))
+    atomic_json(state / 'oguzdows' / 'screenshot-launch.json',
+                {'schema': 1, 'created': int(now() * 1000), 'mode': mode})
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
@@ -32,6 +75,11 @@ def main(argv=None):
         if os.getuid() == 0 or not os.environ.get('DISPLAY'):
             raise ValueError('Ekran görüntüsü açık Xfce/X11 oturumunda normal kullanıcıyla alınır.')
         argv = command(args.mode)
+        try:
+            notify_island(args.mode)
+        except (OSError, ValueError):
+            # Capturing is more important than an optional desktop flourish.
+            pass
         os.execv(argv[0], argv)
     except (OSError, ValueError) as error:
         import sys

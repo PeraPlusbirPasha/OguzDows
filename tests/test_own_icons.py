@@ -16,7 +16,7 @@ profiles = load('own_icons_profiles', 'system/usr/lib/oguzdows/profiles.py')
 class OwnIconTests(unittest.TestCase):
     def test_all_own_launchers_use_their_own_declared_icon_not_the_product_flag(self):
         manifest = json.loads((ROOT / 'system/usr/share/oguzdows/own-app-icons.json').read_text())
-        self.assertEqual(len(manifest['icons']), 16)
+        self.assertEqual(len(manifest['icons']), 18)
         for identifier in manifest['icons']:
             config = configparser.ConfigParser(interpolation=None)
             config.read(ROOT / f'system/usr/share/applications/oguzdows-{identifier}.desktop')
@@ -66,7 +66,7 @@ class OwnIconTests(unittest.TestCase):
             self.assertEqual(values['/panels/panel-90/length'], '1')
             self.assertEqual(values['/panels/panel-90/length-adjust'], 'true')
             self.assertNotIn('3', values['/panels/panel-90/plugin-ids'])
-            self.assertEqual(values['/panels/panel-90/icon-size'], '36')
+            self.assertEqual(values['/panels/panel-90/icon-size'], '32' if identifier == 'mac' else '36')
         for appearance, expected in (('light', 'OguzDowsMac'), ('dark', 'OguzDowsMacDark')):
             for eligible in (False, True):
                 values = {key: value for _ch, key, _kind, value in profiles.settings('mac', appearance, effects='aero', resources={'compositing': eligible})}

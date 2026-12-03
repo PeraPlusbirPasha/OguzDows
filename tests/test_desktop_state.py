@@ -41,7 +41,7 @@ class DesktopStateTests(unittest.TestCase):
             self.assertEqual(value['motion'], 'smooth'); self.assertEqual(value['revision'], 0)
 
     def test_strict_schema_types_colors_ids_and_revisions(self):
-        bad = ({'schema': True}, {'schema': 2}, {'revision': True}, {'revision': 2**53},
+        bad = ({'schema': True}, {'schema': 3}, {'revision': True}, {'revision': 2**53},
                {'revision': -1}, {'blur': 1}, {'feedback': 'yes'}, {'snap_animation': []},
                {'accent': '#f00; color:red'}, {'accent': '#123456\n'}, {'appearance': 'auto'},
                {'effects': 'shell --run'}, {'motion': 'loop'}, {'accent_source': 'execute'},

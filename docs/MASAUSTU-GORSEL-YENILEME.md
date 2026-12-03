@@ -50,6 +50,16 @@ oguzdows-screenshot --fullscreen
 
 Eski kuruluma yalnız bir Python dosyasını kopyalamak yeterli değildir; paket, sarmalayıcı ve oturum entegrasyonu birlikte bulunmalıdır.
 
+## Mac esintili OğuzDows yüzeyi · kaynak çalışması
+
+Bu bölüm **mevcut v2.2 kaynak çalışmasını** anlatır; tek başına ISO/IMG/APK yayın kanıtı değildir. Yeni imajlar, bu kaynaktan hedef derlemeleri ve denetimler tamamlanmadan yayımlanmaz.
+
+- Ortadaki yerel ada MPRIS parça/sanatçı, önceki/oynat/sonraki düğmeleri ve yalnız **çıkış** karışımını gösteren isteğe bağlı dalgayı korur. Mikrofon açılmaz veya ses kaydı tutulmaz.
+- Genişletilmiş yüzeyde bir, beş, on, yirmi beş, kırk beş ve altmış dakikalık altı odak sayacı; `/proc/stat` üzerinden işlemci yüzdesi; X11 Caps Lock göstergesi (açıkken yeşil, kapalıyken gri) bulunur. Ada görünmez/tam ekran altında olduğunda saniyelik durum yenilemesi durur; sayaç süreleri monotonic saatten geri döndüğünde hesaplanır.
+- OğuzKöprü yalnız kendi açık penceresi varken en fazla sekiz etkin aktarımın adı/adresi/PIN'i içermeyen sayısını ve ilerleme oranını aynı kullanıcıya ait özel bir kayda aktarır. Ada buradan yalnız özet okur; Kabul/Reddet/İptal kararları gerçek OğuzKöprü penceresinde kalır. **Aktarımları yönet** gerçek uygulamayı açar.
+- PrintScreen, ekranı izlemek yerine yakalama aracının açıldığını kısa bir `GtkRevealer` bildirimiyle belirtir; kullanıcı kaydet/kopyala diyaloğunu yine kendisi onaylar veya Escape ile kapatır. Bu bir dosyanın kaydedildiği iddiası değildir.
+- Üst sol menüde OğuzDows ay-yıldız amblemi kullanılır; Dock'a özgün Rıfkı simgesi eklenir. Simgeler daha sıkı sabit yuvalardadır; İndirilenler tıklanınca kalıcı tarama yapmadan o anda en fazla beş adı gösteren yerel çekmece açılır. Klasörü aç düğmesi gerçek Dosyalar uygulamasını çağırır.
+
 ## Mağaza
 
 - Üç kullanıcı kontrollü görselli seçki; otomatik kayan carousel veya webview yok.

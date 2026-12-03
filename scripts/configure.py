@@ -94,7 +94,9 @@ def configure(arch: str, output: Path) -> None:
     shutil.copy2(ROOT / "docs/NATIVE-MATERYAL-HABER-MAGAZA.md", documentation / "NATIVE-MATERYAL-HABER-MAGAZA.md")
     shutil.copy2(ROOT / "docs/ATOLYE-VE-MAGAZA-YENILEME.md", documentation / "ATOLYE-VE-MAGAZA-YENILEME.md")
     shutil.copy2(ROOT / 'docs/MODLAR-VE-OTOMATIK-RENK.md', documentation / 'MODLAR-VE-OTOMATIK-RENK.md')
+    shutil.copy2(ROOT / 'docs/MAC-GORUNUM-VE-WACOS.md', documentation / 'MAC-GORUNUM-VE-WACOS.md')
     shutil.copy2(ROOT / "docs/CIHAZLAR-VE-UYUMLULUK.md", documentation / "cihazlar-ve-uyumluluk.md")
+    shutil.copy2(ROOT / "docs/YEREL-PAKET-VE-IMAJ.md", documentation / "yerel-paket-ve-imaj.md")
     shutil.copy2(ROOT / "scripts/render-assets.py", overlay / "usr/lib/oguzdows/render-assets.py")
     if arch == 'amd64':
         # Trixie / 64 bit erken açılış: tüm sürücüler korunur; yalnızca geçici

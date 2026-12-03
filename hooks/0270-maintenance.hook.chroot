@@ -11,17 +11,23 @@ done
 chown -R root:root /usr/lib/oguzdows
 chmod -R go-w /usr/lib/oguzdows
 chown root:root /usr/local/sbin/oguzdows-maintenance \
+    /usr/local/sbin/oguzdows-package-helper /usr/local/sbin/oguzdows-image-helper \
     /usr/local/bin/oguzdows-update /usr/local/bin/oguzdows-store \
     /usr/local/bin/oguzdows-memory-report /usr/local/bin/oguzdows-imece
 chmod 0755 /usr/local/sbin/oguzdows-maintenance \
+    /usr/local/sbin/oguzdows-package-helper /usr/local/sbin/oguzdows-image-helper \
     /usr/local/bin/oguzdows-update /usr/local/bin/oguzdows-store \
     /usr/local/bin/oguzdows-memory-report /usr/local/bin/oguzdows-imece
 chown root:root /usr/share/keyrings/oguzdows-pardus.asc \
     /etc/apt/preferences.d/oguzdows-pardus \
     /etc/apt/sources.list.d/oguzdows-pardus.sources \
-    /usr/share/polkit-1/actions/org.oguzdows.maintenance.policy
+    /usr/share/polkit-1/actions/org.oguzdows.maintenance.policy \
+    /usr/share/polkit-1/actions/org.oguzdows.package-install.policy \
+    /usr/share/polkit-1/actions/org.oguzdows.image-flasher.policy
 chmod 0644 /usr/share/keyrings/oguzdows-pardus.asc \
     /etc/apt/preferences.d/oguzdows-pardus \
     /etc/apt/sources.list.d/oguzdows-pardus.sources \
-    /usr/share/polkit-1/actions/org.oguzdows.maintenance.policy
+    /usr/share/polkit-1/actions/org.oguzdows.maintenance.policy \
+    /usr/share/polkit-1/actions/org.oguzdows.package-install.policy \
+    /usr/share/polkit-1/actions/org.oguzdows.image-flasher.policy
 glib-compile-schemas /usr/share/glib-2.0/schemas

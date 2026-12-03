@@ -1,0 +1,136 @@
+#!/usr/bin/python3 -I
+"""Allowlisted Polkit backend: install one user-selected local .deb with APT."""
+from __future__ import annotations
+
+import fcntl
+import hashlib
+import os
+import stat
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, '/usr/lib/oguzdows')
+from local_tools import EVENT_PREFIX, LocalToolError, event_line, open_regular
+
+LOCK = '/run/lock/oguzdows-package-installer.lock'
+STAGING = Path('/var/lib/oguzdows/package-installer')
+LOG = Path('/var/log/oguzdows/package-installer.log')
+MAX_DEB = 8 * 1024 * 1024 * 1024
+ENV = {'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LANG': 'C', 'LC_ALL': 'C',
+       'DEBIAN_FRONTEND': 'noninteractive'}
+
+
+def emit(kind, **values):
+    print(event_line(kind, **values), flush=True)
+
+
+def root_directory(path, mode):
+    path.mkdir(mode=mode, parents=True, exist_ok=True)
+    details = path.lstat()
+    if not stat.S_ISDIR(details.st_mode) or details.st_uid != 0 or details.st_mode & 0o022:
+        raise LocalToolError('Yardımcı için kök dizin güvenli değil.')
+    os.chmod(path, mode)
+
+
+def copy_to_private(source):
+    descriptor, details = open_regular(source, MAX_DEB)
+    if not source.lower().endswith('.deb'):
+        os.close(descriptor)
+        raise LocalToolError('Yalnız .deb paketi kurulabilir.')
+    root_directory(STAGING, 0o700)
+    target = None
+    try:
+        target_fd, name = tempfile.mkstemp(prefix='package-', suffix='.deb', dir=STAGING)
+        target = Path(name)
+        os.fchmod(target_fd, 0o600)
+        digest = hashlib.sha256()
+        copied = 0
+        with os.fdopen(target_fd, 'wb', closefd=True) as output:
+            while True:
+                chunk = os.read(descriptor, 1024 * 1024)
+                if not chunk:
+                    break
+                copied += len(chunk)
+                if copied > details.st_size or copied > MAX_DEB:
+                    raise LocalToolError('Paket okunurken boyut sınırı aşıldı.')
+                digest.update(chunk)
+                output.write(chunk)
+            output.flush(); os.fsync(output.fileno())
+        after = os.fstat(descriptor)
+        if copied != details.st_size or after.st_size != details.st_size:
+            raise LocalToolError('Paket okunurken değişti; işlem durduruldu.')
+        return target, digest.hexdigest(), copied
+    except Exception:
+        if target is not None:
+            target.unlink(missing_ok=True)
+        raise
+    finally:
+        os.close(descriptor)
+
+
+def log_line(stream, line):
+    line = str(line).replace('\x00', '').rstrip('\r\n')[:4096]
+    if not line:
+        return
+    stream.write(line + '\n'); stream.flush()
+    emit('log', line=line)
+
+
+def run_apt(package, log):
+    command = ['/usr/bin/apt-get', '--yes', '--no-install-recommends', '--no-remove', '-o', 'Dpkg::Use-Pty=0',
+               '-o', 'APT::Get::AllowUnauthenticated=false', '-o', 'Acquire::AllowInsecureRepositories=false',
+               '-o', 'Acquire::AllowDowngradeToInsecureRepositories=false', 'install', str(package)]
+    emit('stage', text='Yerel paket ve gereken bağımlılıklar APT ile hazırlanıyor.')
+    log_line(log, 'Komut: ' + ' '.join(command[:-1]) + ' [root-private .deb]')
+    process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT, text=True, errors='replace', bufsize=1, env=ENV)
+    assert process.stdout is not None
+    for line in process.stdout:
+        log_line(log, line)
+    code = process.wait()
+    if code:
+        raise LocalToolError('Paket işlemi tamamlanamadı. Ayrıntılar günlükte: ' + str(LOG))
+
+
+def main(argv=None):
+    args = sys.argv[1:] if argv is None else list(argv)
+    if os.geteuid() != 0 or len(args) != 2 or args[0] != 'install':
+        emit('result', ok=False, message='Geçerli işlem ve yönetici yetkisi gerekli.')
+        return 2
+    lock = None
+    staged = None
+    try:
+        root_directory(LOG.parent, 0o755)
+        lock = os.open(LOCK, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+        os.fchmod(lock, 0o600)
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        staged, digest, size = copy_to_private(args[1])
+        emit('stage', text='Paket güvenli özel alana alındı; yönetici işlemi başladı.')
+        log_fd = os.open(LOG, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+        with os.fdopen(log_fd, 'a', encoding='utf-8') as log:
+            details = os.fstat(log.fileno())
+            if not stat.S_ISREG(details.st_mode) or details.st_uid != 0:
+                raise LocalToolError('Paket günlüğü güvenli değil.')
+            os.fchmod(log.fileno(), 0o600)
+            log_line(log, '--- Yeni yerel .deb işlemi ---')
+            log_line(log, 'Paket SHA-256: ' + digest + ' · ' + str(size) + ' bayt')
+            run_apt(staged, log)
+        emit('result', ok=True, message='Paket ve çözümlenebilen bağımlılıklar kuruldu.')
+        return 0
+    except BlockingIOError:
+        emit('result', ok=False, message='Başka bir OğuzDows paket işlemi sürüyor; bitmesini bekleyin.')
+        return 1
+    except (LocalToolError, OSError, subprocess.SubprocessError) as error:
+        emit('result', ok=False, message=str(error)[:1200])
+        return 1
+    finally:
+        if staged is not None:
+            staged.unlink(missing_ok=True)
+        if lock is not None:
+            os.close(lock)
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

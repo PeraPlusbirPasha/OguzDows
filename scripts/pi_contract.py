@@ -88,6 +88,36 @@ def elf_info(path, expected):
     return {'bits': header[4] * 32, 'machine': machine, 'hard_float': bool(flags & 0x400) if machine == 40 else None}
 
 
+def native_abi(root, contract):
+    """Inspect target headers, including both new modules for opt-in contracts.
+
+    The marker is absent from historical 2.1/ARM2 contracts. Do not silently
+    add new promises to those published reports or load image-side Python.
+    """
+    arch = contract['arch']
+    expected = contract['architectures'][arch]
+    paths = ['usr/bin/python3', 'usr/lib/oguzdows/oguzdows-store-native',
+             'usr/lib/oguzdows/oguzdows-news-native']
+    if 'mac_shell_schema' in contract:
+        if type(contract['mac_shell_schema']) is not int or contract['mac_shell_schema'] != 1:
+            raise ValueError('Pi yerel Mac bileşen sözleşmesi sürümü geçersiz.')
+        paths += ['usr/lib/oguzdows/oguzdows-hub-native', 'usr/lib/oguzdows/oguzdows-accent-watch']
+        triplet = {'armhf': 'arm-linux-gnueabihf', 'arm64': 'aarch64-linux-gnu'}[arch]
+        for component in ('tasks', 'mac-menu'):
+            suffix = '/xfce4/panel/plugins/liboguzdows-' + component + '.so'
+            candidates = [name for name in ('usr/lib/' + triplet + suffix, 'usr/lib' + suffix)
+                          if (Path(root) / name).exists() or (Path(root) / name).is_symlink()]
+            if len(candidates) != 1:
+                raise ValueError('Pi panel hedef kütüphanesi eksik veya belirsiz: ' + component)
+            paths += candidates
+    if 'mac_desktop_schema' in contract:
+        if (type(contract['mac_desktop_schema']) is not int or contract['mac_desktop_schema'] != 1
+                or contract.get('mac_shell_schema') != 1):
+            raise ValueError('Pi yerel müzik adası / kart sözleşmesi sürümü geçersiz.')
+        paths += ['usr/lib/oguzdows/oguzdows-mac-desktop-native']
+    return {'/' + name: elf_info(checked_path(root, name), expected) for name in paths}
+
+
 def feature_presence(root, contract):
     if not isinstance(contract, dict):
         raise ValueError('Pi özellik sözleşmesi nesne olmalı.')

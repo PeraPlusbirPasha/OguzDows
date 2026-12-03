@@ -59,10 +59,16 @@ def adwaita_probe(directory):
 
 def child(directory, hub):
     private_child(directory)
+    # This fixture has no system bus/UPower daemon. A disconnected host address
+    # can make Bookworm's external power plugin dereference a failed UpClient
+    # and show its modal restart dialog. Keep the REAL panel modules, but connect
+    # system-bus clients only to our private, service-less bus. This verifies
+    # unavailable-service handling, never live battery/network hardware.
+    os.environ['DBUS_SYSTEM_BUS_ADDRESS'] = os.environ['DBUS_SESSION_BUS_ADDRESS']
     import gi
     gi.require_version('Gtk', '3.0'); gi.require_version('Gdk', '3.0')
     from gi.repository import Gdk, Gio, GLib, Gtk
-    from Xlib import X, XK, display
+    from Xlib import X, XK, display, error as xerror
     from Xlib.ext import xtest
     import desktop_preferences as preferences
     import desktop_shortcuts as shortcuts
@@ -74,7 +80,9 @@ def child(directory, hub):
     connection = display.Display()
     root = connection.screen().root
     report = {'scope': 'private-nonroot-Xvfb-real-Xfce-GTK3-libadwaita',
-              'physical_gpu_verified': False, 'performance_benchmark': False}
+              'physical_gpu_verified': False, 'performance_benchmark': False,
+              'system_bus_fixture': 'private-D-Bus-without-UPower-or-NetworkManager',
+              'real_hardware_status_verified': False}
     sample = None
     bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
     portal_values = []
@@ -102,18 +110,28 @@ def child(directory, hub):
         while time.monotonic() < deadline:
             if predicate(): return
             pump()
-        raise AssertionError(message)
+        snapshot = []
+        for client in clients():
+            try:
+                pid = client.get_full_property(connection.intern_atom('_NET_WM_PID'), X.AnyPropertyType)
+                snapshot.append({'title': window_title(client), 'pid': list(pid.value) if pid is not None else []})
+            except xerror.XError: pass
+        raise AssertionError(message + ' · clients=' + json.dumps(snapshot, ensure_ascii=False))
 
-    def start(label, argv):
+    def start(label, argv, *, env=None):
         with (directory / (label + '.log')).open('w') as log:
-            process = subprocess.Popen(argv, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+            process = subprocess.Popen(argv, stdout=log, stderr=subprocess.STDOUT, start_new_session=True, env=env)
         processes.append(process); return process
 
     def stop(process):
         if process is None: return
         try: os.killpg(process.pid, signal.SIGTERM)
         except ProcessLookupError: pass
-        process.wait(timeout=8)
+        try: process.wait(timeout=4)
+        except subprocess.TimeoutExpired:
+            try: os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError: pass
+            process.wait(timeout=4)
 
     def clients():
         prop = root.get_full_property(connection.intern_atom('_NET_CLIENT_LIST'), X.AnyPropertyType)
@@ -121,10 +139,26 @@ def child(directory, hub):
 
     def owned_window(pid):
         for window in clients():
-            value = window.get_full_property(connection.intern_atom('_NET_WM_PID'), X.AnyPropertyType)
-            if value is not None and len(value.value) == 1 and int(value.value[0]) == pid:
-                return window
+            try:
+                value = window.get_full_property(connection.intern_atom('_NET_WM_PID'), X.AnyPropertyType)
+                if value is not None and len(value.value) == 1 and int(value.value[0]) == pid:
+                    return window
+            except xerror.XError:
+                continue  # A replaced surface can leave the WM client list asynchronously.
         return None
+
+    def window_title(window):
+        if window is None: return ''
+        try:
+            prop = window.get_full_property(connection.intern_atom('_NET_WM_NAME'), X.AnyPropertyType)
+            if prop is not None and isinstance(prop.value, bytes): return prop.value.decode('utf-8', errors='replace')
+            return window.get_wm_name() or ''
+        except xerror.XError:
+            return ''
+
+    def owned_title(pid, title):
+        # Read the snapshot once; two lookups can legitimately straddle unmap.
+        return title in window_title(owned_window(pid))
 
     def screenshot(name):
         pump(.15)
@@ -150,7 +184,7 @@ def child(directory, hub):
         assert len(daemon) == 1 and Path(daemon[0]).name == 'xfconfd'
         start('xfconf', daemon); pump(.3)
         start('xfwm', ['/usr/bin/xfwm4', '--compositor=off']); pump(.4)
-        start('xsettings', ['/usr/bin/xfsettingsd', '--no-daemon']); pump(.4)
+        xsettings = start('xsettings', ['/usr/bin/xfsettingsd', '--no-daemon']); pump(.4)
         assert all(process.poll() is None for process in processes)
         state.atomic_json(state.config_path(), {**state.DEFAULTS, 'accent_source': 'theme'})
         sample = Gtk.Window(title='TEST · already open standard GTK3 application')
@@ -200,7 +234,13 @@ def child(directory, hub):
         migrated = shortcuts.install()
         assert 'Print' in migrated['changed'] and '<Shift>Print' in migrated['personal_bindings_preserved'], migrated
         assert not shortcuts.install()['changed']
-        pump(.4); key('Print')
+        # The product writes these keys during Xfce session setup. Recreate that
+        # ordering with the real daemon: a live xfconf write is not a reliable
+        # shortcut-regrab signal on every supported Xfce release.
+        stop(xsettings)
+        xsettings = start('xsettings-shortcuts', ['/usr/bin/xfsettingsd', '--no-daemon'])
+        pump(.5); assert xsettings.poll() is None
+        key('Print')
         def screenshot_dialog():
             for window in clients():
                 value = window.get_wm_class()
@@ -232,6 +272,125 @@ def child(directory, hub):
         surface.set_input_focus(X.RevertToParent, X.CurrentTime); connection.sync(); key('Escape')
         hub_process.wait(timeout=8); assert hub_process.returncode == 0
         report['real_start_escape'] = True
+        # Exercise the actual native modes, not a browser mock or a CSS name.
+        # A safe disposable .desktop launches exactly one fixed fixture.
+        preferences.update_and_apply({'appearance': 'dark', 'effects': 'off'},
+                                     resources=policy(1048576), profile='mac')
+        until(lambda: Gtk.Settings.get_default().get_property('gtk-theme-name').startswith('OguzDowsMac'),
+              'Mac profile did not reach an already open GTK client')
+        start('mac-panel', ['/usr/bin/xfce4-panel', '--disable-wm-check'])
+        def mac_panel_property(name):
+            for client in clients():
+                prop = client.get_full_property(connection.intern_atom(name), X.AnyPropertyType)
+                if prop is not None: return prop.value
+            return None
+        until(lambda: mac_panel_property('_OGUZDOWS_MAC_CONTROL_BOUNDS') is not None and
+              mac_panel_property('_OGUZDOWS_MAC_ACTIVE_BOUNDS') is not None,
+              'The actual Mac strip modules did not load')
+        thunar_window = owned_window(thunar.pid)
+        thunar_window.configure(stack_mode=X.Above)
+        thunar_window.set_input_focus(X.RevertToParent, X.CurrentTime); connection.sync()
+        until(lambda: mac_panel_property('_OGUZDOWS_MAC_ACTIVE_APP') == 'Dosyalar'.encode(),
+              'The actual active-app menu did not follow real Thunar')
+        screenshot('thunar-mac-dark.png')
+        menu_types = {connection.intern_atom('_NET_WM_WINDOW_TYPE_' + kind)
+                      for kind in ('POPUP_MENU', 'DROPDOWN_MENU', 'MENU')}
+        def visible_action_menu():
+            for client in root.query_tree().children:
+                try:
+                    prop = client.get_full_property(connection.intern_atom('_NET_WM_WINDOW_TYPE'), X.AnyPropertyType)
+                    if (prop is not None and menu_types.intersection(map(int, prop.value))
+                            and client.get_attributes().map_state == X.IsViewable):
+                        return client
+                except xerror.XError: pass
+            return None
+        for attempt in range(3):
+            # Repeatedly create/dismiss the real Wnck window-action menu. It
+            # must not close/minimize Thunar or retain a destroyed menu pointer.
+            bounds = mac_panel_property('_OGUZDOWS_MAC_ACTIVE_BOUNDS')
+            assert bounds is not None and len(bounds) == 4
+            x, y, width, height = map(int, bounds)
+            xtest.fake_input(connection, X.MotionNotify, x=x + width // 2, y=y + height // 2)
+            xtest.fake_input(connection, X.ButtonPress, 1); xtest.fake_input(connection, X.ButtonRelease, 1)
+            connection.sync()
+            until(lambda: visible_action_menu() is not None, 'Actual active-app window-action menu did not open')
+            if attempt == 0: screenshot('mac-active-window-menu.png')
+            key('Escape')
+            until(lambda: visible_action_menu() is None, 'Actual active-app window-action menu did not dismiss')
+            assert thunar.poll() is None
+        report['real_active_app_window_action_menu_and_escape'] = True
+        preferences.update_and_apply({'appearance': 'light', 'effects': 'off'}, resources=policy(1048576))
+        until(lambda: 'Dark' not in Gtk.Settings.get_default().get_property('gtk-theme-name'),
+              'Already open Mac GTK client did not follow light preference')
+        screenshot('thunar-mac-light.png')
+        preferences.update_and_apply({'appearance': 'dark', 'effects': 'off'}, resources=policy(1048576))
+        until(lambda: 'Dark' in Gtk.Settings.get_default().get_property('gtk-theme-name'),
+              'Already open Mac GTK client did not return to dark preference')
+        appdir = Path(os.environ['XDG_DATA_HOME']) / 'applications'; appdir.mkdir(parents=True, exist_ok=True)
+        fixture = directory / 'fixed-launch.py'
+        fixture.write_text('from pathlib import Path\nimport sys\nPath(sys.argv[1]).write_text(sys.argv[2])\n')
+        marker = directory / 'palette-launched.txt'
+        (appdir / 'oguzdows-palette-probe.desktop').write_text(
+            '[Desktop Entry]\nType=Application\nName=OguzPaletteProbe\n'
+            f'Exec=/usr/bin/python3 {fixture} {marker} fixed-argument\nIcon=utilities-terminal\n')
+        palette = start('mac-palettes', [str(hub), '--search'],
+                        env={**os.environ, 'G_MESSAGES_DEBUG': 'OguzDows-Hub', 'G_DEBUG': 'fatal-warnings'})
+        until(lambda: owned_window(palette.pid) is not None, 'Native quick search did not open')
+        screenshot('mac-search-dark.png')
+        for option in ('--controls', '--commands', '--search', '--controls'):
+            subprocess.run([str(hub), option], check=True, timeout=8)
+            expected = 'Denetim Merkezi' if option == '--controls' else 'Hızlı Arama' if option == '--search' else 'Başlat'
+            until(lambda: owned_title(palette.pid, expected),
+                  'Native mode switch reused a stale widget tree: ' + option)
+            pump(.2)  # Allow cancelled async status callbacks to finish too.
+        screenshot('mac-controls-dark.png')
+        surface = owned_window(palette.pid)
+        surface.set_input_focus(X.RevertToParent, X.CurrentTime); connection.sync(); key('Escape')
+        palette.wait(timeout=8); assert palette.returncode == 0
+        # Real Xfce shortcut, then type into the real native search entry.
+        super_code = connection.keysym_to_keycode(XK.string_to_keysym('Super_L'))
+        xtest.fake_input(connection, X.KeyPress, super_code); key('space')
+        xtest.fake_input(connection, X.KeyRelease, super_code); connection.sync()
+        def search_window():
+            return next((client for client in clients() if 'Hızlı Arama' in window_title(client)), None)
+        until(lambda: search_window() is not None, 'Super+Space did not open native search')
+        for char in 'oguzpaletteprobe': key(char)
+        pump(.4); key('Return')
+        until(marker.is_file, 'Enter did not launch the matching real GAppInfo')
+        assert marker.read_text() == 'fixed-argument'
+        until(lambda: search_window() is None, 'Successful native launch did not close search')
+        # Click both actual top-panel buttons through XTest; no command stub.
+        for fraction, title in ((.25, 'Hızlı Arama'), (.75, 'Denetim Merkezi')):
+            bounds = mac_panel_property('_OGUZDOWS_MAC_CONTROL_BOUNDS')
+            assert bounds is not None and len(bounds) == 4
+            x, y, width, height = map(int, bounds)
+            xtest.fake_input(connection, X.MotionNotify, x=int(x + width * fraction), y=y + height // 2)
+            xtest.fake_input(connection, X.ButtonPress, 1); xtest.fake_input(connection, X.ButtonRelease, 1)
+            connection.sync()
+            def actual_surface():
+                return next((client for client in clients() if title in window_title(client)), None)
+            until(lambda: actual_surface() is not None, 'Real panel button did not open ' + title)
+            screenshot('mac-panel-' + ('search' if fraction < .5 else 'controls') + '.png')
+            actual_surface().set_input_focus(X.RevertToParent, X.CurrentTime); connection.sync(); key('Escape')
+            until(lambda: actual_surface() is None, 'Real panel surface did not close with Escape')
+        report['both_actual_mac_panel_buttons_launched_native_surfaces'] = True
+        report['active_app_strip_followed_real_Thunar'] = True
+        report['mac_dark_light_dark_with_real_panel_and_Thunar'] = True
+        report['native_mac_search_controls_start_switch_and_escape'] = True
+        report['real_Super_space_local_GAppInfo_launch'] = True
+        report['mac_profile_low_resource_opaque'] = True
+    except BaseException:
+        try: screenshot('desktop-polish-failure.png')
+        except Exception: pass  # Never replace the original failure.
+        # Artifact hosting can be unreachable. Preserve bounded private-child
+        # diagnostics in ci-run's annotation too, never a real user's log.
+        for name in ('mac-palettes', 'mac-panel', 'hub-escape', 'hub-toggle'):
+            path = directory / (name + '.log')
+            if path.is_file():
+                text = path.read_text(errors='replace')
+                excerpt = text if len(text) <= 1500 else text[:900] + '\n… bounded private log …\n' + text[-500:]
+                print(name + ':\n' + excerpt, file=sys.stderr)
+        raise
     finally:
         if sample: sample.destroy()
         for process in reversed(processes): stop(process)

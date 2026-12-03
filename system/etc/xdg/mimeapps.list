@@ -1,0 +1,6 @@
+[Default Applications]
+application/vnd.debian.binary-package=oguzdows-package.desktop;
+application/x-deb=oguzdows-package.desktop;
+application/x-cd-image=oguzdows-flasher.desktop;
+application/x-iso9660-image=oguzdows-flasher.desktop;
+application/x-raw-disk-image=oguzdows-flasher.desktop;

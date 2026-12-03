@@ -30,7 +30,7 @@ class MobileReleaseAssetsTests(unittest.TestCase):
     def fixture(self, root):
         directory = root / 'input/mobile'
         directory.mkdir(parents=True)
-        product = release.mobile_product('v2.1')
+        product = release.mobile_product('v2.2')
         build = fixtures['synthetic_build']()
         device, frame = fixtures['synthetic_device']()
         build['source_sha'] = device['source_sha'] = REVISION
@@ -55,8 +55,8 @@ class MobileReleaseAssetsTests(unittest.TestCase):
             for name, content in contents.items():
                 info = tarfile.TarInfo(name); info.size = len(content)
                 archive.addfile(info, io.BytesIO(content))
-        package = dict(source_sha=REVISION, version=product['mobile_version_name'], version_code=21,
-                       release_tag='v2.1', bridge_protocol=2, apksigner_verified=True, production_signing=False,
+        package = dict(source_sha=REVISION, version=product['mobile_version_name'], version_code=22,
+                       release_tag='v2.2', bridge_protocol=2, apksigner_verified=True, production_signing=False,
                        files=files, certificate_sha256={name: 'c' * 64 for name in names}, physical_devices_tested=False,
                        web_bundle=dict(file=web.name, bytes=web.stat().st_size, sha256=release.sha256(web)))
         accepted = dict(source_sha=REVISION, passed=True, native_cases=27, jvm_cases=20, interop_files=4, nearby_interop_files=2,
@@ -78,14 +78,14 @@ class MobileReleaseAssetsTests(unittest.TestCase):
     def prepare(self, root):
         with patch.object(release, 'inspect_apk', side_effect=self.inspector):
             checksums, evidence = [], {}
-            report = release.prepare_mobile(root / 'input', root / 'output', REVISION, 'v2.1', checksums, evidence)
+            report = release.prepare_mobile(root / 'input', root / 'output', REVISION, 'v2.2', checksums, evidence)
         return report, checksums, evidence
 
     def test_three_apks_web_guide_raw_acceptance_and_exact_bytes_are_kept(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp); directory = self.fixture(root); (root / 'output').mkdir()
             report, checksums, evidence = self.prepare(root)
-            product = release.mobile_product('v2.1')
+            product = release.mobile_product('v2.2')
             self.assertEqual(set(release.inventory(root / 'output')), release.mobile_assets(product))
             self.assertEqual(len(checksums), 4)
             self.assertEqual(len(evidence), 6)
@@ -115,7 +115,7 @@ class MobileReleaseAssetsTests(unittest.TestCase):
                 with self.assertRaises(ValueError): self.prepare(root)
 
     def test_modified_apk_signature_manifest_web_and_missing_real_frame_fail_closed(self):
-        product = release.mobile_product('v2.1')
+        product = release.mobile_product('v2.2')
         for name in (product['mobile_apk'], product['web_bundle'], 'APK-SIGNATURE.txt', 'SHA256SUMS',
                      'BUILD.txt', 'connected-real-mediaprojection.jpg'):
             with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
@@ -148,17 +148,17 @@ class MobileReleaseAssetsTests(unittest.TestCase):
                 with self.assertRaises(ValueError): self.prepare(root)
 
     def test_apk_data_readers_check_real_version_and_signer_without_installing(self):
-        data = "package: name='org.oguzdows.mobile' versionCode='21' versionName='2.1.0-akinci' platformBuildVersionName='15'\n"
+        data = "package: name='org.oguzdows.mobile' versionCode='22' versionName='2.2.0-akinci' platformBuildVersionName='15'\n"
         signature = 'Signer #1 certificate SHA-256 digest: ' + 'c' * 64 + '\n'
         with patch.object(release, 'command', side_effect=[data, signature]) as command:
-            identity = release.inspect_apk(Path('test.apk'), 'org.oguzdows.mobile', version='2.1.0-akinci', code=21)
-        self.assertEqual(identity['version_code'], 21)
+            identity = release.inspect_apk(Path('test.apk'), 'org.oguzdows.mobile', version='2.2.0-akinci', code=22)
+        self.assertEqual(identity['version_code'], 22)
         self.assertEqual([call.args[:3] for call in command.call_args_list], [('aapt', 'dump', 'badging'), ('apksigner', 'verify', '--verbose')])
-        for badging, signer in [(data.replace("'21'", "'4'"), signature),
-                                 (data.replace('2.1.0-akinci', '0.4.0-connected'), signature),
+        for badging, signer in [(data.replace("'22'", "'4'"), signature),
+                                 (data.replace('2.2.0-akinci', '0.4.0-connected'), signature),
                                  (data.replace('org.oguzdows.mobile', 'lookalike'), signature), (data, 'no verified signer')]:
             with self.subTest(badging=badging, signer=signer), patch.object(release, 'command', side_effect=[badging, signer]), self.assertRaises(ValueError):
-                release.inspect_apk(Path('test.apk'), 'org.oguzdows.mobile', version='2.1.0-akinci', code=21)
+                release.inspect_apk(Path('test.apk'), 'org.oguzdows.mobile', version='2.2.0-akinci', code=22)
 
     def test_instrumentation_apk_omits_version_but_must_bind_to_the_real_runner_and_app(self):
         # Actual AGP/aapt shape observed by read-only run 46099111876.
@@ -186,7 +186,7 @@ class MobileReleaseAssetsTests(unittest.TestCase):
     def test_missing_versions_are_never_accepted_in_main_or_fixture_apk(self):
         signature = 'Signer #1 certificate SHA-256 digest: ' + 'c' * 64 + '\n'
         for package in ('org.oguzdows.mobile', 'org.oguzdows.fixture'):
-            for code, version in (('', ''), ('', '2.1.0-akinci'), ('21', '')):
+            for code, version in (('', ''), ('', '2.2.0-akinci'), ('22', '')):
                 data = f"package: name='{package}' versionCode='{code}' versionName='{version}'\n"
                 with self.subTest(package=package, code=code, version=version), \
                         patch.object(release, 'command', side_effect=[data, signature]), self.assertRaises(ValueError):
@@ -216,7 +216,7 @@ class MobileReleaseAssetsTests(unittest.TestCase):
             with self.subTest(options=options), tempfile.TemporaryDirectory() as tmp, self.assertRaises(ValueError):
                 root = Path(tmp)
                 release.prepare(root / 'input', root / 'output', repository=REPOSITORY, run_id=123, release_id=456,
-                                revision=REVISION, publisher_revision='b' * 40, tag='v2.1', **options)
+                                revision=REVISION, publisher_revision='b' * 40, tag='v2.2', **options)
         run = dict(id=999, status='completed', conclusion='success', repository=dict(full_name=REPOSITORY),
                    head_repository=dict(full_name=REPOSITORY), head_branch='arena/test', head_sha=REVISION,
                    path='.github/workflows/mobile-emulator.yml')
@@ -235,15 +235,15 @@ class MobileReleaseAssetsTests(unittest.TestCase):
             with patch.object(release, 'inspect_images', return_value=identities), patch.object(release, 'host_evidence', return_value=host), \
                     patch.object(release, 'inspect_apk', side_effect=self.inspector):
                 expected = release.prepare(root / 'input', root / 'output', repository=REPOSITORY, run_id=123, pi_run_id=789,
-                                           mobile_run_id=999, release_id=456, revision=REVISION, publisher_revision='b' * 40, tag='v2.1')
+                                           mobile_run_id=999, release_id=456, revision=REVISION, publisher_revision='b' * 40, tag='v2.2')
             self.assertEqual(len(expected), 26)
             manifest = release.read_json(root / 'output/release-manifest.json')
             self.assertEqual(manifest['format'], 3)
             self.assertEqual(manifest['mobile_source_run_id'], 999)
             self.assertEqual(len(manifest['evidence_files']), 27)
             self.assertEqual(len((root / 'output/SHA256SUMS').read_text().splitlines()), 8)
-            draft = dict(id=456, draft=True, tag_name='v2.1', target_commitish=REVISION,
-                         body=(ROOT / 'docs/releases/v2.1.md').read_text(),
+            draft = dict(id=456, draft=True, tag_name='v2.2', target_commitish=REVISION,
+                         body=(ROOT / 'docs/releases/v2.2.md').read_text(),
                          assets=[dict(name=name, size=item['size'], digest='sha256:' + item['sha256'], state='uploaded')
                                  for name, item in expected.items()])
             def command(*args):
@@ -260,7 +260,7 @@ class MobileReleaseAssetsTests(unittest.TestCase):
                     patch.object(release, 'inspect_apk', side_effect=self.inspector), \
                     patch.object(release, 'reinspect_downloaded_images', return_value=identities) as reinspect, contextlib.redirect_stdout(output):
                 audited = release.audit_release(draft, root / 'audit', repository=REPOSITORY, run_id=123, pi_run_id=789,
-                                                mobile_run_id=999, release_id=456, revision=REVISION, tag='v2.1', notes=draft['body'])
+                                                mobile_run_id=999, release_id=456, revision=REVISION, tag='v2.2', notes=draft['body'])
             self.assertEqual(audited, expected)
             reinspect.assert_called_once()
             self.assertIn('\"all_four_images_reinspected_read_only\": true', output.getvalue())
@@ -278,7 +278,7 @@ class MobileReleaseAssetsTests(unittest.TestCase):
                     patch.object(release, 'inspect_apk', side_effect=self.inspector), \
                     patch.object(release, 'reinspect_downloaded_images', return_value=identities), contextlib.redirect_stdout(output):
                 audited = release.audit_release(draft, root / 'grant-audit', repository=REPOSITORY, run_id=123, pi_run_id=789,
-                                                mobile_run_id=999, release_id=456, revision=REVISION, tag='v2.1',
+                                                mobile_run_id=999, release_id=456, revision=REVISION, tag='v2.2',
                                                 notes=draft['body'], read_grant=grant)
             self.assertEqual(audited, expected)
             receipt = release.read_json(root / 'grant-audit/download-audit.json')
@@ -291,8 +291,8 @@ class MobileReleaseAssetsTests(unittest.TestCase):
                     patch.object(release, 'reinspect_downloaded_images', return_value={}), contextlib.redirect_stdout(io.StringIO()), \
                     self.assertRaisesRegex(ValueError, 'reinspection differs'):
                 release.audit_release(draft, root / 'bad-reinspection', repository=REPOSITORY, run_id=123, pi_run_id=789,
-                                      mobile_run_id=999, release_id=456, revision=REVISION, tag='v2.1', notes=draft['body'])
-            for remove in (release.mobile_product('v2.1')['mobile_apk'], 'BAGLANTI-REHBERI.md'):
+                                      mobile_run_id=999, release_id=456, revision=REVISION, tag='v2.2', notes=draft['body'])
+            for remove in (release.mobile_product('v2.2')['mobile_apk'], 'BAGLANTI-REHBERI.md'):
                 broken = copy.deepcopy(draft); broken['assets'] = [item for item in broken['assets'] if item['name'] != remove]
                 with self.subTest(remove=remove), self.assertRaises(ValueError): release.check_remote(broken, expected, complete=True)
 

@@ -69,7 +69,15 @@ fun NativeLauncherScreen(
                 }
             }
         }
+        // A HOME intent can arrive just before a drawer tap. Consume that intent here
+        // before opening a destination: otherwise the asynchronous HOME reset can run
+        // after the tap and dismiss the native sheet the user just requested.
+        var handledHomeSignal by rememberSaveable { mutableIntStateOf(homeSignal) }
+        fun consumePendingHomeSignal() {
+            if (homeSignal > handledHomeSignal) handledHomeSignal = homeSignal
+        }
         fun onOpen(key: String) {
+            consumePendingHomeSignal()
             when (LauncherRules.internalRoute(key)) {
                 "rifki" -> panel = "rifki"
                 "settings" -> panel = "controls"
@@ -79,9 +87,19 @@ fun NativeLauncherScreen(
                 else -> { panel = null; route(LauncherRules.internalRoute(key)!!) }
             }
         }
-        LaunchedEffect(homeSignal) { if (homeSignal > 0) { panel = null; pager.scrollToPage(0) } }
+        LaunchedEffect(homeSignal) {
+            if (homeSignal > handledHomeSignal) {
+                handledHomeSignal = homeSignal
+                panel = null
+                pager.scrollToPage(0)
+            }
+        }
         BackHandler { if (panel != null) panel = null else scope.launch { pager.animateScrollToPage(0) } }
         val gestureThreshold = with(LocalDensity.current) { 64.dp.toPx() }
+        // Keep transient launcher panels in this window. A separate Dialog can
+        // retain focus when HOME is pressed on the active launcher, leaving the
+        // surface visually open instead of returning to the real HOME root.
+        Box(Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize().testTag("launcher-root").semantics { testTagsAsResourceId = true }
             .pointerInput(gestureThreshold) {
                 awaitEachGesture {
@@ -192,6 +210,7 @@ fun NativeLauncherScreen(
         if(panel=="controls" || panel=="apps") FullAeroPanel(state, {panel=null}) {
             if(panel=="controls") LauncherControls(state, model, role, system, brightness, {panel=null;system("all")}, report)
             else LauncherDrawer(state, model, ::onOpen, {panel="edit:$it"}, report)
+        }
         }
         if (panel != null && panel!="controls" && panel!="apps") ModalBottomSheet(onDismissRequest={panel=null}, containerColor=MaterialTheme.colorScheme.surface,
             modifier=Modifier.imePadding().semantics { testTagsAsResourceId = true }, dragHandle={BottomSheetDefaults.DragHandle()}) {

@@ -165,7 +165,7 @@ def main():
             annotation('notice', 'Mobile emulator preflight', json.dumps(preflight, separators=(',', ':')))
             break
         if time.monotonic() >= sim_deadline:
-            evidence.update(passed=False, preflight=preflight, setup_failure='QEMU SIM / OS-selected SMS subscription / default network not ready; no device acceptance inferred.')
+            evidence.update(passed=False, preflight=preflight, setup_failure='QEMU SIM / default network not ready; no device acceptance inferred.')
             (OUT / 'preflight-connectivity.txt').write_text(connectivity)
             (OUT / 'evidence.json').write_text(json.dumps(evidence, indent=2))
             annotation('error', 'Mobile emulator preflight', json.dumps(preflight, separators=(',', ':')))

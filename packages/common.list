@@ -12,6 +12,8 @@ xfce4-notifyd
 picom
 xfce4-power-manager
 xfce4-power-manager-plugins
+# Gerçek GTK menülerini dışa aktar; yalnız Mac düzeni yükleme jetonu ekler.
+appmenu-gtk3-module
 xfce4-whiskermenu-plugin
 xfce4-pulseaudio-plugin
 lightdm
@@ -60,6 +62,9 @@ libxfce4panel-2.0-dev
 libxfconf-0-dev
 libwnck-3-dev
 libjson-glib-dev
+# İzinli ses çıkışı dalgası; PulseAudio ve PipeWire/Pulse monitörü.
+libpulse-dev
+libpulse-mainloop-glib0
 libjson-glib-1.0-0
 desktop-file-utils
 shared-mime-info

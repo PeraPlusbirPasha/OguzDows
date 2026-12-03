@@ -1,0 +1,190 @@
+#!/usr/bin/python3 -I
+"""Allowlisted Polkit backend: write one raw image to one removable USB disk."""
+from __future__ import annotations
+
+import fcntl
+import hashlib
+import os
+import stat
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, '/usr/lib/oguzdows')
+from local_tools import IMAGE_SUFFIXES, LocalToolError, event_line, open_regular, target_for_path
+
+LOCK = '/run/lock/oguzdows-image-flasher.lock'
+LOG = Path('/var/log/oguzdows/image-flasher.log')
+MAX_IMAGE = 64 * 1024 * 1024 * 1024
+CHUNK = 4 * 1024 * 1024
+ENV = {'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LANG': 'C', 'LC_ALL': 'C'}
+
+
+def emit(kind, **values):
+    print(event_line(kind, **values), flush=True)
+
+
+def root_directory(path, mode):
+    path.mkdir(mode=mode, parents=True, exist_ok=True)
+    details = path.lstat()
+    if not stat.S_ISDIR(details.st_mode) or details.st_uid != 0 or details.st_mode & 0o022:
+        raise LocalToolError('Yardımcı için kök dizin güvenli değil.')
+    os.chmod(path, mode)
+
+
+def secure_log(text):
+    root_directory(LOG.parent, 0o755)
+    descriptor = os.open(LOG, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    try:
+        details = os.fstat(descriptor)
+        if not stat.S_ISREG(details.st_mode) or details.st_uid != 0:
+            raise LocalToolError('Yardımcı günlüğü güvenli değil.')
+        os.fchmod(descriptor, 0o600)
+        data = (text[:4096] + '\n').encode('utf-8', 'replace')
+        offset = 0
+        while offset < len(data):
+            written = os.write(descriptor, data[offset:])
+            if written <= 0:
+                raise LocalToolError('Yardımcı günlüğüne yazılamadı.')
+            offset += written
+    finally:
+        os.close(descriptor)
+
+
+def unmount_target(target):
+    # Re-read immediately before a write; the GUI list is only an advisory
+    # preview and may be stale after a device is removed/reinserted.
+    current = target_for_path(target)
+    for mount in current['mounted']:
+        if mount in ('/', '/boot', '/boot/efi'):
+            raise LocalToolError('Sistem diski hiçbir zaman yazma hedefi olamaz.')
+    if current['mounted']:
+        emit('stage', text='USB üzerindeki bağlı bölümler güvenli biçimde ayrılıyor.')
+    # target_for_path returns direct children from a fresh lsblk read. Unmount
+    # by mountpoint, never by text supplied from the GUI or image filename.
+    for mount in current['mounted']:
+        result = subprocess.run(['/usr/bin/umount', mount], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, text=True, errors='replace', env=ENV, check=False)
+        if result.returncode:
+            detail = (result.stderr or result.stdout).strip().replace('\n', ' ')
+            raise LocalToolError('USB bölümü ayrılamadı; hiçbir veri yazılmadı: ' + detail[:400])
+    refreshed = target_for_path(target)
+    if refreshed['mounted']:
+        raise LocalToolError('USB üzerinde bağlı bölüm kaldı; hiçbir veri yazılmadı.')
+    return refreshed
+
+
+def write_all(descriptor, data):
+    offset = 0
+    while offset < len(data):
+        try:
+            written = os.write(descriptor, data[offset:])
+        except InterruptedError:
+            continue
+        if written <= 0:
+            raise LocalToolError('USB hedefine yazma kesildi.')
+        offset += written
+
+
+def copy_image(source, target, total):
+    digest = hashlib.sha256()
+    started = last = time.monotonic()
+    done = 0
+    try:
+        target_fd = os.open(target, os.O_WRONLY | os.O_EXCL | os.O_CLOEXEC)
+    except OSError as error:
+        raise LocalToolError('USB hedefi özel yazma için açılamadı: ' + str(error)) from error
+    try:
+        emit('stage', text='İmaj USB diske yazılıyor. Hedefteki tüm veriler silinir.')
+        while True:
+            chunk = os.read(source, CHUNK)
+            if not chunk:
+                break
+            if done + len(chunk) > total:
+                raise LocalToolError('İmaj okunurken boyut değişti; yazma durduruldu.')
+            write_all(target_fd, chunk)
+            digest.update(chunk); done += len(chunk)
+            now = time.monotonic()
+            if now - last >= .20 or done == total:
+                emit('progress', phase='write', done=done, total=total, elapsed=round(now - started, 3))
+                last = now
+        if done != total:
+            raise LocalToolError('İmaj okunurken boyut değişti; yazma durduruldu.')
+        os.fsync(target_fd)
+        return digest.digest(), done
+    finally:
+        os.close(target_fd)
+
+
+def verify_image(target, expected, total):
+    started = last = time.monotonic()
+    digest, done = hashlib.sha256(), 0
+    try:
+        descriptor = os.open(target, os.O_RDONLY | os.O_EXCL | os.O_CLOEXEC)
+    except OSError as error:
+        raise LocalToolError('USB hedefi doğrulama için açılamadı: ' + str(error)) from error
+    try:
+        emit('stage', text='Yazılan USB imajı okunarak doğrulanıyor.')
+        while done < total:
+            chunk = os.read(descriptor, min(CHUNK, total - done))
+            if not chunk:
+                raise LocalToolError('USB doğrulama sırasında beklenenden erken bitti.')
+            digest.update(chunk); done += len(chunk)
+            now = time.monotonic()
+            if now - last >= .20 or done == total:
+                emit('progress', phase='verify', done=done, total=total, elapsed=round(now - started, 3))
+                last = now
+        if digest.digest() != expected:
+            raise LocalToolError('USB doğrulaması eşleşmedi; imajı kullanmayın ve diski yeniden yazın.')
+    finally:
+        os.close(descriptor)
+
+
+def main(argv=None):
+    args = sys.argv[1:] if argv is None else list(argv)
+    if os.geteuid() != 0 or len(args) != 4 or args[0] != 'write' or args[3] not in ('0', '1'):
+        emit('result', ok=False, message='Geçerli işlem ve yönetici yetkisi gerekli.')
+        return 2
+    image, target, verify = args[1], args[2], args[3] == '1'
+    if not image.lower().endswith(IMAGE_SUFFIXES):
+        emit('result', ok=False, message='Yalnız ham .iso, .img, .raw, .bin veya .dd imajları yazılabilir.')
+        return 2
+    lock = None
+    source = None
+    try:
+        lock = os.open(LOCK, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+        os.fchmod(lock, 0o600)
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        source, details = open_regular(image, MAX_IMAGE)
+        target_info = unmount_target(target)
+        # A removable USB must still be large enough. This check belongs after
+        # root's fresh inventory, not only in the unprivileged UI.
+        if details.st_size > target_info['size']:
+            raise LocalToolError('İmaj USB hedefinden büyük; hiçbir veri yazılmadı.')
+        secure_log('--- image write: source bytes=' + str(details.st_size) + ' target=' + target + ' ---')
+        digest, written = copy_image(source, target, details.st_size)
+        if verify:
+            verify_image(target, digest, details.st_size)
+        secure_log('image write completed: target=' + target + ' bytes=' + str(written) + ' verified=' + str(verify))
+        emit('result', ok=True, message='USB imajı yazıldı' + (' ve doğrulandı.' if verify else '.'))
+        return 0
+    except BlockingIOError:
+        emit('result', ok=False, message='Başka bir imaj yazma işlemi sürüyor; bitmesini bekleyin.')
+        return 1
+    except (LocalToolError, OSError, subprocess.SubprocessError) as error:
+        try:
+            secure_log('image write failed: ' + str(error))
+        except (LocalToolError, OSError):
+            pass
+        emit('result', ok=False, message=str(error)[:1200])
+        return 1
+    finally:
+        if source is not None:
+            os.close(source)
+        if lock is not None:
+            os.close(lock)
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

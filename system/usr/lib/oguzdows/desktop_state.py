@@ -15,10 +15,15 @@ import stat
 import tempfile
 from pathlib import Path
 
-DEFAULTS = {'schema': 1, 'revision': 0, 'appearance': 'light', 'effects': 'off',
+DEFAULTS = {'schema': 2, 'revision': 0, 'appearance': 'light', 'effects': 'off',
             'blur': False, 'motion': 'smooth', 'snap_animation': False,
             'accent': '#36b6c5', 'accent_source': 'wallpaper', 'feedback': False,
-            'wallpaper': ''}
+            'wallpaper': '', 'dynamic_island': False, 'island_waveform': False,
+            'desktop_cards': False, 'dock_minimize': False}
+# Only the EXACT previously shipped shape may migrate. A partial / unknown
+# record is still an error; upgrades never opt users into output monitoring.
+MAC_OPTIONS = ('dynamic_island', 'island_waveform', 'desktop_cards', 'dock_minimize')
+LEGACY_KEYS = set(DEFAULTS) - set(MAC_OPTIONS)
 LIMIT = 65536
 
 
@@ -94,7 +99,7 @@ def locked(directory=None):
 
 
 def validate(value):
-    if not isinstance(value, dict) or set(value) != set(DEFAULTS) or type(value.get('schema')) is not int or value['schema'] != 1:
+    if not isinstance(value, dict) or set(value) != set(DEFAULTS) or type(value.get('schema')) is not int or value['schema'] != 2:
         raise ValueError('Ortak masaüstü tercih biçimi geçersiz; dosya değiştirilmedi.')
     if type(value['revision']) is not int or not 0 <= value['revision'] < 2**53:
         raise ValueError('Tercih sürümü geçersiz.')
@@ -102,7 +107,7 @@ def validate(value):
                          ('motion', ('reduced', 'smooth', 'spring')), ('accent_source', ('theme', 'wallpaper'))):
         if value[key] not in options:
             raise ValueError('Bilinmeyen masaüstü tercihi: ' + key)
-    if any(type(value[key]) is not bool for key in ('blur', 'snap_animation', 'feedback')):
+    if any(type(value[key]) is not bool for key in ('blur', 'snap_animation', 'feedback', *MAC_OPTIONS)):
         raise ValueError('Efekt anahtarları doğru / yanlış olmalı.')
     if not isinstance(value['accent'], str) or not re.fullmatch(r'#[0-9a-fA-F]{6}', value['accent']):
         raise ValueError('Vurgu rengi #RRGGBB biçiminde olmalı.')
@@ -118,6 +123,10 @@ def load(path=None):
         # Önceki Xfce tercihleri kaybolmaz; yükseltme ASLA blur'u otomatik açmaz.
         import profiles
         value = dict(DEFAULTS, appearance=profiles.selection()[1], effects=profiles.effect_selection())
+    elif isinstance(value, dict) and set(value) == LEGACY_KEYS and type(value.get('schema')) is int and value['schema'] == 1:
+        # Read-only migration. Persist only after the normal transactional
+        # apply succeeds, keeping the old bytes on failed apply / mere reads.
+        value = {**value, 'schema': 2, **{key: False for key in MAC_OPTIONS}}
     return validate(value)
 
 

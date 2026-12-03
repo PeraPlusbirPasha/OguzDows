@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "scope": "same-source host CI, private Xvfb/GTK and target-emulator evidence; not a physical PC, Pi, phone, Wi-Fi, GPU, or performance certification",
+  "source_revision": "d8000d7dc37e2ed288e430bea459d17a23791cc4",
+  "product_version": "2.2",
+  "codename": "Akıncı",
+  "conclusion": "success",
+  "origin": "Read-only GitHub Actions run/job metadata plus focused local source-suite reruns. Image bytes remain unpublished until the separate transfer and independent redownload audit both pass.",
+  "local_tests": {
+    "scope": "Focused d8000d7 source regressions. These commands overlap; their case counts are not summed into a fabricated single full-suite total.",
+    "commands": [
+      {
+        "command": "PYTHONPATH=tests:/tmp/oguzdows-test-deps python3 -m unittest test_branding_v11 test_contracts test_local_tools test_mac_desktop test_desktop_ui -v",
+        "ran": 48,
+        "passed": 48
+      },
+      {
+        "command": "PYTHONPATH=tests:/tmp/oguzdows-test-deps python3 -W error::ResourceWarning -m unittest discover -s tests -p 'test_release*.py' -v",
+        "ran": 81,
+        "passed": 81,
+        "resource_warning_fatal": true
+      },
+      {
+        "command": "python3 website/build.py --check; PYTHONPATH=tests:/tmp/oguzdows-test-deps python3 -m unittest discover -s tests -p 'test_website*.py' -v; PYTHONPATH=tests:/tmp/oguzdows-test-deps python3 -m unittest test_readme -v",
+        "website_passed": 19,
+        "readme_passed": 9,
+        "site_output_check": "7 crawlable pages / 20 fixed outputs; all current, no writes"
+      }
+    ]
+  },
+  "same_source_runs": {
+    "pc_images": {
+      "id": 46969465991,
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/46969465991",
+      "workflow": ".github/workflows/main.yml",
+      "head_sha": "d8000d7dc37e2ed288e430bea459d17a23791cc4",
+      "conclusion": "success",
+      "successful_jobs": [
+        "Yapılandırma ve GTK · bookworm",
+        "Yapılandırma ve GTK · trixie",
+        "Firmware → GRUB · bookworm",
+        "Firmware → GRUB · trixie",
+        "ISO · amd64",
+        "ISO · i386"
+      ],
+      "fresh_artifacts": [
+        "OguzDows-amd64",
+        "OguzDows-i386",
+        "OguzDows-ISO-hedef-test-amd64",
+        "OguzDows-ISO-hedef-test-i386"
+      ]
+    },
+    "pi_images": {
+      "id": 47098298012,
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/47098298012",
+      "workflow": ".github/workflows/raspberrypi.yml",
+      "head_sha": "d8000d7dc37e2ed288e430bea459d17a23791cc4",
+      "conclusion": "success",
+      "successful_jobs": [
+        "Pi yapılandırma ve güvenlik testleri",
+        "Pi SD/USB imajı · armhf",
+        "Pi SD/USB imajı · arm64"
+      ],
+      "fresh_artifacts": [
+        "OguzDows-rpi-armhf",
+        "OguzDows-rpi-arm64",
+        "OguzDows-Pi-gunluk-armhf",
+        "OguzDows-Pi-gunluk-arm64"
+      ]
+    },
+    "mobile_acceptance": {
+      "id": 46969470202,
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/46969470202",
+      "workflow": ".github/workflows/mobile-emulator.yml",
+      "head_sha": "d8000d7dc37e2ed288e430bea459d17a23791cc4",
+      "conclusion": "success",
+      "successful_jobs": [
+        "API 35 · APK / yerel telefon-SMS / imzalı mağaza"
+      ],
+      "fresh_artifacts": [
+        "oguzdows-mobile-emulator-46969470202"
+      ]
+    },
+    "native_island": {
+      "id": 46969470183,
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/46969470183",
+      "workflow": ".github/workflows/desktop.yml",
+      "head_sha": "d8000d7dc37e2ed288e430bea459d17a23791cc4",
+      "conclusion": "success",
+      "successful_jobs": [
+        "Yerel C · GTK · ayar API'leri · bookworm",
+        "Yerel C · GTK · ayar API'leri · trixie",
+        "Gerçek kabuk · gnome · bookworm",
+        "Gerçek kabuk · gnome · trixie",
+        "Gerçek kabuk · kde · bookworm",
+        "Gerçek kabuk · kde · trixie"
+      ]
+    },
+    "portable_abi": {
+      "id": 46969470173,
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/46969470173",
+      "workflow": ".github/workflows/portable.yml",
+      "head_sha": "d8000d7dc37e2ed288e430bea459d17a23791cc4",
+      "conclusion": "success",
+      "successful_jobs": 7
+    }
+  },
+  "limits": {
+    "physical_boot_verified": false,
+    "physical_pi_boot_verified": false,
+    "physical_gpu_verified": false,
+    "physical_phone_or_wifi_verified": false,
+    "performance_measurement": false,
+    "public_release_or_download_verified_by_this_record": false,
+    "independent_full_release_audit_completed_by_this_record": false
+  }
+}

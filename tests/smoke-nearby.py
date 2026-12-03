@@ -54,7 +54,7 @@ def child(directory):
     assert app.register(None)
     app.activate(); pump(lambda: app.server is not None and app.discovery is not None)
     app.session.destination = directory/'received-in-gtk'
-    device = dict(id=os.urandom(16).hex(), name='Çalışma telefonu', os='OğuzDows Mobile 2.1 · Android test peer', kind='android')
+    device = dict(id=os.urandom(16).hex(), name='Çalışma telefonu', os='OğuzDows Mobile 2.2 · Android test peer', kind='android')
     remote_session = near.NearbySession(device, directory/'received-at-peer')
     remote_server = core.Server(remote_session, host='0.0.0.0').start()
     discovery = near.Discovery(device, remote_server.port, remote_server.pin).start()

@@ -11,6 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import desktop_preferences as preferences
 import desktop_runtime as runtime
+import desktop_state as state
 
 
 def gui():
@@ -67,6 +68,8 @@ def gui():
             actions.pack_start(control_grid(self.window, status), False, False, 0)
             for title, command in (('OğuzKöprü · PC / telefon / ARM', '/usr/local/bin/oguzdows-bridge'),
                                    ('Atölye · 16 çevrimdışı araç', '/usr/local/bin/oguzdows-workbench'),
+                                   ('Yerel .deb paketi kur…', '/usr/local/bin/oguzdows-package-installer'),
+                                   ('USB imaj yazıcı…', '/usr/local/bin/oguzdows-image-flasher'),
                                    ('Modern Başlat menüsünü aç', '/usr/local/bin/oguzdows-hub'),
                                    ('Gerçek GNOME / Plasma oturumlarını yönet…', '/usr/local/bin/oguzdows-desktops'),
                                    ('Türkiye duvar kâğıtları…', '/usr/local/bin/oguzdows-welcome')):
@@ -75,6 +78,12 @@ def gui():
                 def clicked(_button, argv=args):
                     Gio.Subprocess.new(argv, Gio.SubprocessFlags.NONE)
                 button.connect('clicked', clicked)
+                actions.pack_start(button, False, False, 0)
+            for title, option in (('Hızlı Arama · Super + Boşluk', '--search'),
+                                  ('Denetim Merkezi · Super + virgül', '--controls')):
+                button = Gtk.Button(label=title)
+                button.connect('clicked', lambda _button, mode=option: Gio.Subprocess.new(
+                    ['/usr/local/bin/oguzdows-hub', mode], Gio.SubprocessFlags.NONE))
                 actions.pack_start(button, False, False, 0)
             actions.pack_start(status, False, False, 0)
             actions.pack_start(note(preferences.status()['session_note']), False, False, 0)
@@ -96,6 +105,8 @@ def main(argv=None):
     parser.add_argument('--effects', choices=('off', 'glass', 'aero'))
     parser.add_argument('--blur', action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument('--motion', choices=('reduced', 'smooth', 'spring'))
+    for key in state.MAC_OPTIONS:
+        parser.add_argument('--' + key.replace('_', '-'), action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument('--accent-source', choices=('wallpaper', 'theme'))
     group.add_argument('--session', action='store_true')
     group.add_argument('--effects-session', action='store_true')
@@ -104,7 +115,7 @@ def main(argv=None):
     group.add_argument('--control', choices=tuple(runtime.ACTIONS))
     group.add_argument('--snap', choices=('left', 'right', 'maximize', 'restore', 'minimize'))
     args = parser.parse_args(argv)
-    changes = {key: getattr(args, key) for key in ('appearance', 'effects', 'blur', 'motion', 'accent_source') if getattr(args, key) is not None}
+    changes = {key: getattr(args, key) for key in ('appearance', 'effects', 'blur', 'motion', 'accent_source', *state.MAC_OPTIONS) if getattr(args, key) is not None}
     if (changes or args.refresh_panels) and not (args.profile or args.apply):
         parser.error('Bu seçenekler --profile veya --apply ile kullanılır.')
     try:

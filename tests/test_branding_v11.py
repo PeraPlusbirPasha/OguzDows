@@ -17,9 +17,16 @@ class BrandingV11Tests(unittest.TestCase):
         paths += [ROOT / name for name in ('system/usr/share/oguzdows/start.html',
                                           'raspberrypi/system/usr/share/oguzdows/start.html',
                                           'installer/branding/branding.desc')]
+        package_entry = ROOT / 'system/usr/share/applications/oguzdows-package.desktop'
         for path in paths:
             with self.subTest(path=path.relative_to(ROOT)):
                 value = path.read_text().casefold()
+                # Debian's registered MIME identifier is a protocol token, not
+                # product-facing branding. Keep every visible package-launcher
+                # field covered by the OğuzDows naming guard.
+                if path == package_entry:
+                    value = '\n'.join(line for line in value.splitlines()
+                                      if not line.startswith('mimetype='))
                 self.assertNotIn('pardus', value)
                 self.assertNotIn('debian', value)
         # Gerçek imzalı kaynağın adı / URL'si ürün adıyla değiştirilmez.
@@ -30,17 +37,17 @@ class BrandingV11Tests(unittest.TestCase):
         self.assertIn("origin.origin == 'Pardus'", maintenance)
         self.assertIn("origin.origin == 'Debian'", maintenance)
 
-    def test_source_os_identity_is_2_1_without_rewriting_published_releases(self):
+    def test_source_os_identity_is_2_2_without_rewriting_published_releases(self):
         identity = (ROOT / 'system/usr/share/oguzdows/os-release').read_text()
         self.assertIn('ID=oguzdows\n', identity)
-        self.assertIn('VERSION_ID="2.1"', identity)
-        self.assertIn('PRETTY_NAME="OğuzDows 2.1 · Akıncı"', identity)
+        self.assertIn('VERSION_ID="2.2"', identity)
+        self.assertIn('PRETTY_NAME="OğuzDows 2.2 · Akıncı"', identity)
         self.assertIn('https://github.com/PeraPlusbirPasha/OguzDows', identity)
         lsb = (ROOT / 'system/etc/lsb-release').read_text()
-        self.assertIn('DISTRIB_RELEASE=2.1', lsb)
+        self.assertIn('DISTRIB_RELEASE=2.2', lsb)
         installer = yaml.safe_load((ROOT / 'installer/branding/branding.desc').read_text())['strings']
-        self.assertEqual(installer['version'], '2.1')
-        self.assertEqual(installer['shortVersion'], '2.1')
+        self.assertEqual(installer['version'], '2.2')
+        self.assertEqual(installer['shortVersion'], '2.2')
         self.assertEqual(installer['bootloaderEntryName'], 'OğuzDows')
         self.assertEqual(installer['productUrl'], 'https://github.com/PeraPlusbirPasha/OguzDows')
         release = (ROOT / 'docs/releases/v1.0.0.md').read_text()
