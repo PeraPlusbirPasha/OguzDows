@@ -1,25 +1,39 @@
 {
   "schema_version": 1,
   "scope": "same-source host CI, private Xvfb/GTK and target-emulator evidence; not a physical PC, Pi, phone, Wi-Fi, GPU, or performance certification",
-  "source_revision": "8f91a4dc26d38eeddd734569398d4e9fcc0b4393",
+  "source_revision": "d8000d7dc37e2ed288e430bea459d17a23791cc4",
   "product_version": "2.2",
   "codename": "Akıncı",
   "conclusion": "success",
-  "origin": "Read-only GitHub Actions run/job metadata plus a local source-suite rerun. Image bytes remain unpublished until the separate transfer and independent redownload audit both pass.",
+  "origin": "Read-only GitHub Actions run/job metadata plus focused local source-suite reruns. Image bytes remain unpublished until the separate transfer and independent redownload audit both pass.",
   "local_tests": {
-    "command": "/tmp/oguzdows-testenv/bin/python -W error::ResourceWarning -m unittest discover -s tests -p 'test_*.py' -v",
-    "ran": 877,
-    "passed": 868,
-    "skipped": 9,
-    "resource_warning_fatal": true,
-    "seconds": 40.941
+    "scope": "Focused d8000d7 source regressions. These commands overlap; their case counts are not summed into a fabricated single full-suite total.",
+    "commands": [
+      {
+        "command": "PYTHONPATH=tests:/tmp/oguzdows-test-deps python3 -m unittest test_branding_v11 test_contracts test_local_tools test_mac_desktop test_desktop_ui -v",
+        "ran": 48,
+        "passed": 48
+      },
+      {
+        "command": "PYTHONPATH=tests:/tmp/oguzdows-test-deps python3 -W error::ResourceWarning -m unittest discover -s tests -p 'test_release*.py' -v",
+        "ran": 81,
+        "passed": 81,
+        "resource_warning_fatal": true
+      },
+      {
+        "command": "python3 website/build.py --check; PYTHONPATH=tests:/tmp/oguzdows-test-deps python3 -m unittest discover -s tests -p 'test_website*.py' -v; PYTHONPATH=tests:/tmp/oguzdows-test-deps python3 -m unittest test_readme -v",
+        "website_passed": 19,
+        "readme_passed": 9,
+        "site_output_check": "7 crawlable pages / 20 fixed outputs; all current, no writes"
+      }
+    ]
   },
   "same_source_runs": {
     "pc_images": {
-      "id": 46920535779,
-      "url": "https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/46920535779",
+      "id": 46969465991,
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/46969465991",
       "workflow": ".github/workflows/main.yml",
-      "head_sha": "8f91a4dc26d38eeddd734569398d4e9fcc0b4393",
+      "head_sha": "d8000d7dc37e2ed288e430bea459d17a23791cc4",
       "conclusion": "success",
       "successful_jobs": [
         "Yapılandırma ve GTK · bookworm",
@@ -37,10 +51,10 @@
       ]
     },
     "pi_images": {
-      "id": 46920562940,
-      "url": "https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/46920562940",
+      "id": 47098298012,
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/47098298012",
       "workflow": ".github/workflows/raspberrypi.yml",
-      "head_sha": "8f91a4dc26d38eeddd734569398d4e9fcc0b4393",
+      "head_sha": "d8000d7dc37e2ed288e430bea459d17a23791cc4",
       "conclusion": "success",
       "successful_jobs": [
         "Pi yapılandırma ve güvenlik testleri",
@@ -55,23 +69,23 @@
       ]
     },
     "mobile_acceptance": {
-      "id": 46918372089,
-      "url": "https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/46918372089",
+      "id": 46969470202,
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/46969470202",
       "workflow": ".github/workflows/mobile-emulator.yml",
-      "head_sha": "8f91a4dc26d38eeddd734569398d4e9fcc0b4393",
+      "head_sha": "d8000d7dc37e2ed288e430bea459d17a23791cc4",
       "conclusion": "success",
       "successful_jobs": [
         "API 35 · APK / yerel telefon-SMS / imzalı mağaza"
       ],
       "fresh_artifacts": [
-        "oguzdows-mobile-emulator-46918372089"
+        "oguzdows-mobile-emulator-46969470202"
       ]
     },
     "native_island": {
-      "id": 46918372586,
-      "url": "https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/46918372586",
+      "id": 46969470183,
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/46969470183",
       "workflow": ".github/workflows/desktop.yml",
-      "head_sha": "8f91a4dc26d38eeddd734569398d4e9fcc0b4393",
+      "head_sha": "d8000d7dc37e2ed288e430bea459d17a23791cc4",
       "conclusion": "success",
       "successful_jobs": [
         "Yerel C · GTK · ayar API'leri · bookworm",
@@ -83,9 +97,10 @@
       ]
     },
     "portable_abi": {
-      "id": 46918372104,
-      "url": "https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/46918372104",
-      "head_sha": "8f91a4dc26d38eeddd734569398d4e9fcc0b4393",
+      "id": 46969470173,
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/46969470173",
+      "workflow": ".github/workflows/portable.yml",
+      "head_sha": "d8000d7dc37e2ed288e430bea459d17a23791cc4",
       "conclusion": "success",
       "successful_jobs": 7
     }
