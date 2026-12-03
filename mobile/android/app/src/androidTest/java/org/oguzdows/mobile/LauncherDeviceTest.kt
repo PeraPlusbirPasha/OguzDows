@@ -67,19 +67,22 @@ class LauncherDeviceTest {
         ?:DeviceDiagnostics.missing(device, tag)
     private fun desc(label:String):UiObject2 = DeviceDiagnostics.find(device, By.desc(label), 25000)
         ?:DeviceDiagnostics.missing(device, label)
-    /** Compose can replace a filtered drawer cell between lookup and UiAutomator's click.
-     * Re-resolve only that native node; the succeeding panel assertion still verifies
-     * the actual destination and no synthetic navigation is introduced. */
+    /** Compose can replace a filtered drawer cell between lookup and activation.
+     * Send an ordinary touch to the real visible control, then the succeeding
+     * panel assertion verifies the destination without synthetic navigation. */
     private fun tapDesc(label: String) {
         repeat(3) {
-            try { desc(label).click(); return }
-            catch (_: StaleObjectException) { SystemClock.sleep(200) }
+            try {
+                val box = desc(label).visibleBounds
+                if (device.click(box.centerX(), box.centerY())) return
+            } catch (_: StaleObjectException) { }
+            SystemClock.sleep(200)
         }
-        desc(label).click()
+        DeviceDiagnostics.missing(device, label)
     }
     private fun openNativePanel(label: String, panelTag: String) {
         repeat(3) {
-            try { desc(label).click() } catch (_: StaleObjectException) { }
+            tapDesc(label)
             if (DeviceDiagnostics.find(device, By.res(panelTag), 3000) != null) return
             SystemClock.sleep(200)
         }
@@ -87,7 +90,7 @@ class LauncherDeviceTest {
     }
     private fun openNativeEditor(label: String) {
         repeat(3) {
-            try { desc(label).click() } catch (_: StaleObjectException) { }
+            tapDesc(label)
             if (DeviceDiagnostics.find(device, By.text("Öne al"), 3000) != null) return
             SystemClock.sleep(200)
         }
@@ -148,7 +151,7 @@ class LauncherDeviceTest {
     }
     @Test fun test03PinMoveAndPersistenceAreReal() {
         node("launcher-search-open").click();node("launcher-search").text="test paketi"
-        desc("Uygulamayı sabitle: OğuzDows test paketi").click()
+        tapDesc("Uygulamayı sabitle: OğuzDows test paketi")
         waitFor("pin is in native layout"){pins().any{it.contains("org.oguzdows.fixture")}}
         val key=pins().first{it.contains("org.oguzdows.fixture")}
         // Pinning changes the filtered Compose cell in place. Return to the real
