@@ -265,8 +265,8 @@ fun ShortcutEditor(key:String,state:LauncherUiState,model:LauncherViewModel,dism
         Text(label,style=MaterialTheme.typography.headlineSmall)
         if(key in state.pins) {
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(onClick={model.move(key,-1)},modifier=Modifier.weight(1f).testTag("launcher-shortcut-move-up").semantics { contentDescription="Kısayolu öne al" }){Text("Öne al")}
-                OutlinedButton(onClick={model.move(key,1)},modifier=Modifier.weight(1f).testTag("launcher-shortcut-move-down").semantics { contentDescription="Kısayolu sona al" }){Text("Sona al")}
+                OutlinedButton(onClick={model.move(key,-1)},modifier=Modifier.weight(1f)){Text("Öne al")}
+                OutlinedButton(onClick={model.move(key,1)},modifier=Modifier.weight(1f)){Text("Sona al")}
             }
             FilledTonalButton(onClick={model.unpin(key);dismiss()},modifier=Modifier.fillMaxWidth()){Text("Sabitlemeyi kaldır")}
         } else FilledTonalButton(onClick={report(if(model.pin(key))"Ana ekrana eklendi."else"Önce bir kısayol kaldır veya bozuk düzeni açıkça sıfırla.");dismiss()},modifier=Modifier.fillMaxWidth()){Text("Ana ekrana ekle")}
