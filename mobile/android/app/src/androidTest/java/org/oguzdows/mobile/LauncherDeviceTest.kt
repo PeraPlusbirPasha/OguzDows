@@ -158,9 +158,9 @@ class LauncherDeviceTest {
         node("launcher-search-open").click(); node("launcher-drawer")
         node("launcher-search").text="test paketi"
         openNativeEditor("Kısayolu düzenle: OğuzDows test paketi")
-        // Click the actual Compose action node, not its Text child, so this
-        // verifies the persisted move operation rather than hit-testing a label.
-        node("launcher-shortcut-move-up").click()
+        // Address the actual Material button's accessibility action, rather
+        // than a passive Text descendant, then observe persisted model state.
+        desc("Kısayolu öne al").click()
         waitFor("move changed order"){pins().indexOf(key)==LauncherRules.defaultPins.size-1}
         val expected=pins()
         waitFor("disk persistence, not just view state"){LauncherStore(context).pins()==expected}
