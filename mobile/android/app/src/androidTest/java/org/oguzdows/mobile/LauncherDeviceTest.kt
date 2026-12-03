@@ -151,6 +151,12 @@ class LauncherDeviceTest {
         desc("Uygulamayı sabitle: OğuzDows test paketi").click()
         waitFor("pin is in native layout"){pins().any{it.contains("org.oguzdows.fixture")}}
         val key=pins().first{it.contains("org.oguzdows.fixture")}
+        // Pinning changes the filtered Compose cell in place. Return to the real
+        // HOME surface and reopen the drawer so the editor is requested from a
+        // fresh, settled accessibility tree rather than a detached old cell.
+        device.pressHome(); node("launcher-root")
+        node("launcher-search-open").click(); node("launcher-drawer")
+        node("launcher-search").text="test paketi"
         openNativeEditor("Kısayolu düzenle: OğuzDows test paketi")
         device.wait(Until.findObject(By.text("Öne al")),10000)!!.click()
         waitFor("move changed order"){pins().indexOf(key)==11}
