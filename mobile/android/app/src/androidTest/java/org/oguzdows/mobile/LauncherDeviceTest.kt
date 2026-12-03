@@ -158,8 +158,10 @@ class LauncherDeviceTest {
         node("launcher-search-open").click(); node("launcher-drawer")
         node("launcher-search").text="test paketi"
         openNativeEditor("Kısayolu düzenle: OğuzDows test paketi")
-        device.wait(Until.findObject(By.text("Öne al")),10000)!!.click()
-        waitFor("move changed order"){pins().indexOf(key)==11}
+        // Click the actual Compose action node, not its Text child, so this
+        // verifies the persisted move operation rather than hit-testing a label.
+        node("launcher-shortcut-move-up").click()
+        waitFor("move changed order"){pins().indexOf(key)==LauncherRules.defaultPins.size-1}
         val expected=pins()
         waitFor("disk persistence, not just view state"){LauncherStore(context).pins()==expected}
         device.pressHome(); node("launcher-root")
