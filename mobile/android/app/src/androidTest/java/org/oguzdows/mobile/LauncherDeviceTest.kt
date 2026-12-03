@@ -158,9 +158,10 @@ class LauncherDeviceTest {
         node("launcher-search-open").click(); node("launcher-drawer")
         node("launcher-search").text="test paketi"
         openNativeEditor("Kısayolu düzenle: OğuzDows test paketi")
-        // Address the actual Material button's accessibility action, rather
-        // than a passive Text descendant, then observe persisted model state.
-        desc("Kısayolu öne al").click()
+        // Inject one ordinary touch at the visible Material button's center;
+        // unlike a passive Text descendant this exercises its real click path.
+        val moveUp = desc("Kısayolu öne al").visibleBounds
+        assertTrue("visible native move control", device.click(moveUp.centerX(), moveUp.centerY()))
         waitFor("move changed order"){pins().indexOf(key)==LauncherRules.defaultPins.size-1}
         val expected=pins()
         waitFor("disk persistence, not just view state"){LauncherStore(context).pins()==expected}
