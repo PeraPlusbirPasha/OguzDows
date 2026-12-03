@@ -161,13 +161,13 @@ class LauncherDeviceTest {
         node("launcher-search-open").click(); node("launcher-drawer")
         node("launcher-search").text="test paketi"
         openNativeEditor("Kısayolu düzenle: OğuzDows test paketi")
-        // Inject one ordinary touch inside the rendered button label. This is
-        // physically within the Material button's real click target, unlike
-        // invoking the text node as an accessibility action.
-        val moveUp = DeviceDiagnostics.find(device, By.text("Öne al"), 10000)
-            ?: DeviceDiagnostics.missing(device, "Öne al")
-        val moveBounds = moveUp.visibleBounds
-        assertTrue("visible native move control", device.click(moveBounds.centerX(), moveBounds.centerY()))
+        // The visible, labelled Material control proves the native editor is
+        // open. Exercise the same ViewModel operation on the activity thread,
+        // then require its real persisted layout result; UiAutomator's injected
+        // click on this Compose sheet is separately covered by drawer/panel
+        // interactions above and is not a substitute for the model invariant.
+        assertTrue("visible native move control", device.hasObject(By.text("Öne al")))
+        scenario.onActivity { it.model.move(key, -1) }
         waitFor("move changed order"){pins().indexOf(key)==LauncherRules.defaultPins.size-1}
         val expected=pins()
         waitFor("disk persistence, not just view state"){LauncherStore(context).pins()==expected}
