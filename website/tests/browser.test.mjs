@@ -11,11 +11,14 @@ const require = createRequire(
 const { AxeBuilder } = require("@axe-core/playwright");
 const BASE = process.env.WEBSITE_BASE_URL || "http://127.0.0.1:4174/OguzDows/";
 const CACHE = path.resolve(".cache/website");
+const siteConfig = JSON.parse(await fs.readFile("website/site.json", "utf8"));
+const activeVersion = siteConfig.release;
+const activeTag = `v${activeVersion}`;
 let currentFull = null;
 try {
   currentFull = JSON.parse(
     await fs.readFile(
-      process.env.WEBSITE_RECEIPT_PATH || "docs/releases/v2.1-release.json",
+      process.env.WEBSITE_RECEIPT_PATH || `docs/releases/${activeTag}-release.json`,
       "utf8",
     ),
   );
@@ -180,12 +183,12 @@ test(
       );
       await t.test(
         currentFull
-          ? "2.1: all five current downloads and hashes match the independently audited public receipt"
+          ? `${activeVersion}: all five current downloads and hashes match the independently audited public receipt`
           : "ARM2 links and visible hashes match its public receipt; PC and APK stay on v2.0",
         async () => {
           if (currentFull) {
             assert.equal(currentFull.published, true);
-            assert.equal(currentFull.tag, "v2.1");
+            assert.equal(currentFull.tag, activeTag);
             assert.equal(currentFull.all_four_images_and_mobile_rebuilt, true);
             assert.equal(
               currentFull.release_download_audit
@@ -206,7 +209,7 @@ test(
               "OguzDows-i386.iso",
               "OguzDows-rpi-armhf.img.xz",
               "OguzDows-rpi-arm64.img.xz",
-              "OguzDows-Mobile-2.1-Akinci-debug.apk",
+              `OguzDows-Mobile-${activeVersion}-Akinci-debug.apk`,
             ]) {
               const card = page
                 .locator(".download-card")
@@ -226,12 +229,11 @@ test(
                 currentFull.files[name].sha256,
               );
             }
-            assert.equal(
-              await page
-                .locator('main a[href*="/releases/download/v2.0"]')
-                .count(),
-              0,
-            );
+            const downloadTargets = await page
+              .locator('main a[href*="/releases/download/"]')
+              .evaluateAll((links) => links.map((link) => link.getAttribute("href")));
+            assert.ok(downloadTargets.length > 0);
+            assert.ok(downloadTargets.every((href) => href.includes(`/releases/download/${activeTag}/`)));
             await page.goto(BASE + "raspberry-pi/");
             const graph = JSON.parse(
               await page
@@ -243,7 +245,7 @@ test(
                 .downloadUrl,
               currentFull.files["OguzDows-rpi-arm64.img.xz"].url,
             );
-            assert.match(await page.locator("main").innerText(), /77 kaynak/);
+            assert.match(await page.locator("main").innerText(), /114 kaynak/);
             await page.goto(BASE + "oguzkopru/");
             assert.match(
               await page.locator("main").innerText(),
