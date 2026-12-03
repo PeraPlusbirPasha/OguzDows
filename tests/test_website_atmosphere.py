@@ -43,7 +43,11 @@ class AtmosphereTests(unittest.TestCase):
         self.assertEqual(record['source_job'], 141140135383)
         self.assertEqual(record['preview_sha256'], hashlib.sha256(screenshot.read_bytes()).hexdigest())
         self.assertEqual(record['preview_bytes'], screenshot.stat().st_size)
-        self.assertEqual(record['runtime_matches_release_source'], site.FULL_RELEASE['source_revision'])
+        # These are archived 2.1 captures; v2.2 links them only as labelled UI context,
+        # never as current product-byte or physical-device proof.
+        v21 = json.loads((ROOT / 'docs/releases/v2.1-release.json').read_text())
+        self.assertEqual(record['runtime_matches_release_source'], v21['source_revision'])
+        self.assertNotEqual(record['runtime_matches_release_source'], site.FULL_RELEASE['source_revision'])
         self.assertEqual(set(record['runtime_sha256']), {'bridge.py', 'bridge_core.py', 'bridge_nearby.py', 'bridge_legacy.py'})
         with Image.open(screenshot) as image:
             self.assertEqual(list(image.size), record['preview_pixels'])
@@ -53,7 +57,7 @@ class AtmosphereTests(unittest.TestCase):
             url = '/OguzDows/assets/' + file
             self.assertEqual(sum(tag == 'a' and attrs.get('href') == url for tag, attrs in parsed.elements), 1)
             self.assertEqual(sum(tag == 'img' and attrs.get('src') == url for tag, attrs in parsed.elements), 1)
-        for fact in ('Gerçek uygulama ekranları', 'GTK/Xvfb', 'API35 emülatörü', 'cihaz çerçeveleri temsilidir'):
+        for fact in ('arşivli gerçek uygulama ekranları', 'GTK/Xvfb', 'API35 emülatörü', 'cihaz çerçeveleri temsilidir', '2.2 ürün baytlarının kabul kanıtı değildir'):
             self.assertIn(fact, text)
         note = text.split('<p class="release-note">', 1)[1].split('</p>', 1)[0]
         self.assertIn('Yayın ve doğrulama ayrıntıları', note)

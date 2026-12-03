@@ -1,0 +1,349 @@
+{
+  "schema_version": 1,
+  "scope": "published-same-source-2.2-four-new-images-native-APK-independent-complete-byte-read-only-image-audit-not-physical-acceptance",
+  "repository": "PeraPlusbirPasha/OguzDows",
+  "release_id": 468017347,
+  "tag": "v2.2",
+  "product_version": "2.2",
+  "published": true,
+  "draft": false,
+  "prerelease": false,
+  "latest_at_publication": true,
+  "published_at_github": "2026-12-03T16:39:41Z",
+  "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v2.2",
+  "source_revision": "d8000d7dc37e2ed288e430bea459d17a23791cc4",
+  "tag_target": "d8000d7dc37e2ed288e430bea459d17a23791cc4",
+  "publisher_revision": "4d54138185ba16f0d90c2f657baab9e20613da3f",
+  "all_four_images_and_mobile_rebuilt": true,
+  "images_or_apks_repacked_or_rebuilt_during_transfer": false,
+  "historical_release_assets_modified": false,
+  "asset_count": 26,
+  "files": {
+    "APK-SIGNATURE.txt": {
+      "id": 828022906,
+      "size": 2976,
+      "sha256": "c1ae6689d6280f9e9c29170984c077a3315a81e6a1b4512f45d95d9e2c637200",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.2/APK-SIGNATURE.txt"
+    },
+    "BAGLANTI-REHBERI.md": {
+      "id": 828022972,
+      "size": 5587,
+      "sha256": "fcce8689ed2bcf08a4b7d2da8fdea4247f2564edeb89eda5f5d1bb50b774817e",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.2/BAGLANTI-REHBERI.md"
+    },
+    "INDIRME-REHBERI.md": {
+      "id": 828023043,
+      "size": 4873,
+      "sha256": "ce3a365bd5156ce0834ecbe05be849cde6a6c590242d2579dc8d0b85b856d83a",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.2/INDIRME-REHBERI.md"
+    },
+    "MOBILE-BUILD.txt": {
+      "id": 828023136,
+      "size": 190,
+      "sha256": "c7814ab29578c082abc46c2436670d3527c98c30a4ab0f073e2f8a5a3932fe5b",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.2/MOBILE-BUILD.txt"
+    },
+    "OguzDows-Mobile-2.2-Akinci-debug.apk": {
+      "id": 828023229,
+      "size": 24598976,
+      "sha256": "23b64ba5bbe6f638cf27fbd57faaac657449e9888bcee320d6683b994f10a87c",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.2/OguzDows-Mobile-2.2-Akinci-debug.apk"
+    },
+    "OguzDows-Mobile-2.2-Akinci-debug.apk.sha256": {
+      "id": 828023396,
+      "size": 103,
+      "sha256": "f50c5ede9a54698a1523fb68fa948f82837410a56e1b5d1b9652d74d025c35ac",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.2/OguzDows-Mobile-2.2-Akinci-debug.apk.sha256"
+    },
+    "OguzDows-Mobile-2.2-Akinci-tests.apk": {
+      "id": 828023469,
+      "size": 1119415,
+      "sha256": "f72b81e01c3554f35509d03abd028300854a1994e608dbda55a16ae8c8d0a09d",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.2/OguzDows-Mobile-2.2-Akinci-tests.apk"
+    },
+    "OguzDows-Web-2.2-Akinci.tar.gz": {
+      "id": 828023556,
+      "size": 547869,
+      "sha256": "862645b485ba89566fd7eebf78d9198dbdca3729aa6a35e361de391fe7443259",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.2/OguzDows-Web-2.2-Akinci.tar.gz"
+    },
+    "OguzDows-Web-2.2-Akinci.tar.gz.sha256": {
+      "id": 828023633,
+      "size": 97,
+      "sha256": "e65abc139d659de1ff72d4e02aff6e54a0e997305b11b591041558e29c3dff6a",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.2/OguzDows-Web-2.2-Akinci.tar.gz.sha256"
+    },
+    "OguzDows-amd64.iso": {
+      "id": 828023747,
+      "size": 1781137408,
+      "sha256": "f912f13174b8a255afbbe3525acac0c27710b23350d0ada126a442c036c42019",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.2/OguzDows-amd64.iso"
+    },
+    "OguzDows-amd64.iso.sha256": {
+      "id": 828028381,
+      "size": 85,
+      "sha256": "c76042f1fb1eca09a657783b1c26de1698fb5fc3f74dfa6e04b0bbfa7b4e1541",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.2/OguzDows-amd64.iso.sha256"
+    },
+    "OguzDows-i386.iso": {
+      "id": 828028443,
+      "size": 1458192384,
+      "sha256": "0402e4df17e04872205032bca22d2e3e6e9be666c167fc8df209e023c2977e50",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.2/OguzDows-i386.iso"
+    },
+    "OguzDows-i386.iso.sha256": {
+      "id": 828031826,
+      "size": 84,
+      "sha256": "740ebbdd5e2c03dcb51106f97cac21fab0d6fa5bbb8fdbcb9efd4f2ee5628e23",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.2/OguzDows-i386.iso.sha256"
+    },
+    "OguzDows-inert-install-fixture.apk": {
+      "id": 828031911,
+      "size": 11512,
+      "sha256": "08b4bcd7d65b4312870d97c02382a8f795ee2f89e5a06020cf7d7c21d9b457e7",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.2/OguzDows-inert-install-fixture.apk"
+    },
+    "OguzDows-rpi-arm64.img.xz": {
+      "id": 828032024,
+      "size": 943673456,
+      "sha256": "abe6525cca0258d345f02df9b2f47e81b0482da8e367646e12ed2d1a4e113e25",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.2/OguzDows-rpi-arm64.img.xz"
+    },
+    "OguzDows-rpi-arm64.img.xz.sha256": {
+      "id": 828034396,
+      "size": 92,
+      "sha256": "9002debc9e7c1a220258952581c3945b98de37130d74d75b3cfd227fd82b23f4",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.2/OguzDows-rpi-arm64.img.xz.sha256"
+    },
+    "OguzDows-rpi-arm64.packages.txt": {
+      "id": 828034493,
+      "size": 179735,
+      "sha256": "6edafe905973eb1c7bc51bc4f226385542a91eafebf3ed032f5873f2ee97ee62",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.2/OguzDows-rpi-arm64.packages.txt"
+    },
+    "OguzDows-rpi-armhf.img.xz": {
+      "id": 828034647,
+      "size": 982456556,
+      "sha256": "b81183cff3258855ffdd9a1a40e843a7af396c3ebbd39c858f624162e7d8d3f0",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.2/OguzDows-rpi-armhf.img.xz"
+    },
+    "OguzDows-rpi-armhf.img.xz.sha256": {
+      "id": 828038427,
+      "size": 92,
+      "sha256": "19f7dbc6a814f9edcffaf43935a7e87058a15ec05d128634a5fab156ecad5952",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.2/OguzDows-rpi-armhf.img.xz.sha256"
+    },
+    "OguzDows-rpi-armhf.packages.txt": {
+      "id": 828038530,
+      "size": 178688,
+      "sha256": "5c36818ce17533667b92342b19f0d8523479c2e1934370c14233d6ca784446bf",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.2/OguzDows-rpi-armhf.packages.txt"
+    },
+    "SHA256SUMS": {
+      "id": 828038622,
+      "size": 757,
+      "sha256": "caf2299342aff9538e24997f95fe8477f3361b720413a8f740a5e8fe82941653",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.2/SHA256SUMS"
+    },
+    "desktop-idle-amd64.json": {
+      "id": 828038700,
+      "size": 22332,
+      "sha256": "8158b8b5f2e6ca9753a2460601d3076e60b4b6026b827e84a8919017d93da13b",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.2/desktop-idle-amd64.json"
+    },
+    "desktop-idle-i386.json": {
+      "id": 828038816,
+      "size": 22396,
+      "sha256": "f5fc8a645501b969b873e91f328be52806bcdcd6341e4b5489c2314d05c2e423",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.2/desktop-idle-i386.json"
+    },
+    "pi-gen.lock.json": {
+      "id": 828038883,
+      "size": 1375,
+      "sha256": "cfcb91286ad0e894cb9d5fc2055751e83f2334c14110436670b07d40d24c03c1",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.2/pi-gen.lock.json"
+    },
+    "release-manifest.json": {
+      "id": 828038959,
+      "size": 76580,
+      "sha256": "3c962d03e4244bccd87aa0d969d5b47e98ba31f7b87b3068152661e165c12aa8",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.2/release-manifest.json"
+    },
+    "test-evidence.tar.gz": {
+      "id": 828039064,
+      "size": 37084,
+      "sha256": "852f6eeeda15a976ceb09f743d31b47468a23d4be376930d56406985a41b8d02",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.2/test-evidence.tar.gz"
+    }
+  },
+  "source_runs": {
+    "pc": {
+      "run_id": 46969465991,
+      "run_url": "https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/46969465991",
+      "source_revision": "d8000d7dc37e2ed288e430bea459d17a23791cc4",
+      "path": ".github/workflows/main.yml",
+      "conclusion": "success"
+    },
+    "pi": {
+      "run_id": 47098298012,
+      "run_url": "https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/47098298012",
+      "source_revision": "d8000d7dc37e2ed288e430bea459d17a23791cc4",
+      "path": ".github/workflows/main.yml",
+      "conclusion": "success"
+    },
+    "mobile": {
+      "run_id": 46969470202,
+      "run_url": "https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/46969470202",
+      "source_revision": "d8000d7dc37e2ed288e430bea459d17a23791cc4",
+      "path": ".github/workflows/mobile-emulator.yml",
+      "conclusion": "success"
+    },
+    "desktop": {
+      "run_id": 46969470183,
+      "run_url": "https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/46969470183",
+      "source_revision": "d8000d7dc37e2ed288e430bea459d17a23791cc4",
+      "path": ".github/workflows/desktop.yml",
+      "conclusion": "success"
+    },
+    "portable": {
+      "run_id": 46969470173,
+      "run_url": "https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/46969470173",
+      "source_revision": "d8000d7dc37e2ed288e430bea459d17a23791cc4",
+      "path": ".github/workflows/portable.yml",
+      "conclusion": "success"
+    }
+  },
+  "mobile_acceptance": {
+    "source_sha": "d8000d7dc37e2ed288e430bea459d17a23791cc4",
+    "passed": true,
+    "native_cases": 27,
+    "jvm_cases": 20,
+    "interop_files": 4,
+    "nearby_interop_files": 2,
+    "nearby_protocol": 2,
+    "nearby_native_and_background_accepted": true,
+    "physical_devices_tested": false
+  },
+  "release_transfer": {
+    "run_id": 47149449496,
+    "run_url": "https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/47149449496",
+    "head_sha": "4d54138185ba16f0d90c2f657baab9e20613da3f",
+    "conclusion": "success",
+    "release_modified": true,
+    "draft_before_publication": true,
+    "asset_count": 26
+  },
+  "release_download_audit": {
+    "conclusion": "success",
+    "run_id": 47152011713,
+    "run_url": "https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/47152011713",
+    "job_id": 144416258831,
+    "source_revision": "d8000d7dc37e2ed288e430bea459d17a23791cc4",
+    "publisher_revision": "4d54138185ba16f0d90c2f657baab9e20613da3f",
+    "asset_count": 26,
+    "evidence_json_count": 26,
+    "evidence_file_count": 27,
+    "mobile_source_run_id": 46969470202,
+    "all_release_assets_redownloaded_and_hashed": true,
+    "release_modified": false,
+    "draft": true,
+    "all_four_images_reinspected_read_only": true,
+    "nearby_and_mac_source_bytes_matched": true,
+    "pi_exact_source_asset_hashes": 114,
+    "mobile_nearby_and_background_acceptance_revalidated": true,
+    "metadata_rechecked_live_by_auditor": false,
+    "publication_collector_must_recheck_live_metadata": true,
+    "metadata_snapshot_sha256": "b4dfa048bef4ae282eabe299bbf07043f9dbe42ea6b5bc4148d0fa0543469a2d",
+    "auditor_permissions": {
+      "contents": "read",
+      "actions": "read"
+    },
+    "download_access": "asset-scoped-signed-GET",
+    "metadata_snapshot_matched_immediately_before_publish": true,
+    "postpublish_remote_metadata_matches": true
+  },
+  "public_release_tag_check": {
+    "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v2.2",
+    "status": 200,
+    "unauthenticated": true,
+    "followed_redirect": false,
+    "full_bytes_downloaded_by_this_head_check": false
+  },
+  "public_download_checks": {
+    "checked_asset_count": 26,
+    "unauthenticated": true,
+    "direct_github_status": 302,
+    "followed_redirect": false,
+    "redirect_origin_only_no_signed_capability_persisted": "https://objects.githubusercontent.com",
+    "full_bytes_downloaded_by_this_head_check": false
+  },
+  "previous_releases_preserved": {
+    "v2.1": {
+      "release_id": 461926570,
+      "asset_count": 26,
+      "tag_body_asset_ids_sizes_hashes_unchanged": true
+    },
+    "v2.0": {
+      "release_id": 461210500,
+      "asset_count": 26,
+      "tag_body_asset_ids_sizes_hashes_unchanged": true
+    },
+    "v2.0-arm2": {
+      "release_id": 461704890,
+      "asset_count": 11,
+      "tag_body_asset_ids_sizes_hashes_unchanged": true
+    },
+    "v2.0-arm1": {
+      "release_id": 461532378,
+      "asset_count": 11,
+      "tag_body_asset_ids_sizes_hashes_unchanged": true
+    },
+    "v1.2": {
+      "release_id": 460537352,
+      "asset_count": 17,
+      "tag_body_asset_ids_sizes_hashes_unchanged": true
+    },
+    "v1.1": {
+      "release_id": 455583593,
+      "asset_count": 17,
+      "tag_body_asset_ids_sizes_hashes_unchanged": true
+    },
+    "v1.0.0": {
+      "release_id": 452038375,
+      "asset_count": 8,
+      "tag_body_asset_ids_sizes_hashes_unchanged": true
+    }
+  },
+  "historical_tags_unchanged": true,
+  "physical_pc_pi_phone_or_wifi_acceptance": false,
+  "pi_performance_measured": false,
+  "full_product_bytes_hashed_in_GitHub_runners": true,
+  "full_product_bytes_downloaded_or_independently_hashed_in_local_sandbox": false,
+  "known_issue": "First-generation Pi Zero/Zero W post-account black screen remains unverified and unresolved; no physical Pi boot/GPU/performance acceptance."
+}

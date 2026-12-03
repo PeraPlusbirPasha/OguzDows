@@ -9,7 +9,8 @@ from support import ROOT, load
 import test_website as legacy_tests
 
 site = load('website_v21_activation_tests', 'website/build.py')
-new = site.FULL_SITE
+# Keep historical v2.1 receipt validation covered after 2.2 becomes active.
+new = vars(load('website_v21_renderer', 'website/release21.py'))
 REVISION = 'a' * 40
 
 
