@@ -67,6 +67,12 @@ jobs:
             if [ -z "$detail" ]; then
               detail=$(grep -E 'error:|warning:|undefined reference|FAILED:|ninja:' "$log" | tail -n 24)
             fi
+            # A tool can fail before it emits one of the conventional compiler
+            # markers above. Surface its final diagnostics in the annotation;
+            # raw GitHub log downloads are not always available to reviewers.
+            if [ -z "$detail" ]; then
+              detail=$(tail -n 24 "$log")
+            fi
             detail=$(printf '%s' "$detail" | cut -c1-480 | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g')
             echo "::error title=Cardputer candidate build failed::$detail"
             exit 1
