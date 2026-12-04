@@ -23,8 +23,10 @@ class CardputerSourceTests(unittest.TestCase):
         module = ROOT / '.gitmodules'
         self.assertIn('cardputer/components/lvgl', module.read_text())
         self.assertEqual((ROOT / 'cardputer/components/lvgl').resolve().name, 'lvgl')
-        link = subprocess.check_output(['git', '-C', str(ROOT), 'ls-files', '--stage', 'cardputer/components/lvgl'], text=True)
-        self.assertIn('160000 7f07a129e8d77f4984fff8e623fd5be18ff42e74', link)
+        version = (root / 'components/lvgl/lv_version.h').read_text()
+        self.assertIn('LVGL_VERSION_MAJOR 9', version)
+        self.assertIn('LVGL_VERSION_MINOR 2', version)
+        self.assertIn('LVGL_VERSION_PATCH 2', version)
         self.assertIn('lv_display_create', (root / 'main/oguz_lvgl.c').read_text())
         lv_conf = (root / 'components/lv_conf.h').read_text()
         self.assertIn('LV_COLOR_DEPTH 16', lv_conf)
