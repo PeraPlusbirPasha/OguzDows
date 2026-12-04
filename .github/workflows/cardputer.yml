@@ -63,7 +63,11 @@ jobs:
           log="$RUNNER_TEMP/cardputer-candidate-build.log"
           if ! cardputer/tools/build-candidate.sh >"$log" 2>&1; then
             cat "$log"
-            detail=$(grep -E 'error:|warning:|undefined reference|FAILED:|ninja:|Traceback' "$log" | tail -n 24 | cut -c1-480 | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g' || true)
+            detail=$(awk '/Traceback/{show=1} show {print}' "$log" | tail -n 24)
+            if [ -z "$detail" ]; then
+              detail=$(grep -E 'error:|warning:|undefined reference|FAILED:|ninja:' "$log" | tail -n 24)
+            fi
+            detail=$(printf '%s' "$detail" | cut -c1-480 | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g')
             echo "::error title=Cardputer candidate build failed::$detail"
             exit 1
           fi
