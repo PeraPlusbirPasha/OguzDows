@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=OğuzDows Cep Cihazı Yükleyici
+Comment=Cardputer ADV için doğrulanmış yerel firmware'i seri bağlantıyla yükle
+Exec=oguzdows-cardputer-flasher
+Icon=media-flash
+Terminal=false
+Categories=Utility;System;
+Keywords=Cardputer;ESP32;firmware;seri;yükleyici;
+StartupNotify=true

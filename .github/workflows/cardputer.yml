@@ -1,0 +1,66 @@
+name: Cardputer ADV firmware
+
+on:
+  pull_request:
+    paths:
+      - 'cardputer/**'
+      - 'docs/CARDPUTER-ADV.md'
+      - 'system/usr/lib/oguzdows/cardputer_*'
+      - 'system/usr/local/bin/oguzdows-cardputer-flasher'
+      - 'system/usr/share/applications/oguzdows-cardputer-flasher.desktop'
+      - 'packages/common.list'
+      - 'hooks/0270-maintenance.hook.chroot'
+      - 'tests/test_cardputer.py'
+      - '.github/workflows/cardputer.yml'
+  push:
+    paths:
+      - 'cardputer/**'
+      - 'docs/CARDPUTER-ADV.md'
+      - 'system/usr/lib/oguzdows/cardputer_*'
+      - 'system/usr/local/bin/oguzdows-cardputer-flasher'
+      - 'system/usr/share/applications/oguzdows-cardputer-flasher.desktop'
+      - 'packages/common.list'
+      - 'hooks/0270-maintenance.hook.chroot'
+      - 'tests/test_cardputer.py'
+      - '.github/workflows/cardputer.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  contracts:
+    name: Source and installer contracts
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Check Cardputer manifest and installer contracts
+        run: |
+          PYTHONPATH=tests python3 -m unittest test_cardputer test_local_tools
+          python3 cardputer/tools/validate_catalog.py
+          python3 -m py_compile system/usr/lib/oguzdows/cardputer_manifest.py system/usr/lib/oguzdows/cardputer_flasher.py
+          git diff --check
+
+  candidate:
+    name: Reproducible candidate (manual only)
+    if: github.event_name == 'workflow_dispatch'
+    needs: contracts
+    runs-on: ubuntu-24.04
+    container: espressif/idf:v5.4.2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Build unsigned Cardputer ADV candidate
+        run: |
+          . /opt/esp/idf/export.sh
+          cardputer/tools/build-candidate.sh
+      - name: Store non-published candidate evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: oguzdows-cep-cardputer-adv-candidate
+          path: cardputer/build/release-candidate/
+          if-no-files-found: error
+          retention-days: 14

@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "catalog_id": "oguzdows-tr-radio",
+  "title": "OğuzDows Cep · Türkiye radyo kataloğu",
+  "updated_at": "2026-11-17T00:00:00Z",
+  "scope": "Türkiye öncelikli, yayıncı kaynağıyla doğrulanmış ve cihaz codec sınırını geçen istasyonlar.",
+  "policy": {
+    "not_a_complete_directory": true,
+    "required_source_provenance": "Yayıncının resmi web sitesi veya yazılı yetki ile sağladığı kaynak URL",
+    "required_last_check": "ISO 8601 UTC tarih/saat",
+    "required_playable_fields": [
+      "stream_url",
+      "format",
+      "codec",
+      "last_checked_at",
+      "device_compatibility"
+    ],
+    "remove_when": [
+      "yayıncı URL'si veya yayın izni geri çekilirse",
+      "TLS/erişim veya codec denetimi başarısız olursa",
+      "yayın yasal olarak yeniden dağıtılamaz ya da katalogda gösterilemez hale gelirse"
+    ],
+    "report_url": "https://github.com/PeraPlusbirPasha/OguzDows/issues/new?labels=cardputer-radio"
+  },
+  "stations": [
+    {
+      "id": "trt-radyo-1",
+      "display_name": "TRT Radyo 1",
+      "publisher": "TRT",
+      "publisher_page_url": "https://www.trtdinle.com/channel/radyo-1",
+      "status": "pending_direct_stream_validation",
+      "stream_url": null,
+      "format": null,
+      "codec": null,
+      "device_compatibility": "unverified",
+      "last_checked_at": "2026-11-17T00:00:00Z",
+      "notes": "TRT Dinle resmi sayfası canlı yayını tanımlıyor. Doğrudan cihaz akış URL'si, TLS davranışı ve codec henüz Cardputer ADV üzerinde doğrulanmadı; uygulama bu girdiyi oynatılabilir olarak göstermez."
+    },
+    {
+      "id": "trt-fm",
+      "display_name": "TRT FM",
+      "publisher": "TRT",
+      "publisher_page_url": "https://www.trtdinle.com/channel/trt-fm",
+      "status": "pending_direct_stream_validation",
+      "stream_url": null,
+      "format": null,
+      "codec": null,
+      "device_compatibility": "unverified",
+      "last_checked_at": "2026-11-17T00:00:00Z",
+      "notes": "TRT Dinle resmi sayfası canlı yayını tanımlıyor. Doğrudan cihaz akış URL'si, TLS davranışı ve codec henüz Cardputer ADV üzerinde doğrulanmadı; uygulama bu girdiyi oynatılabilir olarak göstermez."
+    }
+  ]
+}
