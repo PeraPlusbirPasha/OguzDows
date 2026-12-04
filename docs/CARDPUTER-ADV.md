@@ -1,6 +1,6 @@
 # OğuzDows Cep · M5Stack Cardputer ADV teknik ve güvenlik rehberi
 
-> **Durum: Cardputer ADV 0.1.0 genel yayın sözleşmesi.** Firmware hedefi `cardputer-v0.1.0` ve kaynak commit’i `b316e93242f93e84830bf4ea6959dfabc4838ff4`’tür. Bu hedef yalnız M5Stack Cardputer ADV / ESP32-S3 / 8 MiB flash içindir; PC/Pi/Android v2.2 dosyaları Cardputer'a yazılamaz.
+> **Durum: Cardputer ADV 0.1.0 genel yayın hazırlık sözleşmesi.** Firmware hedefi `cardputer-v0.1.0` ve kaynak commit’i `b316e93242f93e84830bf4ea6959dfabc4838ff4`’tür. GitHub Release ve Web Serial etkinliği, aşağıdaki imzalı tekrar-derleme ile bağımsız indirme denetimi tamamlanınca açılır. Bu hedef yalnız M5Stack Cardputer ADV / ESP32-S3 / 8 MiB flash içindir; PC/Pi/Android v2.2 dosyaları Cardputer'a yazılamaz.
 
 ## Amaç ve sınır
 
@@ -39,7 +39,7 @@ Bir girişin `ready` olması için yayıncının kendi sitesi veya yazılı izni
 
 ## İmzalı firmware yayını ve Web Serial
 
-0.1.0 public release aşağıdaki değişmez zinciri kullanır:
+0.1.0 GitHub Release’ı aşağıdaki değişmez zincir tamamlanınca oluşturulur:
 
 1. `cardputer-adv-0.1.0` yayın iş akışı, `b316e93…` kaynağını iki temiz ESP-IDF 5.4.2 build ağacında üretir ve iki raw firmware baytını karşılaştırır.
 2. Eşleşen `oguzdows-cep-cardputer-adv.bin` kesimi `0x0` ofsetinde yayınlanır. `firmware-manifest.json` boyut, SHA-256, kaynak commit’i, hedef kart/chip/flash ve kurtarma belgesini içerir.

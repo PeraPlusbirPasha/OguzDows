@@ -2,9 +2,9 @@
 
 OğuzDows Cep, **M5Stack Cardputer ADV** için ESP-IDF/LVGL tabanlı, retro görünümlü ve klavye öncelikli küçük bir cep arayüzüdür. Bu dizin PC/Pi imajı değildir; Cardputer'ın yerine geçen genel amaçlı bir Linux dağıtımı da değildir.
 
-## 0.1.0 yayın durumu
+## 0.1.0 yayın hazırlığı ve kabul durumu
 
-`cardputer-v0.1.0`, fiziksel olarak kabul edilmiş ilk Cardputer ADV sürümüdür. Yayın hedefi, elle kabul edilen aday commit'i `b316e93242f93e84830bf4ea6959dfabc4838ff4` ve yalnız **M5Stack Cardputer ADV / ESP32-S3 / 8 MiB flash** birleşimidir.
+`cardputer-v0.1.0`, fiziksel kabulü tamamlanmış ilk Cardputer ADV yayın hedefidir. Yayın hedefi, elle kabul edilen aday commit'i `b316e93242f93e84830bf4ea6959dfabc4838ff4` ve yalnız **M5Stack Cardputer ADV / ESP32-S3 / 8 MiB flash** birleşimidir. GitHub Release ile Web Serial etkinliği ancak aşağıdaki imza/tekrar-derleme/bağımsız-denetim iş akışları tamamlanınca görünür olur.
 
 `docs/releases/cardputer-adv-0.1.0-hardware-acceptance.json` aşağıdaki kabul kapsamının makine-okunur kaydıdır:
 
