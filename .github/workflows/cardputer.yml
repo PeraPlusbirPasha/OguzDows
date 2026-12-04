@@ -72,6 +72,19 @@ jobs:
             exit 1
           fi
           cat "$log"
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          evidence = json.loads(Path('cardputer/build/release-candidate/build-evidence.json').read_text())
+          artifact = evidence['artifact']
+          print(
+              '::notice title=Unsigned Cardputer candidate evidence::'
+              f"candidate-only; revision={evidence['source_revision']}; "
+              f"ESP-IDF={evidence['esp_idf_version']}; artifact={artifact['name']}; "
+              f"bytes={artifact['size']}; sha256={artifact['sha256']}"
+          )
+          PY
       - name: Store non-published candidate evidence
         uses: actions/upload-artifact@v4
         with:
