@@ -55,6 +55,10 @@ jobs:
           submodules: recursive
       - name: Build unsigned Cardputer ADV candidate
         run: |
+          # The container runs as root while Actions checks out as the runner
+          # user; trust only this checked-out source and its pinned submodule.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git config --global --add safe.directory "$GITHUB_WORKSPACE/cardputer/components/lvgl"
           . /opt/esp/idf/export.sh
           cardputer/tools/build-candidate.sh
       - name: Store non-published candidate evidence
