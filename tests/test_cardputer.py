@@ -37,7 +37,7 @@ class CardputerSourceTests(unittest.TestCase):
             self.assertIn(item, pins)
         main = (root / 'main/app_main.c').read_text()
         self.assertIn('No radio, feed, media, recording, emulator or Bluetooth session starts at boot.', main)
-        self.assertIn('DONANIM KABULÜ BEKLİYOR', main)
+        self.assertIn('TEMEL KABUL TAMAM', main)
 
     def test_shell_navigation_is_host_testable_and_keeps_unsafe_features_closed(self):
         compiler = shutil.which('cc')
@@ -79,7 +79,8 @@ int main(void) {
         input_source = (ROOT / 'cardputer/main/oguz_input.c').read_text()
         self.assertIn('TCA8418_REG_KEY_EVENT_A', input_source)
         self.assertIn('i2c_master_probe', input_source)
-        self.assertIn('physical key acceptance remains required', input_source)
+        self.assertIn('physical key/Fn acceptance recorded', input_source)
+        self.assertIn('ADV key/Fn acceptance recorded for 0.1.0', input_source)
         self.assertNotIn('Bluetooth', input_source)
 
     def test_turkey_first_catalog_keeps_only_provenanced_non_playable_candidates_until_device_checks_exist(self):
@@ -144,6 +145,92 @@ class ReleasePipelineTests(unittest.TestCase):
         self.assertIn("if: github.event_name == 'workflow_dispatch'", workflow)
         self.assertNotIn('gh release', workflow)
         self.assertNotIn('releases/create', workflow)
+
+    def test_public_release_and_audit_workflows_are_manual_narrow_and_signed(self):
+        publisher = (ROOT / '.github/workflows/cardputer-release.yml').read_text()
+        auditor = (ROOT / '.github/workflows/cardputer-release-audit.yml').read_text()
+        key = ROOT / 'system/usr/share/oguzdows/keys/cardputer-release-ed25519.pub'
+        self.assertIn('workflow_dispatch:', publisher)
+        self.assertIn('SOURCE_REVISION: b316e93242f93e84830bf4ea6959dfabc4838ff4', publisher)
+        self.assertIn('CARDPUTER_RELEASE_ED25519_PRIVATE_KEY', publisher)
+        self.assertIn('cmp -s', publisher)
+        self.assertIn('gh release create', publisher)
+        self.assertIn('firmware-manifest.json.sig', publisher)
+        self.assertIn('workflow_dispatch:', auditor)
+        self.assertIn('gh release download', auditor)
+        self.assertIn('audit-public-release.py', auditor)
+        self.assertIn('docs/releases/cardputer-adv-release.json', auditor)
+        self.assertIn('git push origin', auditor)
+        self.assertTrue(key.is_file())
+        self.assertIn('BEGIN PUBLIC KEY', key.read_text())
+
+    def test_public_release_audit_requires_a_stable_signed_asset_set(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            release = root / 'release'; release.mkdir()
+            revision = 'b' * 40
+            repository = 'https://github.com/PeraPlusbirPasha/OguzDows'
+            tag = 'cardputer-v0.1.0'
+            recovery = repository + '/blob/main/docs/CARDPUTER-ADV.md'
+            firmware = release / 'oguzdows-cep-cardputer-adv.bin'; firmware.write_bytes(b'firmware release bytes')
+            artifact = {'name': firmware.name, 'offset': 0, 'size': firmware.stat().st_size,
+                        'sha256': hashlib.sha256(firmware.read_bytes()).hexdigest()}
+            manifest_path = release / 'firmware-manifest.json'
+            manifest_path.write_text(json.dumps({
+                'schema_version': 1, 'product': 'oguzdows-cep', 'version': '0.1.0',
+                'published_at': '2026-11-17T00:00:00Z', 'board': 'm5stack-cardputer-adv',
+                'chip': 'esp32s3', 'flash_size_bytes': 8388608, 'source_revision': revision,
+                'artifacts': [artifact],
+                'recovery': {'documentation_url': recovery,
+                             'command_template': 'esptool.py --chip esp32s3 --port /dev/serial/by-id/CARDPUTER --baud 460800 write_flash --verify -z 0x0 ' + firmware.name},
+            }, sort_keys=True, indent=2) + '\n')
+            private, public = root / 'private.pem', root / 'public.pem'
+            subprocess.run(['/usr/bin/openssl', 'genpkey', '-algorithm', 'ED25519', '-out', str(private)],
+                           check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            subprocess.run(['/usr/bin/openssl', 'pkey', '-in', str(private), '-pubout', '-out', str(public)],
+                           check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            subprocess.run(['/usr/bin/openssl', 'pkeyutl', '-sign', '-inkey', str(private), '-rawin',
+                            '-in', str(manifest_path), '-out', str(manifest_path) + '.sig'],
+                           check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            (release / 'reproducibility.json').write_text(json.dumps({
+                'schema_version': 1, 'product': 'oguzdows-cep', 'board': 'm5stack-cardputer-adv',
+                'version': '0.1.0', 'source_revision': revision, 'artifact': artifact,
+                'first_build_sha256': artifact['sha256'], 'second_build_sha256': artifact['sha256'],
+                'byte_identical': True,
+            }, sort_keys=True, indent=2) + '\n')
+            names = sorted(item.name for item in release.iterdir())
+            assets = [{
+                'name': name, 'size': (release / name).stat().st_size, 'state': 'uploaded',
+                'browser_download_url': repository + '/releases/download/' + tag + '/' + name,
+            } for name in names]
+            metadata = {'id': 1, 'tag_name': tag, 'target_commitish': revision, 'draft': False,
+                        'prerelease': False, 'html_url': repository + '/releases/tag/' + tag, 'assets': assets}
+            before, after = root / 'before.json', root / 'after.json'
+            before.write_text(json.dumps(metadata)); after.write_text(json.dumps(metadata))
+            hardware = root / 'hardware.json'; hardware.write_text(json.dumps({
+                'schema_version': 1, 'product': 'oguzdows-cep', 'board': 'm5stack-cardputer-adv',
+                'version': '0.1.0', 'source_revision': revision, 'accepted_at': '2026-11-17',
+                'hardware_acceptance': {'physical_cardputer_adv': True, 'usb_serial': True,
+                                        'display': True, 'keyboard': True, 'web_serial_flash': True,
+                                        'recovery_documented': True},
+                'scope': {'display_orientation_and_offsets': True,
+                          'tca8418_navigation_and_fn_mapping': True, 'nvs_theme_persistence': True,
+                          'usb_serial_installation': True, 'web_serial_installation': True, 'recovery_flow': True},
+                'not_accepted': ['Bluetooth'],
+            }))
+            output = root / 'receipt.json'
+            command = [str(ROOT / 'cardputer/tools/audit-public-release.py'), '--directory', str(release),
+                       '--release-before', str(before), '--release-after', str(after), '--public-key', str(public),
+                       '--hardware-acceptance', str(hardware), '--repository', repository, '--tag', tag,
+                       '--source-revision', revision, '--recovery-url', recovery, '--run-id', '17', '--output', str(output)]
+            check = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(check.returncode, 0, check.stderr)
+            receipt = json.loads(output.read_text())
+            self.assertEqual(receipt['artifacts'][0]['sha256'], artifact['sha256'])
+            self.assertTrue(receipt['release_download_audit']['manifest_signature_verified'])
+            changed = json.loads(after.read_text()); changed['assets'][0]['size'] += 1; after.write_text(json.dumps(changed))
+            rejected = subprocess.run(command[:-1] + [str(root / 'second-receipt.json')], capture_output=True, text=True)
+            self.assertNotEqual(rejected.returncode, 0)
 
 
 class ManifestTests(unittest.TestCase):

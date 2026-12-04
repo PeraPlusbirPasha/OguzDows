@@ -46,8 +46,8 @@ static esp_err_t write_register(uint8_t reg, uint8_t value) {
 
 static esp_err_t configure_keyboard(void) {
     /* The 7x8 ADV matrix profile is based on M5Stack's MIT-licensed ADV user
-     * demo. It must still pass a physical key-by-key acceptance run before a
-     * public release can claim keyboard compatibility. */
+     * demo and passed the Cardputer ADV physical key/Fn acceptance recorded
+     * for the 0.1.0 release. New board profiles must be accepted separately. */
     esp_err_t result;
     if ((result = write_register(TCA8418_REG_KP_GPIO_1, 0x7f)) != ESP_OK
         || (result = write_register(TCA8418_REG_KP_GPIO_2, 0xff)) != ESP_OK
@@ -175,6 +175,6 @@ esp_err_t oguz_input_init(void) {
         return ESP_OK;
     }
     if (xTaskCreate(input_task, "oguz_input", 3072, NULL, 5, NULL) != pdPASS) return ESP_ERR_NO_MEM;
-    ESP_LOGI(TAG, "TCA8418 navigation profile enabled; physical key acceptance remains required");
+    ESP_LOGI(TAG, "TCA8418 navigation profile enabled; ADV key/Fn acceptance recorded for 0.1.0");
     return ESP_OK;
 }

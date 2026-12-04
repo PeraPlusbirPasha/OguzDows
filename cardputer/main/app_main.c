@@ -24,6 +24,6 @@ void app_main(void) {
     ESP_ERROR_CHECK(oguz_audio_init());
     ESP_ERROR_CHECK(oguz_lvgl_init(&preferences));
     ESP_ERROR_CHECK(oguz_input_set_handler(oguz_lvgl_handle_key, NULL));
-    oguz_lvgl_show_boot_status("DONANIM KABULÜ BEKLİYOR");
+    oguz_lvgl_show_boot_status("TEMEL KABUL TAMAM");
     ESP_LOGI(TAG, "No radio, feed, media, recording, emulator or Bluetooth session starts at boot.");
 }

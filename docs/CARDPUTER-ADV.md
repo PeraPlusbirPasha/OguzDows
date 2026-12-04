@@ -1,98 +1,85 @@
 # OğuzDows Cep · M5Stack Cardputer ADV teknik ve güvenlik rehberi
 
-> **Durum: yayın öncesi kaynak iskeleti.** Bu belge Cardputer ADV için indirilebilir bir firmware, fiziksel cihaz kabulü veya radyo/haber yayını bulunduğunu söylemez. Güncel PC/Pi/Android v2.2 yayınından ayrıdır; onun ISO/APK dosyaları Cardputer'a yazılamaz.
+> **Durum: Cardputer ADV 0.1.0 genel yayın sözleşmesi.** Firmware hedefi `cardputer-v0.1.0` ve kaynak commit’i `b316e93242f93e84830bf4ea6959dfabc4838ff4`’tür. Bu hedef yalnız M5Stack Cardputer ADV / ESP32-S3 / 8 MiB flash içindir; PC/Pi/Android v2.2 dosyaları Cardputer'a yazılamaz.
 
 ## Amaç ve sınır
 
-OğuzDows Cep, ESP32-S3 üzerinde çalışan küçük, klavye öncelikli ve kişiselleştirilebilir retro kabuktur. Debian/Xfce görüntüsünü ESP32'ye taşımaya çalışmaz. İlk hedef M5Stack Cardputer ADV'dir. Başka ESP32 el cihazı “uyumlu” değildir; her biri kendi kart profili, elektriksel kontrolü ve kabul kaydı olmadan desteklenmiş sayılmaz.
+OğuzDows Cep, ESP32-S3 üzerinde çalışan küçük, klavye öncelikli ve kişiselleştirilebilir retro kabuktur. Debian/Xfce görüntüsünü ESP32'ye taşımaya çalışmaz. İlk ve tek desteklenen kart M5Stack Cardputer ADV'dir. Başka ESP32 el cihazları, kendi kart profili, elektriksel kontrolü ve kabul kaydı olmadan uyumlu sayılmaz.
 
-İlk kaynak ağacı ESP-IDF 5.4.2 ve LVGL entegrim noktaları için ayrılmıştır. Yerel kabuk artık seçilebilir ana ekran sayfaları, iki tema için NVS tercihi ve TCA8418 için dar bir gezinme adaptörü içerir; ancak donanım bağlı olmadığı için ekran sürme, tuş eşleme, SD okuma, Wi-Fi bağlantısı, Bluetooth oturumu, ses çıkışı/girişi, pil ölçümü ve geri dönüş davranışı **fiziksel olarak doğrulanmamıştır**. Başlangıç firmware'i medya, ağ, kayıt, emülasyon veya Bluetooth oturumu başlatmaz.
+0.1.0, ESP-IDF 5.4.2 + LVGL kabuğunun fiziksel temel kabulünü tamamlar: ekran yönü/ofseti, TCA8418 gezinme ve `Fn` haritası, NVS tema kalıcılığı, USB seri, Web Serial yazma/geri-okuma ve kurtarma cihaz üzerinde doğrulandı. Bu durumun dar, makine-okunur kaydı `docs/releases/cardputer-adv-0.1.0-hardware-acceptance.json` yolundadır.
+
+İlk firmware medya, ağ, kayıt, emülasyon veya Bluetooth oturumu başlatmaz. Bu işlevler için ayrı kabul kaydı olmadığı sürece çalışan veya desteklenen diye sunulmaz.
 
 ## Kart referans profili
 
-| Parça | Referans | Durum |
+| Parça | Referans | 0.1.0 durumu |
 | --- | --- | --- |
-| SoC / flash | ESP32-S3FN8, 8 MiB flash, PSRAM yok | M5Stack ADV kaynak tanımı; fiziksel doğrulama bekliyor |
-| LCD | ST7789V2; fiziksel 135×240, kabuk 240×135; ofset 52/40; SCLK 36, MOSI 35, DC 34, CS 37, RST 33, BL 38 | Ekran yönü/ofset sürücüsü kabulü bekliyor |
-| Klavye | TCA8418, I²C `0x34`, kesme GPIO 11 | Matris/eşleme kabulü bekliyor |
-| İç I²C | SDA 8, SCL 9, ESP-IDF I²C host 1 | Codec/klavye birlikte test edilecek |
-| Ses | ES8311; BCLK 41, WS 43, hoparlör 42, mikrofon 46 | Hoparlör/mikrofon/format kabulü bekliyor |
-| SD | MISO 39, MOSI 14, SCLK 40, CS 12 | Dosya sistemi/çıkarma dayanımı bekliyor |
+| SoC / flash | ESP32-S3FN8, 8 MiB flash, PSRAM yok | USB/Web Serial hedef denetiminde kabul edildi |
+| LCD | ST7789V2; fiziksel 135×240, kabuk 240×135; ofset 52/40; SCLK 36, MOSI 35, DC 34, CS 37, RST 33, BL 38 | Yön/ofset ve LVGL kabuk kabul edildi |
+| Klavye | TCA8418, I²C `0x34`, kesme GPIO 11 | Dar gezinme + `Fn` haritası kabul edildi |
+| İç I²C | SDA 8, SCL 9, ESP-IDF I²C host 1 | Klavye profili kapsamında kabul edildi; codec birlikte kabul edilmedi |
+| Ses | ES8311; BCLK 41, WS 43, hoparlör 42, mikrofon 46 | Etkin değil; ayrı kabul gerekir |
+| SD | MISO 39, MOSI 14, SCLK 40, CS 12 | Etkin değil; ayrı kabul gerekir |
 
 Kaynak provenance: M5Stack'in `M5Cardputer-UserDemo` içindeki CardputerADV dalı ile M5GFX ve M5Unified kart tanımları. Bu bilgi donanım referansıdır; üçüncü taraf firmware kodu projeye kopyalanmamıştır.
 
-## Yol haritası
+## Yerel kabuk ve tuşlar
 
-1. **Güvenli bring-up:** NVS, kart profili, seri günlük, klavye kesmesi, kontrollü arka ışık, LCD/LVGL ve bellek ölçümü.
-2. **Yerel kabuk:** Türkçe retro ana ekran, tema/duvar kâğıdı/ayar tercihlerinin NVS'de saklanması, saat ve pil durumunun gerçek ölçümle gösterilmesi.
-3. **Medya:** SD'den kullanıcının kendi müziği, sonra fiziksel kabulden geçen dar codec seti; ES8311 kayıt yolu ve yalnız açık eylemle ses notu.
-4. **Ağ:** kullanıcı başlatmalı Wi‑Fi provizyonu; TLS kaynaklı RSS/Atom başlıkları ve yayıncı kaynaklı radyo katalog girişleri.
-5. **Oyun:** yalnız CHIP-8/homebrew başlangıç profili; ROM/BIOS dağıtımı yok. Kullanıcı içerikleri SD'de kalır.
-6. **Sonra:** küresel katalog, OTA/geri dönüş, Bluetooth özellikleri, ölçülmüş güç/bellek sınırları.
+0.1.0 yalnız yerel ve güvenli başlangıç kabuğunu açar: **Medya, Radyo, Haber, Ayar ve Oyun** bölümleri arasında gezinir; Gece/Açık tema tercihini NVS'de saklar. TCA8418 için kabul edilen gezinme katmanı `Fn`+`,` sol, `Fn`+`;` yukarı, `Fn`+`.` aşağı, `Fn`+`/` sağ, `Enter` aç ve `Fn` + sol üst köşe tuşu geri davranışıdır.
 
-Bluetooth ses, evrensel ses codec desteği, konuşma tanıma, her radyo istasyonu veya ticari konsol emülasyonu için söz verilmez.
+Bu kabul, yalnız yukarıdaki dar gezinme sözleşmesi içindir. Genel metin girişi, kısayollar, tuş tekrar davranışı ve başka kartların klavyeleri için garanti değildir.
 
-## Mevcut yerel kabuk ve tuşlar
-
-Aday kaynak, yalnız yerel ve güvenli bir başlangıç kabuğu sunar: **Medya, Radyo, Haber, Ayar ve Oyun** bölümleri arasında gezinir; Gece/Açık tema tercihini NVS'de saklar. Bu bölümlerin medya/ağ/emülasyon işlevleri henüz açılmaz; ekrandaki metinler bekleyen kabul durumunu gösterir.
-
-TCA8418 için kodlanan ilk beklenen gezinme katmanı, M5Stack ADV kullanıcı demosundaki 7×8 matris ve yazılı tuş konumlarından türetilmiştir: `Fn`+`,` sol, `Fn`+`;` yukarı, `Fn`+`.` aşağı, `Fn`+`/` sağ, `Enter` aç ve `Fn` + sol üst köşe tuşu geri. Bu eşleme **fiziksel klavye kabulü yapılana kadar sözleşme değildir**; yanlış/eşleşmeyen davranışta yayın kapısı açılmaz. Yazı girişi, kısayollar ve tuş tekrar davranışı sonraki fiziksel kabul işidir.
+Medya/ağ/emülasyon menüleri bilerek işlev başlatmaz. NVS’de sadece görsel tema saklanır; Wi‑Fi parolası, kayıt, medya veya kullanıcı içeriği saklanmaz.
 
 ## Türkiye öncelikli katalog ilkeleri
 
-`cardputer/catalog/radios.tr.json` ve `news.tr.json` küçük bir Türkiye öncelikli **aday** başlangıç seti taşır. TRT Dinle'ın resmi kanal sayfaları ve TRT Haber'in resmi “Sitene Ekle” sayfası kaynak provenance'i için kaydedilmiştir. Bunlar doğrudan cihazda çalıştığı onaylanmış yayınlar değildir: radyo girdilerinde akış URL'si/codec `null`, haber girdisinde de cihaz TLS/ayrıştırıcı kabulü beklenir. Firmware bu `pending_*` durumlarını oynatılabilir istasyon ya da otomatik ağ kaynağı olarak sunmaz.
+`cardputer/catalog/radios.tr.json` ve `news.tr.json` küçük bir Türkiye öncelikli **aday** başlangıç seti taşır. TRT Dinle'ın resmi kanal sayfaları ve TRT Haber'in resmi “Sitene Ekle” sayfası provenance içindir. Bunlar doğrudan cihazda çalıştığı onaylanmış yayınlar değildir: radyo girdilerinde akış URL'si/codec `null`, haber girdisinde cihaz TLS/ayrıştırıcı kabulü beklenir. Firmware bu `pending_*` girişleri oynatılabilir istasyon veya otomatik ağ kaynağı olarak sunmaz.
 
-Bir girişin `ready` olması için aşağıdakilerin tamamı gerekir:
+Bir girişin `ready` olması için yayıncının kendi sitesi veya yazılı izni ile kaynak URL, UTC son kontrol zamanı, cihazda sınanmış MIME/codec/bitrate sınırı, erişim/marka/lisans özeti ve kullanıcı raporu/çıkarma yolu gerekir. Katalog bir dizin iddiası değildir; akış bozulur veya izin kaybolursa giriş kaldırılır ya da görünmez yapılır.
 
-- yayıncının kendi sitesi veya yazılı izni ile kaynak URL,
-- UTC son kontrol zamanı ve kontrol eden sürüm,
-- cihazda test edilmiş MIME/codec/bitrate sınırı,
-- erişim/marka/lisans koşullarının özeti,
-- kullanıcı raporu ve çıkarma yolu.
+## İmzalı firmware yayını ve Web Serial
 
-Katalog bir dizin iddiası değildir. Akış bozulursa, yayıncı izin vermezse veya cihaz çözemiyorsa giriş kaldırılır ya da görünmez yapılır. Uygulama kullanıcı favorilerini yerelde tutar; bunları katalogla veya üçüncü tarafla kendiliğinden paylaşmaz.
+0.1.0 public release aşağıdaki değişmez zinciri kullanır:
 
-## Firmware yayın, Web Serial ve masaüstü yükleyici sözleşmesi
+1. `cardputer-adv-0.1.0` yayın iş akışı, `b316e93…` kaynağını iki temiz ESP-IDF 5.4.2 build ağacında üretir ve iki raw firmware baytını karşılaştırır.
+2. Eşleşen `oguzdows-cep-cardputer-adv.bin` kesimi `0x0` ofsetinde yayınlanır. `firmware-manifest.json` boyut, SHA-256, kaynak commit’i, hedef kart/chip/flash ve kurtarma belgesini içerir.
+3. Ham manifest baytları bitişik `firmware-manifest.json.sig` Ed25519 imzasıyla doğrulanır. Genel anahtar kaynakta `system/usr/share/oguzdows/keys/cardputer-release-ed25519.pub` yolundadır; gizli anahtar kaynak ağacına veya release varlıklarına girmez.
+4. Ayrı `cardputer-adv-0.1.0-release-audit` işi bütün Release varlıklarını yeniden indirir, imzayı ve hash’leri kontrol eder, indirme sırasında tag/varlık kümesinin değişmediğini doğrular ve ancak o zaman `docs/releases/cardputer-adv-release.json` makbuzunu yazar.
+5. Statik site bu makbuzu doğrulamadan hiçbir firmware URL’si, yayın anahtarı veya etkin port/yazma denetimi üretmez.
 
-Yayınlayıcı bir `firmware-manifest.json` ile firmware kesim adlarını, flash ofsetlerini, bayt boyutlarını, SHA-256 değerlerini, kaynak commit'ini, hedefi ve HTTPS kurtarma belgesini duyurur. Bu ham JSON baytlarının yanına `firmware-manifest.json.sig` olarak Ed25519 imzası konur. Masaüstü paketi yalnız root-owned `/usr/share/oguzdows/keys/cardputer-release-ed25519.pub` yayın anahtarını kullanır; kullanıcı seçtiği anahtarı veya “imzayı atla” seçeneğini veremez. Şema `cardputer/firmware-manifest.schema.json` yolundadır. Geliştirme/deneme manifesti “yayınlandı” sayılmaz.
+Bu korumalar yayın açıldıktan sonra da kalır: “fail closed” davranışı devreden çıkarılmaz; 0.1.0 imzalı/auditli makbuzu doğrulama şartlarını sağladığı için akış açılır. Şema `cardputer/firmware-manifest.schema.json`, web makbuzu şeması `cardputer/web-release-receipt.schema.json` yolundadır.
 
-OğuzDows sitesindeki **Cep / Cardputer** sayfası, uygun Chromium/Edge masaüstü tarayıcısında Web Serial ile yazma altyapısını taşır. Yalnız gerçek bir yayın için `docs/releases/cardputer-adv-release.json` makbuzu tümüyle doğrulanırsa açılır: sabitlenmiş Ed25519 JWK, ham manifestin imzası, yayın varlıklarının bağımsız hash denetimi ve Cardputer ADV üzerinde USB seri/ekran/klavye/Web Serial/kurtarma kabulü zorunludur. Tarayıcı manifesti ve firmware SHA-256 değerlerini doğrular; kullanıcı port seçicisini kendisi açar, son açık onayı verir, ESP32-S3/8 MiB kontrolü geçer ve yazma sonrası kesimler cihazdan geri okunarak tekrar hash'lenir. Sayfa port taramaz/açmaz, telemetri göndermez ve aday URL'si kabul etmez. `cardputer/web-release-receipt.schema.json`, site yayın makbuzunun dar sözleşmesidir.
+Uygun Chromium/Edge masaüstü tarayıcısında site:
 
-Henüz yayın anahtarı, imzalı firmware paketi veya fiziksel Cardputer ADV kabul makbuzu yoktur. Bu nedenle site Web Serial düğmelerini kapalı tutar ve masaüstü yükleyici tasarımı gereği bütün adayları **reddeder**. Tarayıcı akışının açılması, imzalı bir GitHub Release ve bağımsız yayın denetiminden sonra; masaüstü anahtarının paketlenmesi ise ayrı bir OğuzDows masaüstü güncellemesiyle olur.
+- manifest ve imzayı yayın kaydındaki SHA-256 ile indirir,
+- sabitlenmiş Ed25519 JWK ile ham manifesti doğrular,
+- firmware kesiminin boyutunu/hash’ini ve 8 MiB flash sınırlarını denetler,
+- yalnız kullanıcı düğmeye bastığında seri-port seçicisini açar,
+- son açık onaydan sonra ESP32-S3/8 MiB hedefini doğrular,
+- yazma ardından aynı kesimi cihazdan geri okuyup SHA-256 ile yeniden kontrol eder.
 
-Masaüstündeki **OğuzDows Cep Cihazı Yükleyici**:
+Sayfa port taramaz/açmaz, seri veriyi sunucuya göndermez, telemetri/çerez/üçüncü taraf CDN eklemez ve aday URL’yi kabul etmez. Web Serial desteklenmiyorsa Firefox/Safari yerine Chrome veya Edge masaüstü kullanın ya da masaüstü yükleyiciyi tercih edin.
 
-- firmware indirmez; kullanıcının seçtiği yerel manifestin Ed25519 imzasını ve aynı klasördeki kesimleri SHA-256 ile denetler,
+## Masaüstü yükleyici ve kurtarma
+
+Masaüstündeki **OğuzDows Cep Cihazı Yükleyici** yayın anahtarını root-owned `/usr/share/oguzdows/keys/cardputer-release-ed25519.pub` yolundan kullanır. Bu anahtarı içeren bir OğuzDows masaüstü paketi gerekir. Araç:
+
+- kullanıcı seçtiği yerel manifestin imzasını ve aynı klasördeki kesimleri SHA-256 ile doğrular,
 - yalnız `m5stack-cardputer-adv`, `esp32s3` ve 8 MiB flash sözleşmesini kabul eder,
 - yalnız `/dev/serial/by-id/*`, `/dev/ttyACM*`, `/dev/ttyUSB*` karakter aygıtlarını seçtirir,
 - kabuk komutu üretmez; `esptool.py --chip esp32s3 … write_flash --verify` argv dizisini normal kullanıcı olarak çalıştırır,
-- ham disk yazıcısını ve Polkit/root ayrıcalığını kullanmaz,
-- işlemi iptal edebilir; iptal edilmiş yazma geçerli firmware değildir ve kurtarma gerektirir.
+- ham disk yazıcısı, Polkit/root ayrıcalığı veya ağdan firmware indirme kullanmaz.
 
-Araç, USB aygıtının gerçekten Cardputer ADV olduğuna dair fiziksel model kimliği çıkaramaz. `esptool.py` ESP32-S3 hedefini kontrol eder; kullanıcı seri port seçimini kablo/cihaz etiketiyle dikkatle yapar.
+Kurtarma akışı 0.1.0 fiziksel kabulünün parçasıdır:
 
-### Kurtarma
+1. Yazma başarısızsa kabloyu ve günlüğü koruyun; farklı bir porta rastgele tekrar yazmayın.
+2. Cardputer ADV'yi üreticinin güncel bootloader yönergesiyle indirme moduna alın.
+3. Aynı `cardputer-v0.1.0` manifestini ve kesim SHA-256 değerlerini yeniden doğrulayın.
+4. Web Serial veya masaüstü yükleyiciyle doğrulanmış `0x0` kesimini yeniden yazın.
+5. Çözülmezse yayın sürümü, kart revizyonu ve kişisel bilgi/seri numarası içermeyen günlükle hata kaydı açın.
 
-1. Yükleme başarısızsa kabloyu ve aracın günlüğünü koru; yanlış port seçtiğinden şüpheleniyorsan başka hiçbir porta tekrar yazma.
-2. Cardputer ADV'yi üreticinin güncel bootloader yönergesiyle indirme moduna al.
-3. Aynı yayın sürümünün doğrulanmış manifestini yeniden seç; kesim SHA-256 değerlerini yükleyicide tekrar doğrula.
-4. Manifestte verilen HTTPS kurtarma belgesindeki komutu, yalnız doğru `/dev/serial/by-id/...` yolu ile uygula.
-5. Çözülmezse GitHub hata kaydına firmware sürümünü, kart revizyonunu ve kişisel bilgi/seri numarası içermeyen günlüğü ekle.
+Araç USB aygıtından Cardputer ADV model adını kanıtlayamaz; ESP32-S3 ve flash boyutu kontrol edilir, doğru kablo/port seçimi kullanıcı sorumluluğundadır.
 
-## Geliştirici derlemesi
+## Sonraki sınırlar
 
-```sh
-git submodule update --init --recursive cardputer/components/lvgl
-cd cardputer
-. "$IDF_PATH/export.sh"
-idf.py set-target esp32s3
-idf.py build
-# Çıktı idf.py tarafından build/oguzdows-cep-cardputer-adv.bin olarak oluşur.
-idf.py merge-bin -f raw -o oguzdows-cep-cardputer-adv.bin
-```
-
-Bu komut bir yayın üretmez. Bir kesimin yayın manifestine konması için tekrar üretilebilir derleme, SHA-256 kaydı ve fiziksel kabul gerekir.
-
-## Yasal içerik
-
-Firmware hiçbir telifli oyun ROM'u, BIOS dosyası, ticari müzik, haber tam metni veya yayıncı markası içermez. Emülatör yalnız homebrew, public-domain veya kullanıcının hukuken edinip SD karta koyduğu içerik içindir. Kullanıcı içeriklerinin hukuka uygunluğundan kullanıcı sorumludur; proje korsan içerik indirme/dağıtma hizmeti sağlamaz.
+Sonraki işler SD medya, ES8311 ses/kayıt, kullanıcı başlatmalı Wi‑Fi, radyo/RSS, Bluetooth, pil/zaman ölçümü ve yalnız yasal homebrew/public-domain/kullanıcı içeriği için emülasyondur. Firmware hiçbir telifli oyun ROM'u, BIOS dosyası, ticari müzik, haber tam metni veya yayıncı markası içermez.

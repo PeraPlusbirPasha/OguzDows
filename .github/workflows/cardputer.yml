@@ -5,24 +5,32 @@ on:
     paths:
       - 'cardputer/**'
       - 'docs/CARDPUTER-ADV.md'
+      - 'docs/releases/cardputer-adv-*.json'
       - 'system/usr/lib/oguzdows/cardputer_*'
+      - 'system/usr/share/oguzdows/keys/cardputer-release-ed25519.pub'
       - 'system/usr/local/bin/oguzdows-cardputer-flasher'
       - 'system/usr/share/applications/oguzdows-cardputer-flasher.desktop'
       - 'packages/common.list'
       - 'hooks/0270-maintenance.hook.chroot'
       - 'tests/test_cardputer.py'
       - '.github/workflows/cardputer.yml'
+      - '.github/workflows/cardputer-release.yml'
+      - '.github/workflows/cardputer-release-audit.yml'
   push:
     paths:
       - 'cardputer/**'
       - 'docs/CARDPUTER-ADV.md'
+      - 'docs/releases/cardputer-adv-*.json'
       - 'system/usr/lib/oguzdows/cardputer_*'
+      - 'system/usr/share/oguzdows/keys/cardputer-release-ed25519.pub'
       - 'system/usr/local/bin/oguzdows-cardputer-flasher'
       - 'system/usr/share/applications/oguzdows-cardputer-flasher.desktop'
       - 'packages/common.list'
       - 'hooks/0270-maintenance.hook.chroot'
       - 'tests/test_cardputer.py'
       - '.github/workflows/cardputer.yml'
+      - '.github/workflows/cardputer-release.yml'
+      - '.github/workflows/cardputer-release-audit.yml'
   workflow_dispatch:
 
 permissions:
@@ -40,7 +48,8 @@ jobs:
         run: |
           PYTHONPATH=tests python3 -m unittest test_cardputer test_local_tools
           python3 cardputer/tools/validate_catalog.py
-          python3 -m py_compile system/usr/lib/oguzdows/cardputer_manifest.py system/usr/lib/oguzdows/cardputer_flasher.py
+          python3 -m py_compile system/usr/lib/oguzdows/cardputer_manifest.py system/usr/lib/oguzdows/cardputer_flasher.py cardputer/tools/audit-public-release.py
+          test -s system/usr/share/oguzdows/keys/cardputer-release-ed25519.pub
           git diff --check
 
   candidate:

@@ -1,48 +1,50 @@
 # OğuzDows Cep · Cardputer ADV
 
-OğuzDows Cep, **M5Stack Cardputer ADV** için ESP-IDF/LVGL tabanlı, retro görünümlü küçük bir cep arayüzü çalışmasıdır. Bu dizin PC/Pi imajı değildir ve Cardputer'ın yerine geçen genel amaçlı bir Linux dağıtımı değildir.
+OğuzDows Cep, **M5Stack Cardputer ADV** için ESP-IDF/LVGL tabanlı, retro görünümlü ve klavye öncelikli küçük bir cep arayüzüdür. Bu dizin PC/Pi imajı değildir; Cardputer'ın yerine geçen genel amaçlı bir Linux dağıtımı da değildir.
 
-## Dürüst durum
+## 0.1.0 yayın durumu
 
-Bu kaynak ağacı henüz yayınlanmış firmware, GitHub Release varlığı veya fiziksel cihaz kabulü değildir. Bu nedenle ana indirme sayfasına firmware bağlantısı eklenmez. Firmware yalnız aşağıdakiler birlikte tamamlanınca yayınlanabilir:
+`cardputer-v0.1.0`, fiziksel olarak kabul edilmiş ilk Cardputer ADV sürümüdür. Yayın hedefi, elle kabul edilen aday commit'i `b316e93242f93e84830bf4ea6959dfabc4838ff4` ve yalnız **M5Stack Cardputer ADV / ESP32-S3 / 8 MiB flash** birleşimidir.
 
-1. ESP-IDF ile tekrar üretilebilir bir `merged-flash.bin` üretilmesi,
-2. Cardputer ADV üzerinde ekran, klavye, SD, Wi-Fi, Bluetooth, hoparlör ve mikrofon için ayrı kabul kayıtları,
-3. yerel yükleyicinin doğruladığı sürüm manifesti ve SHA-256 değerleri,
-4. bağımsız indirme/hash denetimi ve mevcut yayın kapılarının eşdeğeri.
+`docs/releases/cardputer-adv-0.1.0-hardware-acceptance.json` aşağıdaki kabul kapsamının makine-okunur kaydıdır:
 
-`firmware-manifest.schema.json` bu yayın sözleşmesini, `catalog/radios.tr.json` ise yayıncı kaynaklı Türkiye radyo kataloğu sözleşmesini tanımlar. İlk TRT adayları yalnız resmi kanal sayfası provenance'i taşır; doğrudan akış URL'si, codec ve cihaz uyumluluğu henüz `null`/`unverified` olduğundan uygulamada oynatılmaz. Katalogda yalnız kaynak sahibi açıkça yayınlamış, HTTPS üzerinden doğrulanmış, codec sınırını geçmiş ve son kontrol tarihi bulunan akışlar `ready` durumuna geçebilir. “Tüm Türk radyoları” sabit/doğrulanabilir bir liste değildir; yayıncıların akış URL'leri ve lisansları değiştiği için uygulama hiçbir tahmini veya üçüncü tarafça kopyalanmış URL'yi çalışıyor diye sunmaz.
+- ST7789 ekran yönü ve ofsetleri,
+- TCA8418 fiziksel gezinme ve `Fn` haritalaması,
+- NVS’de Gece/Açık tema kalıcılığı,
+- USB seri yükleme,
+- Chromium/Edge Web Serial yükleme ve geri-okuma doğrulaması,
+- kurtarma akışı.
 
-Mevcut aday kaynakta klavye odaklı bir **yerel ana ekran**, Medya/Radyo/Haber/Ayar/Oyun sayfaları ve NVS'de Gece/Açık tema tercihi vardır. TCA8418 için yalnız dar gezinme tuşları kodlanmıştır. Bu kod, gerçek ADV üzerinde klavye, ekran ve geri dönüş kabulü geçmeden bir özellik/uyumluluk sözü değildir; SD, Wi‑Fi, ses, radyo, RSS, kayıt, emülasyon ve Bluetooth oturumu başlatmaz.
+Genel indirme/Web Serial akışı, **yalnız** GitHub Release varlıklarını tekrar indirip Ed25519 manifest imzasını, bütün SHA-256 değerlerini ve değişmez Release metadatasını doğrulayan bağımsız denetimin oluşturduğu `docs/releases/cardputer-adv-release.json` ile açılır. Bu koruma kaldırılmaz; doğrulanmış 0.1.0 makbuzu onu açar. Yayın imzasının genel anahtarı masaüstü yükleyici için `system/usr/share/oguzdows/keys/cardputer-release-ed25519.pub` yolundadır.
 
 ## İlk donanım profili
 
 - Kart: **M5Stack Cardputer ADV**, ESP32-S3FN8, 8 MiB flash, PSRAM yok.
-- Ekran: ST7789V2, fiziksel 135×240 (ofset 52/40), kabuk için mantıksal 240×135 piksel, SPI3.
-- Klavye: TCA8418, I²C adresi `0x34`; kesme GPIO 11.
-- Ses: ES8311 codec; I²S BCLK 41, WS 43, hoparlör veri çıkışı 42, mikrofon veri girişi 46.
-- Ağ: ESP32-S3 Wi-Fi ve Bluetooth LE.
-- Depolama: SD kart, kullanıcı medyası ve yalnız kullanıcının sağladığı homebrew ROM'lar için.
+- Ekran: ST7789V2, fiziksel 135×240 (ofset 52/40), kabuk için mantıksal 240×135 piksel, SPI3. **0.1.0’da kabul edildi.**
+- Klavye: TCA8418, I²C adresi `0x34`; kesme GPIO 11. **0.1.0 gezinme/Fn katmanı kabul edildi.**
+- Ses: ES8311 codec; I²S BCLK 41, WS 43, hoparlör veri çıkışı 42, mikrofon veri girişi 46. **Bu sürümde kabul edilmedi veya etkinleştirilmedi.**
+- Ağ: ESP32-S3 Wi-Fi ve Bluetooth LE. **Bu sürümde etkinleştirilmedi.**
+- Depolama: SD kart, kullanıcı medyası ve yalnız kullanıcının sağladığı homebrew ROM'lar için. **Bu sürümde kabul edilmedi veya etkinleştirilmedi.**
 
-Kart pinleri M5Stack'in CardputerADV UserDemo ve M5Stack M5GFX/M5Unified kaynaklarındaki açık kart tanımlarına karşılık gelir. Donanım revizyonu farklıysa `main/include/oguz_cardputer_adv.h` içinde yeni bir profil oluşturulmadan firmware yüklenmemelidir.
+Kart pinleri M5Stack'in CardputerADV UserDemo ve M5Stack M5GFX/M5Unified kaynaklarındaki açık kart tanımlarına karşılık gelir. Donanım revizyonu farklıysa `main/include/oguz_cardputer_adv.h` içinde yeni bir profil ve ayrı kabul kaydı olmadan bu firmware yüklenmemelidir.
 
 ## İşlev katmanları
 
-| Katman | İlk kaynak durumu | Güvenlik / sınır |
+| Katman | 0.1.0 durumu | Güvenlik / sınır |
 | --- | --- | --- |
-| Retro kabuk ve temalar | LVGL ana ekranı, NVS ayar sözleşmesi | Kişiselleştirme yalnız yerelde saklanır. |
-| Wi‑Fi / Bluetooth | ESP-IDF istasyonu ve NimBLE başlatma katmanı | Otomatik ağ bağlantısı, eşleştirme veya veri aktarımı yoktur. Kullanıcı açıkça başlatır. |
-| Müzik / ses | ES8311 + I²S PCM çıkış/giriş temeli | MP3/AAC/OGG çözücü ve SD medya kabulü ayrı bir aşamadır. |
-| Çevrimiçi radyo | Türkiye öncelikli, doğrulanmış-katalog sözleşmesi | Yayıncı URL'si, TLS ve son kontrol kaydı yoksa istasyon listelenmez. |
-| Haber | RSS/Atom sağlayıcı sözleşmesi | Kaynak izinleri ve güvenli metin ayrıştırma olmadan ağdan içerik çekilmez. |
-| Mikrofon | ES8311 I²S giriş temeli | Kayıt, açık kullanıcı eylemi olmadan başlamaz; konuşma tanıma/bulut yoktur. |
-| Emülasyon | CHIP-8 çekirdek sınırı | Ticari BIOS/ROM dağıtılmaz. Yalnız homebrew veya kullanıcının yasal olarak sağladığı ROM. |
+| Retro kabuk ve temalar | LVGL ana ekranı, NVS tema tercihi, ekran/klavye kabulü | Kişiselleştirme yalnız yerelde saklanır. |
+| Web Serial / USB kurtarma | Fiziksel kabul + imzalı yayın sözleşmesi | Kullanıcı portu seçer ve son yazma onayını verir; yazma sonrası firmware cihazdan okunup hash’lenir. |
+| Wi‑Fi / Bluetooth | Etkin değil | Otomatik ağ bağlantısı, eşleştirme veya veri aktarımı yoktur. |
+| Müzik / ses | Etkin değil | ES8311, codec ve SD medya kabulü ayrı aşamadır. |
+| Çevrimiçi radyo / haber | Etkin değil | Yayıncı URL'si, TLS, codec ve cihaz kabulü olmadan ağ isteği yapılmaz. |
+| Mikrofon / kayıt | Etkin değil | Açık kullanıcı eylemi olmadan kayıt yoktur; konuşma tanıma/bulut yoktur. |
+| Emülasyon | Etkin değil | Ticari BIOS/ROM dağıtılmaz. Yalnız yasal homebrew veya kullanıcı içeriği. |
 
-Bu ayrım, bir menü kartını çalışan ses, radyo, mikrofon veya emülatör gibi göstermemek içindir.
+Bu ayrım, bir menü kartını çalışan ses, radyo, mikrofon veya emülatör gibi göstermemek içindir. İlk TRT katalog girdileri yalnız yayıncı provenance'i taşır; akış URL'si/codec ve cihaz uyumluluğu `null`/`unverified` olduğundan oynatılmaz. “Tüm Türk radyoları” sabit veya kalıcı bir liste iddiası değildir.
 
 ## Derleme
 
-Gerekenler: ESP-IDF **5.4.2**, Python 3 ve ESP32-S3 araç zinciri. LVGL 9.2.2, `cardputer/components/lvgl` içindeki sabit Git alt modülüdür; derlemeden önce onun da alınması gerekir.
+Gerekenler: ESP-IDF **5.4.2**, Python 3 ve ESP32-S3 araç zinciri. LVGL 9.2.2, `cardputer/components/lvgl` içindeki sabit Git alt modülüdür.
 
 ```sh
 git submodule update --init --recursive cardputer/components/lvgl
@@ -50,27 +52,32 @@ cd cardputer
 . "$IDF_PATH/export.sh"
 idf.py set-target esp32s3
 idf.py build
-# Çıktı idf.py tarafından build/oguzdows-cep-cardputer-adv.bin olarak oluşur.
 idf.py merge-bin -f raw -o oguzdows-cep-cardputer-adv.bin
 ```
 
-İlk flash işlemi yalnız bir doğrulanmış yerel firmware manifestiyle OğuzDows masaüstündeki **Cep Cihazı Yükleyici** üzerinden yapılmalıdır. Geliştirici için eşdeğer komut:
+Yerel derleme kendi başına yayın değildir. 0.1.0 için yayın iş akışı aynı kaynaktan iki temiz ESP-IDF derlemesi üretir, baytları karşılaştırır, ham manifesti imzalar ve GitHub Release’a yalnız eşleşen `0x0` kesimini ekler.
 
-```sh
-esptool.py --chip esp32s3 --port /dev/serial/by-id/CIHAZ --baud 460800 \
-  write_flash -z 0x0 build/oguzdows-cep-cardputer-adv.bin
-```
+## Kurulum ve kurtarma
 
-Kablo yalnız şarj kablosu olmamalı; Cardputer ADV USB seri arayüzü görünmelidir. Flash öncesi kullanıcı cihazı bootloader moduna alma yönergesini üreticinin güncel belgesinden doğrulamalıdır. Yanlış seri porta yazmak, bağlantılı farklı bir ESP32'nin firmware'ini silebilir.
+En kolay yol, OğuzDows sitesinin **Cep / Cardputer** sayfasındaki Web Serial akışıdır:
 
-## Yükleme ve yayın modeli
+1. Chrome veya Edge masaüstünde **Yayını doğrula** seçeneğine basın.
+2. Site, imzalı manifesti ve firmware SHA-256 özetini doğrular.
+3. **Cardputer portunu seç** ile doğru USB seri cihazını kendiniz seçin.
+4. Açık onayı işaretleyin ve yazmayı başlatın. Yazma sonrasında kesim cihazdan geri okunur ve tekrar hash’lenir.
 
-OğuzDows sitesindeki **Cep / Cardputer** sayfası, M5 tarzı tarayıcı kurulumuna hazırlık olarak bir Web Serial akışı içerir. Bu akış **yalnız** tüm yayın kapıları geçmiş bir Cardputer ADV sürümü için açılır: sayfaya sabitlenmiş Ed25519 açık anahtarı, ham manifestin bitişik imzasını; ardından her firmware kesiminin boyutunu/SHA-256 değerini doğrular. Kullanıcı ancak bundan sonra Chromium/Edge masaüstündeki seri port seçicisini açar. Site port taramaz/açmaz, telemetri göndermez ve kullanıcının son açık onayı olmadan yazmaz. Yazma öncesinde ESP32-S3 ve 8 MiB flash beklenir; yazma sonrasında kesimler cihazdan geri okunup SHA-256 ile tekrar doğrulanır.
+Site port taramaz/açmaz, telemetri göndermez veya kullanıcı onayı olmadan yazmaz. USB veri kablosu kullanın; yanlış ESP32 porta yazmak o cihazdaki firmware’i silebilir. Firefox ve Safari Web Serial sunmaz.
 
-Bu tarayıcı akışı, imzalı manifest ile bağımsız indirme/hash denetimi ve gerçek Cardputer ADV üzerinde USB seri, ekran, klavye, Web Serial ve kurtarma kabul makbuzları olan bir `docs/releases/cardputer-adv-release.json` olmadan etkinleşmez. Yayın makbuzu yoksa site herhangi bir firmware URL'si veya anahtar üretmez; görünür durum kontrolleri kapalıdır ve port/yazma işlemi başlatamaz. Şu anki durum budur: aday CI çıktısı **yayın değildir**.
+Web Serial kullanılamıyorsa masaüstü **OğuzDows Cep Cihazı Yükleyici** aynı imzalı manifesti yerelden doğrulayan alternatif yoldur. Paketlenmiş yükleyicinin 0.1.0 genel anahtarını içeren bir OğuzDows masaüstü güncellemesi gerekir; araç ağdan firmware indirmez, yönetici ayrıcalığı istemez ve yalnız güvenli seri aygıt yollarını kabul eder.
 
-Masaüstü **Cep Cihazı Yükleyici** desteklenen alternatif olarak korunur. Yerel `.json` manifestinin yanındaki Ed25519 imzasını, pakete gömülü root-owned yayın anahtarıyla doğrular; sonra yalnız doğrulanmış kesimleri seçilmiş seri porta `esptool.py --chip esp32s3 … --verify` ile yazar. Yerel yükleyici ağdan firmware indirmez, yönetici yetkisi istemez ve seri-port iznini değiştirmez. Web Serial desteklenmiyorsa veya tarayıcı seri izni uygun değilse bu yol tercih edilir.
+Başarısız yüklemede:
+
+1. Kabloyu ve yükleyici günlüğünü koruyun; doğru porttan emin değilseniz başka bir aygıta yazmayın.
+2. Cardputer ADV'yi üreticinin güncel bootloader yönergesiyle indirme moduna alın.
+3. Aynı yayın sürümünün imzalı manifestini ve SHA-256 değerlerini tekrar doğrulayın.
+4. Web Serial veya masaüstü yükleyiciyle doğrulanmış `0x0` kesimini yeniden yazın.
+5. Sorun sürerse kart revizyonu, yayın sürümü ve kişisel bilgi içermeyen günlükle GitHub hata kaydı açın.
 
 ## Lisans ve içerik
 
-OğuzDows Cep kaynakları proje lisansı altında kalır. Radyo yayınları, haber başlıkları, logo/kapak görselleri, ticari oyun ROM'ları ve BIOS dosyaları bu kaynak ağacına dahil değildir. Bir radyo istasyonunun listede olması, yayın sahibinin markasıyla ilişki veya kesintisiz erişim garantisi değildir.
+OğuzDows Cep kaynakları proje lisansı altında kalır. Radyo yayınları, haber başlıkları, logo/kapak görselleri, ticari oyun ROM'ları ve BIOS dosyaları bu kaynak ağacına dahil değildir. Bir radyo istasyonunun katalogda olması, yayın sahibinin markasıyla ilişki veya kesintisiz erişim garantisi değildir.
