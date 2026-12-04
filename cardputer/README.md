@@ -63,9 +63,11 @@ Kablo yalnız şarj kablosu olmamalı; Cardputer ADV USB seri arayüzü görünm
 
 ## Yükleme ve yayın modeli
 
-Web sitesi firmware'i doğrudan seri porta yazmaz. Ziyaretçi OğuzDows masaüstü aracını başlatır; araç yerel `.json` manifestinin yanındaki Ed25519 imzasını, pakete gömülü root-owned yayın anahtarıyla doğrular ve her flash kesiminin SHA-256 değerini denetler. Ardından yalnız doğrulanmış kesimlerin özel geçici kopyasını seçilmiş seri porta `esptool.py --chip esp32s3 … --verify` ile yazar. Bu yaklaşım Chromium Web Serial desteğine, tarayıcı izinlerine veya sayfanın arka planda port erişmesine dayanmaz.
+OğuzDows sitesindeki **Cep / Cardputer** sayfası, M5 tarzı tarayıcı kurulumuna hazırlık olarak bir Web Serial akışı içerir. Bu akış **yalnız** tüm yayın kapıları geçmiş bir Cardputer ADV sürümü için açılır: sayfaya sabitlenmiş Ed25519 açık anahtarı, ham manifestin bitişik imzasını; ardından her firmware kesiminin boyutunu/SHA-256 değerini doğrular. Kullanıcı ancak bundan sonra Chromium/Edge masaüstündeki seri port seçicisini açar. Site port taramaz/açmaz, telemetri göndermez ve kullanıcının son açık onayı olmadan yazmaz. Yazma öncesinde ESP32-S3 ve 8 MiB flash beklenir; yazma sonrasında kesimler cihazdan geri okunup SHA-256 ile tekrar doğrulanır.
 
-Henüz yayın anahtarı veya imzalı manifest paketlenmediği için güncel yükleyici kasıtlı olarak bütün adayları reddeder; bunu aşan geliştirme modu yoktur. Yerel yükleyici ağdan firmware indirmez ve yönetici yetkisi istemez. Seri-port izni yoksa kullanıcıdan sisteminin olağan `dialout`/udev düzenini gözden geçirmesi istenir; araç bu izni kendiliğinden değiştirmez.
+Bu tarayıcı akışı, imzalı manifest ile bağımsız indirme/hash denetimi ve gerçek Cardputer ADV üzerinde USB seri, ekran, klavye, Web Serial ve kurtarma kabul makbuzları olan bir `docs/releases/cardputer-adv-release.json` olmadan etkinleşmez. Yayın makbuzu yoksa site herhangi bir firmware URL'si veya anahtar üretmez; görünür durum kontrolleri kapalıdır ve port/yazma işlemi başlatamaz. Şu anki durum budur: aday CI çıktısı **yayın değildir**.
+
+Masaüstü **Cep Cihazı Yükleyici** desteklenen alternatif olarak korunur. Yerel `.json` manifestinin yanındaki Ed25519 imzasını, pakete gömülü root-owned yayın anahtarıyla doğrular; sonra yalnız doğrulanmış kesimleri seçilmiş seri porta `esptool.py --chip esp32s3 … --verify` ile yazar. Yerel yükleyici ağdan firmware indirmez, yönetici yetkisi istemez ve seri-port iznini değiştirmez. Web Serial desteklenmiyorsa veya tarayıcı seri izni uygun değilse bu yol tercih edilir.
 
 ## Lisans ve içerik
 

@@ -46,11 +46,13 @@ Bir girişin `ready` olması için aşağıdakilerin tamamı gerekir:
 
 Katalog bir dizin iddiası değildir. Akış bozulursa, yayıncı izin vermezse veya cihaz çözemiyorsa giriş kaldırılır ya da görünmez yapılır. Uygulama kullanıcı favorilerini yerelde tutar; bunları katalogla veya üçüncü tarafla kendiliğinden paylaşmaz.
 
-## Firmware yayın ve masaüstü yükleyici sözleşmesi
+## Firmware yayın, Web Serial ve masaüstü yükleyici sözleşmesi
 
 Yayınlayıcı bir `firmware-manifest.json` ile firmware kesim adlarını, flash ofsetlerini, bayt boyutlarını, SHA-256 değerlerini, kaynak commit'ini, hedefi ve HTTPS kurtarma belgesini duyurur. Bu ham JSON baytlarının yanına `firmware-manifest.json.sig` olarak Ed25519 imzası konur. Masaüstü paketi yalnız root-owned `/usr/share/oguzdows/keys/cardputer-release-ed25519.pub` yayın anahtarını kullanır; kullanıcı seçtiği anahtarı veya “imzayı atla” seçeneğini veremez. Şema `cardputer/firmware-manifest.schema.json` yolundadır. Geliştirme/deneme manifesti “yayınlandı” sayılmaz.
 
-Henüz yayın anahtarı ve imzalı firmware paketi yoktur. Bu nedenle güncel yükleyici tasarımı gereği bütün adayları **reddeder**; üretim anahtarı bağımsız yayın denetiminden sonra yalnız bir OğuzDows masaüstü güncellemesiyle eklenir.
+OğuzDows sitesindeki **Cep / Cardputer** sayfası, uygun Chromium/Edge masaüstü tarayıcısında Web Serial ile yazma altyapısını taşır. Yalnız gerçek bir yayın için `docs/releases/cardputer-adv-release.json` makbuzu tümüyle doğrulanırsa açılır: sabitlenmiş Ed25519 JWK, ham manifestin imzası, yayın varlıklarının bağımsız hash denetimi ve Cardputer ADV üzerinde USB seri/ekran/klavye/Web Serial/kurtarma kabulü zorunludur. Tarayıcı manifesti ve firmware SHA-256 değerlerini doğrular; kullanıcı port seçicisini kendisi açar, son açık onayı verir, ESP32-S3/8 MiB kontrolü geçer ve yazma sonrası kesimler cihazdan geri okunarak tekrar hash'lenir. Sayfa port taramaz/açmaz, telemetri göndermez ve aday URL'si kabul etmez. `cardputer/web-release-receipt.schema.json`, site yayın makbuzunun dar sözleşmesidir.
+
+Henüz yayın anahtarı, imzalı firmware paketi veya fiziksel Cardputer ADV kabul makbuzu yoktur. Bu nedenle site Web Serial düğmelerini kapalı tutar ve masaüstü yükleyici tasarımı gereği bütün adayları **reddeder**. Tarayıcı akışının açılması, imzalı bir GitHub Release ve bağımsız yayın denetiminden sonra; masaüstü anahtarının paketlenmesi ise ayrı bir OğuzDows masaüstü güncellemesiyle olur.
 
 Masaüstündeki **OğuzDows Cep Cihazı Yükleyici**:
 

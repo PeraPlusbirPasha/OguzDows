@@ -2198,6 +2198,216 @@ tr:last-child th {
   }
 }
 
+.cardputer-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 0.88fr);
+  gap: 28px;
+  align-items: start;
+  padding-bottom: 70px;
+}
+.installer-panel {
+  min-width: 0;
+  padding: 30px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--white);
+}
+.installer-console {
+  background: #edf0e5;
+  border-color: #ced9cf;
+}
+.installer-panel-heading {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.installer-panel-heading .feature-icon {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  flex: 0 0 auto;
+  border-radius: 13px;
+  color: var(--teal);
+  background: #dce9e2;
+}
+.installer-panel-heading .feature-icon svg {
+  width: 23px;
+  height: 23px;
+}
+.installer-panel-heading .eyebrow {
+  margin: 0 0 3px;
+  font-size: 9px;
+}
+.installer-panel-heading h2 {
+  margin: 0;
+  font-size: clamp(23px, 3vw, 31px);
+  letter-spacing: -0.9px;
+}
+.installer-steps {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: installer-step;
+}
+.installer-steps li {
+  position: relative;
+  min-height: 42px;
+  padding-left: 54px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.75;
+  counter-increment: installer-step;
+}
+.installer-steps li::before {
+  position: absolute;
+  left: 0;
+  top: 1px;
+  width: 31px;
+  height: 31px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #dce9e2;
+  color: var(--teal);
+  font-size: 12px;
+  font-weight: 800;
+  content: counter(installer-step);
+}
+.installer-steps strong {
+  color: var(--ink);
+}
+.installer-panel .small {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.8;
+}
+.installer-status {
+  min-height: 3.8em;
+  margin: 0 0 18px;
+  padding: 15px;
+  border-left: 3px solid var(--teal);
+  border-radius: 0 10px 10px 0;
+  background: #e9f0ea;
+  color: #344d4d;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.installer-status[data-tone="error"] {
+  border-left-color: #a24f31;
+  background: #f6eee2;
+  color: #643b29;
+}
+.installer-status[data-tone="success"] {
+  border-left-color: var(--teal);
+}
+.installer-console progress {
+  width: 100%;
+  height: 12px;
+  margin: 0 0 18px;
+  accent-color: var(--teal);
+}
+.installer-console .actions {
+  align-items: stretch;
+  margin: 0 0 18px;
+}
+.installer-console .button {
+  flex: 1 1 180px;
+  justify-content: center;
+  font-size: 11px;
+}
+.button.danger {
+  width: 100%;
+  justify-content: center;
+  color: #fff;
+  background: #a24f31;
+  border-color: #a24f31;
+  margin-top: 18px;
+}
+.button.danger:hover {
+  background: #843d26;
+  border-color: #843d26;
+}
+.button:disabled,
+.installer-confirm input:disabled {
+  cursor: not-allowed;
+  opacity: 0.52;
+}
+.installer-confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.7;
+}
+.installer-confirm input {
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--teal);
+  flex: 0 0 auto;
+}
+.installer-log {
+  margin-top: 24px;
+  border-top: 1px solid #cad4c5;
+  padding-top: 13px;
+}
+.installer-log summary {
+  color: var(--teal);
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 700;
+}
+.installer-log pre {
+  max-height: 300px;
+  overflow: auto;
+  margin: 14px 0 0;
+  padding: 14px;
+  border-radius: 10px;
+  background: #18353b;
+  color: #eff6ef;
+  font: 11px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cardputer-release-link {
+  max-width: 770px;
+  padding: 28px;
+  border: 1px solid #ced9cf;
+  border-radius: var(--radius);
+  background: #edf0e5;
+}
+.cardputer-release-link h2 {
+  margin: 7px 0 10px;
+  font-size: 26px;
+  letter-spacing: -0.7px;
+}
+.cardputer-release-link p:not(.eyebrow) {
+  max-width: 650px;
+  color: var(--muted);
+  font-size: 13px;
+}
+@media (max-width: 760px) {
+  .cardputer-layout {
+    grid-template-columns: 1fr;
+    gap: 18px;
+    padding-bottom: 46px;
+  }
+  .installer-panel {
+    padding: 24px 20px;
+  }
+  .installer-panel-heading {
+    align-items: flex-start;
+  }
+  .installer-console .actions {
+    display: grid;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

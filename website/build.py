@@ -92,6 +92,10 @@ except KeyError as error:
 FULL_SITE = runpy.run_path(str(SOURCE / _renderer))
 FULL_RELEASE = (FULL_SITE['validate_receipt'](json.loads(FULL_RELEASE_PATH.read_text()), REPO, historical=FILES)
                 if FULL_RELEASE_PATH.is_file() else None)
+CARDPUTER_SITE = runpy.run_path(str(SOURCE / 'cardputer.py'))
+CARDPUTER_RELEASE_PATH = ROOT / 'docs/releases/cardputer-adv-release.json'
+CARDPUTER_RELEASE = (CARDPUTER_SITE['validate_release'](json.loads(CARDPUTER_RELEASE_PATH.read_text()), REPO)
+                     if CARDPUTER_RELEASE_PATH.is_file() else None)
 GUIDE = REPO + '/blob/' + CONFIG['source_branch'] + '/'
 APK = 'OguzDows-Mobile-2.0-Akinci-debug.apk'
 WEB = 'OguzDows-Web-2.0-Akinci.tar.gz'
@@ -106,6 +110,8 @@ PAGES = {
                      'OğuzDows 2.0 Raspberry Pi imajları: ARMv6 armhf ve ARM64, model/RAM seçimi ve ilk hesap. Deneysel port ve açık Zero siyah ekran sınırları.'),
     'telefon/': ('Türkçe telefon launcher’ı — OğuzDows Mobile 2.0 Akıncı',
                  'OğuzDows Mobile 2.0: native HOME, uygulamalar, widget, rehber ve yerel Rıfkı. Debug launcher APK, boş emülatör kurulumu ve açık ROM/SIM sınırları.'),
+    'cardputer/': ('OğuzDows Cep — Cardputer ADV için güvenli Web Serial hazırlığı',
+                   'M5Stack Cardputer ADV için OğuzDows Cep. İmzalı firmware yayını ve fiziksel cihaz kabulü olmadan seri porta yazma açılmaz.'),
     'oguzkopru/': ('OğuzKöprü — PC, telefon ve Raspberry Pi arasında yerel bağlantı',
                    'OğuzKöprü/1 ile seçili dosyaları ve izinli salt ekranı yerel ağda paylaş. TLS, iki ekranda kod doğrulama ve dosya bazında alıcı onayı.'),
     'sss/': ('OğuzDows hakkında sık sorulan sorular — Ücretsiz indirme ve kurulum',
@@ -269,6 +275,10 @@ def phone():
 <div class="wrap content-layout"><article class="prose"><h2>Gerçekte neler yapar?</h2><p>Gerçek HOME rolüyle açılan native ana ekran, profil farkındalıklı uygulama envanteri, arama/başlatma, iki kalıcı kısayol sayfası ve AppWidgetHost. Altı masaüstü kimliğinin dokunmatik düzenleri, duvar kâğıdına uyumlu Aero görünümü, kendi kaydırma panelleri, medya sesi ve uygulama parlaklığı vardır.</p><p>Ayarlar gerçek sistem sayfalarına bağlanır. Sistem rehberine izinle erişim ve kişi ekleme, Java Telefon/SMS/Mağaza modülleri korunur. HOME, Telefon, SMS ve yardımcı rolleri birbirinden ayrıdır; biri diğerine yetki vermez. Ücretli çağrı/SMS ve kişi/kurulum işlemleri son yerel kullanıcı onayına bağlıdır.</p><h2>İlk deneme: boş emülatör</h2><p>MinAPI29; gerçek kabul API35 / Google APIs / x86_64 / Pixel6 QEMU, 4 GiB RAM / 256 MiB heap ortamındadır. 4–6 GB telefon hedefi fiziksel RAM/FPS/pil ölçümü değildir.</p><ol><li>Günlük verisi ve SIM’i olmayan, tek kullanımlık bir emülatör hazırla.</li><li>APK’yı ve SHA-256 dosyasını indir, özeti kontrol et.</li><li>Aşağıdaki komutla kur; HOME rolünü sistem seçicisinden ayrıca seç.</li><li>Rehber, arama/SMS ve ekran paylaşımı izinlerini yalnız denemek istediğin iş için ver.</li></ol><pre><code>adb install -t {APK}</code></pre><p>Root/flash veya bootloader açma gerekmez. Debug anahtarı koşular arasında değişebilir; güncelleyemediğinde eski veriyi silerek zorlamadan önce yedek ve imza kontrolü yap. Test APK’sı ile fixture paketi günlük uygulama değildir.</p><h2>Telefon ve bağlantı sınırı</h2><p>Gerçek emülatör Telecom/SMS provider, sanal çağrı ve SMS, sistem yükleyicisi ve F-Droid doğrulama akışları sınandı. Bu fiziksel SIM, operatör, acil arama, MMS/RCS veya bütün OEM/izin/rol matrisinin kabulü değildir. GMS/Play/Integrity/bankacılık/DRM veya tüm APK uyumluluğu garanti edilmez.</p><p>OğuzKöprü ekran paylaşımı her başlangıçta taze MediaProjection sistem seçimi ve foreground bildirim gerektirir. İptal, kilit ve erişim kaybında durur. Salt görüntü aktarır; uzaktan çağrı/SMS/yükleyici veya giriş yetkisi yoktur.</p><h2>Rıfkı: yerel ve açık sözlü</h2><p>Kedi hareket, dokunma ve bağlama tepki verir; bu sürümde üretken bulut model, mikrofon, ASR/TTS veya wake-word etkin değildir. Web tasarım yüzeyi, gerçek native launcher ya da etkin model sunucusu yerine gösterilmez.</p>{callout('Kabul ve açık kararlılık kaydı.', '24 native + 20 JVM vaka geçti. Kabulde ürün ANR/çökmesi yoktu; 2205 ms HWUI beklemesi ve aynı kaynaklı ayrı koşuda launcher otomasyon hatası kaydı vardır. Kalıcı ANR çözümü veya fiziksel kararlılık iddia edilmez.')}<p>{doc('mobile/INSTALL.md', 'Ayrıntılı emülatör kurulumu ↗')} · {doc('mobile/VERIFICATION.md', 'Kabul ve başarısızlık geçmişi ↗')}</p></article><aside class="side-card native-card"><img src="{route('assets/oguzdows-mobile-v2.jpg')}" width="234" height="519" alt="Kabul edilmiş 2.0 native HOME ekranı, gerçek API35 emülatörü"><p class="small">Gerçek native emülatör thumbnail’i. Fiziksel telefon veya web tasarım maketi değil.</p>{download(APK, 'Debug launcher indir ' + icon('arrow'))}{download(APK + '.sha256', 'SHA-256 dosyası', 'text-link')}</aside></div>'''
 
 
+def cardputer():
+    return CARDPUTER_SITE['page'](route, link, icon, callout, CARDPUTER_RELEASE, REPO)
+
+
 def bridge():
     return page_intro('OĞUZKÖPRÜ / 1 · ONAYLI YEREL BAĞLANTI', 'Aynı ağ.<br><em>Aynı masa.</em>', 'PC, Raspberry Pi ve telefon arasında seçilmiş dosyalar ile izinli salt ekran. İnternet rölesi, gizli eşitleme ve uzaktan kontrol olmadan.') + f'''
 <div class="wrap content-layout"><article class="prose"><h2>İlk eşleştirme</h2><ol class="steps"><li><strong>Aynı güvenilir yerel ağa bağlan.</strong> PC/Pi menüsünden OğuzKöprü’yü; telefonda Dosyalar / OğuzKöprü’yü aç. Her iki tarafta 2.0 paketlerini kullan.</li><li><strong>Bir masa aç ve daveti aktar.</strong> Hesap oluşturma veya gizli ağ keşfi yoktur. Davet ve onay pencereleri 120 saniyedir.</li><li><strong>İki ekrandaki sekiz haneli kodu birebir karşılaştır.</strong> Uyuşmuyorsa onaylama. Eşleşmeyi yerel olarak sen onaylarsın.</li><li><strong>Dosyayı seç veya sürükle.</strong> Alıcı her dosyayı ayrıca kabul eder. Seçili özel kopya ve SHA-256 doğrulaması kullanılır; dosya kendiliğinden açılmaz/çalıştırılmaz.</li></ol><h2>Ölçülü sınırlar</h2><dl class="limits-grid"><div><dt>Dosya başına</dt><dd>128 MiB</dd></div><div><dt>Kuyruk</dt><dd>256 MiB / 8 öğe</dd></div><div><dt>Eş sayısı</dt><dd>2</dd></div><div><dt>Oturum</dt><dd>15 dakika</dd></div></dl><p>Ürün sürümü 2.0; köprü protokolü hâlâ 1’dir. Özel IPv4, sertifika-pinned TLS≥1.2 ve yerel onay kullanılır. İnternet portu açma/yönlendirme veya bulut hesabı gerekmez; güvenmediğin bir ağda masayı açma.</p><h2>Ekran paylaşımı: yalnız görüntü</h2><p>Telefon kaynağında her başlangıçta gerçek MediaProjection sistem seçimi ve son sistem onayı gerekir; foreground bildirim görünür. İptal, kilit ve erişim kaybında paylaşım durur. PC/Pi kaynağında doğrulanabilen kilitsiz X11 gerekir; bilinmeyen kilit veya Wayland reddedilir.</p><p>Telefon en çok 2 fps, PC/Pi en çok 1 fps; en çok 1280 piksel / 512 KiB JPEG. Bu video konferans, akıcı oyun yayını veya performans garantisi değildir.</p>{callout('Köprü ne yapmaz?', 'Ses/mikrofon iletmez. Uzaktan fare-klavye, rehber/SMS/Telecom/yükleyici yetkisi vermez. Otomatik kurulum veya Huawei protokol uyumluluğu iddia etmez. Eski 1.2 imajına kendiliğinden eklenmez.')}<h2>Gerçek denetim, doğru kapsam</h2><p>Kabulde dört gerçek dosya iki yönde taşındı; bağımsız aynı hash makbuzları karşılaştırıldı. Native TLS, gerçek MediaProjection iptal/taze izin/foreground/JPEG/durdurma sınandı. ARM host/GTK ve kullanıcı-QEMU testleri fiziksel cihaz/GPU/SD performansı sayılmaz.</p><p>{download('BAGLANTI-REHBERI.md', 'Yayınla gelen aynı bağlantı rehberini indir ↗', '')} · {link(RELEASE_URL, 'Sürüm ve güvenlik sınırları ↗')}</p></article><aside class="side-card"><span class="platform-icon">{icon('shield')}</span><h2>Önce kod.<br>Sonra onay.</h2><p>Uzak bir eş, telefonunun veya bilgisayarının yetkilisi olmaz. Son karar her zaman yerel cihazdadır.</p>{link(route('indir/'), '2.0 paketlerini gör ' + icon('arrow'), 'button primary')}</aside></div>'''
@@ -295,14 +305,14 @@ def faq():
 
 
 def nav(current):
-    entries = [('indir/', 'İndir'), ('pc/', 'PC'), ('raspberry-pi/', 'Raspberry Pi'), ('telefon/', 'Telefon'), ('oguzkopru/', 'OğuzKöprü'), ('sss/', 'SSS')]
+    entries = [('indir/', 'İndir'), ('pc/', 'PC'), ('raspberry-pi/', 'Raspberry Pi'), ('telefon/', 'Telefon'), ('cardputer/', 'Cep'), ('oguzkopru/', 'OğuzKöprü'), ('sss/', 'SSS')]
     links = ''.join(f'<a href="{route(path)}"' + (' aria-current="page"' if current == path else '') + f'>{title}</a>' for path, title in entries)
     return f'''<header class="site-header"><div class="wrap header-inner"><a href="{route()}" class="brand" aria-label="OğuzDows ana sayfa"><img src="{route('web/logo.svg')}" width="36" height="36" alt=""><span>OğuzDows<small>2.0 · AKINCI</small></span></a><nav aria-label="Ana menü" class="desktop-nav">{links}</nav><details class="mobile-menu"><summary>Menü <span aria-hidden="true">+</span></summary><nav aria-label="Mobil menü">{links}</nav></details>{link(REPO, 'GitHub ↗', 'github-link')}</div></header>'''
 
 
 def footer():
     share = 'OğuzDows 2.0 Akıncı: Türkçe PC/Pi masaüstü + native debug launcher. Onaylı yerel OğuzKöprü. Ücretsiz indirmeler ve açık test sınırları: ' + BASE
-    return f'''<footer class="site-footer"><div class="wrap footer-grid"><div><a class="brand" href="{route()}"><img src="{route('web/logo.svg')}" width="32" height="32" alt=""><span>OğuzDows<small>KÖKLERİNDEN GÜÇ ALIR.</small></span></a><p>Biraz Anadolu. Biraz merak.<br>Bolca emek.</p></div><nav aria-label="Kaynaklar"><strong>Keşfet</strong>{link(route('indir/'), 'İndirmeler')}{link(RELEASE_URL, 'PC / APK · 2.0 notları ↗')}{link(ARM_RELEASE_URL, 'Pi · ARM düzeltmesi 2 ↗') if ARM_RELEASE else ''}{link(REPO, 'Kaynak kodu ↗')}{link(REPO + '/issues', 'Hata / öneri ↗')}</nav><nav aria-label="Rehberler"><strong>Birlikte çalışır</strong>{link(route('pc/'), 'PC kurulumu')}{link(route('raspberry-pi/'), 'Raspberry Pi')}{link(route('telefon/'), 'Native launcher')}{link(route('oguzkopru/'), 'OğuzKöprü')}</nav><div><strong>Görünür kıl.</strong><p>İlgili bir toplulukta, kendi sesinle paylaş. Otomatik gönderi veya takip yok.</p><button class="copy-button" type="button" data-copy="{escape(share, quote=True)}" data-label="Tanıtım metni">Tanıtım metnini kopyala</button><span class="copy-status" role="status" aria-live="polite"></span></div></div><div class="wrap footer-bottom"><p>Debian / Raspberry Pi kaynakları ve üçüncü taraf lisansları korunur. Telefon APK’sı ROM değildir. Pi portları deneyseldir.</p><p>Statik, hafif, reklamsız. {link(route('sss/'), 'Sınırlar ve gizlilik')}</p></div></footer>'''
+    return f'''<footer class="site-footer"><div class="wrap footer-grid"><div><a class="brand" href="{route()}"><img src="{route('web/logo.svg')}" width="32" height="32" alt=""><span>OğuzDows<small>KÖKLERİNDEN GÜÇ ALIR.</small></span></a><p>Biraz Anadolu. Biraz merak.<br>Bolca emek.</p></div><nav aria-label="Kaynaklar"><strong>Keşfet</strong>{link(route('indir/'), 'İndirmeler')}{link(RELEASE_URL, 'PC / APK · 2.0 notları ↗')}{link(ARM_RELEASE_URL, 'Pi · ARM düzeltmesi 2 ↗') if ARM_RELEASE else ''}{link(REPO, 'Kaynak kodu ↗')}{link(REPO + '/issues', 'Hata / öneri ↗')}</nav><nav aria-label="Rehberler"><strong>Birlikte çalışır</strong>{link(route('pc/'), 'PC kurulumu')}{link(route('raspberry-pi/'), 'Raspberry Pi')}{link(route('telefon/'), 'Native launcher')}{link(route('cardputer/'), 'Cep / Cardputer')}{link(route('oguzkopru/'), 'OğuzKöprü')}</nav><div><strong>Görünür kıl.</strong><p>İlgili bir toplulukta, kendi sesinle paylaş. Otomatik gönderi veya takip yok.</p><button class="copy-button" type="button" data-copy="{escape(share, quote=True)}" data-label="Tanıtım metni">Tanıtım metnini kopyala</button><span class="copy-status" role="status" aria-live="polite"></span></div></div><div class="wrap footer-bottom"><p>Debian / Raspberry Pi kaynakları ve üçüncü taraf lisansları korunur. Telefon APK’sı ROM değildir. Pi portları deneyseldir.</p><p>Statik, hafif, reklamsız. {link(route('sss/'), 'Sınırlar ve gizlilik')}</p></div></footer>'''
 
 
 def structured_data(path, title, description):
@@ -315,7 +325,7 @@ def structured_data(path, title, description):
          'inLanguage': 'tr-TR', 'isPartOf': {'@id': BASE + '#website'}},
     ]
     if path:
-        label = dict([('indir/', 'İndir'), ('pc/', 'PC'), ('raspberry-pi/', 'Raspberry Pi'), ('telefon/', 'Telefon'), ('oguzkopru/', 'OğuzKöprü'), ('sss/', 'SSS')])[path]
+        label = dict([('indir/', 'İndir'), ('pc/', 'PC'), ('raspberry-pi/', 'Raspberry Pi'), ('telefon/', 'Telefon'), ('cardputer/', 'Cep / Cardputer'), ('oguzkopru/', 'OğuzKöprü'), ('sss/', 'SSS')])[path]
         nodes.append({'@type': 'BreadcrumbList', 'itemListElement': [
             {'@type': 'ListItem', 'position': 1, 'name': 'OğuzDows', 'item': BASE},
             {'@type': 'ListItem', 'position': 2, 'name': label, 'item': url(path)}]})
@@ -344,18 +354,22 @@ def document(path, title, description, body, *, not_found=False):
     canonical = url(path)
     ld = '' if not_found else structured_data(path, title, description)
     ld_hash = base64.b64encode(hashlib.sha256(ld.encode()).digest()).decode()
-    csp = f"default-src 'none'; img-src 'self' data:; style-src 'self'; script-src 'self' 'sha256-{ld_hash}'; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    installer_config = CARDPUTER_SITE['config_element'](CARDPUTER_RELEASE) if path == 'cardputer/' else ''
+    installer_script = f'<script type="module" src="{route("web/cardputer-installer.js")}"></script>' if path == 'cardputer/' else ''
+    connect_src = ("'self' https://github.com https://objects.githubusercontent.com https://release-assets.githubusercontent.com"
+                   if path == 'cardputer/' and CARDPUTER_RELEASE else "'none'")
+    csp = f"default-src 'none'; img-src 'self' data:; style-src 'self'; script-src 'self' 'sha256-{ld_hash}'; font-src 'self'; connect-src {connect_src}; object-src 'none'; base-uri 'none'; form-action 'none'"
     verification = CONFIG.get('google_site_verification', '')
     verification_tag = f'<meta name="google-site-verification" content="{escape(verification, quote=True)}">' if verification else ''
     canonical_tag = '' if not_found else f'<link rel="canonical" href="{canonical}">'
     return f'''<!doctype html>
-<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="{escape(csp, quote=True)}"><title>{escape(title)}</title><meta name="description" content="{escape(description, quote=True)}"><meta name="robots" content="{'noindex,follow' if not_found else 'index,follow,max-image-preview:large'}">{canonical_tag}{verification_tag}<meta name="theme-color" content="#f7f5f0"><meta name="color-scheme" content="light"><meta property="og:type" content="website"><meta property="og:site_name" content="OğuzDows"><meta property="og:locale" content="tr_TR"><meta property="og:title" content="{escape(title, quote=True)}"><meta property="og:description" content="{escape(description, quote=True)}"><meta property="og:url" content="{canonical}"><meta property="og:image" content="{url('web/oguzdows-akinci.jpg')}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="OğuzDows 2.0 Akıncı — PC, Raspberry Pi ve native launcher"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{escape(title, quote=True)}"><meta name="twitter:description" content="{escape(description, quote=True)}"><meta name="twitter:image" content="{url('web/oguzdows-akinci.jpg')}"><link rel="icon" type="image/svg+xml" href="{route('web/logo.svg')}"><link rel="stylesheet" href="{route('web/site.css')}"><script src="{route('web/site.js')}" defer></script>{'<script type="application/ld+json">' + ld + '</script>' if ld else ''}</head><body><a class="skip-link" href="#icerik">İçeriğe geç</a>{nav(path)}<main id="icerik">{body}</main>{footer()}</body></html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="{escape(csp, quote=True)}"><title>{escape(title)}</title><meta name="description" content="{escape(description, quote=True)}"><meta name="robots" content="{'noindex,follow' if not_found else 'index,follow,max-image-preview:large'}">{canonical_tag}{verification_tag}<meta name="theme-color" content="#f7f5f0"><meta name="color-scheme" content="light"><meta property="og:type" content="website"><meta property="og:site_name" content="OğuzDows"><meta property="og:locale" content="tr_TR"><meta property="og:title" content="{escape(title, quote=True)}"><meta property="og:description" content="{escape(description, quote=True)}"><meta property="og:url" content="{canonical}"><meta property="og:image" content="{url('web/oguzdows-akinci.jpg')}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="OğuzDows 2.0 Akıncı — PC, Raspberry Pi ve native launcher"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{escape(title, quote=True)}"><meta name="twitter:description" content="{escape(description, quote=True)}"><meta name="twitter:image" content="{url('web/oguzdows-akinci.jpg')}"><link rel="icon" type="image/svg+xml" href="{route('web/logo.svg')}"><link rel="stylesheet" href="{route('web/site.css')}"><script src="{route('web/site.js')}" defer></script>{installer_script}{installer_config}{'<script type="application/ld+json">' + ld + '</script>' if ld else ''}</head><body><a class="skip-link" href="#icerik">İçeriğe geç</a>{nav(path)}<main id="icerik">{body}</main>{footer()}</body></html>
 '''
 
 
 def outputs():
     if FULL_RELEASE is not None:
-        return FULL_SITE['outputs'](ROOT, SOURCE, {**CONFIG, 'base_url': BASE}, FULL_RELEASE, globals())
+        return FULL_SITE['outputs'](ROOT, SOURCE, {**CONFIG, 'base_url': BASE, 'cardputer_release': CARDPUTER_RELEASE}, FULL_RELEASE, globals())
     parsed = urlsplit(BASE)
     if (parsed.scheme != 'https' or not parsed.hostname or not BASE.endswith('/')
             or parsed.query or parsed.fragment or parsed.username or parsed.password
@@ -366,7 +380,7 @@ def outputs():
     verification = CONFIG.get('google_site_verification', '')
     if verification and not re.fullmatch(r'[A-Za-z0-9_-]{10,256}', verification):
         raise ValueError('Only an actual Search Console HTML-tag verification value is accepted.')
-    bodies = {'': home, 'indir/': downloads, 'pc/': pc, 'raspberry-pi/': pi, 'telefon/': phone, 'oguzkopru/': bridge, 'sss/': faq}
+    bodies = {'': home, 'indir/': downloads, 'pc/': pc, 'raspberry-pi/': pi, 'telefon/': phone, 'cardputer/': cardputer, 'oguzkopru/': bridge, 'sss/': faq}
     result = {}
     for path, (title, description) in PAGES.items():
         result[path + 'index.html'] = document(path, title, description, bodies[path]()).encode()
@@ -380,7 +394,7 @@ def outputs():
     result['sitemap.xml'] = ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
                              ''.join('  <url><loc>' + xml_escape(url(path)) + '</loc></url>\n' for path in PAGES) + '</urlset>\n').encode()
     result['.nojekyll'] = b''
-    for name in ('site.css', 'site.js', 'logo.svg', 'oguzdows-akinci.jpg'):
+    for name in ('site.css', 'site.js', 'logo.svg', 'oguzdows-akinci.jpg', *CARDPUTER_SITE['ASSETS']):
         result['web/' + name] = (SOURCE / 'assets' / name).read_bytes()
     return result
 
