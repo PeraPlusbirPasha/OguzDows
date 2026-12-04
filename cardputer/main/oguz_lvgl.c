@@ -128,9 +128,9 @@ esp_err_t oguz_lvgl_init(void) {
     spi_bus_config_t bus_config = {
         .sclk_io_num = OGUZ_LCD_PIN_SCLK,
         .mosi_io_num = OGUZ_LCD_PIN_MOSI,
-        .miso_io_num = GPIO_NUM_NC,
-        .quadwp_io_num = GPIO_NUM_NC,
-        .quadhd_io_num = GPIO_NUM_NC,
+        .miso_io_num = -1,
+        .quadwp_io_num = -1,
+        .quadhd_io_num = -1,
         .max_transfer_sz = OGUZ_DRAW_PIXELS * sizeof(uint16_t),
     };
     if ((result = spi_bus_initialize(OGUZ_LCD_SPI_HOST, &bus_config, SPI_DMA_CH_AUTO)) != ESP_OK) return result;
