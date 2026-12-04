@@ -31,7 +31,8 @@ cd "$PROJECT"
 rm -rf build
 idf.py set-target esp32s3
 idf.py build
-idf.py merge-bin -f raw -o build/oguzdows-cep-cardputer-adv.bin
+# idf.py runs merge-bin from build/, so this output is relative to build/.
+idf.py merge-bin -f raw -o oguzdows-cep-cardputer-adv.bin
 
 OUT=build/release-candidate
 mkdir -p "$OUT"

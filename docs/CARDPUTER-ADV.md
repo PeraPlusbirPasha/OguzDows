@@ -79,7 +79,8 @@ cd cardputer
 . "$IDF_PATH/export.sh"
 idf.py set-target esp32s3
 idf.py build
-idf.py merge-bin -f raw -o build/oguzdows-cep-cardputer-adv.bin
+# Çıktı idf.py tarafından build/oguzdows-cep-cardputer-adv.bin olarak oluşur.
+idf.py merge-bin -f raw -o oguzdows-cep-cardputer-adv.bin
 ```
 
 Bu komut bir yayın üretmez. Bir kesimin yayın manifestine konması için tekrar üretilebilir derleme, SHA-256 kaydı ve fiziksel kabul gerekir.

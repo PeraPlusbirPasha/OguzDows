@@ -48,7 +48,8 @@ cd cardputer
 . "$IDF_PATH/export.sh"
 idf.py set-target esp32s3
 idf.py build
-idf.py merge-bin -f raw -o build/oguzdows-cep-cardputer-adv.bin
+# Çıktı idf.py tarafından build/oguzdows-cep-cardputer-adv.bin olarak oluşur.
+idf.py merge-bin -f raw -o oguzdows-cep-cardputer-adv.bin
 ```
 
 İlk flash işlemi yalnız bir doğrulanmış yerel firmware manifestiyle OğuzDows masaüstündeki **Cep Cihazı Yükleyici** üzerinden yapılmalıdır. Geliştirici için eşdeğer komut:
