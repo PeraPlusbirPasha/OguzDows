@@ -1,0 +1,109 @@
+name: Cardputer ADV firmware
+
+on:
+  pull_request:
+    paths:
+      - 'cardputer/**'
+      - 'docs/CARDPUTER-ADV.md'
+      - 'docs/releases/cardputer-adv-*.json'
+      - 'system/usr/lib/oguzdows/cardputer_*'
+      - 'system/usr/share/oguzdows/keys/cardputer-release-ed25519.pub'
+      - 'system/usr/local/bin/oguzdows-cardputer-flasher'
+      - 'system/usr/share/applications/oguzdows-cardputer-flasher.desktop'
+      - 'packages/common.list'
+      - 'hooks/0270-maintenance.hook.chroot'
+      - 'tests/test_cardputer.py'
+      - '.github/workflows/cardputer.yml'
+      - '.github/workflows/cardputer-release.yml'
+      - '.github/workflows/cardputer-release-audit.yml'
+  push:
+    paths:
+      - 'cardputer/**'
+      - 'docs/CARDPUTER-ADV.md'
+      - 'docs/releases/cardputer-adv-*.json'
+      - 'system/usr/lib/oguzdows/cardputer_*'
+      - 'system/usr/share/oguzdows/keys/cardputer-release-ed25519.pub'
+      - 'system/usr/local/bin/oguzdows-cardputer-flasher'
+      - 'system/usr/share/applications/oguzdows-cardputer-flasher.desktop'
+      - 'packages/common.list'
+      - 'hooks/0270-maintenance.hook.chroot'
+      - 'tests/test_cardputer.py'
+      - '.github/workflows/cardputer.yml'
+      - '.github/workflows/cardputer-release.yml'
+      - '.github/workflows/cardputer-release-audit.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  contracts:
+    name: Source and installer contracts
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Check Cardputer manifest and installer contracts
+        run: |
+          PYTHONPATH=tests python3 -m unittest test_cardputer test_local_tools
+          python3 cardputer/tools/validate_catalog.py
+          python3 -m py_compile system/usr/lib/oguzdows/cardputer_manifest.py system/usr/lib/oguzdows/cardputer_flasher.py cardputer/tools/audit-public-release.py
+          test -s system/usr/share/oguzdows/keys/cardputer-release-ed25519.pub
+          git diff --check
+
+  candidate:
+    name: Reproducible candidate (manual only)
+    if: github.event_name == 'workflow_dispatch'
+    needs: contracts
+    runs-on: ubuntu-24.04
+    container: espressif/idf:v5.4.2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Build unsigned Cardputer ADV candidate
+        run: |
+          # The container runs as root while Actions checks out as the runner
+          # user; trust only this checked-out source and its pinned submodule.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git config --global --add safe.directory "$GITHUB_WORKSPACE/cardputer/components/lvgl"
+          . /opt/esp/idf/export.sh
+          log="$RUNNER_TEMP/cardputer-candidate-build.log"
+          if ! cardputer/tools/build-candidate.sh >"$log" 2>&1; then
+            cat "$log"
+            detail=$(awk '/Traceback/{show=1} show {print}' "$log" | tail -n 24)
+            if [ -z "$detail" ]; then
+              detail=$(grep -E 'error:|warning:|undefined reference|FAILED:|ninja:' "$log" | tail -n 24)
+            fi
+            # A tool can fail before it emits one of the conventional compiler
+            # markers above. Surface its final diagnostics in the annotation;
+            # raw GitHub log downloads are not always available to reviewers.
+            if [ -z "$detail" ]; then
+              detail=$(tail -n 24 "$log")
+            fi
+            detail=$(printf '%s' "$detail" | cut -c1-480 | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g')
+            echo "::error title=Cardputer candidate build failed::$detail"
+            exit 1
+          fi
+          cat "$log"
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          evidence = json.loads(Path('cardputer/build/release-candidate/build-evidence.json').read_text())
+          artifact = evidence['artifact']
+          print(
+              '::notice title=Unsigned Cardputer candidate evidence::'
+              f"candidate-only; revision={evidence['source_revision']}; "
+              f"ESP-IDF={evidence['esp_idf_version']}; artifact={artifact['name']}; "
+              f"bytes={artifact['size']}; sha256={artifact['sha256']}"
+          )
+          PY
+      - name: Store non-published candidate evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: oguzdows-cep-cardputer-adv-candidate
+          path: cardputer/build/release-candidate/
+          if-no-files-found: error
+          retention-days: 14

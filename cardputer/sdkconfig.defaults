@@ -1,0 +1,17 @@
+# M5Stack Cardputer ADV: ESP32-S3FN8, 8 MiB flash and no PSRAM.
+CONFIG_IDF_TARGET="esp32s3"
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+CONFIG_ESPTOOLPY_FLASHSIZE="8MB"
+CONFIG_FREERTOS_HZ=1000
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y
+CONFIG_LOG_DEFAULT_LEVEL_INFO=y
+# Do not compile LVGL demos/examples into the constrained production candidate.
+CONFIG_LV_BUILD_EXAMPLES=n
+CONFIG_ESP_WIFI_ENABLED=y
+# Bluetooth stays out of the bring-up image; it is enabled only after separate
+# coexistence, power and pairing acceptance on physical Cardputer ADV hardware.
+CONFIG_LWIP_MAX_SOCKETS=8
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y
+CONFIG_ESP_TLS_INSECURE=n

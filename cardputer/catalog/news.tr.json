@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "catalog_id": "oguzdows-tr-news",
+  "title": "OğuzDows Cep · Türkiye RSS/Atom kaynakları",
+  "updated_at": "2026-11-17T00:00:00Z",
+  "scope": "Türkiye öncelikli, açık RSS/Atom kaynağı bulunan yayınlar.",
+  "policy": {
+    "required_source_provenance": "Yayıncının resmi RSS/Atom bağlantısı",
+    "required_last_check": "ISO 8601 UTC tarih/saat",
+    "content_handling": "Yalnız başlık, tarih, kaynak adı ve yayıncının bağlantısı; tam metin veya görsel kopyalama yoktur.",
+    "remove_when": [
+      "yayıncı feed bağlantısını kaldırırsa",
+      "izin/erişim koşulları değişirse",
+      "feed güvenli ayrıştırma veya güncellik kontrolünü geçmezse"
+    ],
+    "report_url": "https://github.com/PeraPlusbirPasha/OguzDows/issues/new?labels=cardputer-news"
+  },
+  "feeds": [
+    {
+      "id": "trt-haber-son-dakika",
+      "display_name": "TRT Haber · Son Dakika",
+      "publisher": "TRT Haber",
+      "publisher_page_url": "https://www.trthaber.com/sitene_ekle.html",
+      "feed_url": "https://www.trthaber.com/sondakika_articles.rss",
+      "feed_format": "rss",
+      "status": "pending_device_tls_parser_acceptance",
+      "last_checked_at": "2026-11-17T00:00:00Z",
+      "notes": "TRT Haber'in resmi “Sitene Ekle” sayfası bu RSS bağlantısını yayımlar. Feed erişimi kaynak tarafında görüldü; Cardputer ADV TLS, boyut sınırı ve güvenli ayrıştırma kabulü tamamlanmadan uygulama otomatik ağ isteği yapmaz."
+    }
+  ]
+}

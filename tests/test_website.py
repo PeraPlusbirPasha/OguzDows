@@ -87,7 +87,7 @@ class WebsiteTests(unittest.TestCase):
                   ROOT / 'docs/evidence/arm-appearance.json', ROOT / 'docs/evidence/arm-xfconf-locale.json']
         before = {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in frozen}
         outputs = site.outputs()
-        self.assertEqual(len(outputs), 20 if site.FULL_RELEASE else 15)
+        self.assertEqual(len(outputs), 24 if site.FULL_RELEASE else 19)
         for name, content in outputs.items():
             self.assertNotIn('..', Path(name).parts)
             self.assertFalse(Path(name).is_absolute())
@@ -155,7 +155,7 @@ class WebsiteTests(unittest.TestCase):
         files = site.validated_files(site.RELEASE, refresh)
         with patch.object(site, 'FULL_RELEASE', None), patch.object(site, 'ARM_RELEASE', refresh), patch.object(site, 'FILES', files):
             outputs = site.outputs()
-        self.assertEqual(len(outputs), 15)
+        self.assertEqual(len(outputs), 19)
         downloads = outputs['indir/index.html'].decode()
         pi = outputs['raspberry-pi/index.html'].decode()
         for arch in ('armhf', 'arm64'):
@@ -205,7 +205,7 @@ class WebsiteTests(unittest.TestCase):
                 self.assertIn('id="icerik"', text)
                 self.assertNotIn('<div id="root"></div>', text)
                 self.assertGreater(len(re.sub(r'<[^>]+>', '', text)), 1500)
-        self.assertEqual(len(titles), 7)
+        self.assertEqual(len(titles), 8)
 
     def test_all_local_links_images_styles_and_explicit_anchors_resolve_under_pages_subpath(self):
         prefix = urlsplit(site.BASE).path
@@ -235,11 +235,11 @@ class WebsiteTests(unittest.TestCase):
                         if attr == 'src' or tag == 'link' and attrs.get('rel') in ('stylesheet', 'icon'):
                             self.assertFalse(parsed.netloc, 'Browser resources must use origin-relative URLs.')
 
-    def test_sitemap_lists_exactly_seven_canonical_urls_and_no_invented_lastmod(self):
+    def test_sitemap_lists_exactly_eight_canonical_urls_and_no_invented_lastmod(self):
         tree = ET.parse(ROOT / 'docs/sitemap.xml')
         locs = [e.text for e in tree.findall('.//{*}loc')]
         self.assertEqual(set(locs), {site.BASE + path for path in site.PAGES})
-        self.assertEqual(len(locs), 7)
+        self.assertEqual(len(locs), 8)
         self.assertFalse(tree.findall('.//{*}lastmod'))
         robots = (ROOT / 'docs/robots.txt').read_text()
         self.assertIn('Sitemap: ' + site.BASE + 'sitemap.xml', robots)

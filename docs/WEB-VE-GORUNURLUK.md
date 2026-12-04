@@ -67,7 +67,7 @@ Alan adı satın almadan URL-prefix yöntemi yeterlidir. DNS tabanlı alan mülk
 
 ## Bakımı nasıl yapılır?
 
-Site kaynağı `website/`; **2.1 için 20 sabit web çıktısı** (tarihsel geri dönüşte 15) `docs/` içine üretilir. İmaj/kurucu/mobil uygulama derlenmez. Başka sürümün `docs/releases/` kayıtları, görselleri veya gömülü bağlantı rehberi yeniden yazılmaz.
+Site kaynağı `website/`; **geçerli 2.2 görünümünde 24 sabit web çıktısı** (tarihsel geri dönüşte 19) `docs/` içine üretilir. Sekizinci sayfa Cardputer ADV durum/kurulum sayfasıdır; Cardputer yayın makbuzu yokken bile güvenli biçimde kapalı kalır. İmaj/kurucu/mobil uygulama derlenmez. Başka sürümün `docs/releases/` kayıtları, görselleri veya gömülü bağlantı rehberi yeniden yazılmaz.
 
 ```sh
 # Python 3 standart kitaplığı yeterli; npm veya framework build'i gerekmez.
@@ -82,7 +82,7 @@ python3 website/serve.py --host 0.0.0.0 --port 4174
 node --test website/tests/browser.test.mjs
 ```
 
-Güncel 2.1 görünüm metinleri `website/release21.py`, tarihsel geri dönüş `website/build.py`, stiller `website/assets/site.css` içindedir. Başlık/description/canonical ve beş güncel indirme/hash değeri yalnız gerçekten yayımlanmış ve bağımsız denetimi geçmiş `docs/releases/v2.1-release.json` makbuzuna bağlıdır. Makbuz yoksa ayrı, değişmez 2.0/ARM2 bağlantıları kullanılır; bozuk veya kısmi makbuz yeni URL’leri etkinleştirmez. Tarihsel checksum/manifest/kanıt kayıtları yeniden yazılmaz. URL veya sürüm değişirse yalnız metin değiştirip bırakma; sitemap, metadata, link ve tarayıcı testlerini de çalıştır.
+Güncel 2.2 görünüm metinleri `website/release22.py`, tarihsel geri dönüş `website/build.py`, stiller `website/assets/site.css` içindedir. Başlık/description/canonical ve güncel PC/Pi/Android indirme/hash değerleri yalnız gerçekten yayımlanmış ve bağımsız denetimi geçmiş `docs/releases/v2.2-release.json` makbuzuna bağlıdır. Cardputer Web Serial akışı bunun dışında, yalnız tümü doğrulanmış `docs/releases/cardputer-adv-release.json` makbuzuyla açılır; makbuz yoksa hiçbir firmware URL'si, açık anahtar veya seri-port yazma eylemi HTML'e konmaz. Bozuk/kısmi makbuzlar ya da aday CI çıktıları yeni URL’leri etkinleştirmez. Tarihsel checksum/manifest/kanıt kayıtları yeniden yazılmaz. URL veya sürüm değişirse yalnız metin değiştirip bırakma; sitemap, metadata, link ve tarayıcı testlerini de çalıştır.
 
 Marka kartını isteğe bağlı Pillow + sistem DejaVu fontuyla yeniden üretmek için `website/make-social.py` vardır. JPEG/font/kodlayıcı sürümü çıktıyı değiştirebilir; kart yayın APK/ISO bütünlük kanıtı değildir. Hero’daki Boğaz arka planı açıklanmış AI duvar kâğıdıdır. Ön plandaki PC GTK/Xvfb ve Android API35 uygulama ekranları gerçek test kayıtlarıdır, tam boy dosyaya bağlanır; cihaz çerçeveleri temsilidir. Kaynak/hash kayıtları `docs/evidence/nearby-{desktop,native}-ui.json` içindedir. Bu, fiziksel PC/telefon fotoğrafı veya kabulü değildir.
 

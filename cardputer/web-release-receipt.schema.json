@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peraplusbirpasha.github.io/OguzDows/cardputer/web-release-receipt.schema.json",
+  "title": "OğuzDows Cep Cardputer ADV browser installer release receipt",
+  "description": "A public receipt enables Web Serial only after a signed manifest, independently redownloaded assets and physical Cardputer ADV acceptance exist. Candidate evidence is not valid here.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "published", "draft", "prerelease", "tag", "version", "product", "board", "chip", "flash_size_bytes", "source_revision", "tag_target", "release_url", "publisher_key", "manifest", "signature", "artifacts", "recovery_url", "hardware_acceptance", "release_download_audit"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "published": {"const": true},
+    "draft": {"const": false},
+    "prerelease": {"const": false},
+    "tag": {"type": "string", "pattern": "^cardputer-v[0-9]+\\.[0-9]+\\.[0-9]+(?:-[a-z0-9.-]+)?$"},
+    "version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[a-z0-9.-]+)?$"},
+    "product": {"const": "oguzdows-cep"},
+    "board": {"const": "m5stack-cardputer-adv"},
+    "chip": {"const": "esp32s3"},
+    "flash_size_bytes": {"const": 8388608},
+    "source_revision": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "tag_target": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "release_url": {"type": "string", "pattern": "^https://github\\.com/"},
+    "publisher_key": {
+      "type": "object", "additionalProperties": false, "required": ["kty", "crv", "x"],
+      "properties": {"kty": {"const": "OKP"}, "crv": {"const": "Ed25519"}, "x": {"type": "string", "pattern": "^[A-Za-z0-9_-]{43}$"}}
+    },
+    "manifest": {"$ref": "#/$defs/release_asset"},
+    "signature": {"$ref": "#/$defs/signature_asset"},
+    "artifacts": {"type": "array", "minItems": 1, "maxItems": 8, "items": {"$ref": "#/$defs/firmware_artifact"}},
+    "recovery_url": {"type": "string", "pattern": "^https://"},
+    "hardware_acceptance": {
+      "type": "object", "additionalProperties": false,
+      "required": ["physical_cardputer_adv", "usb_serial", "display", "keyboard", "web_serial_flash", "recovery_documented"],
+      "properties": {
+        "physical_cardputer_adv": {"const": true}, "usb_serial": {"const": true}, "display": {"const": true}, "keyboard": {"const": true}, "web_serial_flash": {"const": true}, "recovery_documented": {"const": true}
+      }
+    },
+    "release_download_audit": {
+      "type": "object", "additionalProperties": false,
+      "required": ["conclusion", "source_revision", "run_id", "manifest_signature_verified", "all_assets_redownloaded_and_hashed", "browser_web_serial_reviewed", "release_modified"],
+      "properties": {
+        "conclusion": {"const": "success"}, "source_revision": {"type": "string", "pattern": "^[0-9a-f]{40}$"}, "run_id": {"type": "integer", "minimum": 1}, "manifest_signature_verified": {"const": true}, "all_assets_redownloaded_and_hashed": {"const": true}, "browser_web_serial_reviewed": {"const": true}, "release_modified": {"const": false}
+      }
+    }
+  },
+  "$defs": {
+    "release_asset": {
+      "type": "object", "additionalProperties": false, "required": ["name", "url", "size", "sha256"],
+      "properties": {
+        "name": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"}, "url": {"type": "string", "pattern": "^https://github\\.com/"}, "size": {"type": "integer", "minimum": 1, "maximum": 262144}, "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    "signature_asset": {
+      "type": "object", "additionalProperties": false, "required": ["name", "url", "size", "sha256"],
+      "properties": {
+        "name": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"}, "url": {"type": "string", "pattern": "^https://github\\.com/"}, "size": {"const": 64}, "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    "firmware_artifact": {
+      "type": "object", "additionalProperties": false, "required": ["name", "url", "offset", "size", "sha256"],
+      "properties": {
+        "name": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"}, "url": {"type": "string", "pattern": "^https://github\\.com/"}, "offset": {"type": "integer", "minimum": 0, "maximum": 8388607}, "size": {"type": "integer", "minimum": 1, "maximum": 8388608}, "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    }
+  }
+}

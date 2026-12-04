@@ -1,0 +1,3 @@
+#!/bin/sh
+# Dedicated normal-user serial flasher. It never invokes the raw disk writer.
+exec /usr/bin/python3 /usr/lib/oguzdows/cardputer_flasher.py "$@"

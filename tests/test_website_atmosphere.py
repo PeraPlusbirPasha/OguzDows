@@ -12,15 +12,15 @@ site = load('website_atmosphere_contract', 'website/build.py')
 
 
 class AtmosphereTests(unittest.TestCase):
-    def test_only_five_explicit_small_local_assets_are_added_to_full_site_outputs(self):
+    def test_atmosphere_assets_and_vendored_cardputer_installer_are_explicit_local_outputs(self):
         atmosphere = load('website_atmosphere_markup', 'website/atmosphere.py')
         names = {'atmosphere.js', 'istanbul-cat-body.webp', 'istanbul-cat-head.webp',
                  'copper-teapot.webp', 'tea-glass.webp'}
         self.assertEqual(set(atmosphere.ASSETS), names)
         result = site.FULL_SITE['outputs'](ROOT, site.SOURCE, site.CONFIG,
                                            site.FULL_RELEASE, vars(site))
-        self.assertEqual(len(result), 20)
-        for name in names:
+        self.assertEqual(len(result), 24)
+        for name in names | {'cardputer-installer.js', 'esptool-js-0.7.1.js', 'esptool-js-0.7.1-LICENSE.txt'}:
             self.assertEqual(result['web/' + name], (ROOT / 'website/assets' / name).read_bytes())
         self.assertFalse(any('source' in name or '/artwork/' in name for name in result))
         self.assertLess(len(result['web/atmosphere.js']), 5_000)

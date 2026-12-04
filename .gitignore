@@ -22,3 +22,6 @@ __pycache__/
 
 # Deneysel ARM portlama katmanları
 /build-arm-*/
+
+# ESP-IDF Cardputer ADV yapı ve yayın-adayı çıktıları
+/cardputer/build/

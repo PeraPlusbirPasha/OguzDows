@@ -87,7 +87,7 @@ jobs:
           cache-dependency-path: mobile/preview/package-lock.json
       - name: Mevcut kilitli tarayıcı araçları (APK / mobil UI derlenmez)
         run: npm ci --ignore-scripts --prefix mobile/preview
-      - name: Gerçek Chromium · 7 sayfa / 4 genişlik / axe / JavaScript kapalı
+      - name: Gerçek Chromium · 8 sayfa / 4 genişlik / axe / JavaScript kapalı
         run: |
           python3 website/serve.py --host 0.0.0.0 --port 4176 > /tmp/oguzdows-website-test.log 2>&1 &
           server=$!

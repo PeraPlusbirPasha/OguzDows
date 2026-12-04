@@ -13,10 +13,12 @@ chmod -R go-w /usr/lib/oguzdows
 chown root:root /usr/local/sbin/oguzdows-maintenance \
     /usr/local/sbin/oguzdows-package-helper /usr/local/sbin/oguzdows-image-helper \
     /usr/local/bin/oguzdows-update /usr/local/bin/oguzdows-store \
+    /usr/local/bin/oguzdows-cardputer-flasher \
     /usr/local/bin/oguzdows-memory-report /usr/local/bin/oguzdows-imece
 chmod 0755 /usr/local/sbin/oguzdows-maintenance \
     /usr/local/sbin/oguzdows-package-helper /usr/local/sbin/oguzdows-image-helper \
     /usr/local/bin/oguzdows-update /usr/local/bin/oguzdows-store \
+    /usr/local/bin/oguzdows-cardputer-flasher \
     /usr/local/bin/oguzdows-memory-report /usr/local/bin/oguzdows-imece
 chown root:root /usr/share/keyrings/oguzdows-pardus.asc \
     /etc/apt/preferences.d/oguzdows-pardus \

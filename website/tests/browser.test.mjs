@@ -31,6 +31,7 @@ const routes = [
   "pc/",
   "raspberry-pi/",
   "telefon/",
+  "cardputer/",
   "oguzkopru/",
   "sss/",
 ];
@@ -143,6 +144,35 @@ test(
             .click();
           assert.equal(page.url(), BASE + "indir/");
           assert.match(await page.locator("h1").innerText(), /Akıncı/);
+        },
+      );
+      await t.test(
+        "unpublished Cardputer page is visibly inert and makes no firmware request",
+        async () => {
+          await page.goto(BASE + "cardputer/", { waitUntil: "networkidle" });
+          const config = JSON.parse(
+            await page.locator("#cardputer-release-config").textContent(),
+          );
+          assert.deepEqual(config, { schema_version: 1, published: false });
+          assert.match(await page.locator("main").innerText(), /Firmware yayınlanmadı/);
+          for (const name of [
+            "1 · Yayını doğrula",
+            "2 · Cardputer portunu seç",
+            "3 · Doğrulanmış firmware’i yaz",
+          ]) {
+            assert.equal(
+              await page.getByRole("button", { name, exact: true }).isDisabled(),
+              true,
+            );
+          }
+          assert.equal(
+            await page.locator('a[href*="cardputer-v"]').count(),
+            0,
+          );
+          const csp = await page
+            .locator('meta[http-equiv="Content-Security-Policy"]')
+            .getAttribute("content");
+          assert.match(csp, /connect-src 'none'/);
         },
       );
       await t.test(
