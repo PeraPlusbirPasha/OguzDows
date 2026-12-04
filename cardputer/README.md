@@ -13,6 +13,8 @@ Bu kaynak ağacı henüz yayınlanmış firmware, GitHub Release varlığı veya
 
 `firmware-manifest.schema.json` bu yayın sözleşmesini, `catalog/radios.tr.json` ise yayıncı kaynaklı Türkiye radyo kataloğu sözleşmesini tanımlar. İlk TRT adayları yalnız resmi kanal sayfası provenance'i taşır; doğrudan akış URL'si, codec ve cihaz uyumluluğu henüz `null`/`unverified` olduğundan uygulamada oynatılmaz. Katalogda yalnız kaynak sahibi açıkça yayınlamış, HTTPS üzerinden doğrulanmış, codec sınırını geçmiş ve son kontrol tarihi bulunan akışlar `ready` durumuna geçebilir. “Tüm Türk radyoları” sabit/doğrulanabilir bir liste değildir; yayıncıların akış URL'leri ve lisansları değiştiği için uygulama hiçbir tahmini veya üçüncü tarafça kopyalanmış URL'yi çalışıyor diye sunmaz.
 
+Mevcut aday kaynakta klavye odaklı bir **yerel ana ekran**, Medya/Radyo/Haber/Ayar/Oyun sayfaları ve NVS'de Gece/Açık tema tercihi vardır. TCA8418 için yalnız dar gezinme tuşları kodlanmıştır. Bu kod, gerçek ADV üzerinde klavye, ekran ve geri dönüş kabulü geçmeden bir özellik/uyumluluk sözü değildir; SD, Wi‑Fi, ses, radyo, RSS, kayıt, emülasyon ve Bluetooth oturumu başlatmaz.
+
 ## İlk donanım profili
 
 - Kart: **M5Stack Cardputer ADV**, ESP32-S3FN8, 8 MiB flash, PSRAM yok.

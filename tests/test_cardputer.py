@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import shutil
 import stat
 import subprocess
 import tempfile
@@ -36,7 +37,50 @@ class CardputerSourceTests(unittest.TestCase):
             self.assertIn(item, pins)
         main = (root / 'main/app_main.c').read_text()
         self.assertIn('No radio, feed, media, recording, emulator or Bluetooth session starts at boot.', main)
-        self.assertIn('donanım kabulü bekleniyor', main)
+        self.assertIn('DONANIM KABULÜ BEKLİYOR', main)
+
+    def test_shell_navigation_is_host_testable_and_keeps_unsafe_features_closed(self):
+        compiler = shutil.which('cc')
+        if not compiler:
+            self.skipTest('C compiler is not available for the hardware-independent shell contract.')
+        program = r'''
+#include <string.h>
+#include "oguz_shell.h"
+int main(void) {
+    oguz_shell_state_t state;
+    oguz_shell_init(&state, OGUZ_THEME_PARCHMENT);
+    if (state.page != OGUZ_SHELL_HOME || state.theme != OGUZ_THEME_PARCHMENT) return 1;
+    oguz_shell_handle_key(&state, OGUZ_SHELL_KEY_RIGHT);
+    if (strcmp(oguz_shell_home_item(state.home_selection), "RADYO") != 0) return 2;
+    oguz_shell_handle_key(&state, OGUZ_SHELL_KEY_ENTER);
+    if (state.page != OGUZ_SHELL_RADIO || !strstr(oguz_shell_page_detail(&state), "kaynak sahibi")) return 3;
+    oguz_shell_handle_key(&state, OGUZ_SHELL_KEY_BACK);
+    state.home_selection = 3;
+    oguz_shell_handle_key(&state, OGUZ_SHELL_KEY_ENTER);
+    if (state.page != OGUZ_SHELL_SETTINGS) return 4;
+    oguz_shell_handle_key(&state, OGUZ_SHELL_KEY_LEFT);
+    if (state.theme != OGUZ_THEME_NIGHT) return 5;
+    if (!strstr(oguz_shell_page_detail(&state), "NVS")) return 6;
+    return 0;
+}
+'''
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / 'shell-contract.c'; source.write_text(program)
+            executable = root / 'shell-contract'
+            command = [compiler, '-std=c11', '-Wall', '-Wextra', '-Werror',
+                       '-I', str(ROOT / 'cardputer/main/include'),
+                       str(ROOT / 'cardputer/main/oguz_shell.c'), str(source),
+                       '-o', str(executable)]
+            build = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(build.returncode, 0, build.stderr)
+            run = subprocess.run([str(executable)], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stderr)
+        input_source = (ROOT / 'cardputer/main/oguz_input.c').read_text()
+        self.assertIn('TCA8418_REG_KEY_EVENT_A', input_source)
+        self.assertIn('i2c_master_probe', input_source)
+        self.assertIn('physical key acceptance remains required', input_source)
+        self.assertNotIn('Bluetooth', input_source)
 
     def test_turkey_first_catalog_keeps_only_provenanced_non_playable_candidates_until_device_checks_exist(self):
         radio = json.loads((ROOT / 'cardputer/catalog/radios.tr.json').read_text())

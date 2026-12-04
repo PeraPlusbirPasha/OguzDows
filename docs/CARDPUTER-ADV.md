@@ -6,7 +6,7 @@
 
 OğuzDows Cep, ESP32-S3 üzerinde çalışan küçük, klavye öncelikli ve kişiselleştirilebilir retro kabuktur. Debian/Xfce görüntüsünü ESP32'ye taşımaya çalışmaz. İlk hedef M5Stack Cardputer ADV'dir. Başka ESP32 el cihazı “uyumlu” değildir; her biri kendi kart profili, elektriksel kontrolü ve kabul kaydı olmadan desteklenmiş sayılmaz.
 
-İlk kaynak ağacı ESP-IDF 5.4.2 ve LVGL entegrim noktaları için ayrılmıştır. Donanım bağlı olmadığı için ekran sürme, tuş eşleme, SD okuma, Wi-Fi bağlantısı, Bluetooth oturumu, ses çıkışı/girişi, pil ölçümü ve geri dönüş davranışı **doğrulanmamıştır**. Başlangıç firmware'i bu hizmetleri çalışıyor gibi başlatmaz.
+İlk kaynak ağacı ESP-IDF 5.4.2 ve LVGL entegrim noktaları için ayrılmıştır. Yerel kabuk artık seçilebilir ana ekran sayfaları, iki tema için NVS tercihi ve TCA8418 için dar bir gezinme adaptörü içerir; ancak donanım bağlı olmadığı için ekran sürme, tuş eşleme, SD okuma, Wi-Fi bağlantısı, Bluetooth oturumu, ses çıkışı/girişi, pil ölçümü ve geri dönüş davranışı **fiziksel olarak doğrulanmamıştır**. Başlangıç firmware'i medya, ağ, kayıt, emülasyon veya Bluetooth oturumu başlatmaz.
 
 ## Kart referans profili
 
@@ -31,6 +31,12 @@ Kaynak provenance: M5Stack'in `M5Cardputer-UserDemo` içindeki CardputerADV dal�
 6. **Sonra:** küresel katalog, OTA/geri dönüş, Bluetooth özellikleri, ölçülmüş güç/bellek sınırları.
 
 Bluetooth ses, evrensel ses codec desteği, konuşma tanıma, her radyo istasyonu veya ticari konsol emülasyonu için söz verilmez.
+
+## Mevcut yerel kabuk ve tuşlar
+
+Aday kaynak, yalnız yerel ve güvenli bir başlangıç kabuğu sunar: **Medya, Radyo, Haber, Ayar ve Oyun** bölümleri arasında gezinir; Gece/Açık tema tercihini NVS'de saklar. Bu bölümlerin medya/ağ/emülasyon işlevleri henüz açılmaz; ekrandaki metinler bekleyen kabul durumunu gösterir.
+
+TCA8418 için kodlanan ilk beklenen gezinme katmanı, M5Stack ADV kullanıcı demosundaki 7×8 matris ve yazılı tuş konumlarından türetilmiştir: `Fn`+`,` sol, `Fn`+`;` yukarı, `Fn`+`.` aşağı, `Fn`+`/` sağ, `Enter` aç ve `Fn` + sol üst köşe tuşu geri. Bu eşleme **fiziksel klavye kabulü yapılana kadar sözleşme değildir**; yanlış/eşleşmeyen davranışta yayın kapısı açılmaz. Yazı girişi, kısayollar ve tuş tekrar davranışı sonraki fiziksel kabul işidir.
 
 ## Türkiye öncelikli katalog ilkeleri
 
