@@ -154,17 +154,35 @@ test(
             await page.locator("#cardputer-release-config").textContent(),
           );
           assert.deepEqual(config, { schema_version: 1, published: false });
-          assert.match(await page.locator("main").innerText(), /Firmware yayınlanmadı/);
+          assert.match(
+            await page.locator("main").innerText(),
+            /Resmî firmware yayınlanmadı/,
+          );
+          const official = page.locator("[data-cardputer-installer]");
           for (const name of [
             "1 · Yayını doğrula",
             "2 · Cardputer portunu seç",
             "3 · Doğrulanmış firmware’i yaz",
           ]) {
             assert.equal(
-              await page.getByRole("button", { name, exact: true }).isDisabled(),
+              await official
+                .getByRole("button", { name, exact: true })
+                .isDisabled(),
               true,
             );
           }
+          const local = page.locator("[data-local-flasher]");
+          assert.equal(await local.count(), 1);
+          assert.equal(
+            await local.locator("[data-local-file]").getAttribute("accept"),
+            ".bin,application/octet-stream",
+          );
+          assert.equal(await local.locator("[data-local-port]").isDisabled(), true);
+          assert.equal(await local.locator("[data-local-flash]").isDisabled(), true);
+          assert.equal(
+            await local.locator("[data-local-confirm]").isChecked(),
+            false,
+          );
           assert.equal(
             await page.locator('a[href*="cardputer-v"]').count(),
             0,

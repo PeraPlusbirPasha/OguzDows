@@ -30,6 +30,23 @@ HARDWARE_FIELDS = {
     'physical_cardputer_adv', 'usb_serial', 'display', 'keyboard',
     'web_serial_flash', 'recovery_documented',
 }
+BASE_SCOPE_FIELDS = (
+    'display_orientation_and_offsets', 'tca8418_navigation_and_fn_mapping',
+    'nvs_theme_persistence', 'usb_serial_installation', 'web_serial_installation',
+    'recovery_flow',
+)
+# Releases >= 0.2.0 enable real peripherals; every added subsystem must carry
+# its own physical-hardware acceptance before Web Serial can be activated.
+V020_SCOPE_FIELDS = (
+    'tca8418_full_56_key_turkish_text',
+    'sdspi_media_and_notes',
+    'es8311_playback_and_opt_in_mic',
+    'bmi270_imu',
+    'nec_ir_transmit',
+    'wifi_https_rss_and_mp3',
+    'battery_adc_and_idle_dim',
+    'ab_ota_rollback_confirmation',
+)
 
 
 def fail(message: str) -> None:
@@ -173,11 +190,10 @@ def validate_hardware_acceptance(path: Path, *, version: str, revision: str):
     hardware = record.get('hardware_acceptance')
     if not isinstance(hardware, dict) or set(hardware) != HARDWARE_FIELDS or any(hardware.get(key) is not True for key in HARDWARE_FIELDS):
         fail('Donanım kabul kaydı Web Serial yayın kapısını açmıyor.')
+    version_parts = tuple(int(part) for part in version.split('-')[0].split('.'))
+    required_scope = BASE_SCOPE_FIELDS + (V020_SCOPE_FIELDS if version_parts >= (0, 2, 0) else ())
     scope = record.get('scope')
-    if not isinstance(scope, dict) or any(scope.get(key) is not True for key in (
-            'display_orientation_and_offsets', 'tca8418_navigation_and_fn_mapping',
-            'nvs_theme_persistence', 'usb_serial_installation', 'web_serial_installation',
-            'recovery_flow')):
+    if not isinstance(scope, dict) or any(scope.get(key) is not True for key in required_scope):
         fail('Donanım kabul kaydının doğrulanan kapsamı eksik.')
     if not isinstance(record.get('not_accepted'), list) or not record['not_accepted']:
         fail('Donanım kabul kaydı doğrulanmamış alanları açıkça ayırmalı.')

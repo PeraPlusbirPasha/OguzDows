@@ -1,0 +1,96 @@
+name: Audit Cardputer ADV 0.2.0 public release
+
+on:
+  workflow_dispatch:
+
+# Runs only after Publish Cardputer ADV 0.2.0 created the immutable release.
+# Redownloads every asset, verifies the detached Ed25519 signature + SHA-256,
+# checks the release did not change mid-audit, and only then activates the site.
+permissions:
+  contents: write
+
+concurrency:
+  group: cardputer-adv-0.2.0-release-audit
+  cancel-in-progress: false
+
+env:
+  TAG: cardputer-v0.2.0
+  SOURCE_REVISION: PENDING_HARDWARE_ACCEPTANCE_SET_40_HEX_SHA
+  RECOVERY_URL: https://github.com/PeraPlusbirPasha/OguzDows/blob/main/docs/CARDPUTER-ADV.md
+
+jobs:
+  audit-and-activate-site:
+    name: Independently redownload, audit, and activate
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Refuse a mutable or already-activated receipt
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_REVISION" =~ ^[0-9a-f]{40}$ ]]
+          test -z "$(git status --porcelain)"
+          test -f system/usr/share/oguzdows/keys/cardputer-release-ed25519.pub
+          test -f docs/releases/cardputer-adv-0.2.0-hardware-acceptance.json
+          if [ -e docs/releases/cardputer-adv-release.json ]; then
+            # audit-public-release.py refuses to overwrite an existing receipt.
+            # Preserve any older (<0.2.0) receipt under an immutable versioned
+            # archive name before activating 0.2.0 at the live path.
+            archive="$(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          current = json.loads(Path('docs/releases/cardputer-adv-release.json').read_text())
+          parts = tuple(int(p) for p in current['version'].split('-')[0].split('.'))
+          if parts >= (0, 2, 0):
+              raise SystemExit('A >=0.2.0 receipt is already active; refusing to overwrite it.')
+          print('docs/releases/cardputer-adv-' + current['version'] + '-release-receipt.json')
+          PY
+            )"
+            test -n "$archive"
+            test ! -e "$archive"
+            git mv docs/releases/cardputer-adv-release.json "$archive"
+            echo "Archived previous Web Serial receipt to $archive"
+          fi
+      - name: Redownload every release asset and create the immutable receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-audit/assets
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > release-audit/before.json
+          gh release download "$TAG" --dir release-audit/assets --clobber
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > release-audit/after.json
+          python3 cardputer/tools/audit-public-release.py \
+            --directory release-audit/assets \
+            --release-before release-audit/before.json \
+            --release-after release-audit/after.json \
+            --public-key system/usr/share/oguzdows/keys/cardputer-release-ed25519.pub \
+            --hardware-acceptance docs/releases/cardputer-adv-0.2.0-hardware-acceptance.json \
+            --repository "https://github.com/$GITHUB_REPOSITORY" \
+            --tag "$TAG" \
+            --source-revision "$SOURCE_REVISION" \
+            --recovery-url "$RECOVERY_URL" \
+            --run-id "$GITHUB_RUN_ID" \
+            --output docs/releases/cardputer-adv-release.json
+      - name: Rebuild the static site with the verified public receipt
+        run: |
+          set -euo pipefail
+          PYTHONPATH=tests python3 -m unittest test_cardputer test_cardputer_website
+          node --check website/assets/cardputer-installer.js
+          python3 website/build.py
+          python3 website/build.py --check
+          git diff --check
+      - name: Commit the audited activation record and generated static site
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add docs
+          git diff --cached --check
+          git diff --cached --quiet && { echo 'The audited site activation made no changes.' >&2; exit 1; }
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Activate audited Cardputer ADV 0.2.0 Web Serial release'
+          git push origin "HEAD:$GITHUB_REF_NAME"

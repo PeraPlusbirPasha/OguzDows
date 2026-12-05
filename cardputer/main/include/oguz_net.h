@@ -1,0 +1,63 @@
+#pragma once
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "esp_err.h"
+#include "oguz_rss.h"
+
+#define OGUZ_NET_MAX_APS 10
+#define OGUZ_SSID_BYTES 33
+#define OGUZ_PASS_BYTES 65
+#define OGUZ_TRT_NEWS_URL "https://www.trthaber.com/sondakika_articles.rss"
+
+typedef enum {
+    OGUZ_WIFI_OFF = 0,
+    OGUZ_WIFI_IDLE,
+    OGUZ_WIFI_SCANNING,
+    OGUZ_WIFI_CONNECTING,
+    OGUZ_WIFI_CONNECTED,
+    OGUZ_WIFI_FAILED,
+} oguz_wifi_state_t;
+
+typedef enum {
+    OGUZ_NET_JOB_NONE = 0,
+    OGUZ_NET_JOB_NEWS,
+    OGUZ_NET_JOB_RADIO,
+    OGUZ_NET_JOB_NTP,
+} oguz_net_job_t;
+
+typedef struct {
+    char ssid[OGUZ_SSID_BYTES];
+    int8_t rssi;
+    bool secure;
+} oguz_ap_info_t;
+
+typedef struct {
+    oguz_wifi_state_t wifi;
+    oguz_net_job_t job;
+    int8_t rssi;
+    uint8_t ap_count;
+    char ip[16];
+    char connected_ssid[OGUZ_SSID_BYTES];
+    bool clock_synced;
+    char message[64];
+} oguz_net_status_t;
+
+typedef void (*oguz_net_news_cb_t)(const oguz_rss_parser_t *feed, esp_err_t result, void *ctx);
+typedef void (*oguz_net_event_cb_t)(const char *message, void *ctx);
+
+esp_err_t oguz_net_init(oguz_net_news_cb_t news_cb, oguz_net_event_cb_t event_cb, void *ctx);
+void oguz_net_get_status(oguz_net_status_t *out);
+size_t oguz_net_get_aps(oguz_ap_info_t *out, size_t max_aps);
+
+/* Radio is off at boot; scanning and connecting require explicit user keys. */
+esp_err_t oguz_net_wifi_scan(void);
+/* Password stays in RAM only for this session; never written to NVS. */
+esp_err_t oguz_net_wifi_connect(const char *ssid, const char *password);
+void oguz_net_wifi_disconnect(void);
+esp_err_t oguz_net_fetch_news(void);
+esp_err_t oguz_net_play_radio(const char *url, const char *title);
+void oguz_net_stop_radio(void);
+esp_err_t oguz_net_sync_time(void);

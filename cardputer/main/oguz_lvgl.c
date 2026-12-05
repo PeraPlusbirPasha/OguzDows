@@ -1,10 +1,9 @@
 #include "oguz_lvgl.h"
-#include "oguz_board.h"
-#include "oguz_cardputer_adv.h"
 
-#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <time.h>
 
 #include "driver/spi_master.h"
 #include "esp_heap_caps.h"
@@ -13,227 +12,1593 @@
 #include "esp_lcd_panel_ops.h"
 #include "esp_lcd_panel_vendor.h"
 #include "esp_log.h"
+#include "esp_ota_ops.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
 #include "lvgl.h"
+#include "portmacro.h"
 
-#define OGUZ_DRAW_LINES 30
-#define OGUZ_DRAW_PIXELS (OGUZ_LCD_WIDTH * OGUZ_DRAW_LINES)
-#define OGUZ_UI_EVENT_QUEUE_LENGTH 8
-#define OGUZ_STATUS_TEXT_LENGTH 40
+#include "oguz_audio.h"
+#include "oguz_battery.h"
+#include "oguz_board.h"
+#include "oguz_cardputer_adv.h"
+#include "oguz_font_tr.h"
+#include "oguz_imu.h"
+#include "oguz_ir.h"
+#include "oguz_m3u.h"
+#include "oguz_net.h"
+#include "oguz_path.h"
+#include "oguz_power.h"
+#include "oguz_snake.h"
+#include "oguz_storage.h"
+#include "oguz_textbuf.h"
+
+#define DRAW_LINES 20
+#define DRAW_PIXELS (OGUZ_LCD_WIDTH * DRAW_LINES)
+#define UI_QUEUE_LEN 16
+#define TOAST_MS 2600
+#define PREF_FLUSH_MS 1200
+#define VISIBLE_ROWS 4
+#define EDITOR_COLS 29
+#define DIAG_MAX_LINES 18
+#define HELP_MAX_LINES 12
 
 static const char *TAG = "oguz_lvgl";
-static lv_display_t *display;
-static esp_lcd_panel_handle_t panel;
-static QueueHandle_t ui_events;
-static oguz_shell_state_t shell_state;
-static oguz_preferences_t shell_preferences;
-static char status_text[OGUZ_STATUS_TEXT_LENGTH] = "HAZIRLANIYOR";
+
+typedef struct {
+    uint32_t bg, panel, border, accent, text, muted, danger, ok;
+} palette_t;
+
+static const palette_t PALETTES[3] = {
+    {0x0e1c2b, 0x1b3047, 0xd8b45d, 0xffe5a2, 0xeef4f5, 0x93b8c9, 0xff6b5e, 0x7be495}, /* Gece */
+    {0xf3e9ce, 0xe4d3a8, 0x72522e, 0x613d1f, 0x233440, 0x536675, 0xb3261e, 0x2e6b3a}, /* Parşömen */
+    {0x21120b, 0x3a2114, 0xe08a4c, 0xffb877, 0xfbe9d9, 0xcfa186, 0xff6f61, 0x8ce99a}, /* Bakır */
+};
 
 typedef enum {
-    OGUZ_UI_EVENT_KEY = 0,
-    OGUZ_UI_EVENT_STATUS,
-} oguz_ui_event_type_t;
+    EV_KEY = 0,
+    EV_STATUS,
+    EV_NEWS_DONE,
+    EV_REFRESH_LISTS,
+} ui_event_type_t;
 
 typedef struct {
-    oguz_ui_event_type_t type;
-    oguz_shell_key_t key;
-    char status[OGUZ_STATUS_TEXT_LENGTH];
-} oguz_ui_event_t;
+    ui_event_type_t type;
+    oguz_key_output_t key;
+    esp_err_t result;
+    char status[OGUZ_SHELL_STATUS_BYTES];
+} ui_event_t;
 
 typedef struct {
-    uint32_t background;
-    uint32_t panel;
-    uint32_t border;
-    uint32_t accent;
-    uint32_t text;
-    uint32_t muted;
-} oguz_palette_t;
+    oguz_shell_state_t shell;
+    oguz_preferences_t prefs;
+    oguz_file_entry_t audio[OGUZ_STORAGE_MAX_ITEMS];
+    uint8_t audio_count;
+    oguz_file_entry_t notes[OGUZ_STORAGE_MAX_ITEMS];
+    uint8_t note_count;
+    oguz_m3u_entry_t radios[OGUZ_M3U_MAX_ENTRIES];
+    uint8_t radio_count;
+    bool radio_from_m3u;
+    oguz_ap_info_t aps[OGUZ_NET_MAX_APS];
+    uint8_t ap_count;
+    oguz_rss_parser_t news;
+    oguz_textbuf_t pass_buf;
+    oguz_textbuf_t note_buf;
+    char note_name[48];
+    bool note_modified;
+    uint8_t note_top_line;
+    char media_path[OGUZ_STORAGE_PATH_BYTES];
+    oguz_snake_t snake;
+    int64_t sw_accum_us;
+    int64_t sw_start_us;
+    bool sw_running;
+    int64_t sw_laps[3];
+    uint8_t sw_lap_count;
+    uint8_t text_scroll; /* help / diag top line */
+    uint8_t diag_count;
+    char diag[DIAG_MAX_LINES][48];
+    bool prefs_dirty;
+    int64_t prefs_dirty_since_ms;
+    int64_t toast_until_ms;
+    char toast[OGUZ_SHELL_STATUS_BYTES];
+    oguz_imu_sample_t imu;
+} app_t;
 
-static const oguz_palette_t NIGHT = {
-    .background = 0x102235, .panel = 0x203850, .border = 0xd8b45d,
-    .accent = 0xffe5a2, .text = 0xeef4f5, .muted = 0x9cc6d8,
-};
-static const oguz_palette_t PARCHMENT = {
-    .background = 0xf3e9ce, .panel = 0xe2d0a5, .border = 0x72522e,
-    .accent = 0x613d1f, .text = 0x263744, .muted = 0x536675,
-};
+static lv_display_t *s_disp;
+static esp_lcd_panel_handle_t s_panel;
+static QueueHandle_t s_events;
+static app_t s_app;
+static portMUX_TYPE s_news_lock = portMUX_INITIALIZER_UNLOCKED;
+static oguz_rss_parser_t s_pending_news;
 
-static const oguz_palette_t *palette(void) {
-    return shell_state.theme == OGUZ_THEME_PARCHMENT ? &PARCHMENT : &NIGHT;
+static char s_pass_storage[OGUZ_PASS_BYTES];
+static char s_note_storage[OGUZ_NOTE_MAX_BYTES + 1];
+static char s_m3u_text[4096];
+
+/* Persistent widget references; screens are rebuilt only on structural change. */
+static struct {
+    lv_obj_t *bar;
+    lv_obj_t *bar_left;
+    lv_obj_t *caps;
+    lv_obj_t *clock;
+    lv_obj_t *wifi[4];
+    lv_obj_t *sd;
+    lv_obj_t *rec;
+    lv_obj_t *bat_box;
+    lv_obj_t *bat_fill;
+    lv_obj_t *body;
+    lv_obj_t *footer;
+    lv_obj_t *heading;
+    lv_obj_t *count;
+    lv_obj_t *row_bg[VISIBLE_ROWS];
+    lv_obj_t *row_lbl[VISIBLE_ROWS];
+    lv_obj_t *detail;
+    lv_obj_t *tiles[OGUZ_SHELL_HOME_ITEM_COUNT];
+    lv_obj_t *tile_lbl[OGUZ_SHELL_HOME_ITEM_COUNT];
+    lv_obj_t *big;
+    lv_obj_t *sub;
+    lv_obj_t *bar_prog;
+    lv_obj_t *lines[6];
+    lv_obj_t *canvas;
+} w;
+
+static void copy_str(char *dst, size_t cap, const char *src) {
+    if (!dst || cap == 0) return;
+    if (!src) { dst[0] = '\0'; return; }
+    snprintf(dst, cap, "%.*s", (int)cap - 1, src);
 }
 
-static bool on_color_trans_done(esp_lcd_panel_io_handle_t io, esp_lcd_panel_io_event_data_t *data, void *context) {
-    (void)io;
-    (void)data;
-    lv_display_flush_ready((lv_display_t *)context);
+static const palette_t *pal(void) {
+    const uint8_t t = (uint8_t)s_app.shell.theme;
+    return &PALETTES[t < 3 ? t : 0];
+}
+
+static int64_t now_ms(void) {
+    return esp_timer_get_time() / 1000;
+}
+
+/* --------------------------------------------------------------------------
+ * Display plumbing
+ * -------------------------------------------------------------------------- */
+static bool on_color_done(esp_lcd_panel_io_handle_t io, esp_lcd_panel_io_event_data_t *edata, void *ctx) {
+    (void)io; (void)edata;
+    lv_display_flush_ready((lv_display_t *)ctx);
     return false;
 }
 
-static void flush_display(lv_display_t *lv_display, const lv_area_t *area, uint8_t *pixels) {
-    esp_err_t result = esp_lcd_panel_draw_bitmap(panel, area->x1, area->y1,
-                                                   area->x2 + 1, area->y2 + 1, pixels);
-    if (result != ESP_OK) {
-        ESP_LOGE(TAG, "LCD flush failed: %s", esp_err_to_name(result));
-        lv_display_flush_ready(lv_display);
+static void flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *pixels) {
+    if (esp_lcd_panel_draw_bitmap(s_panel, area->x1, area->y1, area->x2 + 1, area->y2 + 1, pixels) != ESP_OK) {
+        lv_display_flush_ready(disp);
     }
 }
 
-static void lvgl_tick(void *context) {
-    (void)context;
+static void tick_cb(void *arg) {
+    (void)arg;
     lv_tick_inc(2);
 }
 
-static lv_obj_t *make_label(lv_obj_t *parent, const char *text, uint32_t color) {
-    lv_obj_t *label = lv_label_create(parent);
-    lv_label_set_text(label, text);
-    lv_obj_set_style_text_color(label, lv_color_hex(color), LV_PART_MAIN);
-    lv_obj_set_style_text_font(label, LV_FONT_DEFAULT, LV_PART_MAIN);
-    return label;
+static lv_obj_t *box(lv_obj_t *parent, int x, int y, int wdt, int hgt, uint32_t bg, uint32_t border, int bw, int radius) {
+    lv_obj_t *o = lv_obj_create(parent);
+    lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_pos(o, x, y);
+    lv_obj_set_size(o, wdt, hgt);
+    lv_obj_set_style_pad_all(o, 0, 0);
+    lv_obj_set_style_radius(o, radius, 0);
+    lv_obj_set_style_bg_color(o, lv_color_hex(bg), 0);
+    lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(o, lv_color_hex(border), 0);
+    lv_obj_set_style_border_width(o, bw, 0);
+    return o;
 }
 
-static void make_top_bar(lv_obj_t *screen, const oguz_palette_t *colors) {
-    lv_obj_t *bar = lv_obj_create(screen);
-    lv_obj_set_size(bar, OGUZ_LCD_WIDTH, 16);
-    lv_obj_set_style_radius(bar, 0, LV_PART_MAIN);
-    lv_obj_set_style_border_width(bar, 0, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(bar, lv_color_hex(colors->panel), LV_PART_MAIN);
-    lv_obj_set_style_pad_hor(bar, 5, LV_PART_MAIN);
-    lv_obj_set_style_pad_ver(bar, 1, LV_PART_MAIN);
-    char line[OGUZ_STATUS_TEXT_LENGTH + 16];
-    snprintf(line, sizeof(line), "OĞUZ CEP · %s", status_text);
-    lv_obj_t *status = make_label(bar, line, colors->accent);
-    lv_obj_align(status, LV_ALIGN_LEFT_MID, 0, 0);
+static lv_obj_t *label(lv_obj_t *parent, int x, int y, int wdt, const char *txt, uint32_t color) {
+    lv_obj_t *l = lv_label_create(parent);
+    lv_obj_set_style_text_font(l, &oguz_font_tr_14, 0);
+    lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
+    lv_obj_set_style_pad_all(l, 0, 0);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+    lv_obj_set_pos(l, x, y);
+    lv_obj_set_size(l, wdt, 16);
+    lv_label_set_text(l, txt ? txt : "");
+    return l;
 }
 
-static void make_home(lv_obj_t *screen, const oguz_palette_t *colors) {
-    const uint8_t selected = shell_state.home_selection;
-    lv_obj_t *heading = make_label(screen, oguz_shell_page_title(&shell_state), colors->accent);
-    lv_obj_align(heading, LV_ALIGN_TOP_LEFT, 8, 21);
-    char position[24];
-    snprintf(position, sizeof(position), "ANA EKRAN  %u/%u", (unsigned int)selected + 1U,
-             (unsigned int)OGUZ_SHELL_HOME_ITEM_COUNT);
-    lv_obj_t *count = make_label(screen, position, colors->muted);
-    lv_obj_align(count, LV_ALIGN_TOP_RIGHT, -8, 23);
-
-    lv_obj_t *card = lv_obj_create(screen);
-    lv_obj_set_size(card, 220, 61);
-    lv_obj_set_style_radius(card, 5, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(card, lv_color_hex(colors->panel), LV_PART_MAIN);
-    lv_obj_set_style_border_color(card, lv_color_hex(colors->border), LV_PART_MAIN);
-    lv_obj_set_style_border_width(card, 2, LV_PART_MAIN);
-    lv_obj_set_style_pad_all(card, 6, LV_PART_MAIN);
-    lv_obj_align(card, LV_ALIGN_TOP_MID, 0, 45);
-    lv_obj_t *item = make_label(card, oguz_shell_home_item(selected), colors->accent);
-    lv_obj_align(item, LV_ALIGN_TOP_LEFT, 0, 0);
-    lv_obj_t *detail = make_label(card, oguz_shell_home_detail(selected), colors->text);
-    lv_label_set_long_mode(detail, LV_LABEL_LONG_WRAP);
-    lv_obj_set_width(detail, 202);
-    lv_obj_align(detail, LV_ALIGN_BOTTOM_LEFT, 0, 0);
-
-    const uint8_t previous = (selected + OGUZ_SHELL_HOME_ITEM_COUNT - 1U) % OGUZ_SHELL_HOME_ITEM_COUNT;
-    const uint8_t next = (selected + 1U) % OGUZ_SHELL_HOME_ITEM_COUNT;
-    char navigation[60];
-    snprintf(navigation, sizeof(navigation), "< %s     %s >", oguz_shell_home_item(previous),
-             oguz_shell_home_item(next));
-    lv_obj_t *nearby = make_label(screen, navigation, colors->muted);
-    lv_obj_align(nearby, LV_ALIGN_TOP_MID, 0, 110);
+static void set_label(lv_obj_t *l, const char *txt) {
+    if (l) lv_label_set_text(l, txt ? txt : "");
 }
 
-static void make_page(lv_obj_t *screen, const oguz_palette_t *colors) {
-    lv_obj_t *heading = make_label(screen, oguz_shell_page_title(&shell_state), colors->accent);
-    lv_obj_align(heading, LV_ALIGN_TOP_LEFT, 8, 22);
-    lv_obj_t *panel_object = lv_obj_create(screen);
-    lv_obj_set_size(panel_object, 220, 68);
-    lv_obj_set_style_radius(panel_object, 5, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(panel_object, lv_color_hex(colors->panel), LV_PART_MAIN);
-    lv_obj_set_style_border_color(panel_object, lv_color_hex(colors->border), LV_PART_MAIN);
-    lv_obj_set_style_border_width(panel_object, 1, LV_PART_MAIN);
-    lv_obj_set_style_pad_all(panel_object, 7, LV_PART_MAIN);
-    lv_obj_align(panel_object, LV_ALIGN_TOP_MID, 0, 45);
-    lv_obj_t *detail = make_label(panel_object, oguz_shell_page_detail(&shell_state), colors->text);
-    lv_label_set_long_mode(detail, LV_LABEL_LONG_WRAP);
-    lv_obj_set_width(detail, 203);
-    lv_obj_align(detail, LV_ALIGN_TOP_LEFT, 0, 0);
+static void show_toast(const char *msg) {
+    if (!msg || !msg[0]) return;
+    copy_str(s_app.toast, sizeof(s_app.toast), msg);
+    s_app.toast_until_ms = now_ms() + TOAST_MS;
+    oguz_shell_set_status(&s_app.shell, msg);
 }
 
-static void create_retro_shell(void) {
-    const oguz_palette_t *colors = palette();
-    lv_obj_t *screen = lv_screen_active();
-    lv_obj_clean(screen);
-    lv_obj_set_style_bg_color(screen, lv_color_hex(colors->background), LV_PART_MAIN);
-    lv_obj_set_style_text_color(screen, lv_color_hex(colors->text), LV_PART_MAIN);
-    make_top_bar(screen, colors);
-    if (shell_state.page == OGUZ_SHELL_HOME) make_home(screen, colors);
-    else make_page(screen, colors);
+/* --------------------------------------------------------------------------
+ * Top status bar + footer
+ * -------------------------------------------------------------------------- */
+static void build_chrome(void) {
+    const palette_t *c = pal();
+    lv_obj_t *scr = lv_screen_active();
+    lv_obj_clean(scr);
+    memset(&w, 0, sizeof(w));
+    lv_obj_set_style_bg_color(scr, lv_color_hex(c->bg), 0);
+    lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
+    lv_obj_set_style_text_font(scr, &oguz_font_tr_14, 0);
+    lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
 
-    const char *hint = shell_state.page == OGUZ_SHELL_HOME
-                       ? "FN+oklar: gez · ENTER: ac"
-                       : "FN+ESC: geri · AYAR: tema";
-    lv_obj_t *footer = make_label(screen, hint, colors->muted);
-    lv_obj_align(footer, LV_ALIGN_BOTTOM_MID, 0, -2);
+    w.bar = box(scr, 0, 0, 240, 18, c->panel, c->panel, 0, 0);
+    w.bar_left = label(w.bar, 4, 1, 118, "OğuzDows", c->accent);
+    w.caps = label(w.bar, 122, 1, 26, "", c->muted);
+    w.clock = label(w.bar, 148, 1, 28, "", c->text);
+
+    for (int i = 0; i < 4; ++i) {
+        w.wifi[i] = box(w.bar, 177 + i * 4, 13 - (i + 1) * 2, 3, (i + 1) * 2 + 1, c->muted, c->muted, 0, 0);
+        lv_obj_add_flag(w.wifi[i], LV_OBJ_FLAG_HIDDEN);
+    }
+    w.sd = label(w.bar, 195, 1, 15, "", c->ok);
+    w.rec = box(w.bar, 212, 6, 6, 6, c->danger, c->danger, 0, LV_RADIUS_CIRCLE);
+    lv_obj_add_flag(w.rec, LV_OBJ_FLAG_HIDDEN);
+    w.bat_box = box(w.bar, 221, 5, 14, 8, c->panel, c->muted, 1, 1);
+    lv_obj_set_style_bg_opa(w.bat_box, LV_OPA_TRANSP, 0);
+    box(w.bar, 235, 7, 2, 4, c->muted, c->muted, 0, 0);
+    w.bat_fill = box(w.bar, 223, 7, 10, 4, c->ok, c->ok, 0, 0);
+
+    w.body = box(scr, 0, 18, 240, 101, c->bg, c->bg, 0, 0);
+    lv_obj_set_style_bg_opa(w.body, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(w.body, 0, 0);
+    w.footer = label(scr, 4, 119, 232, "", c->muted);
 }
 
-static void copy_status(char *destination, const char *source) {
-    if (!destination) return;
-    if (!source || !source[0]) source = "DURUM BİLİNMİYOR";
-    snprintf(destination, OGUZ_STATUS_TEXT_LENGTH, "%s", source);
+static void refresh_chrome(void) {
+    const palette_t *c = pal();
+    char left[OGUZ_SHELL_STATUS_BYTES + 16];
+    if (s_app.shell.page == OGUZ_SHELL_GAMES && s_app.shell.view == OGUZ_VIEW_ROOT) {
+        snprintf(left, sizeof(left), "Skor %u · Rekor %u", s_app.snake.score, s_app.snake.high_score);
+    } else if (s_app.toast[0] && now_ms() < s_app.toast_until_ms) {
+        copy_str(left, sizeof(left), s_app.toast);
+    } else {
+        copy_str(left, sizeof(left), s_app.shell.status);
+    }
+    set_label(w.bar_left, left);
+    set_label(w.caps, (oguz_input_modifiers() & OGUZ_MOD_CAPS) ? "CAPS" : "");
+
+    oguz_net_status_t net;
+    oguz_net_get_status(&net);
+    s_app.shell.wifi_connected = net.wifi == OGUZ_WIFI_CONNECTED;
+    if (net.clock_synced) {
+        time_t t = time(NULL);
+        struct tm tmv;
+        localtime_r(&t, &tmv);
+        char clk[8];
+        snprintf(clk, sizeof(clk), "%02d:%02d", tmv.tm_hour, tmv.tm_min);
+        set_label(w.clock, clk);
+    } else {
+        set_label(w.clock, "");
+    }
+    const int bars = oguz_wifi_bars(net.rssi, s_app.shell.wifi_connected);
+    for (int i = 0; i < 4; ++i) {
+        if (i < bars) {
+            lv_obj_remove_flag(w.wifi[i], LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_style_bg_color(w.wifi[i], lv_color_hex(i == 3 && net.rssi < -55 ? c->text : c->accent), 0);
+        } else {
+            lv_obj_add_flag(w.wifi[i], LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+    set_label(w.sd, oguz_storage_is_mounted() ? "SD" : "");
+
+    oguz_audio_status_t au;
+    oguz_audio_get_status(&au);
+    if (au.mode == OGUZ_AUDIO_RECORDING) lv_obj_remove_flag(w.rec, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(w.rec, LV_OBJ_FLAG_HIDDEN);
+
+    oguz_power_status_t pwr;
+    if (oguz_power_read(&pwr) == ESP_OK && pwr.plausible) {
+        const uint32_t col = pwr.low ? c->danger : (pwr.percent < 35 ? c->accent : c->ok);
+        const int width = 1 + (int)((uint32_t)pwr.percent * 10u / 100u);
+        lv_obj_set_size(w.bat_fill, width, 4);
+        lv_obj_set_style_bg_color(w.bat_fill, lv_color_hex(col), 0);
+        lv_obj_remove_flag(w.bat_fill, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        /* Floating divider on USB power without a cell: do not invent a %. */
+        lv_obj_add_flag(w.bat_fill, LV_OBJ_FLAG_HIDDEN);
+    }
 }
 
-static void process_event(const oguz_ui_event_t *event) {
-    if (!event) return;
-    if (event->type == OGUZ_UI_EVENT_STATUS) {
-        copy_status(status_text, event->status);
-        create_retro_shell();
+/* --------------------------------------------------------------------------
+ * List data providers
+ * -------------------------------------------------------------------------- */
+static const char *TOOL_HINTS[OGUZ_SHELL_TOOLS_COUNT] = {
+    "SD /oguz/notlar altında UTF-8 .txt düzenle.",
+    "Enter: başlat/dur · Sağ: tur/sıfırla.",
+    "İvme, jiroskop ve eğim baloncuğu (I2C 0x68).",
+    "GPIO44 üzerinden 38 kHz NEC TV komutları.",
+    "Fn katmanı, Türkçe harfler ve kısayollar.",
+};
+
+static void fmt_size(uint32_t bytes, char *out, size_t cap) {
+    if (bytes >= 1024u * 1024u) snprintf(out, cap, "%lu.%lu MB", (unsigned long)(bytes >> 20),
+                                         (unsigned long)(((bytes >> 10) & 1023u) * 10u / 1024u));
+    else snprintf(out, cap, "%lu KB", (unsigned long)((bytes + 1023u) >> 10));
+}
+
+static uint8_t current_list_total(void) {
+    const oguz_shell_state_t *s = &s_app.shell;
+    if (s->view == OGUZ_VIEW_WIFI_LIST) return (uint8_t)(1u + s_app.ap_count);
+    if (s->view == OGUZ_VIEW_NOTE_LIST) return (uint8_t)(1u + s_app.note_count);
+    if (s->view == OGUZ_VIEW_IR) return 5;
+    switch (s->page) {
+        case OGUZ_SHELL_MEDIA: return (uint8_t)(2u + s_app.audio_count);
+        case OGUZ_SHELL_RADIO: return s_app.radio_from_m3u ? (uint8_t)(2u + s_app.radio_count) : 3;
+        case OGUZ_SHELL_NEWS: return (uint8_t)(1u + s_app.news.count);
+        case OGUZ_SHELL_TOOLS: return OGUZ_SHELL_TOOLS_COUNT;
+        case OGUZ_SHELL_SETTINGS: return OGUZ_SHELL_SETTINGS_COUNT;
+        default: return 0;
+    }
+}
+
+static void sync_list_count(void) {
+    s_app.shell.list_count = current_list_total();
+}
+
+static void list_row_text(uint8_t index, char *out, size_t cap) {
+    const oguz_shell_state_t *s = &s_app.shell;
+    out[0] = '\0';
+    if (s->view == OGUZ_VIEW_WIFI_LIST) {
+        if (index == 0) copy_str(out, cap, "[Ağları yeniden tara]");
+        else if (index - 1u < s_app.ap_count) {
+            const oguz_ap_info_t *ap = &s_app.aps[index - 1u];
+            snprintf(out, cap, "%s %.*s (%d)", ap->secure ? "[kilit]" : "[açık] ", (int)cap - 20, ap->ssid, ap->rssi);
+        }
         return;
     }
-    const oguz_shell_theme_t before = shell_state.theme;
-    if (!oguz_shell_handle_key(&shell_state, event->key)) return;
-    if (shell_state.theme != before) {
-        shell_preferences.theme = shell_state.theme;
-        const esp_err_t result = oguz_preferences_save(&shell_preferences);
-        copy_status(status_text, result == ESP_OK ? "TEMA KAYDEDİLDİ" : "TEMA NVS YAZILAMADI");
+    if (s->view == OGUZ_VIEW_NOTE_LIST) {
+        if (index == 0) copy_str(out, cap, "+ Yeni not");
+        else if (index - 1u < s_app.note_count) copy_str(out, cap, s_app.notes[index - 1u].name);
+        return;
     }
-    create_retro_shell();
+    if (s->view == OGUZ_VIEW_IR) {
+        copy_str(out, cap, oguz_shell_ir_preset_label(index));
+        return;
+    }
+    switch (s->page) {
+        case OGUZ_SHELL_MEDIA:
+            if (index == 0) copy_str(out, cap, "[SD kartı yenile]");
+            else if (index == 1) copy_str(out, cap, "[Mikrofon kaydı...]");
+            else if (index - 2u < s_app.audio_count) copy_str(out, cap, s_app.audio[index - 2u].name);
+            break;
+        case OGUZ_SHELL_RADIO:
+            if (!s_app.radio_from_m3u) {
+                if (index == 0) copy_str(out, cap, "[radyo.m3u yenile]");
+                else if (index == 1) copy_str(out, cap, "TRT FM / TRT Radyo 1 (bilgi)");
+                else copy_str(out, cap, "Kendi HTTPS MP3 akışınız");
+            } else if (index == 0) copy_str(out, cap, "[radyo.m3u yenile]");
+            else if (index == 1) copy_str(out, cap, "[Yayını durdur]");
+            else if (index - 2u < s_app.radio_count) copy_str(out, cap, s_app.radios[index - 2u].name);
+            break;
+        case OGUZ_SHELL_NEWS:
+            if (index == 0) copy_str(out, cap, "[TRT Haber RSS yenile]");
+            else if (index - 1u < s_app.news.count) copy_str(out, cap, s_app.news.items[index - 1u].title);
+            break;
+        case OGUZ_SHELL_TOOLS:
+            copy_str(out, cap, oguz_shell_tool_label(index));
+            break;
+        case OGUZ_SHELL_SETTINGS: {
+            const char *name = oguz_shell_setting_label(index);
+            char val[28] = "";
+            switch (index) {
+                case OGUZ_SETTING_THEME: copy_str(val, sizeof(val), oguz_shell_theme_name(s->theme)); break;
+                case OGUZ_SETTING_BRIGHTNESS: snprintf(val, sizeof(val), "%u%%", s->brightness); break;
+                case OGUZ_SETTING_VOLUME: snprintf(val, sizeof(val), "%u%%", s->volume); break;
+                case OGUZ_SETTING_KEY_SOUND: copy_str(val, sizeof(val), s->key_sound ? "Açık" : "Kapalı"); break;
+                case OGUZ_SETTING_WIFI:
+                    if (s->wifi_connected) {
+                        oguz_net_status_t n; oguz_net_get_status(&n);
+                        snprintf(val, sizeof(val), "Bağlı: %.12s", n.connected_ssid);
+                    } else copy_str(val, sizeof(val), "Seç...");
+                    break;
+                case OGUZ_SETTING_NTP: copy_str(val, sizeof(val), "UTC+3"); break;
+                default: break;
+            }
+            if (val[0]) snprintf(out, cap, "%.*s: %.*s", (int)(cap / 2u), name, (int)(cap / 2u) - 4, val);
+            else copy_str(out, cap, name);
+            break;
+        }
+        default:
+            break;
+    }
 }
 
-static void lvgl_task(void *context) {
-    (void)context;
-    while (true) {
-        oguz_ui_event_t event;
-        while (xQueueReceive(ui_events, &event, 0) == pdTRUE) process_event(&event);
-        lv_timer_handler();
-        vTaskDelay(pdMS_TO_TICKS(5));
+static void list_detail_text(uint8_t index, char *out, size_t cap) {
+    const oguz_shell_state_t *s = &s_app.shell;
+    out[0] = '\0';
+    if (s->view == OGUZ_VIEW_WIFI_LIST) {
+        if (index == 0) copy_str(out, cap, "Enter: çevredeki ağları tara (yalnız istekle).");
+        else if (index - 1u < s_app.ap_count) {
+            const oguz_ap_info_t *ap = &s_app.aps[index - 1u];
+            snprintf(out, cap, "%d dBm · Parola yalnız bu oturumda RAM'de kalır.", ap->rssi);
+        }
+        return;
     }
+    if (s->view == OGUZ_VIEW_NOTE_LIST) {
+        if (index == 0) copy_str(out, cap, "Otomatik adlı yeni .txt · Çıkışta kaydedilir.");
+        else if (index - 1u < s_app.note_count) {
+            char sz[16]; fmt_size(s_app.notes[index - 1u].size_bytes, sz, sizeof(sz));
+            snprintf(out, cap, "%s · Enter: aç ve düzenle", sz);
+        }
+        return;
+    }
+    if (s->view == OGUZ_VIEW_IR) {
+        copy_str(out, cap, "Enter: NEC çerçevesini IR LED'den gönder.");
+        return;
+    }
+    switch (s->page) {
+        case OGUZ_SHELL_MEDIA:
+            if (index == 1) copy_str(out, cap, "Mikrofon yalnız açık onayla 16 kHz WAV kaydeder.");
+            else if (index >= 2 && index - 2u < s_app.audio_count) {
+                char sz[16]; fmt_size(s_app.audio[index - 2u].size_bytes, sz, sizeof(sz));
+                snprintf(out, cap, "%s · Enter: çal", sz);
+            } else copy_str(out, cap, oguz_shell_page_detail(s));
+            break;
+        case OGUZ_SHELL_RADIO:
+            if (!s_app.radio_from_m3u && index == 1) {
+                copy_str(out, cap, "TRT HLS/AAC (m3u8); PSRAM'sız yapıda çalınamaz.");
+            } else if (!s_app.radio_from_m3u && index == 2) {
+                copy_str(out, cap, "/sdcard/oguz/radyo.m3u içine HTTPS MP3 ekleyin.");
+            } else {
+                copy_str(out, cap, "Enter: çal · Sol/Sağ: ses · Geri: durdur.");
+            }
+            break;
+        case OGUZ_SHELL_NEWS:
+            if (index == 0) copy_str(out, cap, s_app.news.channel_title[0] ? s_app.news.channel_title : "Yalnız başlık+tarih; kaynak: trthaber.com");
+            else if (index - 1u < s_app.news.count) {
+                snprintf(out, cap, "%s · Enter: özeti oku", s_app.news.items[index - 1u].date);
+            }
+            break;
+        case OGUZ_SHELL_TOOLS:
+            if (index < OGUZ_SHELL_TOOLS_COUNT) copy_str(out, cap, TOOL_HINTS[index]);
+            break;
+        case OGUZ_SHELL_SETTINGS:
+            if (index == OGUZ_SETTING_WIFI && s->wifi_connected) copy_str(out, cap, "Enter: Wi-Fi bağlantısını kes ve RF'i kapat.");
+            else if (index == OGUZ_SETTING_NTP) copy_str(out, cap, "Enter: pool.ntp.org ile saati eşitle.");
+            else if (index == OGUZ_SETTING_DIAG) copy_str(out, cap, "Enter: donanım ve bellek öz-testini çalıştır.");
+            else copy_str(out, cap, "Sol/Sağ: değiştir · NVS'ye otomatik kaydedilir.");
+            break;
+        default:
+            break;
+    }
+}
+
+/* --------------------------------------------------------------------------
+ * Custom draw callbacks (zero extra framebuffer RAM)
+ * -------------------------------------------------------------------------- */
+static void fill_rect(lv_layer_t *layer, int x1, int y1, int x2, int y2, uint32_t color, int radius) {
+    lv_draw_rect_dsc_t dsc;
+    lv_draw_rect_dsc_init(&dsc);
+    dsc.bg_color = lv_color_hex(color);
+    dsc.bg_opa = LV_OPA_COVER;
+    dsc.radius = radius;
+    lv_area_t a = {x1, y1, x2, y2};
+    lv_draw_rect(layer, &dsc, &a);
+}
+
+static void draw_snake_cb(lv_event_t *e) {
+    lv_layer_t *layer = lv_event_get_param(e);
+    lv_obj_t *obj = lv_event_get_current_target(e);
+    lv_area_t origin;
+    lv_obj_get_coords(obj, &origin);
+    const palette_t *c = pal();
+    const oguz_snake_t *g = &s_app.snake;
+    fill_rect(layer, origin.x1, origin.y1, origin.x2, origin.y2, c->panel, 0);
+
+    for (uint16_t i = g->length; i > 0; --i) {
+        const uint16_t idx = i - 1u;
+        const int x = origin.x1 + (int)g->x[idx] * 8 + 1;
+        const int y = origin.y1 + (int)g->y[idx] * 7 + 1;
+        fill_rect(layer, x, y, x + 5, y + 4, idx == 0 ? c->accent : c->ok, 1);
+    }
+    /* Tea cup / çay: copper-amber square with a 1px lighter rim. */
+    const int fx = origin.x1 + (int)g->food_x * 8 + 1;
+    const int fy = origin.y1 + (int)g->food_y * 7 + 1;
+    fill_rect(layer, fx, fy, fx + 5, fy + 4, c->border, 2);
+    fill_rect(layer, fx + 1, fy + 1, fx + 4, fy + 3, c->accent, 1);
+}
+
+static void draw_imu_cb(lv_event_t *e) {
+    lv_layer_t *layer = lv_event_get_param(e);
+    lv_obj_t *obj = lv_event_get_current_target(e);
+    lv_area_t o;
+    lv_obj_get_coords(obj, &o);
+    const palette_t *c = pal();
+    fill_rect(layer, o.x1, o.y1, o.x2, o.y2, c->panel, 4);
+    const int cx = (o.x1 + o.x2) / 2, cy = (o.y1 + o.y2) / 2;
+    fill_rect(layer, o.x1 + 4, cy, o.x2 - 4, cy, c->muted, 0);
+    fill_rect(layer, cx, o.y1 + 4, cx, o.y2 - 4, c->muted, 0);
+    if (!s_app.imu.available) return;
+    int bx = cx + s_app.imu.roll_deg_x10 / 15;
+    int by = cy - s_app.imu.pitch_deg_x10 / 15;
+    if (bx < o.x1 + 5) bx = o.x1 + 5;
+    if (bx > o.x2 - 5) bx = o.x2 - 5;
+    if (by < o.y1 + 5) by = o.y1 + 5;
+    if (by > o.y2 - 5) by = o.y2 - 5;
+    fill_rect(layer, bx - 5, by - 5, bx + 5, by + 5, c->accent, LV_RADIUS_CIRCLE);
+}
+
+/* --------------------------------------------------------------------------
+ * Screen builders
+ * -------------------------------------------------------------------------- */
+static void build_home(void) {
+    const palette_t *c = pal();
+    for (uint8_t i = 0; i < OGUZ_SHELL_HOME_ITEM_COUNT; ++i) {
+        const int x = 3 + (i % 3u) * 79;
+        const int y = 2 + (i / 3u) * 39;
+        w.tiles[i] = box(w.body, x, y, 75, 36, c->panel, c->border, 1, 4);
+        w.tile_lbl[i] = label(w.tiles[i], 3, 10, 69, oguz_shell_home_item(i), c->text);
+        lv_obj_set_style_text_align(w.tile_lbl[i], LV_TEXT_ALIGN_CENTER, 0);
+    }
+    w.detail = label(w.body, 4, 81, 232, "", c->muted);
+    set_label(w.footer, "Fn+oklar: seç · Enter: aç");
+}
+
+static void refresh_home(void) {
+    const palette_t *c = pal();
+    const uint8_t sel = s_app.shell.home_selection;
+    for (uint8_t i = 0; i < OGUZ_SHELL_HOME_ITEM_COUNT; ++i) {
+        lv_obj_set_style_border_width(w.tiles[i], i == sel ? 2 : 1, 0);
+        lv_obj_set_style_border_color(w.tiles[i], lv_color_hex(i == sel ? c->accent : c->border), 0);
+        lv_obj_set_style_text_color(w.tile_lbl[i], lv_color_hex(i == sel ? c->accent : c->text), 0);
+    }
+    set_label(w.detail, oguz_shell_home_detail(sel));
+}
+
+static void build_list(const char *footer_hint) {
+    const palette_t *c = pal();
+    w.heading = label(w.body, 4, 1, 196, oguz_shell_page_title(&s_app.shell), c->accent);
+    w.count = label(w.body, 202, 1, 34, "", c->muted);
+    lv_obj_set_style_text_align(w.count, LV_TEXT_ALIGN_RIGHT, 0);
+    for (int i = 0; i < VISIBLE_ROWS; ++i) {
+        w.row_bg[i] = box(w.body, 2, 18 + i * 16, 236, 16, c->panel, c->panel, 0, 3);
+        w.row_lbl[i] = label(w.row_bg[i], 4, 0, 228, "", c->text);
+    }
+    w.detail = label(w.body, 4, 83, 232, "", c->muted);
+    set_label(w.footer, footer_hint);
+}
+
+static void refresh_list(void) {
+    const palette_t *c = pal();
+    const oguz_shell_state_t *s = &s_app.shell;
+    const uint8_t total = current_list_total();
+    char cnt[16];
+    if (total) snprintf(cnt, sizeof(cnt), "%s%u/%u", s->scroll ? "^" : "", (unsigned)s->cursor + 1u, total);
+    else cnt[0] = '\0';
+    set_label(w.count, cnt);
+    for (uint8_t i = 0; i < VISIBLE_ROWS; ++i) {
+        const uint8_t idx = (uint8_t)(s->scroll + i);
+        char row[160];
+        if (idx < total) {
+            list_row_text(idx, row, sizeof(row));
+            const bool sel = idx == s->cursor;
+            lv_obj_set_style_bg_opa(w.row_bg[i], sel ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+            lv_obj_set_style_bg_color(w.row_bg[i], lv_color_hex(sel ? c->accent : c->panel), 0);
+            lv_obj_set_style_text_color(w.row_lbl[i], lv_color_hex(sel ? c->bg : c->text), 0);
+        } else {
+            row[0] = '\0';
+            lv_obj_set_style_bg_opa(w.row_bg[i], LV_OPA_TRANSP, 0);
+        }
+        set_label(w.row_lbl[i], row);
+    }
+    char det[160];
+    list_detail_text(s->cursor, det, sizeof(det));
+    set_label(w.detail, det);
+}
+
+static void build_lines_view(uint8_t count, const char *hint) {
+    const palette_t *c = pal();
+    for (uint8_t i = 0; i < count && i < 6; ++i) {
+        w.lines[i] = label(w.body, 4, 1 + i * 16, 232, "", i == 0 ? c->accent : c->text);
+    }
+    set_label(w.footer, hint);
+}
+
+static void build_player(void) {
+    const palette_t *c = pal();
+    w.heading = label(w.body, 4, 3, 232, "", c->accent);
+    w.big = label(w.body, 4, 25, 232, "", c->text);
+    w.bar_prog = lv_bar_create(w.body);
+    lv_obj_set_pos(w.bar_prog, 4, 47);
+    lv_obj_set_size(w.bar_prog, 232, 6);
+    lv_bar_set_range(w.bar_prog, 0, 1000);
+    lv_obj_set_style_bg_color(w.bar_prog, lv_color_hex(c->panel), 0);
+    lv_obj_set_style_bg_color(w.bar_prog, lv_color_hex(c->accent), LV_PART_INDICATOR);
+    w.sub = label(w.body, 4, 60, 232, "", c->muted);
+    w.lines[0] = label(w.body, 4, 80, 232, "", c->muted);
+    set_label(w.footer, "Enter: duraklat/sür · Sol/Sağ: ses · `: çık");
+}
+
+static void build_recorder(void) {
+    const palette_t *c = pal();
+    w.heading = label(w.body, 4, 2, 232, "Mikrofon Kaydı (Açık Onay)", c->accent);
+    w.lines[0] = label(w.body, 4, 20, 232, "Mikrofon kapalı. Enter'a basana kadar", c->text);
+    w.lines[1] = label(w.body, 4, 36, 232, "hiçbir ses alınmaz veya diske yazılmaz.", c->text);
+    w.big = label(w.body, 4, 57, 232, "Hazır · en çok 60 sn", c->muted);
+    w.sub = label(w.body, 4, 79, 232, "/sdcard/oguz/kayit/kayit_NNN.wav", c->muted);
+    set_label(w.footer, "Enter: kaydı başlat/durdur · `: geri");
+}
+
+static void build_news_item(void) {
+    const palette_t *c = pal();
+    const uint8_t idx = s_app.shell.cursor ? (uint8_t)(s_app.shell.cursor - 1u) : 0;
+    if (idx >= s_app.news.count) return;
+    w.lines[0] = label(w.body, 4, 1, 232, s_app.news.items[idx].date, c->accent);
+    w.big = label(w.body, 4, 19, 232, s_app.news.items[idx].title, c->text);
+    lv_label_set_long_mode(w.big, LV_LABEL_LONG_WRAP);
+    lv_obj_set_size(w.big, 232, 52);
+    w.sub = label(w.body, 4, 76, 232, "Yalnız başlık+tarih alındı · trthaber.com", c->muted);
+    set_label(w.footer, "Enter/`: listeye dön");
+}
+
+static void build_wifi_pass(void) {
+    const palette_t *c = pal();
+    char ssid_line[48];
+    const uint8_t idx = s_app.shell.cursor ? (uint8_t)(s_app.shell.cursor - 1u) : 0;
+    if (idx < s_app.ap_count) {
+        snprintf(ssid_line, sizeof(ssid_line), "Ağ: %.28s", s_app.aps[idx].ssid);
+    } else copy_str(ssid_line, sizeof(ssid_line), "Ağ seçilmedi");
+    w.heading = label(w.body, 4, 2, 232, ssid_line, c->accent);
+    box(w.body, 4, 23, 232, 22, c->panel, c->border, 1, 3);
+    w.big = label(w.body, 8, 26, 224, "", c->text);
+    w.lines[0] = label(w.body, 4, 51, 232, "WPA parolası en az 8 karakter olmalı.", c->muted);
+    w.sub = label(w.body, 4, 70, 232, "Parola flash/NVS'ye YAZILMAZ (yalnız RAM).", c->muted);
+    set_label(w.footer, "Yaz · Enter/Ctrl+S: bağlan · `: iptal");
+}
+
+static void build_note_edit(void) {
+    const palette_t *c = pal();
+    char hdr[72];
+    snprintf(hdr, sizeof(hdr), "%.*s · Ctrl+S: kaydet", 36, s_app.note_name);
+    w.heading = label(w.body, 4, 0, 232, hdr, c->accent);
+    for (uint8_t i = 0; i < 5; ++i) {
+        w.lines[i] = label(w.body, 4, 17 + i * 16, 232, "", c->text);
+    }
+    set_label(w.footer, "Fn+ok: imleç · Enter: satır · `: kaydet&çık");
+}
+
+static void build_stopwatch(void) {
+    const palette_t *c = pal();
+    w.heading = label(w.body, 4, 2, 232, "Kronometre", c->accent);
+    w.big = label(w.body, 4, 22, 232, "00:00.0", c->text);
+    lv_obj_set_style_text_align(w.big, LV_TEXT_ALIGN_CENTER, 0);
+    for (uint8_t i = 0; i < 3; ++i) {
+        w.lines[i] = label(w.body, 4, 47 + i * 16, 232, "", c->muted);
+    }
+    set_label(w.footer, "Enter: başlat/dur · Sağ: tur / duruken sıfırla");
+}
+
+static void build_imu(void) {
+    const palette_t *c = pal();
+    w.canvas = box(w.body, 2, 2, 100, 96, c->panel, c->border, 1, 4);
+    lv_obj_add_event_cb(w.canvas, draw_imu_cb, LV_EVENT_DRAW_MAIN, NULL);
+    for (uint8_t i = 0; i < 6; ++i) {
+        w.lines[i] = label(w.body, 108, 2 + i * 16, 128, "", i == 0 ? c->accent : c->text);
+    }
+    set_label(w.footer, "BMI270 100 Hz · `: geri");
+}
+
+static void build_game(void) {
+    const palette_t *c = pal();
+    w.canvas = box(w.body, 0, 0, 240, 98, c->panel, c->border, 1, 0);
+    lv_obj_add_event_cb(w.canvas, draw_snake_cb, LV_EVENT_DRAW_MAIN, NULL);
+    set_label(w.footer, "Fn+ok: yön · Enter: başlat/dur · `: çık");
+}
+
+/* Help / Diagnostics line tables */
+static void fill_help_lines(void) {
+    static const char HELP[HELP_MAX_LINES][48] = {
+        "KLAVYE KILAVUZU (1/3)",
+        "Fn + ,  ;  .  /   = Sol/Yuk/Aş/Sağ ok",
+        "Fn + = / -        = Home / End",
+        "Fn + [ / ]        = Sayfa Yukarı / Aşağı",
+        "Alt veya Opt + c g i o s u =",
+        "  ç ğ ı ö ş ü  (Shift/Fn ile büyük)",
+        "Fn + Aa = Caps Lock · Shift+Tab = geri",
+        "KLAVYE KILAVUZU (2/3)",
+        "Fn + Del = ileri sil · ` = Geri / tırnak",
+        "Ctrl + S = Kaydet / Bağlan · G0 = Geri",
+        "G0 uzun bas = Ana ekrana dön",
+        "Notlar SD'ye yazılır; parola RAM'de kalır.",
+    };
+    memcpy(s_app.diag, HELP, sizeof(HELP));
+    s_app.diag_count = HELP_MAX_LINES;
+}
+
+static void run_diagnostics(void) {
+    uint8_t n = 0;
+    const oguz_board_profile_t *bp = oguz_board_profile();
+    snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " Kart: %.24s", bp->name);
+    snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " Flash: %lu MiB · PSRAM: yok", (unsigned long)(bp->flash_size_bytes >> 20));
+    snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " Heap boş: %lu B (min %lu B)",
+             (unsigned long)esp_get_free_heap_size(), (unsigned long)esp_get_minimum_free_heap_size());
+    const esp_partition_t *run = esp_ota_get_running_partition();
+    esp_ota_img_states_t ostate = ESP_OTA_IMG_UNDEFINED;
+    if (run) (void)esp_ota_get_state_partition(run, &ostate);
+    snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " Bölüm: %.10s · OTA durum: %u", run ? run->label : "?", (unsigned)ostate);
+    snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " LCD ST7789: 240x135 SPI3 OK");
+    snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " TCA8418 (0x34): %s", oguz_input_keyboard_present() ? "OK (56 tuş)" : "YOK");
+    snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " ES8311 (0x18): %s", oguz_audio_present() ? "OK (I2S hazır)" : "YOK");
+    snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " BMI270 (0x68): %s", oguz_imu_available() ? "OK (100 Hz)" : "YOK");
+    snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " IR RMT (GPIO44): 38 kHz hazır");
+
+    oguz_storage_info_t sd;
+    oguz_storage_get_info(&sd);
+    if (sd.mounted) {
+        snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " microSD: %.10s boş %lu MB", sd.label,
+                 (unsigned long)(sd.free_bytes >> 20));
+    } else {
+        snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " microSD: takılı/bağlı değil");
+    }
+    oguz_power_status_t pwr;
+    if (oguz_power_read(&pwr) == ESP_OK) {
+        if (pwr.plausible) snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " Pil: %u mV (~%u%%) kal:%d", pwr.millivolts, pwr.percent, pwr.calibrated);
+        else snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " Pil ADC: %u mV (USB/hücre yok)", pwr.millivolts);
+    }
+    oguz_net_status_t net;
+    oguz_net_get_status(&net);
+    if (net.wifi == OGUZ_WIFI_CONNECTED) {
+        snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " Wi-Fi: %.15s %s", net.connected_ssid, net.ip);
+        snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " RSSI: %d dBm · NTP: %s", net.rssi, net.clock_synced ? "eşit" : "bekliyor");
+    } else {
+        snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " Wi-Fi: kapalı/bağlı değil (%d)", (int)net.wifi);
+    }
+    snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " Çalışma süresi: %lu sn", (unsigned long)(esp_timer_get_time() / 1000000LL));
+    s_app.diag_count = n;
+}
+
+static void rebuild_screen(void) {
+    const palette_t *c = pal();
+    lv_obj_clean(w.body);
+    w.heading = NULL; w.count = NULL; w.detail = NULL; w.big = NULL; w.sub = NULL;
+    w.bar_prog = NULL; w.canvas = NULL;
+    memset(w.row_bg, 0, sizeof(w.row_bg));
+    memset(w.row_lbl, 0, sizeof(w.row_lbl));
+    memset(w.lines, 0, sizeof(w.lines));
+    sync_list_count();
+    const oguz_shell_state_t *s = &s_app.shell;
+
+    if (s->page == OGUZ_SHELL_HOME && s->view == OGUZ_VIEW_ROOT) {
+        build_home();
+        refresh_home();
+        return;
+    }
+
+    switch (s->view) {
+        case OGUZ_VIEW_PLAYER:
+            build_player();
+            return;
+        case OGUZ_VIEW_RECORDER:
+            build_recorder();
+            return;
+        case OGUZ_VIEW_NEWS_ITEM:
+            build_news_item();
+            return;
+        case OGUZ_VIEW_WIFI_PASS:
+            build_wifi_pass();
+            return;
+        case OGUZ_VIEW_NOTE_EDIT:
+            build_note_edit();
+            return;
+        case OGUZ_VIEW_STOPWATCH:
+            build_stopwatch();
+            return;
+        case OGUZ_VIEW_IMU:
+            build_imu();
+            return;
+        case OGUZ_VIEW_DIAG:
+            run_diagnostics();
+            s_app.text_scroll = 0;
+            build_lines_view(6, "Yuk/Aş: kaydır · Enter: yenile · `: geri");
+            return;
+        case OGUZ_VIEW_HELP:
+            fill_help_lines();
+            s_app.text_scroll = 0;
+            build_lines_view(6, "Yuk/Aş: kaydır · `: geri");
+            return;
+        case OGUZ_VIEW_WIFI_LIST:
+            build_list("Yuk/Aş: seç · Enter: bağlan · `: geri");
+            break;
+        case OGUZ_VIEW_NOTE_LIST:
+            build_list("Yuk/Aş: seç · Enter: aç · `: geri");
+            break;
+        case OGUZ_VIEW_IR:
+            build_list("Yuk/Aş: komut · Enter: IR gönder · `: geri");
+            break;
+        case OGUZ_VIEW_ROOT:
+            if (s->page == OGUZ_SHELL_GAMES) {
+                build_game();
+                return;
+            }
+            if (s->page == OGUZ_SHELL_SETTINGS) build_list("Sol/Sağ: değiştir · Enter: uygula · `: ana");
+            else build_list("Yuk/Aş: seç · Enter: aç · `: geri");
+            break;
+        default:
+            build_list("Yuk/Aş: seç · `: geri");
+            break;
+    }
+    (void)c;
+    refresh_list();
+}
+
+static void full_repaint(void) {
+    build_chrome();
+    rebuild_screen();
+    refresh_chrome();
+}
+
+/* --------------------------------------------------------------------------
+ * Live (non-structural) updates
+ * -------------------------------------------------------------------------- */
+static void fmt_mmss(uint32_t ms, char *out, size_t cap) {
+    const uint32_t sec = ms / 1000u;
+    snprintf(out, cap, "%02lu:%02lu", (unsigned long)((sec / 60u) % 100u), (unsigned long)(sec % 60u));
+}
+
+static void refresh_player(void) {
+    oguz_audio_status_t au;
+    oguz_audio_get_status(&au);
+    char base[96], line[96], t1[16], t2[16];
+    oguz_path_basename(s_app.media_path, base, sizeof(base));
+    set_label(w.heading, base);
+    const char *state = au.mode == OGUZ_AUDIO_PAUSED ? "Duraklatıldı"
+                        : (au.mode == OGUZ_AUDIO_PLAYING || au.mode == OGUZ_AUDIO_STREAMING) ? "Çalıyor"
+                        : "Durduruldu";
+    fmt_mmss(au.elapsed_ms, t1, sizeof(t1));
+    if (au.duration_ms) {
+        fmt_mmss(au.duration_ms, t2, sizeof(t2));
+        snprintf(line, sizeof(line), "%s · %s / %s", state, t1, t2);
+        lv_bar_set_value(w.bar_prog, (int32_t)((uint64_t)au.elapsed_ms * 1000u / au.duration_ms), LV_ANIM_OFF);
+    } else {
+        snprintf(line, sizeof(line), "%s · %s", state, t1);
+        lv_bar_set_value(w.bar_prog, au.mode == OGUZ_AUDIO_PLAYING || au.mode == OGUZ_AUDIO_STREAMING ? 1000 : 0, LV_ANIM_OFF);
+    }
+    set_label(w.big, line);
+    char sub[64];
+    if (au.sample_rate) {
+        snprintf(sub, sizeof(sub), "%lu Hz · %s · Ses %%%u", (unsigned long)au.sample_rate,
+                 au.channels == 1 ? "mono" : "stereo", s_app.shell.volume);
+    } else {
+        snprintf(sub, sizeof(sub), "Ses %%%u · %.*s", s_app.shell.volume, 32, au.detail);
+    }
+    set_label(w.sub, sub);
+    set_label(w.lines[0], oguz_audio_present() ? "ES8311 -> NS4150B hoparlör / 3.5mm jak" : "ES8311 algılanmadı");
+}
+
+static void refresh_recorder(void) {
+    oguz_audio_status_t au;
+    oguz_audio_get_status(&au);
+    char big[48];
+    if (au.mode == OGUZ_AUDIO_RECORDING) {
+        char t[16];
+        fmt_mmss(au.elapsed_ms, t, sizeof(t));
+        snprintf(big, sizeof(big), "KAYIT %s / 01:00 (%lu KB)", t, (unsigned long)(au.recorded_bytes >> 10));
+        set_label(w.lines[0], "Mikrofon AÇIK — kayıt sürüyor.");
+        set_label(w.lines[1], "Enter veya `: durdur ve WAV'i kapat.");
+    } else {
+        snprintf(big, sizeof(big), "Hazır · %.*s", 28, au.detail[0] ? au.detail : "en çok 60 sn");
+    }
+    set_label(w.big, big);
+}
+
+static void refresh_editor(void) {
+    /* Find logical line index and byte start of cursor line. */
+    const oguz_textbuf_t *b = &s_app.note_buf;
+    size_t cursor_line = 0;
+    for (size_t i = 0; i < b->cursor; ++i) {
+        if (b->data[i] == '\n') ++cursor_line;
+    }
+    if (cursor_line < s_app.note_top_line) s_app.note_top_line = (uint8_t)cursor_line;
+    if (cursor_line >= (size_t)s_app.note_top_line + 5u) s_app.note_top_line = (uint8_t)(cursor_line - 4u);
+    const uint8_t top_line = s_app.note_top_line;
+
+    size_t pos = 0;
+    uint8_t line_idx = 0;
+    while (line_idx < top_line && pos < b->length) {
+        if (b->data[pos++] == '\n') ++line_idx;
+    }
+    const palette_t *c = pal();
+    for (uint8_t row = 0; row < 5; ++row) {
+        char rendered[96];
+        rendered[0] = '\0';
+        if (line_idx == cursor_line || pos < b->length) {
+            if (line_idx == cursor_line) {
+                bool end_vis = false;
+                oguz_textbuf_render_line(&s_app.note_buf, EDITOR_COLS, false, rendered, sizeof(rendered), &end_vis);
+                (void)end_vis;
+            } else {
+                size_t out = 0, cols = 0;
+                while (pos < b->length && b->data[pos] != '\n' && cols < EDITOR_COLS - 1u && out + 4u < sizeof(rendered)) {
+                    const unsigned char ch = (unsigned char)b->data[pos];
+                    const size_t n = (ch & 0xe0u) == 0xc0u ? 2u : ((ch & 0xf0u) == 0xe0u ? 3u : 1u);
+                    for (size_t k = 0; k < n && pos + k < b->length; ++k) rendered[out++] = b->data[pos + k];
+                    pos += n;
+                    ++cols;
+                }
+                if (cols == EDITOR_COLS - 1u && pos < b->length && b->data[pos] != '\n' && out) rendered[out - 1] = '>';
+                rendered[out] = '\0';
+                while (pos < b->length && b->data[pos] != '\n') ++pos;
+            }
+            /* Advance pos to the start of next logical line (unless cursor line kept pos). */
+            if (line_idx == cursor_line) {
+                while (pos < b->length && b->data[pos] != '\n') ++pos;
+            }
+            if (pos < b->length && b->data[pos] == '\n') ++pos;
+            ++line_idx;
+        }
+        set_label(w.lines[row], rendered);
+        lv_obj_set_style_text_color(w.lines[row], lv_color_hex(line_idx - 1u == cursor_line ? c->accent : c->text), 0);
+    }
+}
+
+static void refresh_pass(void) {
+    char rendered[96];
+    bool end_vis = false;
+    oguz_textbuf_render_line(&s_app.pass_buf, EDITOR_COLS, true, rendered, sizeof(rendered), &end_vis);
+    (void)end_vis;
+    set_label(w.big, rendered);
+}
+
+static int64_t stopwatch_elapsed_us(void) {
+    return s_app.sw_accum_us + (s_app.sw_running ? esp_timer_get_time() - s_app.sw_start_us : 0);
+}
+
+static void fmt_sw(int64_t us, char *out, size_t cap) {
+    const uint64_t tenths = (uint64_t)(us < 0 ? 0 : us) / 100000ull;
+    snprintf(out, cap, "%02llu:%02llu.%llu",
+             (unsigned long long)((tenths / 600ull) % 100ull),
+             (unsigned long long)((tenths / 10ull) % 60ull),
+             (unsigned long long)(tenths % 10ull));
+}
+
+static void refresh_stopwatch(void) {
+    char t[24];
+    fmt_sw(stopwatch_elapsed_us(), t, sizeof(t));
+    set_label(w.big, t);
+    for (uint8_t i = 0; i < 3; ++i) {
+        char line[48] = "";
+        if (i < s_app.sw_lap_count) {
+            char lt[24];
+            fmt_sw(s_app.sw_laps[i], lt, sizeof(lt));
+            snprintf(line, sizeof(line), "Tur %u: %s", i + 1u, lt);
+        } else if (i == 0 && s_app.sw_lap_count == 0) {
+            copy_str(line, sizeof(line), s_app.sw_running ? "Çalışıyor · Sağ: tur al" : "Enter: başlat");
+        }
+        set_label(w.lines[i], line);
+    }
+}
+
+static void fmt_fix1(int32_t v_x10, char *out, size_t cap) {
+    const int32_t a = v_x10 < 0 ? -v_x10 : v_x10;
+    snprintf(out, cap, "%s%ld.%ld", v_x10 < 0 ? "-" : "", (long)(a / 10), (long)(a % 10));
+}
+
+static void refresh_imu(void) {
+    if (!s_app.imu.available) {
+        set_label(w.lines[0], "BMI270 yok");
+        for (uint8_t i = 1; i < 6; ++i) set_label(w.lines[i], i == 1 ? "I2C 0x68 yanıt yok" : "");
+        return;
+    }
+    char pitch[16], roll[16], ax[16], ay[16], az[16];
+    fmt_fix1(s_app.imu.pitch_deg_x10, pitch, sizeof(pitch));
+    fmt_fix1(s_app.imu.roll_deg_x10, roll, sizeof(roll));
+    fmt_fix1((int32_t)(s_app.imu.accel_g[0] * 100.0f), ax, sizeof(ax));
+    fmt_fix1((int32_t)(s_app.imu.accel_g[1] * 100.0f), ay, sizeof(ay));
+    fmt_fix1((int32_t)(s_app.imu.accel_g[2] * 100.0f), az, sizeof(az));
+    char line[32];
+    snprintf(line, sizeof(line), "Eğim %s°", pitch); set_label(w.lines[0], line);
+    snprintf(line, sizeof(line), "Yatış %s°", roll); set_label(w.lines[1], line);
+    snprintf(line, sizeof(line), "aX %s g", ax); set_label(w.lines[2], line);
+    snprintf(line, sizeof(line), "aY %s g", ay); set_label(w.lines[3], line);
+    snprintf(line, sizeof(line), "aZ %s g", az); set_label(w.lines[4], line);
+    snprintf(line, sizeof(line), "gZ %d dps", (int)s_app.imu.gyro_dps[2]); set_label(w.lines[5], line);
+    lv_obj_invalidate(w.canvas);
+}
+
+static void refresh_scroll_text(void) {
+    for (uint8_t i = 0; i < 6; ++i) {
+        const uint8_t idx = (uint8_t)(s_app.text_scroll + i);
+        set_label(w.lines[i], idx < s_app.diag_count ? s_app.diag[idx] : "");
+    }
+}
+
+static void refresh_live(void) {
+    const oguz_shell_state_t *s = &s_app.shell;
+    if (s->page == OGUZ_SHELL_HOME && s->view == OGUZ_VIEW_ROOT) { refresh_home(); return; }
+    switch (s->view) {
+        case OGUZ_VIEW_PLAYER: refresh_player(); break;
+        case OGUZ_VIEW_RECORDER: refresh_recorder(); break;
+        case OGUZ_VIEW_WIFI_PASS: refresh_pass(); break;
+        case OGUZ_VIEW_NOTE_EDIT: refresh_editor(); break;
+        case OGUZ_VIEW_STOPWATCH: refresh_stopwatch(); break;
+        case OGUZ_VIEW_IMU: refresh_imu(); break;
+        case OGUZ_VIEW_DIAG:
+        case OGUZ_VIEW_HELP: refresh_scroll_text(); break;
+        case OGUZ_VIEW_ROOT:
+            if (s->page == OGUZ_SHELL_GAMES) lv_obj_invalidate(w.canvas);
+            else refresh_list();
+            break;
+        default: refresh_list(); break;
+    }
+}
+
+/* --------------------------------------------------------------------------
+ * Storage + actions
+ * -------------------------------------------------------------------------- */
+static void mark_prefs_dirty(void) {
+    s_app.prefs.theme = s_app.shell.theme;
+    s_app.prefs.brightness = s_app.shell.brightness;
+    s_app.prefs.volume = s_app.shell.volume;
+    s_app.prefs.key_sound = s_app.shell.key_sound;
+    s_app.prefs.snake_high_score = s_app.snake.high_score;
+    s_app.prefs_dirty = true;
+    s_app.prefs_dirty_since_ms = now_ms();
+}
+
+static void flush_prefs_now(void) {
+    if (!s_app.prefs_dirty) return;
+    mark_prefs_dirty();
+    if (oguz_preferences_save(&s_app.prefs) == ESP_OK) s_app.prefs_dirty = false;
+}
+
+static void refresh_sd_lists(void) {
+    if (!oguz_storage_is_mounted()) (void)oguz_storage_mount();
+    s_app.shell.sd_mounted = oguz_storage_is_mounted();
+    s_app.audio_count = (uint8_t)oguz_storage_list_audio(s_app.audio, OGUZ_STORAGE_MAX_ITEMS - 2u);
+    s_app.note_count = (uint8_t)oguz_storage_list_notes(s_app.notes, OGUZ_STORAGE_MAX_ITEMS - 1u);
+
+    size_t m3u_len = 0;
+    if (s_app.shell.sd_mounted && oguz_storage_read_m3u(s_m3u_text, sizeof(s_m3u_text), &m3u_len) == ESP_OK) {
+        s_app.radio_count = (uint8_t)oguz_m3u_parse(s_m3u_text, m3u_len, s_app.radios, OGUZ_M3U_MAX_ENTRIES);
+    } else {
+        s_app.radio_count = 0;
+    }
+    s_app.radio_from_m3u = s_app.radio_count > 0;
+
+    oguz_net_status_t net;
+    oguz_net_get_status(&net);
+    s_app.ap_count = (uint8_t)oguz_net_get_aps(s_app.aps, OGUZ_NET_MAX_APS);
+    (void)net;
+    sync_list_count();
+}
+
+static void choose_new_note_name(void) {
+    for (unsigned i = 1; i <= 999; ++i) {
+        char candidate[24];
+        snprintf(candidate, sizeof(candidate), "not_%03u.txt", i);
+        bool used = false;
+        for (uint8_t k = 0; k < s_app.note_count; ++k) {
+            if (strcmp(s_app.notes[k].name, candidate) == 0) { used = true; break; }
+        }
+        if (!used) { copy_str(s_app.note_name, sizeof(s_app.note_name), candidate); return; }
+    }
+    copy_str(s_app.note_name, sizeof(s_app.note_name), "not_yedek.txt");
+}
+
+static esp_err_t save_current_note(void) {
+    if (!s_app.shell.sd_mounted) {
+        show_toast("SD kart yok: not kaydedilemedi!");
+        return ESP_ERR_INVALID_STATE;
+    }
+    char saved[OGUZ_STORAGE_PATH_BYTES];
+    const esp_err_t err = oguz_storage_save_note(s_app.note_name, s_app.note_buf.data, s_app.note_buf.length,
+                                                 saved, sizeof(saved));
+    if (err == ESP_OK) {
+        s_app.note_modified = false;
+        show_toast("Not SD karta kaydedildi");
+    } else {
+        show_toast("Not kaydedilemedi!");
+    }
+    return err;
+}
+
+static void start_recording(void) {
+    if (!s_app.shell.sd_mounted) { show_toast("Kayıt için microSD kart gerekli"); return; }
+    struct stat st;
+    if (stat(OGUZ_SD_MOUNT_POINT "/oguz", &st) != 0) (void)mkdir(OGUZ_SD_MOUNT_POINT "/oguz", 0775);
+    if (stat(OGUZ_SD_MOUNT_POINT "/oguz/kayit", &st) != 0) (void)mkdir(OGUZ_SD_MOUNT_POINT "/oguz/kayit", 0775);
+
+    char path[OGUZ_STORAGE_PATH_BYTES];
+    bool found = false;
+    for (unsigned i = 1; i <= 999; ++i) {
+        snprintf(path, sizeof(path), OGUZ_SD_MOUNT_POINT "/oguz/kayit/kayit_%03u.wav", i);
+        if (stat(path, &st) != 0) { found = true; break; }
+    }
+    if (!found) { show_toast("kayit_999 sınırına ulaşıldı"); return; }
+    if (oguz_audio_record_start(path, 60) == ESP_OK) {
+        show_toast("Mikrofon açık — kayıt başladı");
+    } else {
+        show_toast("Kayıt başlatılamadı (ES8311/SD)");
+    }
+}
+
+static void execute_actions(void) {
+    oguz_shell_action_t act;
+    while ((act = oguz_shell_take_action(&s_app.shell)) != OGUZ_ACTION_NONE) {
+        switch (act) {
+            case OGUZ_ACTION_SAVE_PREFS:
+                flush_prefs_now();
+                break;
+            case OGUZ_ACTION_BACKLIGHT:
+                oguz_power_set_brightness(s_app.shell.brightness);
+                mark_prefs_dirty();
+                break;
+            case OGUZ_ACTION_VOLUME:
+                oguz_audio_set_volume(s_app.shell.volume);
+                mark_prefs_dirty();
+                break;
+            case OGUZ_ACTION_BEEP:
+                (void)oguz_audio_beep(1500, 18);
+                break;
+            case OGUZ_ACTION_SD_REFRESH:
+                oguz_net_stop_radio();
+                refresh_sd_lists();
+                show_toast(s_app.shell.sd_mounted ? "SD kart listelendi" : "microSD kart takılı değil");
+                break;
+            case OGUZ_ACTION_MEDIA_PLAY:
+                if (s_app.shell.view == OGUZ_VIEW_PLAYER) {
+                    oguz_audio_status_t au; oguz_audio_get_status(&au);
+                    if (au.mode == OGUZ_AUDIO_PLAYING || au.mode == OGUZ_AUDIO_PAUSED) oguz_audio_pause_toggle();
+                    else if (s_app.media_path[0]) (void)oguz_audio_play_file(s_app.media_path);
+                } else if (s_app.shell.cursor >= 2 && s_app.shell.cursor - 2u < s_app.audio_count) {
+                    copy_str(s_app.media_path, sizeof(s_app.media_path), s_app.audio[s_app.shell.cursor - 2u].path);
+                    oguz_net_stop_radio();
+                    if (oguz_audio_play_file(s_app.media_path) != ESP_OK) show_toast("Oynatma başlatılamadı");
+                }
+                break;
+            case OGUZ_ACTION_MEDIA_STOP:
+                oguz_audio_stop();
+                break;
+            case OGUZ_ACTION_RECORD_TOGGLE:
+                {
+                    oguz_audio_status_t au; oguz_audio_get_status(&au);
+                    if (au.mode == OGUZ_AUDIO_RECORDING) {
+                        oguz_audio_record_stop();
+                        show_toast("Kayıt durduruldu — WAV kapatılıyor");
+                    } else if (s_app.shell.view == OGUZ_VIEW_RECORDER) {
+                        start_recording();
+                    }
+                }
+                break;
+            case OGUZ_ACTION_RADIO_PLAY:
+                if (!s_app.radio_from_m3u) {
+                    show_toast("TRT HLS/AAC; radyo.m3u (HTTPS MP3) gerekli");
+                } else if (s_app.shell.cursor == 1) {
+                    oguz_net_stop_radio();
+                    show_toast("Radyo durduruldu");
+                } else if (s_app.shell.cursor >= 2 && s_app.shell.cursor - 2u < s_app.radio_count) {
+                    const oguz_m3u_entry_t *st = &s_app.radios[s_app.shell.cursor - 2u];
+                    oguz_audio_stop();
+                    copy_str(s_app.media_path, sizeof(s_app.media_path), st->name);
+                    if (oguz_net_play_radio(st->url, st->name) != ESP_OK) show_toast("Akış kuyruğa alınamadı");
+                    else s_app.shell.view = OGUZ_VIEW_PLAYER;
+                }
+                break;
+            case OGUZ_ACTION_RADIO_STOP:
+                oguz_net_stop_radio();
+                break;
+            case OGUZ_ACTION_NEWS_FETCH:
+                if (oguz_net_fetch_news() != ESP_OK) show_toast("Ağ meşgul veya hazır değil");
+                break;
+            case OGUZ_ACTION_WIFI_SCAN:
+                s_app.ap_count = (uint8_t)oguz_net_get_aps(s_app.aps, OGUZ_NET_MAX_APS);
+                if (oguz_net_wifi_scan() != ESP_OK) show_toast("Wi-Fi taraması başlatılamadı");
+                break;
+            case OGUZ_ACTION_WIFI_CONNECT:
+                if (s_app.shell.cursor >= 1 && s_app.shell.cursor - 1u < s_app.ap_count) {
+                    const oguz_ap_info_t *ap = &s_app.aps[s_app.shell.cursor - 1u];
+                    const char *pw = s_app.pass_buf.data;
+                    const esp_err_t err = oguz_net_wifi_connect(ap->ssid, ap->secure ? pw : "");
+                    memset(s_pass_storage, 0, sizeof(s_pass_storage));
+                    oguz_textbuf_init(&s_app.pass_buf, s_pass_storage, sizeof(s_pass_storage));
+                    if (err == ESP_OK) {
+                        s_app.shell.view = OGUZ_VIEW_ROOT;
+                        s_app.shell.page = OGUZ_SHELL_SETTINGS;
+                        show_toast("Wi-Fi bağlantısı kuruluyor...");
+                    } else if (err == ESP_ERR_INVALID_SIZE) {
+                        show_toast("WPA parolası en az 8 karakter olmalı");
+                    } else {
+                        show_toast("Wi-Fi bağlantı isteği reddedildi");
+                    }
+                }
+                break;
+            case OGUZ_ACTION_WIFI_DISCONNECT:
+                oguz_net_wifi_disconnect();
+                s_app.shell.wifi_connected = false;
+                break;
+            case OGUZ_ACTION_NTP_SYNC:
+                if (oguz_net_sync_time() != ESP_OK) show_toast("Ağ meşgul; sonra deneyin");
+                break;
+            case OGUZ_ACTION_NOTE_LIST:
+                s_app.note_count = (uint8_t)oguz_storage_list_notes(s_app.notes, OGUZ_STORAGE_MAX_ITEMS - 1u);
+                break;
+            case OGUZ_ACTION_NOTE_NEW:
+                if (!s_app.shell.sd_mounted) {
+                    show_toast("Notlar için microSD kart gerekli");
+                    s_app.shell.view = OGUZ_VIEW_NOTE_LIST;
+                } else {
+                    oguz_textbuf_init(&s_app.note_buf, s_note_storage, sizeof(s_note_storage));
+                    choose_new_note_name();
+                    s_app.note_modified = false;
+                    s_app.note_top_line = 0;
+                }
+                break;
+            case OGUZ_ACTION_NOTE_OPEN:
+                if (s_app.shell.cursor >= 1 && s_app.shell.cursor - 1u < s_app.note_count) {
+                    const oguz_file_entry_t *nf = &s_app.notes[s_app.shell.cursor - 1u];
+                    size_t got = 0;
+                    oguz_textbuf_init(&s_app.note_buf, s_note_storage, sizeof(s_note_storage));
+                    if (oguz_storage_read_note(nf->path, s_note_storage, sizeof(s_note_storage), &got) == ESP_OK) {
+                        s_app.note_buf.length = got;
+                        s_app.note_buf.cursor = got;
+                        copy_str(s_app.note_name, sizeof(s_app.note_name), nf->name);
+                        s_app.note_modified = false;
+                        s_app.note_top_line = 0;
+                    } else {
+                        show_toast("Not açılamadı");
+                        s_app.shell.view = OGUZ_VIEW_NOTE_LIST;
+                    }
+                }
+                break;
+            case OGUZ_ACTION_NOTE_SAVE:
+                (void)save_current_note();
+                break;
+            case OGUZ_ACTION_IR_SEND:
+                if (oguz_ir_send_preset(s_app.shell.cursor) == ESP_OK) show_toast("NEC IR sinyali gönderildi");
+                else show_toast("IR gönderimi başarısız");
+                break;
+            case OGUZ_ACTION_DIAG_RUN:
+                run_diagnostics();
+                s_app.text_scroll = 0;
+                break;
+            case OGUZ_ACTION_SNAKE_SAVE:
+                mark_prefs_dirty();
+                flush_prefs_now();
+                break;
+            default:
+                break;
+        }
+    }
+}
+
+/* --------------------------------------------------------------------------
+ * Key routing
+ * -------------------------------------------------------------------------- */
+static void navigate(oguz_shell_key_t key) {
+    oguz_shell_theme_t prev_theme = s_app.shell.theme;
+    oguz_shell_page_t prev_page = s_app.shell.page;
+    oguz_shell_view_t prev_view = s_app.shell.view;
+    uint8_t prev_cursor = s_app.shell.cursor;
+
+    if (s_app.shell.view == OGUZ_VIEW_NOTE_EDIT && key == OGUZ_SHELL_KEY_BACK) {
+        if (s_app.note_modified) (void)save_current_note();
+    }
+    if (prev_page == OGUZ_SHELL_SETTINGS && s_app.prefs_dirty && key == OGUZ_SHELL_KEY_BACK) {
+        flush_prefs_now();
+    }
+    (void)oguz_shell_handle_key(&s_app.shell, key);
+    execute_actions();
+    sync_list_count();
+
+    if (prev_theme != s_app.shell.theme) {
+        full_repaint();
+    } else if (prev_page != s_app.shell.page || prev_view != s_app.shell.view) {
+        rebuild_screen();
+    } else if (prev_cursor != s_app.shell.cursor || key == OGUZ_SHELL_KEY_LEFT || key == OGUZ_SHELL_KEY_RIGHT
+               || key == OGUZ_SHELL_KEY_ENTER) {
+        refresh_live();
+    }
+    refresh_chrome();
+}
+
+static void handle_nav_key(oguz_shell_key_t key) {
+    oguz_shell_state_t *s = &s_app.shell;
+    if (s->page == OGUZ_SHELL_GAMES && s->view == OGUZ_VIEW_ROOT && key != OGUZ_SHELL_KEY_BACK) {
+        oguz_snake_key(&s_app.snake, key);
+        if (s_app.snake.high_score > s_app.prefs.snake_high_score) s->snake_dirty = true;
+        lv_obj_invalidate(w.canvas);
+        refresh_chrome();
+        return;
+    }
+    if (s->view == OGUZ_VIEW_NOTE_EDIT && key != OGUZ_SHELL_KEY_BACK) {
+        oguz_textbuf_t *b = &s_app.note_buf;
+        switch (key) {
+            case OGUZ_SHELL_KEY_LEFT: oguz_textbuf_left(b); break;
+            case OGUZ_SHELL_KEY_RIGHT: oguz_textbuf_right(b); break;
+            case OGUZ_SHELL_KEY_UP: oguz_textbuf_up(b); break;
+            case OGUZ_SHELL_KEY_DOWN: oguz_textbuf_down(b); break;
+            case OGUZ_SHELL_KEY_HOME: oguz_textbuf_home(b); break;
+            case OGUZ_SHELL_KEY_END: oguz_textbuf_end(b); break;
+            case OGUZ_SHELL_KEY_PAGE_UP: for (int i = 0; i < 4; ++i) oguz_textbuf_up(b); break;
+            case OGUZ_SHELL_KEY_PAGE_DOWN: for (int i = 0; i < 4; ++i) oguz_textbuf_down(b); break;
+            default: break;
+        }
+        refresh_editor();
+        return;
+    }
+    if (s->view == OGUZ_VIEW_WIFI_PASS && key != OGUZ_SHELL_KEY_BACK && key != OGUZ_SHELL_KEY_ENTER) {
+        oguz_textbuf_t *b = &s_app.pass_buf;
+        if (key == OGUZ_SHELL_KEY_LEFT) oguz_textbuf_left(b);
+        else if (key == OGUZ_SHELL_KEY_RIGHT) oguz_textbuf_right(b);
+        else if (key == OGUZ_SHELL_KEY_HOME) b->cursor = 0;
+        else if (key == OGUZ_SHELL_KEY_END) b->cursor = b->length;
+        refresh_pass();
+        return;
+    }
+    if (s->view == OGUZ_VIEW_STOPWATCH && key != OGUZ_SHELL_KEY_BACK) {
+        if (key == OGUZ_SHELL_KEY_ENTER) {
+            if (s_app.sw_running) {
+                s_app.sw_accum_us = stopwatch_elapsed_us();
+                s_app.sw_running = false;
+            } else {
+                s_app.sw_start_us = esp_timer_get_time();
+                s_app.sw_running = true;
+            }
+        } else if (key == OGUZ_SHELL_KEY_RIGHT) {
+            if (s_app.sw_running) {
+                if (s_app.sw_lap_count == 3) {
+                    s_app.sw_laps[0] = s_app.sw_laps[1];
+                    s_app.sw_laps[1] = s_app.sw_laps[2];
+                    s_app.sw_lap_count = 2;
+                }
+                s_app.sw_laps[s_app.sw_lap_count++] = stopwatch_elapsed_us();
+            } else {
+                s_app.sw_accum_us = 0;
+                s_app.sw_lap_count = 0;
+            }
+        }
+        refresh_stopwatch();
+        return;
+    }
+    if ((s->view == OGUZ_VIEW_HELP || s->view == OGUZ_VIEW_DIAG) && key != OGUZ_SHELL_KEY_BACK) {
+        if (key == OGUZ_SHELL_KEY_DOWN && s_app.text_scroll + 6u < s_app.diag_count) ++s_app.text_scroll;
+        else if (key == OGUZ_SHELL_KEY_UP && s_app.text_scroll > 0) --s_app.text_scroll;
+        else if (key == OGUZ_SHELL_KEY_PAGE_DOWN && s_app.text_scroll + 6u < s_app.diag_count) {
+            s_app.text_scroll = (uint8_t)((s_app.text_scroll + 4u <= s_app.diag_count - 6u)
+                                          ? s_app.text_scroll + 4u : s_app.diag_count - 6u);
+        } else if (key == OGUZ_SHELL_KEY_PAGE_UP) {
+            s_app.text_scroll = s_app.text_scroll >= 4u ? (uint8_t)(s_app.text_scroll - 4u) : 0;
+        } else if (key == OGUZ_SHELL_KEY_ENTER && s->view == OGUZ_VIEW_DIAG) {
+            navigate(key);
+            return;
+        }
+        refresh_scroll_text();
+        return;
+    }
+    navigate(key);
+}
+
+static void process_key(const oguz_key_output_t *ev) {
+    oguz_shell_state_t *s = &s_app.shell;
+    const bool editing_note = s->view == OGUZ_VIEW_NOTE_EDIT;
+    const bool editing_pass = s->view == OGUZ_VIEW_WIFI_PASS;
+
+    switch (ev->action) {
+        case OGUZ_KEY_ACTION_NONE:
+            return;
+        case OGUZ_KEY_ACTION_MODIFIER:
+            refresh_chrome();
+            return;
+        case OGUZ_KEY_ACTION_NAV:
+            handle_nav_key(ev->nav);
+            return;
+        case OGUZ_KEY_ACTION_TEXT:
+            if (editing_note && oguz_textbuf_insert(&s_app.note_buf, ev->text)) {
+                s_app.note_modified = true;
+                refresh_editor();
+            } else if (editing_pass && oguz_textbuf_insert(&s_app.pass_buf, ev->text)) {
+                refresh_pass();
+            }
+            return;
+        case OGUZ_KEY_ACTION_BACKSPACE:
+        case OGUZ_KEY_ACTION_DELETE: {
+            oguz_textbuf_t *b = editing_note ? &s_app.note_buf : (editing_pass ? &s_app.pass_buf : NULL);
+            if (!b) return;
+            const bool changed = ev->action == OGUZ_KEY_ACTION_BACKSPACE
+                                 ? oguz_textbuf_backspace(b) : oguz_textbuf_delete(b);
+            if (changed && editing_note) s_app.note_modified = true;
+            if (changed) { if (editing_note) refresh_editor(); else refresh_pass(); }
+            return;
+        }
+        case OGUZ_KEY_ACTION_TAB:
+            if (editing_note && oguz_textbuf_insert(&s_app.note_buf, " ")) {
+                s_app.note_modified = true;
+                refresh_editor();
+            }
+            return;
+        case OGUZ_KEY_ACTION_SUBMIT:
+            if (editing_pass) {
+                handle_nav_key(OGUZ_SHELL_KEY_ENTER);
+            } else if (editing_note) {
+                if (ev->modifiers & OGUZ_MOD_CTRL) (void)save_current_note();
+                else if (oguz_textbuf_insert(&s_app.note_buf, "\n")) {
+                    s_app.note_modified = true;
+                    refresh_editor();
+                }
+            }
+            return;
+    }
+}
+
+/* --------------------------------------------------------------------------
+ * Async callbacks from oguz_net (never touch LVGL outside the UI task)
+ * -------------------------------------------------------------------------- */
+static void on_news_done(const oguz_rss_parser_t *feed, esp_err_t result, void *ctx) {
+    (void)ctx;
+    if (!s_events) return;
+    if (feed && result == ESP_OK) {
+        taskENTER_CRITICAL(&s_news_lock);
+        s_pending_news = *feed;
+        taskEXIT_CRITICAL(&s_news_lock);
+    }
+    ui_event_t ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.type = EV_NEWS_DONE;
+    ev.result = result;
+    (void)xQueueSend(s_events, &ev, 0);
+}
+
+static void on_net_message(const char *message, void *ctx) {
+    (void)ctx;
+    if (!s_events || !message) return;
+    ui_event_t ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.type = EV_STATUS;
+    copy_str(ev.status, sizeof(ev.status), message);
+    (void)xQueueSend(s_events, &ev, 0);
+}
+
+static void process_event(const ui_event_t *ev) {
+    switch (ev->type) {
+        case EV_KEY:
+            process_key(&ev->key);
+            break;
+        case EV_STATUS:
+            show_toast(ev->status);
+            s_app.ap_count = (uint8_t)oguz_net_get_aps(s_app.aps, OGUZ_NET_MAX_APS);
+            sync_list_count();
+            refresh_chrome();
+            refresh_live();
+            break;
+        case EV_NEWS_DONE:
+            if (ev->result == ESP_OK) {
+                taskENTER_CRITICAL(&s_news_lock);
+                s_app.news = s_pending_news;
+                taskEXIT_CRITICAL(&s_news_lock);
+                show_toast("TRT Haber başlıkları güncellendi");
+            } else {
+                show_toast("RSS alınamadı (Wi-Fi/TLS kontrol edin)");
+            }
+            refresh_live();
+            refresh_chrome();
+            break;
+        case EV_REFRESH_LISTS:
+            refresh_sd_lists();
+            refresh_live();
+            break;
+    }
+}
+
+/* --------------------------------------------------------------------------
+ * UI task
+ * -------------------------------------------------------------------------- */
+static void lvgl_task(void *arg) {
+    (void)arg;
+    int64_t last_chrome = 0, last_imu = 0, last_live = 0;
+    TickType_t last_snake = xTaskGetTickCount();
+
+    for (;;) {
+        ui_event_t ev;
+        bool structural = false;
+        for (unsigned i = 0; i < 8 && xQueueReceive(s_events, &ev, 0) == pdTRUE; ++i) {
+            process_event(&ev);
+            structural = true;
+        }
+
+        const int64_t ms = now_ms();
+        if (s_app.prefs_dirty && ms - s_app.prefs_dirty_since_ms >= PREF_FLUSH_MS) flush_prefs_now();
+        oguz_power_idle_tick();
+
+        /* Stopwatch / player / recorder live text updates (10 Hz). */
+        if (ms - last_live >= 100) {
+            last_live = ms;
+            const oguz_shell_view_t v = s_app.shell.view;
+            if (v == OGUZ_VIEW_PLAYER || v == OGUZ_VIEW_RECORDER || v == OGUZ_VIEW_STOPWATCH
+                || v == OGUZ_VIEW_NOTE_EDIT || v == OGUZ_VIEW_WIFI_PASS) {
+                refresh_live();
+            }
+        }
+
+        if (s_app.shell.view == OGUZ_VIEW_IMU && ms - last_imu >= 80) {
+            last_imu = ms;
+            (void)oguz_imu_read(&s_app.imu);
+            refresh_imu();
+        }
+
+        if (s_app.shell.page == OGUZ_SHELL_GAMES && s_app.shell.view == OGUZ_VIEW_ROOT
+            && s_app.snake.status == OGUZ_SNAKE_RUNNING) {
+            const TickType_t now = xTaskGetTickCount();
+            if (now - last_snake >= pdMS_TO_TICKS(oguz_snake_tick_ms(&s_app.snake))) {
+                last_snake = now;
+                const int rc = oguz_snake_step(&s_app.snake);
+                if (rc == 1) {
+                    (void)oguz_audio_beep(1900, 35);
+                    if (s_app.snake.high_score > s_app.prefs.snake_high_score) s_app.shell.snake_dirty = true;
+                } else if (rc == 2) {
+                    (void)oguz_audio_beep(320, 140);
+                    if (s_app.shell.snake_dirty) { mark_prefs_dirty(); flush_prefs_now(); s_app.shell.snake_dirty = false; }
+                    show_toast("Oyun bitti! Enter: yeniden");
+                }
+                lv_obj_invalidate(w.canvas);
+                refresh_chrome();
+            }
+        } else {
+            last_snake = xTaskGetTickCount();
+        }
+
+        if (ms - last_chrome >= 1000 || structural) {
+            last_chrome = ms;
+            if (s_app.shell.view == OGUZ_VIEW_WIFI_LIST || s_app.shell.page == OGUZ_SHELL_SETTINGS) {
+                s_app.ap_count = (uint8_t)oguz_net_get_aps(s_app.aps, OGUZ_NET_MAX_APS);
+                refresh_list();
+            }
+            refresh_chrome();
+        }
+
+        lv_timer_handler();
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+}
+
+/* --------------------------------------------------------------------------
+ * Public API
+ * -------------------------------------------------------------------------- */
+static esp_err_t net_init_hook(void) {
+    return oguz_net_init(on_news_done, on_net_message, NULL);
 }
 
 esp_err_t oguz_lvgl_init(const oguz_preferences_t *preferences) {
-    esp_err_t result;
-    spi_bus_config_t bus_config = {
+    memset(&s_app, 0, sizeof(s_app));
+    oguz_preferences_defaults(&s_app.prefs);
+    if (preferences) s_app.prefs = *preferences;
+    oguz_shell_init(&s_app.shell, s_app.prefs.theme);
+    s_app.shell.brightness = s_app.prefs.brightness;
+    s_app.shell.volume = s_app.prefs.volume;
+    s_app.shell.key_sound = s_app.prefs.key_sound;
+    oguz_textbuf_init(&s_app.pass_buf, s_pass_storage, sizeof(s_pass_storage));
+    oguz_textbuf_init(&s_app.note_buf, s_note_storage, sizeof(s_note_storage));
+    oguz_snake_init(&s_app.snake, (uint32_t)(esp_timer_get_time() ^ 0x6f67757au), s_app.prefs.snake_high_score);
+
+    const spi_bus_config_t bus_cfg = {
         .sclk_io_num = OGUZ_LCD_PIN_SCLK,
         .mosi_io_num = OGUZ_LCD_PIN_MOSI,
         .miso_io_num = -1,
         .quadwp_io_num = -1,
         .quadhd_io_num = -1,
-        .max_transfer_sz = OGUZ_DRAW_PIXELS * sizeof(uint16_t),
+        .max_transfer_sz = DRAW_PIXELS * sizeof(uint16_t),
     };
-    if ((result = spi_bus_initialize(OGUZ_LCD_SPI_HOST, &bus_config, SPI_DMA_CH_AUTO)) != ESP_OK) return result;
+    esp_err_t err = spi_bus_initialize(OGUZ_LCD_SPI_HOST, &bus_cfg, SPI_DMA_CH_AUTO);
+    if (err != ESP_OK) return err;
+
     lv_init();
-    display = lv_display_create(OGUZ_LCD_WIDTH, OGUZ_LCD_HEIGHT);
-    if (!display) return ESP_ERR_NO_MEM;
-    uint16_t *first = heap_caps_malloc(OGUZ_DRAW_PIXELS * sizeof(uint16_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
-    uint16_t *second = heap_caps_malloc(OGUZ_DRAW_PIXELS * sizeof(uint16_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
-    if (!first || !second) {
-        heap_caps_free(first);
-        heap_caps_free(second);
-        return ESP_ERR_NO_MEM;
-    }
-    lv_display_set_color_format(display, LV_COLOR_FORMAT_RGB565);
-    lv_display_set_buffers(display, first, second, OGUZ_DRAW_PIXELS * sizeof(uint16_t), LV_DISPLAY_RENDER_MODE_PARTIAL);
-    lv_display_set_flush_cb(display, flush_display);
-    esp_lcd_panel_io_spi_config_t io_config = {
+    s_disp = lv_display_create(OGUZ_LCD_WIDTH, OGUZ_LCD_HEIGHT);
+    if (!s_disp) return ESP_ERR_NO_MEM;
+    uint16_t *b1 = heap_caps_malloc(DRAW_PIXELS * sizeof(uint16_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+    uint16_t *b2 = heap_caps_malloc(DRAW_PIXELS * sizeof(uint16_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+    if (!b1 || !b2) { heap_caps_free(b1); heap_caps_free(b2); return ESP_ERR_NO_MEM; }
+    lv_display_set_color_format(s_disp, LV_COLOR_FORMAT_RGB565);
+    lv_display_set_buffers(s_disp, b1, b2, DRAW_PIXELS * sizeof(uint16_t), LV_DISPLAY_RENDER_MODE_PARTIAL);
+    lv_display_set_flush_cb(s_disp, flush_cb);
+
+    const esp_lcd_panel_io_spi_config_t io_cfg = {
         .dc_gpio_num = OGUZ_LCD_PIN_DC,
         .cs_gpio_num = OGUZ_LCD_PIN_CS,
         .pclk_hz = 40 * 1000 * 1000,
@@ -241,51 +1606,65 @@ esp_err_t oguz_lvgl_init(const oguz_preferences_t *preferences) {
         .lcd_param_bits = 8,
         .spi_mode = 0,
         .trans_queue_depth = 10,
-        .on_color_trans_done = on_color_trans_done,
-        .user_ctx = display,
+        .on_color_trans_done = on_color_done,
+        .user_ctx = s_disp,
     };
     esp_lcd_panel_io_handle_t io = NULL;
-    if ((result = esp_lcd_new_panel_io_spi((esp_lcd_spi_bus_handle_t)OGUZ_LCD_SPI_HOST, &io_config, &io)) != ESP_OK) return result;
-    esp_lcd_panel_dev_config_t panel_config = {
+    if ((err = esp_lcd_new_panel_io_spi((esp_lcd_spi_bus_handle_t)OGUZ_LCD_SPI_HOST, &io_cfg, &io)) != ESP_OK) return err;
+    const esp_lcd_panel_dev_config_t panel_cfg = {
         .reset_gpio_num = OGUZ_LCD_PIN_RESET,
         .color_space = ESP_LCD_COLOR_SPACE_RGB,
         .bits_per_pixel = 16,
     };
-    if ((result = esp_lcd_new_panel_st7789(io, &panel_config, &panel)) != ESP_OK) return result;
-    if ((result = esp_lcd_panel_reset(panel)) != ESP_OK || (result = esp_lcd_panel_init(panel)) != ESP_OK
-        || (result = esp_lcd_panel_set_gap(panel, OGUZ_LCD_OFFSET_X, OGUZ_LCD_OFFSET_Y)) != ESP_OK
-        || (result = esp_lcd_panel_invert_color(panel, true)) != ESP_OK || (result = esp_lcd_panel_swap_xy(panel, true)) != ESP_OK
-        || (result = esp_lcd_panel_mirror(panel, true, false)) != ESP_OK || (result = esp_lcd_panel_disp_on_off(panel, true)) != ESP_OK) return result;
+    if ((err = esp_lcd_new_panel_st7789(io, &panel_cfg, &s_panel)) != ESP_OK) return err;
+    if ((err = esp_lcd_panel_reset(s_panel)) != ESP_OK
+        || (err = esp_lcd_panel_init(s_panel)) != ESP_OK
+        || (err = esp_lcd_panel_set_gap(s_panel, OGUZ_LCD_OFFSET_X, OGUZ_LCD_OFFSET_Y)) != ESP_OK
+        || (err = esp_lcd_panel_invert_color(s_panel, true)) != ESP_OK
+        || (err = esp_lcd_panel_swap_xy(s_panel, true)) != ESP_OK
+        || (err = esp_lcd_panel_mirror(s_panel, true, false)) != ESP_OK
+        || (err = esp_lcd_panel_disp_on_off(s_panel, true)) != ESP_OK) return err;
 
-    oguz_preferences_defaults(&shell_preferences);
-    if (preferences) shell_preferences = *preferences;
-    oguz_shell_init(&shell_state, shell_preferences.theme);
-    ui_events = xQueueCreate(OGUZ_UI_EVENT_QUEUE_LENGTH, sizeof(oguz_ui_event_t));
-    if (!ui_events) return ESP_ERR_NO_MEM;
-    copy_status(status_text, "YEREL KABUK");
-    create_retro_shell();
+    s_events = xQueueCreate(UI_QUEUE_LEN, sizeof(ui_event_t));
+    if (!s_events) return ESP_ERR_NO_MEM;
+    refresh_sd_lists();
+    full_repaint();
+    const esp_err_t net_err = net_init_hook();
+    if (net_err != ESP_OK) return net_err;
 
-    const esp_timer_create_args_t timer = {.callback = lvgl_tick, .name = "oguz_lvgl_tick"};
-    esp_timer_handle_t tick_timer = NULL;
-    if ((result = esp_timer_create(&timer, &tick_timer)) != ESP_OK || (result = esp_timer_start_periodic(tick_timer, 2000)) != ESP_OK) return result;
-    if ((result = oguz_board_set_backlight(55)) != ESP_OK) return result;
-    if (xTaskCreate(lvgl_task, "oguz_lvgl", 4096, NULL, 4, NULL) != pdPASS) return ESP_ERR_NO_MEM;
-    ESP_LOGI(TAG, "LVGL 9 keyboard-first shell started with %d-line DMA buffers", OGUZ_DRAW_LINES);
+    const esp_timer_create_args_t timer_cfg = {.callback = tick_cb, .name = "oguz_lvgl_tick"};
+    esp_timer_handle_t timer = NULL;
+    if ((err = esp_timer_create(&timer_cfg, &timer)) != ESP_OK
+        || (err = esp_timer_start_periodic(timer, 2000)) != ESP_OK) return err;
+    oguz_power_set_brightness(s_app.prefs.brightness);
+
+    if (xTaskCreatePinnedToCore(lvgl_task, "oguz_lvgl", 6144, NULL, 5, NULL, 1) != pdPASS) return ESP_ERR_NO_MEM;
+    ESP_LOGI(TAG, "LVGL 9.2 full Turkish shell started (20-line DMA buffers, oguz_font_tr_14)");
     return ESP_OK;
 }
 
 void oguz_lvgl_show_boot_status(const char *status) {
-    if (!ui_events) return;
-    oguz_ui_event_t event = {.type = OGUZ_UI_EVENT_STATUS};
-    copy_status(event.status, status);
-    (void)xQueueSend(ui_events, &event, 0);
+    if (!s_events) return;
+    ui_event_t ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.type = EV_STATUS;
+    copy_str(ev.status, sizeof(ev.status), status);
+    (void)xQueueSend(s_events, &ev, 0);
 }
 
-void oguz_lvgl_handle_key(oguz_shell_key_t key, void *context) {
+void oguz_lvgl_handle_input(const oguz_key_output_t *event, void *context) {
     (void)context;
-    if (!ui_events) return;
-    const oguz_ui_event_t event = {.type = OGUZ_UI_EVENT_KEY, .key = key};
-    if (xQueueSend(ui_events, &event, 0) != pdTRUE) {
-        ESP_LOGW(TAG, "Keyboard event queue full; event ignored safely");
+    if (!s_events || !event) return;
+    ui_event_t ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.type = EV_KEY;
+    ev.key = *event;
+    if (xQueueSend(s_events, &ev, 0) != pdTRUE) {
+        ESP_LOGW(TAG, "UI event queue full; key dropped safely");
     }
+}
+
+bool oguz_lvgl_text_mode_query(void *context) {
+    (void)context;
+    return s_app.shell.view == OGUZ_VIEW_WIFI_PASS || s_app.shell.view == OGUZ_VIEW_NOTE_EDIT;
 }

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "catalog_id": "oguzdows-tr-radio",
   "title": "OğuzDows Cep · Türkiye radyo kataloğu",
-  "updated_at": "2026-11-17T00:00:00Z",
+  "updated_at": "2026-12-05T17:45:00Z",
   "scope": "Türkiye öncelikli, yayıncı kaynağıyla doğrulanmış ve cihaz codec sınırını geçen istasyonlar.",
   "policy": {
     "not_a_complete_directory": true,
@@ -20,7 +20,8 @@
       "TLS/erişim veya codec denetimi başarısız olursa",
       "yayın yasal olarak yeniden dağıtılamaz ya da katalogda gösterilemez hale gelirse"
     ],
-    "report_url": "https://github.com/PeraPlusbirPasha/OguzDows/issues/new?labels=cardputer-radio"
+    "report_url": "https://github.com/PeraPlusbirPasha/OguzDows/issues/new?labels=cardputer-radio",
+    "user_playlist": "Kullanıcı kendi /sdcard/oguz/radyo.m3u dosyasına yalnızca doğrudan HTTPS MP3 akışları ekleyebilir. http://, kullanıcı bilgili URL, .m3u8 (HLS) ve .mpd (DASH) oguz_m3u.c tarafından reddedilir."
   },
   "stations": [
     {
@@ -33,8 +34,14 @@
       "format": null,
       "codec": null,
       "device_compatibility": "unverified",
-      "last_checked_at": "2026-11-17T00:00:00Z",
-      "notes": "TRT Dinle resmi sayfası canlı yayını tanımlıyor. Doğrudan cihaz akış URL'si, TLS davranışı ve codec henüz Cardputer ADV üzerinde doğrulanmadı; uygulama bu girdiyi oynatılabilir olarak göstermez."
+      "last_checked_at": "2026-12-05T17:45:00Z",
+      "notes": "TRT Dinle resmi sayfası canlı yayını HLS (m3u8) + AAC-LC (mp4a.40.2) olarak sunuyor (2026-12-05 doğrulandı). Doğrudan HTTPS MP3 akışı bulunmadığından stream_url boş bırakılmıştır; cihaz bu istasyonu oynatılabilir göstermez, yalnız bilgi satırı olarak açıklar ve kullanıcının kendi radyo.m3u HTTPS MP3 listesini çalar.",
+      "observed_delivery": {
+        "protocol": "hls",
+        "codec": "AAC-LC (mp4a.40.2)",
+        "device_decodes": false,
+        "reason": "PSRAM olmayan yapı yalnız PCM WAV ve minimp3 (MPEG Layer III) çözer; HLS segmentleyici ve AAC kod çözücü içermez."
+      }
     },
     {
       "id": "trt-fm",
@@ -46,8 +53,15 @@
       "format": null,
       "codec": null,
       "device_compatibility": "unverified",
-      "last_checked_at": "2026-11-17T00:00:00Z",
-      "notes": "TRT Dinle resmi sayfası canlı yayını tanımlıyor. Doğrudan cihaz akış URL'si, TLS davranışı ve codec henüz Cardputer ADV üzerinde doğrulanmadı; uygulama bu girdiyi oynatılabilir olarak göstermez."
+      "last_checked_at": "2026-12-05T17:45:00Z",
+      "notes": "TRT Dinle resmi sayfası canlı yayını HLS (m3u8) + AAC-LC (mp4a.40.2) olarak sunuyor (2026-12-05 doğrulandı). Doğrudan HTTPS MP3 akışı bulunmadığından stream_url boş bırakılmıştır; cihaz bu istasyonu oynatılabilir göstermez, yalnız bilgi satırı olarak açıklar ve kullanıcının kendi radyo.m3u HTTPS MP3 listesini çalar.",
+      "observed_delivery": {
+        "protocol": "hls",
+        "codec": "AAC-LC (mp4a.40.2)",
+        "device_decodes": false,
+        "reason": "PSRAM olmayan yapı yalnız PCM WAV ve minimp3 (MPEG Layer III) çözer; HLS segmentleyici ve AAC kod çözücü içermez.",
+        "sample_manifest_host": "radio-trtfm.live.trt.com.tr/master.m3u8 (HTTP 200, CODECS=\"mp4a.40.2\", ~128 kbps alt varyant)"
+      }
     }
   ]
 }

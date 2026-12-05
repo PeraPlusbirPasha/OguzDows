@@ -50,7 +50,7 @@ class FullReleaseWebsiteTests(unittest.TestCase):
         page = outputs['indir/index.html'].decode()
         self.assertNotIn('/releases/download/v2.1/', page)
         self.assertIn('/releases/download/v2.0/', page)
-        self.assertEqual(len(outputs), 19)
+        self.assertEqual(len(outputs), 20)
 
     def test_drafts_partial_images_old_apk_failed_background_and_missing_independent_audit_cannot_switch(self):
         receipt = synthetic_receipt()

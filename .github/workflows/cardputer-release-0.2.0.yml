@@ -1,0 +1,194 @@
+name: Publish Cardputer ADV 0.2.0
+
+on:
+  workflow_dispatch:
+
+# Separate, fail-closed 0.2.0 contract; the 0.1.0 workflow is left untouched.
+# Before dispatching:
+#   1. Complete physical Cardputer ADV acceptance and commit
+#      docs/releases/cardputer-adv-0.2.0-hardware-acceptance.json.
+#   2. Set SOURCE_REVISION below to that exact 40-hex commit.
+#   3. Ensure CARDPUTER_RELEASE_ED25519_PRIVATE_KEY secret is configured.
+permissions:
+  contents: write
+
+concurrency:
+  group: cardputer-adv-0.2.0-publication
+  cancel-in-progress: false
+
+env:
+  TAG: cardputer-v0.2.0
+  VERSION: 0.2.0
+  SOURCE_REVISION: PENDING_HARDWARE_ACCEPTANCE_SET_40_HEX_SHA
+  RECOVERY_URL: https://github.com/PeraPlusbirPasha/OguzDows/blob/main/docs/CARDPUTER-ADV.md
+  PUBLISHER_JWK_X: ganf0EITgFmkbh3nuTHuDRP76OPQzsnLHDuViyP-Now
+
+jobs:
+  reproducible-build:
+    name: Verify physical acceptance and build twice
+    runs-on: ubuntu-24.04
+    container: espressif/idf:v5.4.2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_REVISION }}
+          submodules: recursive
+          fetch-depth: 0
+      - name: Refuse unpublished or unaccepted source
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_REVISION" =~ ^[0-9a-f]{40}$ ]] || { echo "SOURCE_REVISION must be set to the accepted 40-hex commit." >&2; exit 1; }
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git config --global --add safe.directory "$GITHUB_WORKSPACE/cardputer/components/lvgl"
+          test "$(git rev-parse HEAD)" = "$SOURCE_REVISION"
+          test -z "$(git status --porcelain --untracked-files=no)"
+          test "$(sed -n 's/^set(PROJECT_VER "\([0-9.]*\).*")/\1/p' cardputer/CMakeLists.txt)" = "$VERSION"
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          record = json.loads(Path('docs/releases/cardputer-adv-0.2.0-hardware-acceptance.json').read_text())
+          if record.get('source_revision') != '$SOURCE_REVISION' or record.get('version') != '0.2.0':
+              raise SystemExit('hardware acceptance record does not match SOURCE_REVISION')
+          if not record.get('accepted_at') or any(v is not True for v in record['hardware_acceptance'].values()):
+              raise SystemExit('physical hardware acceptance is incomplete')
+          if any(v is not True for v in record['scope'].values()):
+              raise SystemExit('physical scope acceptance is incomplete')
+          if not record.get('not_accepted'):
+              raise SystemExit('unaccepted areas must be listed explicitly')
+          PY
+      - name: Rebuild the accepted source twice from clean build trees
+        shell: bash
+        run: |
+          set -euo pipefail
+          . /opt/esp/idf/export.sh
+          stage="$RUNNER_TEMP/cardputer-release-stage"
+          mkdir -p "$stage"
+          cardputer/tools/build-candidate.sh
+          cp cardputer/build/release-candidate/oguzdows-cep-cardputer-adv.bin "$stage/oguzdows-cep-cardputer-adv.bin"
+          cp cardputer/build/release-candidate/build-evidence.json "$stage/first-build-evidence.json"
+          cardputer/tools/build-candidate.sh
+          cp cardputer/build/release-candidate/oguzdows-cep-cardputer-adv.bin "$stage/second-build.bin"
+          cp cardputer/build/release-candidate/build-evidence.json "$stage/second-build-evidence.json"
+          cmp -s "$stage/oguzdows-cep-cardputer-adv.bin" "$stage/second-build.bin"
+          python3 - "$stage" "$SOURCE_REVISION" "$VERSION" <<'PY'
+          import hashlib, json, pathlib, sys
+          stage = pathlib.Path(sys.argv[1])
+          revision, version = sys.argv[2:]
+          first = json.loads((stage / 'first-build-evidence.json').read_text())
+          second = json.loads((stage / 'second-build-evidence.json').read_text())
+          binary = stage / 'oguzdows-cep-cardputer-adv.bin'
+          sha256 = hashlib.sha256(binary.read_bytes()).hexdigest()
+          for evidence in (first, second):
+              if (evidence.get('candidate_only') is not True
+                      or evidence.get('source_revision') != revision
+                      or evidence.get('artifact', {}).get('name') != binary.name
+                      or evidence['artifact'].get('sha256') != sha256
+                      or evidence['artifact'].get('size') != binary.stat().st_size):
+                  raise SystemExit('candidate evidence does not match the rebuilt binary')
+          evidence = {
+              'schema_version': 1, 'product': 'oguzdows-cep', 'board': 'm5stack-cardputer-adv',
+              'version': version, 'source_revision': revision, 'artifact': first['artifact'],
+              'first_build_sha256': sha256,
+              'second_build_sha256': hashlib.sha256((stage / 'second-build.bin').read_bytes()).hexdigest(),
+              'byte_identical': True,
+          }
+          (stage / 'reproducibility.json').write_text(json.dumps(evidence, ensure_ascii=False, sort_keys=True, indent=2) + '\n')
+          PY
+          rm -f "$stage/second-build.bin"
+          sha256sum "$stage/oguzdows-cep-cardputer-adv.bin" "$stage/reproducibility.json"
+      - name: Preserve repeat-build evidence for publication
+        uses: actions/upload-artifact@v4
+        with:
+          name: cardputer-adv-0.2.0-release-stage
+          path: ${{ runner.temp }}/cardputer-release-stage/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Sign and publish immutable GitHub Release
+    needs: reproducible-build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: cardputer-adv-0.2.0-release-stage
+          path: release-stage
+      - name: Create the signed release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CARDPUTER_RELEASE_ED25519_PRIVATE_KEY: ${{ secrets.CARDPUTER_RELEASE_ED25519_PRIVATE_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_REVISION" =~ ^[0-9a-f]{40}$ ]]
+          test -n "$CARDPUTER_RELEASE_ED25519_PRIVATE_KEY"
+          test "$(git rev-parse "$SOURCE_REVISION")" = "$SOURCE_REVISION"
+          test -f system/usr/share/oguzdows/keys/cardputer-release-ed25519.pub
+          python3 cardputer/tools/create-release-manifest.py \
+            --evidence release-stage/first-build-evidence.json \
+            --version "$VERSION" \
+            --published-at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --recovery-url "$RECOVERY_URL" \
+            --output release-stage/firmware-manifest.json
+          key="$(mktemp)"
+          derived="$(mktemp)"
+          trap 'rm -f "$key" "$derived"' EXIT
+          umask 077
+          printf '%s\n' "$CARDPUTER_RELEASE_ED25519_PRIVATE_KEY" > "$key"
+          openssl pkey -in "$key" -pubout -out "$derived"
+          cmp -s "$derived" system/usr/share/oguzdows/keys/cardputer-release-ed25519.pub
+          derived_x="$(python3 - "$derived" <<'PY'
+          import base64, subprocess, sys
+          der = subprocess.check_output(['openssl', 'pkey', '-pubin', '-in', sys.argv[1], '-pubout', '-outform', 'DER'])
+          if len(der) != 44 or der[:12].hex() != '302a300506032b6570032100':
+              raise SystemExit('release key is not an Ed25519 SPKI key')
+          print(base64.urlsafe_b64encode(der[-32:]).rstrip(b'=').decode())
+          PY
+          )"
+          test "$derived_x" = "$PUBLISHER_JWK_X"
+          openssl pkeyutl -sign -inkey "$key" -rawin \
+            -in release-stage/firmware-manifest.json \
+            -out release-stage/firmware-manifest.json.sig
+          test "$(stat -c%s release-stage/firmware-manifest.json.sig)" = 64
+          openssl pkeyutl -verify -pubin \
+            -inkey system/usr/share/oguzdows/keys/cardputer-release-ed25519.pub -rawin \
+            -in release-stage/firmware-manifest.json \
+            -sigfile release-stage/firmware-manifest.json.sig
+          cat > release-stage/RELEASE-NOTES.md <<EOF
+          # OğuzDows Cep 0.2.0 · Cardputer ADV
+
+          Yalnız M5Stack Cardputer ADV / ESP32-S3 / 8 MiB flash (PSRAM yok).
+
+          Özellikler: Tam Türkçe LVGL 9 kabuk (Gece/Parşömen/Bakır), 56 tuş +
+          Alt/Opt Türkçe katmanı, microSD MP3/WAV oynatıcı, açık onaylı 16 kHz
+          WAV mikrofon kaydı, kullanıcı radyo.m3u (yalnız HTTPS MP3), TRT Haber
+          HTTPS RSS başlıkları, SD not düzenleyici, kronometre, BMI270 IMU,
+          NEC IR kumanda, Çay Molası oyunu, ADC pil ve A/B OTA geri alma.
+
+          Sınırlar: Bluetooth kapalıdır. TRT canlı radyoları HLS/AAC olduğundan
+          bu yapıda çalınmaz; yalnız kullanıcının sağladığı doğrudan HTTPS MP3
+          akışları çalınır. Wi-Fi parolası NVS'ye yazılmaz (yalnız RAM).
+
+          Yazmadan önce \`firmware-manifest.json\` ve Ed25519 imzasını doğrulayın.
+          Birleşik imaj \`0x0\` ofsetine yazılır. Kurtarma: $RECOVERY_URL
+          EOF
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Refusing to alter an existing release: $TAG" >&2
+            exit 1
+          fi
+          gh release create "$TAG" \
+            --target "$SOURCE_REVISION" \
+            --title "OğuzDows Cep 0.2.0 · Cardputer ADV" \
+            --notes-file release-stage/RELEASE-NOTES.md \
+            release-stage/oguzdows-cep-cardputer-adv.bin \
+            release-stage/firmware-manifest.json \
+            release-stage/firmware-manifest.json.sig \
+            release-stage/reproducibility.json
+      - name: Record published release metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '{tag_name,target_commitish,draft,prerelease,html_url,assets:[.assets[]|{name,size,state,browser_download_url}]}'

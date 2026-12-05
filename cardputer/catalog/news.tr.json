@@ -2,12 +2,12 @@
   "schema_version": 1,
   "catalog_id": "oguzdows-tr-news",
   "title": "OğuzDows Cep · Türkiye RSS/Atom kaynakları",
-  "updated_at": "2026-11-17T00:00:00Z",
+  "updated_at": "2026-12-05T17:45:00Z",
   "scope": "Türkiye öncelikli, açık RSS/Atom kaynağı bulunan yayınlar.",
   "policy": {
     "required_source_provenance": "Yayıncının resmi RSS/Atom bağlantısı",
     "required_last_check": "ISO 8601 UTC tarih/saat",
-    "content_handling": "Yalnız başlık, tarih, kaynak adı ve yayıncının bağlantısı; tam metin veya görsel kopyalama yoktur.",
+    "content_handling": "Yalnız başlık (<title>) ve tarih (<pubDate>/<updated>); kanal adı durum gösterimi için. Tam metin, özet HTML'i, görsel veya gömülü içerik kopyalanmaz/indirilmez.",
     "remove_when": [
       "yayıncı feed bağlantısını kaldırırsa",
       "izin/erişim koşulları değişirse",
@@ -24,8 +24,21 @@
       "feed_url": "https://www.trthaber.com/sondakika_articles.rss",
       "feed_format": "rss",
       "status": "pending_device_tls_parser_acceptance",
-      "last_checked_at": "2026-11-17T00:00:00Z",
-      "notes": "TRT Haber'in resmi “Sitene Ekle” sayfası bu RSS bağlantısını yayımlar. Feed erişimi kaynak tarafında görüldü; Cardputer ADV TLS, boyut sınırı ve güvenli ayrıştırma kabulü tamamlanmadan uygulama otomatik ağ isteği yapmaz."
+      "last_checked_at": "2026-12-05T17:45:00Z",
+      "notes": "TRT Haber resmi RSS bağlantısı 2026-12-05 tarihinde HTTPS 200 UTF-8 olarak doğrulandı; saf-C ayrıştırıcı gerçek akışta ilk 10 haberi ~18,4 KB okuyup erken durarak doğru tarih ve Türkçe karakterlerle çözdü. Fiziksel Cardputer ADV üzerinde mbedTLS CA paketi ile TLS kabulü hâlâ beklemededir; ağ isteği açılışta asla otomatik yapılmaz, yalnız kullanıcı oturumda Wi-Fi bağladıktan sonra [RSS yenile] seçince gönderilir.",
+      "host_verification": {
+        "checked_at": "2026-12-05T17:45:00Z",
+        "http_status": 200,
+        "encoding": "utf-8",
+        "captured_fields": [
+          "title",
+          "pubDate"
+        ],
+        "wire_bytes_for_10_items": 18432,
+        "early_stop_after_items": 10,
+        "max_wire_bytes": 131072,
+        "host_tests": "cardputer/tools/run_host_tests.sh (ASan+UBSan, 1B..rastgele parça bölünmeleri)"
+      }
     }
   ]
 }

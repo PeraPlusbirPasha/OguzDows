@@ -355,7 +355,8 @@ def document(path, title, description, body, *, not_found=False):
     ld = '' if not_found else structured_data(path, title, description)
     ld_hash = base64.b64encode(hashlib.sha256(ld.encode()).digest()).decode()
     installer_config = CARDPUTER_SITE['config_element'](CARDPUTER_RELEASE) if path == 'cardputer/' else ''
-    installer_script = f'<script type="module" src="{route("web/cardputer-installer.js")}"></script>' if path == 'cardputer/' else ''
+    installer_script = (f'<script type="module" src="{route("web/cardputer-installer.js")}"></script><script type="module" src="{route("web/cep-local-flasher.js")}"></script>'
+                        if path == 'cardputer/' else '')
     connect_src = ("'self' https://github.com https://objects.githubusercontent.com https://release-assets.githubusercontent.com"
                    if path == 'cardputer/' and CARDPUTER_RELEASE else "'none'")
     csp = f"default-src 'none'; img-src 'self' data:; style-src 'self'; script-src 'self' 'sha256-{ld_hash}'; font-src 'self'; connect-src {connect_src}; object-src 'none'; base-uri 'none'; form-action 'none'"
