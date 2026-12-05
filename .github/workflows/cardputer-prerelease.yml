@@ -1,0 +1,101 @@
+name: Publish Cardputer ADV test pre-release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Test tag (must end in -rcN, e.g. cardputer-v0.2.0-rc1)'
+        required: true
+        default: cardputer-v0.2.0-rc1
+        type: string
+
+# Publishes an UNSIGNED, clearly marked GitHub Pre-release so owners/testers can
+# download the reproducible merged 0x0 binary and flash it via the site's local
+# .bin burner for physical acceptance. It never creates a signed manifest and
+# never activates the official Web Serial release receipt on the website.
+permissions:
+  contents: write
+
+concurrency:
+  group: cardputer-prerelease-publication
+  cancel-in-progress: false
+
+jobs:
+  build-and-prerelease:
+    name: Double clean build and publish pre-release
+    runs-on: ubuntu-24.04
+    container: espressif/idf:v5.4.2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+      - name: Build twice, verify byte identity, and create pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RC_TAG: ${{ inputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RC_TAG" =~ ^cardputer-v[0-9]+\.[0-9]+\.[0-9]+-rc[0-9]+$ ]] || {
+            echo "Refusing non-rc tag: $RC_TAG (use the signed release workflow for stable versions)." >&2
+            exit 1
+          }
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git config --global --add safe.directory "$GITHUB_WORKSPACE/cardputer/components/lvgl"
+          test -z "$(git status --porcelain --untracked-files=no)"
+          REVISION="$(git rev-parse HEAD)"
+          . /opt/esp/idf/export.sh
+          stage="$RUNNER_TEMP/cardputer-prerelease-stage"
+          mkdir -p "$stage"
+          cardputer/tools/build-candidate.sh > "$stage/build-1.log" 2>&1 || { tail -n 60 "$stage/build-1.log"; exit 1; }
+          cp cardputer/build/release-candidate/oguzdows-cep-cardputer-adv.bin "$stage/first.bin"
+          cp cardputer/build/release-candidate/build-evidence.json "$stage/first-evidence.json"
+          cardputer/tools/build-candidate.sh > "$stage/build-2.log" 2>&1 || { tail -n 60 "$stage/build-2.log"; exit 1; }
+          cp cardputer/build/release-candidate/oguzdows-cep-cardputer-adv.bin "$stage/oguzdows-cep-cardputer-adv.bin"
+          cp cardputer/build/release-candidate/build-evidence.json "$stage/build-evidence.json"
+          if grep -E "warning: " "$stage/build-1.log" "$stage/build-2.log"; then
+            echo "Compiler warnings are not accepted." >&2
+            exit 1
+          fi
+          cmp -s "$stage/first.bin" "$stage/oguzdows-cep-cardputer-adv.bin"
+          rm -f "$stage/first.bin"
+          (cd "$stage" && sha256sum oguzdows-cep-cardputer-adv.bin > SHA256SUMS)
+          VERSION="${RC_TAG#cardputer-v}"
+          cat > "$stage/PRE-RELEASE-NOTES.md" <<EOF
+          # OğuzDows Cep ${VERSION} · Cardputer ADV (Test Ön Sürümü)
+
+          **Deneysel ön sürümdür.** İki temiz ESP-IDF 5.4.2 derlemesi bayt-bayt aynı
+          doğrulanmıştır; ancak fiziksel donanım kabulü tamamlanmamıştır ve bu paket
+          Ed25519 ile imzalanmamıştır. Sitedeki resmî otomatik kurulumu açmaz.
+
+          ## Nasıl yüklenir (M5Burner tarzı)
+          1. \`oguzdows-cep-cardputer-adv.bin\` ve \`SHA256SUMS\` dosyasını indirin; özeti doğrulayın.
+          2. Masaüstü Chrome/Edge'de https://peraplusbirpasha.github.io/OguzDows/cardputer/ sayfasını açın.
+          3. **Kendi .bin dosyanı yaz** kartında indirdiğiniz \`.bin\` dosyasını seçin.
+          4. Cardputer ADV'nin yan anahtarını **OFF** yapın, **G0** basılı tutarken USB-C veri kablosunu takın ve G0'ı bırakın.
+          5. **Cardputer portunu seç** → onay kutusunu işaretleyin → **CİHAZA YAZ**.
+          6. Yazma ve geri-okuma SHA-256 doğrulaması bitince yan anahtarı **ON** yapın.
+
+          Kaynak commit: \`$REVISION\`
+
+          ## Sınırlar
+          Bluetooth kapalıdır, emülasyon yoktur. TRT canlı radyoları HLS/AAC olduğundan
+          bu PSRAM'sız MP3/WAV yapısında çalınmaz; yalnız kullanıcının sağladığı
+          doğrudan HTTPS MP3 akışları (\`/sdcard/oguz/radyo.m3u\`) çalınır.
+          Wi-Fi parolası yalnız RAM'de tutulur ve açılışta Wi-Fi kapalıdır.
+          EOF
+          if gh release view "$RC_TAG" >/dev/null 2>&1; then
+            echo "Refusing to overwrite existing release: $RC_TAG" >&2
+            exit 1
+          fi
+          gh release create "$RC_TAG" \
+            --prerelease \
+            --target "$REVISION" \
+            --title "OğuzDows Cep ${VERSION} · Cardputer ADV (Test Ön Sürümü)" \
+            --notes-file "$stage/PRE-RELEASE-NOTES.md" \
+            "$stage/oguzdows-cep-cardputer-adv.bin" \
+            "$stage/SHA256SUMS" \
+            "$stage/build-evidence.json" \
+            "$stage/build-1.log"
+          sha256sum "$stage/oguzdows-cep-cardputer-adv.bin"

@@ -133,7 +133,7 @@ def outputs(root, source, config, receipt, tools):
     release_url = repo + '/releases/tag/v2.2'
     route = lambda path='': parsed.path + path
     asset_versions = {name: hashlib.sha256((source / 'assets' / name).read_bytes()).hexdigest()[:12]
-                      for name in ('site.css', 'site.js', 'atmosphere.js', 'cardputer-installer.js')}
+                      for name in ('site.css', 'site.js', 'atmosphere.js', 'cardputer-installer.js', 'cep-local-flasher.js')}
     web_asset = lambda name: route('web/' + name) + '?v=' + asset_versions[name]
     link, icon = tools['link'], tools['icon']
     callout, intro, actions = tools['callout'], tools['page_intro'], tools['action_row']
@@ -208,7 +208,8 @@ def outputs(root, source, config, receipt, tools):
                           'offers': {'@type': 'Offer', 'price': '0', 'priceCurrency': 'TRY', 'url': base + 'indir/'}})
         ld = '' if not_found else json.dumps({'@context': 'https://schema.org', '@graph': nodes}, ensure_ascii=False, separators=(',', ':')).replace('<', '\\u003c')
         cardputer_config = cardputer['config_element'](cardputer_release) if path == 'cardputer/' else ''
-        cardputer_script = f'<script type="module" src="{web_asset("cardputer-installer.js")}"></script>' if path == 'cardputer/' else ''
+        cardputer_script = (f'<script type="module" src="{web_asset("cardputer-installer.js")}"></script><script type="module" src="{web_asset("cep-local-flasher.js")}"></script>'
+                            if path == 'cardputer/' else '')
         connect_src = ("'self' https://github.com https://objects.githubusercontent.com https://release-assets.githubusercontent.com"
                        if path == 'cardputer/' and cardputer_release else "'none'")
         digest = base64.b64encode(hashlib.sha256(ld.encode()).digest()).decode()

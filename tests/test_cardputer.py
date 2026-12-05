@@ -241,6 +241,16 @@ class ReleasePipelineTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 audit.validate_hardware_acceptance(record, version='0.2.0', revision='c' * 40)
 
+    def test_prerelease_workflow_is_unsigned_rc_only_and_never_activates_site_receipt(self):
+        workflow = (ROOT / '.github/workflows/cardputer-prerelease.yml').read_text()
+        self.assertIn('--prerelease', workflow)
+        self.assertIn('-rc[0-9]+$', workflow)
+        self.assertIn('cmp -s', workflow)
+        self.assertNotIn('CARDPUTER_RELEASE_ED25519_PRIVATE_KEY', workflow)
+        self.assertNotIn('cardputer-adv-release.json', workflow)
+        self.assertNotIn('firmware-manifest.json.sig', workflow)
+        self.assertNotIn('git push', workflow)
+
     def test_public_release_audit_requires_a_stable_signed_asset_set(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

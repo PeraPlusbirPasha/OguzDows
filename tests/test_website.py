@@ -87,7 +87,7 @@ class WebsiteTests(unittest.TestCase):
                   ROOT / 'docs/evidence/arm-appearance.json', ROOT / 'docs/evidence/arm-xfconf-locale.json']
         before = {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in frozen}
         outputs = site.outputs()
-        self.assertEqual(len(outputs), 24 if site.FULL_RELEASE else 19)
+        self.assertEqual(len(outputs), 25 if site.FULL_RELEASE else 20)
         for name, content in outputs.items():
             self.assertNotIn('..', Path(name).parts)
             self.assertFalse(Path(name).is_absolute())
@@ -155,7 +155,7 @@ class WebsiteTests(unittest.TestCase):
         files = site.validated_files(site.RELEASE, refresh)
         with patch.object(site, 'FULL_RELEASE', None), patch.object(site, 'ARM_RELEASE', refresh), patch.object(site, 'FILES', files):
             outputs = site.outputs()
-        self.assertEqual(len(outputs), 19)
+        self.assertEqual(len(outputs), 20)
         downloads = outputs['indir/index.html'].decode()
         pi = outputs['raspberry-pi/index.html'].decode()
         for arch in ('armhf', 'arm64'):

@@ -96,6 +96,41 @@ Gerçek M5Stack Cardputer ADV üzerinde aşağıdaki maddeler tek tek sınanmada
 
 Kabul tamamlanınca `docs/releases/cardputer-adv-0.2.0-hardware-acceptance.template.json` kopyalanıp `docs/releases/cardputer-adv-0.2.0-hardware-acceptance.json` olarak gerçek commit SHA'sı ve yalnız doğrulanan `true` alanlarıyla kaydedilir.
 
+## Tarayıcıdan test kurulumu (M5Burner tarzı yerel `.bin` yazıcısı)
+
+`/cardputer/` sayfası iki ayrı yol sunar:
+
+1. **Kendi `.bin` dosyanı yaz (yerel yazıcı):** Fiziksel kabul öncesi cihazınıza 0.2.0 test derlemesini yüklemek içindir. Bilgisayarınızdan birleşik `0x0` imajını (`oguzdows-cep-cardputer-adv.bin`) seçersiniz. Tarayıcı `0xE9` ESP imaj başlığını ve ≤ 8 MiB boyutu denetler, SHA-256 özetini ekranda gösterir; yalnız siz düğmeye bastığınızda seri port seçtirilir, yazmadan önce ESP32-S3 + 8 MB flash doğrulanır ve yazma sonrası tüm baytlar cihazdan geri okunup SHA-256 ile karşılaştırılır. Dosya hiçbir ağ isteğiyle dışarı gönderilmez (`connect-src 'none'`). Bu yol dosyanın imzasını doğrulamaz; yalnız güvendiğiniz kaynaktan aldığınız imajı seçin.
+2. **Otomatik doğrulanmış kurulum (resmî sürüm):** Ed25519 imzalı manifest ve bağımsız yayın denetimi tamamlanana kadar kapalı kalır.
+
+> **Canlı önizleme notu:** Web Serial, tarayıcı güvenlik politikası gereği çoğu gömülü `iframe` önizlemesinde engellenir. Yazma işlemi için sayfayı masaüstü Chrome/Edge'de **ayrı bir üst düzey sekmede** HTTPS üzerinden açın.
+
+### Test ön sürümü (`-rcN`) yayımlama — imza anahtarı gerekmez
+
+Fiziksel kabul tamamlanmadan önce GitHub Releases üzerinden denenebilir bir paket paylaşmak için **`Publish Cardputer ADV test pre-release`** (`.github/workflows/cardputer-prerelease.yml`) iş akışı kullanılır:
+
+- Yalnız `cardputer-vX.Y.Z-rcN` biçimindeki etiketleri kabul eder (kararlı sürüm etiketi verilemez).
+- Aynı commit'i iki temiz ağaçta derleyip baytları `cmp` ile karşılaştırır ve derleyici uyarısı varsa durur.
+- GitHub'da **Pre-release** olarak `oguzdows-cep-cardputer-adv.bin`, `SHA256SUMS`, `build-evidence.json` ve derleme günlüğünü yayımlar.
+- `firmware-manifest.json.sig` üretmez, `docs/releases/cardputer-adv-release.json` dosyasına dokunmaz ve resmî tek-tık Web Serial akışını **açmaz**.
+
+### İmza anahtarı kontrolü ve kaybolmuşsa yenileme
+
+Resmî (imzalı) 0.2.0 yayını için GitHub deposunda **Settings → Secrets and variables → Actions → Repository secrets** altında `CARDPUTER_RELEASE_ED25519_PRIVATE_KEY` adlı sırrın bulunması gerekir. GitHub sır değerini göstermez ama **adını listede görebilirsiniz**:
+
+- **Listede ad varsa:** Hiçbir şeyi değiştirmeyin; mevcut açık anahtar (`system/usr/share/oguzdows/keys/cardputer-release-ed25519.pub`, JWK `x = ganf0EITgFmkbh3nuTHuDRP76OPQzsnLHDuViyP-Now`) kullanılmaya devam eder. İş akışı özel anahtardan türettiği açık anahtarı depodaki `.pub` dosyasıyla karşılaştırır; eşleşmezse imzalamadan durur.
+- **Listede yoksa ve özel anahtar elinizde değilse:** Eski anahtarla imza üretilemez. Yeni anahtar çifti üretmek (anahtar rotasyonu) eski 0.1.0 imzalarının yeni masaüstü yükleyicilerde doğrulanma kökünü değiştirir; bunu yalnız bilinçli bir sürüm kararıyla yapın. Güvenli bir Linux/macOS uçbiriminde:
+  ```sh
+  umask 077
+  openssl genpkey -algorithm ED25519 -out cardputer-release-ed25519.pem
+  openssl pkey -in cardputer-release-ed25519.pem -pubout \
+    -out system/usr/share/oguzdows/keys/cardputer-release-ed25519.pub
+  # Tarayıcıya sabitlenecek JWK x değerini üretin:
+  openssl pkey -pubin -in system/usr/share/oguzdows/keys/cardputer-release-ed25519.pub -outform DER \
+    | tail -c 32 | basenc --base64url | tr -d '=\n'; echo
+  ```
+  Ardından yeni JWK `x` değerini ilgili yayın iş akışlarındaki `PUBLISHER_JWK_X` ve `tests/test_cardputer.py` sözleşmesiyle güncelleyin; PEM dosyasının **içeriğini** GitHub Secret `CARDPUTER_RELEASE_ED25519_PRIVATE_KEY` olarak ekleyin ve yerel PEM kopyanızı çevrimdışı kasada saklayıp çalışma dizininden silin. Özel anahtar asla git'e commit'lenmez veya sohbete yapıştırılmaz.
+
 ## İmzalı v0.2.0 yayını ve Web Serial etkinleştirme
 
 v0.1.0 iş akışlarına dokunulmaz. v0.2.0 için iki ayrı, yalnız `workflow_dispatch` ile çalışan iş akışı vardır:

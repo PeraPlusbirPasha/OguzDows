@@ -2304,17 +2304,23 @@ tr:last-child th {
 .installer-status[data-tone="success"] {
   border-left-color: var(--teal);
 }
-.installer-console progress {
+.installer-console progress,
+.burner-panel progress {
   width: 100%;
   height: 12px;
   margin: 0 0 18px;
   accent-color: var(--teal);
 }
-.installer-console .actions {
+.installer-console .actions,
+.burner-panel .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
   align-items: stretch;
   margin: 0 0 18px;
 }
-.installer-console .button {
+.installer-console .button,
+.burner-panel .button {
   flex: 1 1 180px;
   justify-content: center;
   font-size: 11px;
@@ -2403,7 +2409,11 @@ tr:last-child th {
   .installer-panel-heading {
     align-items: flex-start;
   }
-  .installer-console .actions {
+  .installer-console .actions,
+.burner-panel .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
     display: grid;
   }
 }
@@ -2447,3 +2457,52 @@ tr:last-child th {
     color: #000;
   }
 }
+
+/* OğuzDows Cep Burner (M5Burner-style local + official flasher layout) */
+.burner-hero {margin-bottom: 28px;}
+.burner-device-card {display: grid;grid-template-columns: minmax(240px, 340px) minmax(0, 1fr);gap: 32px;align-items: center;padding: 28px;border: 1px solid var(--line);border-radius: var(--radius);background: linear-gradient(135deg, #20242a 0%, #2b3038 100%);color: #f3efe6;}
+.burner-device-card h2 {margin: 4px 0 8px;color: #fffaf0;font-size: clamp(24px, 3vw, 32px);letter-spacing: -0.8px;}
+.burner-device-card .eyebrow {color: #d9a066;}
+.burner-device-card .small {color: #c4c9d1;font-size: 12.5px;line-height: 1.7;}
+.burner-device-art {display: grid;place-items: center;}
+.burner-device-svg {width: 100%;max-width: 320px;height: auto;filter: drop-shadow(0 16px 24px rgba(0, 0, 0, 0.35));}
+.burner-pills {display: flex;flex-wrap: wrap;gap: 8px;margin: 14px 0 18px;}
+.burner-pills span {padding: 5px 10px;border: 1px solid rgba(255, 255, 255, 0.16);border-radius: 999px;background: rgba(255, 255, 255, 0.06);color: #e8e4dc;font-size: 11px;font-weight: 600;}
+.burner-device-card .callout {margin: 0;}
+.burner-device-card .release-note {margin: 10px 0 0;font-size: 12px;color: #d7dce2;}
+.burner-grid {display: grid;grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);gap: 26px;align-items: start;padding-bottom: 28px;}
+.burner-panel {height: 100%;}
+.burner-actions {display: flex;flex-wrap: wrap;gap: 12px;margin: 0 0 16px;}
+.burner-actions .button {flex: 1 1 200px;justify-content: center;cursor: pointer;text-align: center;}
+.burner-file-button {position: relative;overflow: hidden;}
+.burner-file-button input[type="file"] {position: absolute;inset: 0;width: 100%;height: 100%;opacity: 0;cursor: pointer;}
+.burner-file-button:focus-within {outline: 2px solid var(--teal);outline-offset: 3px;}
+.burner-file-meta {display: flex;flex-wrap: wrap;align-items: center;justify-content: space-between;gap: 8px;min-height: 30px;padding: 10px 12px;margin-bottom: 14px;border: 1px dashed #b9c6b5;border-radius: 10px;background: rgba(255, 255, 255, 0.55);}
+.burner-file-meta p {margin: 0;overflow-wrap: anywhere;}
+.burner-copy {border: 0;background: transparent;padding: 0;font: inherit;font-size: 11px;font-weight: 700;color: var(--teal);cursor: pointer;}
+.burner-progress-row {display: flex;align-items: center;gap: 12px;margin-bottom: 12px;}
+.burner-progress-row progress {flex: 1 1 auto;margin: 0;}
+.burner-percent {min-width: 42px;font-size: 12px;font-weight: 800;color: var(--teal);text-align: right;}
+.burner-option {margin: 10px 0;}
+.burner-option em {font-style: normal;opacity: 0.85;}
+.burner-flash-button {margin-top: 14px;padding: 14px 18px;font-size: 13px;letter-spacing: 0.3px;}
+.burner-badge {display: inline-flex;align-items: center;padding: 5px 11px;border-radius: 999px;font-size: 11px;font-weight: 800;}
+.burner-badge.pending {background: #f6e8d4;color: #7c4a1e;border: 1px solid #e6c9a3;}
+.burner-badge.ok {background: #dcece2;color: #215e49;border: 1px solid #b6d7c5;}
+.burner-guide {padding-bottom: 20px;}
+.burner-boot-steps {display: grid;grid-template-columns: repeat(4, minmax(0, 1fr));gap: 18px;margin: 20px 0 0;padding: 0;list-style: none;}
+.burner-boot-steps li {display: flex;gap: 12px;align-items: flex-start;}
+.burner-boot-steps li > span {display: grid;flex: 0 0 30px;width: 30px;height: 30px;place-items: center;border-radius: 50%;background: var(--teal);color: #fff;font-size: 13px;font-weight: 800;}
+.burner-boot-steps strong {display: block;font-size: 13px;margin-bottom: 4px;}
+.burner-boot-steps p {margin: 0;color: var(--muted);font-size: 12px;line-height: 1.6;}
+@media (max-width: 960px) {
+.burner-device-card,
+.burner-grid {grid-template-columns: 1fr;}
+.burner-boot-steps {grid-template-columns: repeat(2, minmax(0, 1fr));}
+}
+@media (max-width: 560px) {
+.burner-boot-steps {grid-template-columns: 1fr;}
+.burner-device-card {padding: 20px;}
+}
+.burner-panel [hidden]{display:none!important;}
+.burner-panel .installer-steps{margin-bottom:18px;}

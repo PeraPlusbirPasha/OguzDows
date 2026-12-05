@@ -19,7 +19,7 @@ FLASH_SIZE_BYTES = 8 * 1024 * 1024
 MANIFEST_MAX_BYTES = 256 * 1024
 SIGNATURE_BYTES = 64
 FIRMWARE_MAX_BYTES = 8 * 1024 * 1024
-ASSETS = ('cardputer-installer.js', 'esptool-js-0.7.1.js', 'esptool-js-0.7.1-LICENSE.txt')
+ASSETS = ('cardputer-installer.js', 'cep-local-flasher.js', 'esptool-js-0.7.1.js', 'esptool-js-0.7.1-LICENSE.txt')
 NAME_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$')
 VERSION_RE = re.compile(r'^[0-9]+\.[0-9]+\.[0-9]+(?:-[a-z0-9.-]+)?$')
 SHA256_RE = re.compile(r'^[0-9a-f]{64}$')
@@ -167,34 +167,125 @@ def config_element(release):
     return '<script id="cardputer-release-config" type="application/json">' + payload + '</script>'
 
 
+def _device_svg():
+    """Inline Cardputer ADV illustration: no external image or network needed."""
+    keys = []
+    for row in range(4):
+        for col in range(14):
+            if row == 3 and 4 <= col <= 9:
+                continue
+            x = 22 + col * 20.2
+            y = 142 + row * 18.5
+            fill = '#3a3d42' if (row, col) not in ((0, 0), (3, 13)) else '#7a4b2a'
+            keys.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="16.5" height="14" rx="2.5" fill="{fill}"/>')
+    return (
+        '<svg class="burner-device-svg" viewBox="0 0 320 232" role="img" aria-label="M5Stack Cardputer ADV cihaz çizimi">'
+        '<rect x="4" y="4" width="312" height="224" rx="20" fill="#202226" stroke="#3c4047" stroke-width="2"/>'
+        '<rect x="12" y="8" width="14" height="6" rx="3" fill="#8b9099"/>'
+        '<rect x="84" y="16" width="152" height="86" rx="6" fill="#101820" stroke="#4a5058" stroke-width="2"/>'
+        '<text x="92" y="28" fill="#e8d9b5" font-size="6.5" font-family="monospace">OGUZDOWS CEP</text>'
+        '<text x="205" y="28" fill="#7fd1b9" font-size="6" font-family="monospace">0.2.0</text>'
+        '<rect x="90" y="33" width="42" height="28" rx="3" fill="#b87333"/>'
+        '<text x="97" y="49" fill="#fff8ec" font-size="7" font-weight="700" font-family="sans-serif">MEDYA</text>'
+        '<rect x="136" y="33" width="42" height="28" rx="3" fill="#1d2c35"/>'
+        '<text x="144" y="49" fill="#e8d9b5" font-size="7" font-family="sans-serif">RADYO</text>'
+        '<rect x="182" y="33" width="46" height="28" rx="3" fill="#1d2c35"/>'
+        '<text x="190" y="49" fill="#e8d9b5" font-size="7" font-family="sans-serif">HABER</text>'
+        '<rect x="90" y="65" width="42" height="28" rx="3" fill="#1d2c35"/>'
+        '<text x="95" y="81" fill="#e8d9b5" font-size="6.5" font-family="sans-serif">ARAÇLAR</text>'
+        '<rect x="136" y="65" width="42" height="28" rx="3" fill="#1d2c35"/>'
+        '<text x="147" y="81" fill="#e8d9b5" font-size="7" font-family="sans-serif">OYUN</text>'
+        '<rect x="182" y="65" width="46" height="28" rx="3" fill="#1d2c35"/>'
+        '<text x="187" y="81" fill="#e8d9b5" font-size="6.5" font-family="sans-serif">AYARLAR</text>'
+        '<rect x="244" y="20" width="62" height="78" rx="5" fill="#181a1e" stroke="#34383f"/>'
+        '<circle cx="255" cy="32" r="4" fill="#b87333"/>'
+        '<text x="263" y="35" fill="#9aa1ab" font-size="6" font-family="sans-serif">G0</text>'
+        '<text x="250" y="55" fill="#6f7782" font-size="6" font-family="monospace">ESP32-S3</text>'
+        '<text x="250" y="65" fill="#6f7782" font-size="6" font-family="monospace">8MB FLASH</text>'
+        '<text x="250" y="75" fill="#6f7782" font-size="6" font-family="monospace">240x135</text>'
+        '<text x="250" y="85" fill="#6f7782" font-size="6" font-family="monospace">USB-C</text>'
+        + ''.join(keys) +
+        '<rect x="102.8" y="197.5" width="117.5" height="14" rx="2.5" fill="#4a4e56"/>'
+        '</svg>'
+    )
+
+
 def page(route, link, icon, callout, release, repository):
-    """Render the server-first Cardputer page; controls remain inert without a receipt."""
-    status = ('İmzalı, fiziksel kabulden geçmiş bir yayın bu sayfada doğrulama/yazma akışını açar.' if release
-              else 'Henüz imzalı yayın ve fiziksel Cardputer ADV kabulü yok. Bu nedenle indirme, port seçimi ve yazma düğmeleri kapalıdır.')
-    version = ('<p class="release-note">Yayın <code>' + escape(release['version']) + '</code> · kaynak <code>'
+    """Render the M5Burner-style Cardputer page.
+
+    Two deliberately separate paths:
+      1. Local .bin burner: flashes a user-chosen file from disk (no download,
+         no signature claim; explicit risk consent + read-back verification).
+      2. Official signed release: unchanged fail-closed Ed25519 verified flow.
+    """
+    status = ('İmzalı, fiziksel kabulden geçmiş bir yayın resmî tek-tık kurulumu açar.' if release
+              else 'Resmî imzalı yayın henüz açılmadı (fiziksel kabul bekleniyor). Aşağıdaki yerel .bin yazıcısıyla kendi derlemeni şimdi cihazına yükleyip test edebilirsin.')
+    version = ('<p class="release-note">Resmî yayın <code>' + escape(release['version']) + '</code> · kaynak <code>'
                + escape(release['source_revision'][:7]) + '</code> · '
                + link(release['release_url'], 'yayın kaydı ↗') + '</p>') if release else ''
     recovery = (link(release['recovery_url'], 'Kurtarma belgesini aç ↗', 'text-link') if release
-                else link(repository + '/blob/main/docs/CARDPUTER-ADV.md', 'Geliştirme ve güvenlik durumunu oku ↗', 'text-link'))
+                else link(repository + '/blob/main/docs/CARDPUTER-ADV.md', 'Geliştirme, test ve güvenlik durumunu oku ↗', 'text-link'))
+    official_badge = ('<span class="burner-badge ok">İmzalı yayın hazır</span>' if release
+                      else '<span class="burner-badge pending">Fiziksel kabul bekleniyor</span>')
     return f'''
-<section class="page-intro wrap cardputer-intro"><p class="eyebrow">OĞUZDOWS CEP · M5STACK CARDPUTER ADV</p><h1>Cep cihazını<br><em>tarayıcıdan doğrula.</em></h1><p class="lead">Uygun Chromium tarayıcısında Web Serial ile yazma hazırlığı. Site yalnız imzalı manifesti ve firmware özetlerini doğruladıktan sonra, senin seçtiğin seri porta yazabilir.</p></section>
-<section class="wrap"><aside class="callout {'note' if release else 'warning'}"><strong>{'Yayın akışı hazır.' if release else 'Firmware yayınlanmadı.'}</strong><p>{status}</p></aside>{version}</section>
-<section class="wrap cardputer-layout" data-cardputer-installer>
-  <article class="installer-panel"><div class="installer-panel-heading"><span class="feature-icon">{icon('shield')}</span><div><p class="eyebrow">GÜVENLİK KAPISI</p><h2>İmza → özet → senin onayın</h2></div></div>
-    <ol class="installer-steps"><li><strong>Yayını doğrula.</strong> Ham manifestin bitişik Ed25519 imzası, sayfaya sabitlenmiş yayın anahtarıyla kontrol edilir.</li><li><strong>Firmware’i doğrula.</strong> Her kesim boyut ve SHA-256 ile kontrol edilir; 8 MiB Cardputer ADV flash alanı dışına veya üst üste yazılamaz.</li><li><strong>Portu sen seç.</strong> Tarayıcı, seri port seçicisini yalnız düğmeye bastığında açar. Site arka planda port aramaz veya açmaz.</li><li><strong>Yazmayı sen başlat.</strong> Son açık onaydan sonra yalnız ESP32-S3 doğrulanır; yazma sonrası cihazdan geri okunan SHA-256 tekrar karşılaştırılır.</li></ol>
-    <p class="small">Chrome/Edge masaüstü ve Web Serial gereken tarayıcılardır. Firefox/Safari desteklemez. USB veri kablosu kullan; yanlış ESP32 porta yazmak o cihazdaki firmware’i silebilir.</p>
-    <p>{recovery}</p>
+<section class="page-intro wrap cardputer-intro"><p class="eyebrow">OĞUZDOWS CEP · WEB BURNER</p><h1>Cardputer ADV’ni<br><em>tarayıcıdan yaz.</em></h1><p class="lead">Masaüstü Chrome veya Edge’de USB-C kablosuyla kurulum. Program yükleme yok: kendi <code>.bin</code> dosyanı seçip yazabilir veya resmî imzalı sürüm açıldığında tek tıkla doğrulanmış kurulum yapabilirsin.</p></section>
+
+<section class="wrap burner-hero">
+  <div class="burner-device-card">
+    <div class="burner-device-art">{_device_svg()}</div>
+    <div class="burner-device-info">
+      <p class="eyebrow">DESTEKLENEN TEK KART</p>
+      <h2>M5Stack Cardputer ADV</h2>
+      <p class="small">ESP32-S3FN8 · 8 MiB flash · PSRAM yok · 240×135 ST7789V2 · 56 tuş · ES8311 · BMI270</p>
+      <div class="burner-pills"><span>Ofset <code>0x0</code></span><span>Birleşik imaj</span><span>Geri-okuma SHA-256</span><span>Sunucuya yükleme yok</span></div>
+      <aside class="callout {'note' if release else 'warning'}"><strong>{'Resmî yayın hazır.' if release else 'Resmî firmware yayınlanmadı — yerel .bin test modu açık.'}</strong><p>{status}</p></aside>{version}
+    </div>
+  </div>
+</section>
+
+<section class="wrap burner-grid">
+  <article class="installer-panel installer-console burner-panel" data-local-flasher aria-labelledby="local-burner-title">
+    <div class="installer-panel-heading"><span class="feature-icon">{icon('tools')}</span><div><p class="eyebrow">HIZLI YAZICI · M5BURNER TARZI</p><h2 id="local-burner-title">Kendi .bin dosyanı yaz</h2></div></div>
+    <p class="small">GitHub ön sürümünden veya kendi derlemenden indirdiğin birleşik <code>oguzdows-cep-cardputer-adv.bin</code> dosyasını seç. Dosya yalnız senin tarayıcında okunur; internete yüklenmez.</p>
+    <p class="installer-status" data-local-status aria-live="polite">1. adım: Birleşik <code>0x0</code> <code>.bin</code> dosyanı seçerek başla.</p>
+    <div class="actions burner-actions">
+      <label class="button primary burner-file-button">1 · .bin dosyası seç<input type="file" data-local-file accept=".bin,application/octet-stream"></label>
+      <button type="button" class="button secondary" data-local-port>2 · Cardputer portunu seç</button>
+    </div>
+    <div class="burner-file-meta"><p class="small" data-local-meta>Henüz dosya seçilmedi.</p><button type="button" class="text-link burner-copy" data-local-copy hidden>SHA-256 özetini kopyala</button></div>
+    <div class="burner-progress-row"><progress data-local-progress value="0" max="100" hidden>0%</progress><span class="burner-percent" data-local-percent aria-live="polite"></span></div>
+    <label class="installer-confirm burner-option"><input type="checkbox" data-local-erase> <span>Yazmadan önce tüm flash’ı sil <em>(isteğe bağlı; cihazdaki NVS tema/ayarlarını da sıfırlar)</em></span></label>
+    <label class="installer-confirm burner-option"><input type="checkbox" data-local-confirm> <span>Bu yerel dosyanın <strong>OğuzDows imzası doğrulanmadığını</strong> ve cihazdaki mevcut yazılımın üzerine yazılacağını anlıyorum.</span></label>
+    <button type="button" class="button danger burner-flash-button" data-local-flash>3 · CİHAZA YAZ (FLASH)</button>
+    <details class="installer-log" open><summary>Teknik günlük ve SHA-256</summary><pre data-local-log aria-live="polite"></pre></details>
   </article>
-  <aside class="installer-panel installer-console" aria-label="Cardputer tarayıcı yükleyicisi">
-    <div class="installer-panel-heading"><span class="feature-icon">{icon('tools')}</span><div><p class="eyebrow">WEB SERIAL · KULLANICI EYLEMİYLE</p><h2>Kurulum durumu</h2></div></div>
+
+  <article class="installer-panel burner-panel" data-cardputer-installer aria-labelledby="official-burner-title">
+    <div class="installer-panel-heading"><span class="feature-icon">{icon('shield')}</span><div><p class="eyebrow">RESMÎ SÜRÜM · ED25519 DOĞRULAMALI</p><h2 id="official-burner-title">Otomatik doğrulanmış kurulum</h2></div></div>
+    <p>{official_badge}</p>
+    <ol class="installer-steps"><li><strong>Yayını doğrula.</strong> Ham manifestin bitişik Ed25519 imzası, sayfaya sabitlenmiş yayın anahtarıyla kontrol edilir.</li><li><strong>Firmware’i doğrula.</strong> Boyut ve SHA-256 denetlenir; 8 MiB flash sınırı dışına yazılamaz.</li><li><strong>Portu sen seç.</strong> Seri port seçicisi yalnız düğmeye bastığında açılır.</li><li><strong>Yaz ve geri oku.</strong> Yazma sonrası cihazdan okunan baytlar tekrar SHA-256 ile karşılaştırılır.</li></ol>
     <p class="installer-status" data-installer-status aria-live="polite">{status}</p>
     <progress data-installer-progress value="0" max="100" hidden>0%</progress>
     <div class="actions"><button type="button" class="button primary" data-verify-release {'disabled' if not release else ''}>1 · Yayını doğrula</button><button type="button" class="button secondary" data-select-port disabled>2 · Cardputer portunu seç</button></div>
     <label class="installer-confirm"><input type="checkbox" data-flash-confirm disabled> <span>Doğru cihazı seçtiğimi, yazmanın mevcut firmware’i değiştireceğini ve işlem sırasında kabloyu çıkarmayacağımı anlıyorum.</span></label>
     <button type="button" class="button danger" data-flash disabled>3 · Doğrulanmış firmware’i yaz</button>
     <details class="installer-log"><summary>Teknik günlüğü göster</summary><pre data-installer-log aria-live="polite"></pre></details>
-    <p class="small">Kayıt, analiz, çerez, arka plan port taraması veya üçüncü taraf CDN yoktur. Flash işlemi tarayıcıda gerçekleşir; OğuzDows sitesi seri verini almaz.</p>
-  </aside>
+    <p class="small">{recovery}</p>
+  </article>
 </section>
-<section class="section wrap prose"><h2>Bu sayfa neyi yapmaz?</h2><p>Cardputer ADV için yayınlanmamış aday firmware’i indirmez/yazmaz; hangi portun doğru olduğunu tahmin etmez; yönetici izni, sürücü yükleme veya cihaz kurtarma sözü vermez.</p><p>Kaynak ağacındaki 0.2.0 geliştirme hattı Türkçe kabuk, microSD MP3/WAV, açık onaylı mikrofon kaydı, kullanıcı HTTPS MP3 radyo listesi, TRT Haber RSS başlıkları, BMI270 ve NEC IR kodunu içerir; ancak fiziksel Cardputer ADV kabul kaydı ve bağımsız imzalı yayın denetimi tamamlanmadan hiçbiri cihazda doğrulandı diye sunulmaz. Bluetooth derlemede kapalıdır; emülasyon yoktur; TRT canlı radyoları HLS/AAC kullandığı için PSRAM’sız MP3 yapısında çalınmaz.</p><p>Masaüstü yükleyici yolu korunur. Tarayıcı Web Serial desteğin yoksa veya güvenilir seri izinlerin hazır değilse, yayınla birlikte verilen aynı imzalı manifesti kullanan masaüstü akışını tercih et. Eski bilgisayar/Pi ISO’ları ve Android launcher bu Cardputer firmware’inin yerine geçmez.</p><p>Tarayıcı yazma katmanı, yerel olarak sunulan <a href="{route('web/esptool-js-0.7.1-LICENSE.txt')}">esptool-js 0.7.1 Apache-2.0 lisans metnini</a> kullanır. Bu, Espressif veya M5Stack tarafından onaylandığı anlamına gelmez.</p></section>
+
+<section class="wrap burner-guide">
+  <div class="installer-panel">
+    <p class="eyebrow">PORT GÖRÜNMÜYORSA · İNDİRME MODU</p>
+    <h2>Cardputer ADV’yi indirme moduna al</h2>
+    <ol class="burner-boot-steps">
+      <li><span>1</span><div><strong>Yan güç anahtarını <code>OFF</code> yap.</strong><p>Cihazın sol yanındaki anahtarı kapat.</p></div></li>
+      <li><span>2</span><div><strong><code>G0</code> düğmesini basılı tut.</strong><p>Üst kenardaki G0 düğmesini bırakmadan USB-C <em>veri</em> kablosunu bilgisayara tak.</p></div></li>
+      <li><span>3</span><div><strong>Enerji gelince G0’ı bırak.</strong><p>Ekran karanlık kalır (normaldir). Tarayıcıda <strong>Cardputer portunu seç</strong> düğmesine bas.</p></div></li>
+      <li><span>4</span><div><strong>Yazma bitince anahtarı <code>ON</code> yap.</strong><p>OğuzDows Cep açılmazsa Reset düğmesine bir kez bas.</p></div></li>
+    </ol>
+  </div>
+</section>
+
+<section class="section wrap prose"><h2>Bu sayfa neyi yapmaz?</h2><p>Yerel <code>.bin</code> yazıcısı internetten dosya indirmez, seçtiğin dosyayı hiçbir sunucuya göndermez ve arka planda port taramaz; yalnız sen seçtiğinde çalışır. Seçtiğin dosyanın kim tarafından üretildiğini kanıtlayamaz — bu yüzden yalnız güvendiğin kaynaktan aldığın birleşik <code>0x0</code> imajını seç ve SHA-256 özetini karşılaştır. Yanlış bir ESP32 portunu seçersen yazma başlamadan önce ESP32-S3 ve 8 MiB flash kontrolü işlemi durdurur.</p><p>Resmî imzalı sürüm kartı, fiziksel Cardputer ADV kabul kaydı ve bağımsız yayın denetimi tamamlanmadan açılmaz. 0.2.0 geliştirme hattı Türkçe kabuk, microSD MP3/WAV, açık onaylı mikrofon kaydı, kullanıcı HTTPS MP3 radyo listesi, TRT Haber RSS başlıkları, BMI270 ve NEC IR kodunu içerir. Bluetooth derlemede kapalıdır; emülasyon yoktur; TRT canlı radyoları HLS/AAC kullandığı için PSRAM’sız MP3 yapısında çalınmaz.</p><p>Web Serial desteğin yoksa masaüstü <strong>OğuzDows Cep Cihazı Yükleyici</strong> veya <code>esptool</code> kullanılabilir. Tarayıcı yazma katmanı yerel olarak sunulan <a href="{route('web/esptool-js-0.7.1-LICENSE.txt')}">esptool-js 0.7.1 Apache-2.0 lisanslı</a> betiği kullanır; bu Espressif veya M5Stack onayı anlamına gelmez.</p></section>
 '''

@@ -19,8 +19,8 @@ class AtmosphereTests(unittest.TestCase):
         self.assertEqual(set(atmosphere.ASSETS), names)
         result = site.FULL_SITE['outputs'](ROOT, site.SOURCE, site.CONFIG,
                                            site.FULL_RELEASE, vars(site))
-        self.assertEqual(len(result), 24)
-        for name in names | {'cardputer-installer.js', 'esptool-js-0.7.1.js', 'esptool-js-0.7.1-LICENSE.txt'}:
+        self.assertEqual(len(result), 25)
+        for name in names | {'cardputer-installer.js', 'cep-local-flasher.js', 'esptool-js-0.7.1.js', 'esptool-js-0.7.1-LICENSE.txt'}:
             self.assertEqual(result['web/' + name], (ROOT / 'website/assets' / name).read_bytes())
         self.assertFalse(any('source' in name or '/artwork/' in name for name in result))
         self.assertLess(len(result['web/atmosphere.js']), 5_000)

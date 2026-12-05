@@ -89,12 +89,14 @@ class CardputerWebsiteReceiptTests(unittest.TestCase):
             site.FULL_RELEASE, vars(site),
         )
         page = outputs['cardputer/index.html'].decode()
-        self.assertEqual(len(outputs), 24)
+        self.assertEqual(len(outputs), 25)
         self.assertIn('"published":true', page)
         self.assertIn('/releases/download/' + TAG + '/firmware-manifest.json', page)
         self.assertIn("connect-src &#x27;self&#x27; https://github.com https://objects.githubusercontent.com https://release-assets.githubusercontent.com", page)
         self.assertIn('type="module" src="/OguzDows/web/cardputer-installer.js', page)
+        self.assertIn('cep-local-flasher.js', page)
         self.assertNotIn('cardputer-installer.js', outputs['index.html'].decode())
+        self.assertNotIn('cep-local-flasher.js', outputs['index.html'].decode())
 
     def test_candidate_drafts_unreviewed_hardware_bad_urls_and_overlaps_cannot_activate(self):
         mutations = (
@@ -125,7 +127,8 @@ class CardputerWebsiteReceiptTests(unittest.TestCase):
         icon = lambda name: '<svg data-icon="' + name + '"></svg>'
         callout = lambda title, text, kind='': '<aside class="' + kind + '"><strong>' + title + '</strong>' + text + '</aside>'
         page = cardputer.page(route, link, icon, callout, None, REPOSITORY)
-        self.assertIn('Firmware yayınlanmadı.', page)
+        self.assertIn('Resmî firmware yayınlanmadı', page)
+        self.assertIn('data-local-flasher', page)
         self.assertEqual(page.count(' disabled'), 4)
         self.assertNotIn('/releases/download/', page)
         self.assertNotIn('publisher_key', page)
@@ -139,6 +142,30 @@ class CardputerWebsiteReceiptTests(unittest.TestCase):
         self.assertNotIn('getPorts(', source)
         self.assertNotIn('candidate', source.lower())
         self.assertIn('published: false', source)
+
+    def test_local_bin_burner_never_uses_network_or_background_port_discovery(self):
+        source = (ROOT / 'website/assets/cep-local-flasher.js').read_text()
+        self.assertIn('navigator.serial.requestPort()', source)
+        self.assertNotIn('getPorts(', source)
+        self.assertNotIn('fetch(', source)
+        self.assertNotIn('XMLHttpRequest', source)
+        self.assertNotIn('sendBeacon', source)
+        self.assertIn('ESP_IMAGE_MAGIC = 0xe9', source)
+        self.assertIn('loader.detectFlashSize()', source)
+        self.assertIn('"8MB"', source)
+        self.assertIn('loader.readFlash(0, imageBytes.length', source)
+        self.assertIn('crypto.subtle.digest("SHA-256"', source)
+
+    def test_unreleased_cardputer_page_offers_local_burner_without_network_csp(self):
+        outputs = site.FULL_SITE['outputs'](
+            ROOT, site.SOURCE, {**site.CONFIG, 'cardputer_release': None},
+            site.FULL_RELEASE, vars(site),
+        )
+        page = outputs['cardputer/index.html'].decode()
+        self.assertIn('data-local-flasher', page)
+        self.assertIn('connect-src &#x27;none&#x27;', page)
+        self.assertIn('web/cep-local-flasher.js', outputs)
+        self.assertNotIn('/releases/download/', page)
 
 
 if __name__ == '__main__':

@@ -92,6 +92,15 @@ Doğrulanmış temiz derleme ölçümleri (ESP-IDF 5.4.2, GCC 14.2.0):
 - Statik DIRAM: ~239 KB kullanım, **~100 KiB boş** (Wi‑Fi + dinamik mbedTLS tamponu + görev yığınları için).
 - Bölümler: `factory` `0x20000` (2 MiB), `ota_0` `0x220000` (2 MiB), `ota_1` `0x420000` (2 MiB), FAT `storage` `0x620000` (1.875 MiB).
 
+## Tarayıcıdan yazma (Web Burner)
+
+OğuzDows sitesinin **Cep / Cardputer** sayfası M5Burner benzeri iki yol sunar:
+
+- **Kendi `.bin` dosyanı yaz:** Bilgisayarınızdaki birleşik `0x0` `.bin` dosyasını seçip doğrudan tarayıcıdan flash'larsınız (`0xE9` başlık kontrolü, ESP32-S3 + 8 MB doğrulaması, yazma sonrası geri-okuma SHA-256). Fiziksel donanım kabulünü yapmak için bu yolu kullanın. Port açılmazsa: yan anahtar **OFF** → **G0** basılıyken USB-C tak → G0'ı bırak.
+- **Otomatik doğrulanmış kurulum:** Fiziksel kabul + Ed25519 imzası + bağımsız yayın denetimi tamamlanınca açılır.
+
+Test paketini GitHub Releases'da **Pre-release** olarak paylaşmak için Actions sekmesinden **Publish Cardputer ADV test pre-release** iş akışını `cardputer-v0.2.0-rc1` etiketiyle çalıştırabilirsiniz (imza sırrı gerekmez, resmî Web Serial kapısını açmaz).
+
 ## Kurulum ve kurtarma
 
 Genel kullanıcı yolu, OğuzDows sitesinin **Cep / Cardputer** sayfasındaki Web Serial akışıdır (imzalı yayın açıldığında):
