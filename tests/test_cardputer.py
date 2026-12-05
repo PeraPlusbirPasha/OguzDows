@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -19,69 +20,105 @@ class CardputerSourceTests(unittest.TestCase):
     def test_firmware_lives_in_a_separate_idf_project_with_a_board_profile(self):
         root = ROOT / 'cardputer'
         self.assertIn('project(oguzdows_cep)', (root / 'CMakeLists.txt').read_text())
-        self.assertIn('CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y', (root / 'sdkconfig.defaults').read_text())
-        self.assertIn('factory', (root / 'partitions.csv').read_text())
+        defaults = (root / 'sdkconfig.defaults').read_text()
+        self.assertIn('CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y', defaults)
+        self.assertIn('CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y', defaults)
+        self.assertIn('CONFIG_BT_ENABLED=n', defaults)
+        self.assertIn('CONFIG_MBEDTLS_DYNAMIC_BUFFER=y', defaults)
+        partitions = (root / 'partitions.csv').read_text()
+        for name in ('factory', 'otadata', 'ota_0', 'ota_1'):
+            self.assertIn(name, partitions)
+        self.assertNotIn('ostate', partitions)  # 0.1.0 table had a single OTA slot + typo
         module = ROOT / '.gitmodules'
         submodule = module.read_text()
         self.assertIn('cardputer/components/lvgl', submodule)
         self.assertIn('https://github.com/lvgl/lvgl.git', submodule)
-        # General PC/Pi workflows do not fetch firmware submodules. The dedicated
-        # Cardputer job does; this source-level test must stay runnable there too.
-        self.assertIn('`v9.2.2`', (root / 'THIRD_PARTY.md').read_text())
-        self.assertIn('lv_display_create', (root / 'main/oguz_lvgl.c').read_text())
+        notices = (root / 'THIRD_PARTY.md').read_text()
+        for notice in ('`v9.2.2`', 'BSD-3-Clause', 'CC0-1.0', 'SIL Open Font License 1.1',
+                       '41129fcfe39c583ee5462d79195741945d51c1fe', '48e3a085f0e1a99446b34614e1e7f17f09dc2e82',
+                       '555facfb2a18c72c3c0380f0d9c0f060453a9058'):
+            self.assertIn(notice, notices)
+        lvgl_source = (root / 'main/oguz_lvgl.c').read_text()
+        self.assertIn('lv_display_create', lvgl_source)
+        self.assertIn('&oguz_font_tr_14', lvgl_source)
+        self.assertNotIn('TEMEL KABUL TAMAM', lvgl_source)
         lv_conf = (root / 'components/lv_conf.h').read_text()
         self.assertIn('LV_COLOR_DEPTH 16', lv_conf)
         self.assertIn('LV_USE_OS LV_OS_FREERTOS', lv_conf)
         pins = (root / 'main/include/oguz_cardputer_adv.h').read_text()
-        for item in ('OGUZ_LCD_SPI_HOST SPI3_HOST', 'OGUZ_LCD_OFFSET_X 52', 'OGUZ_KEYBOARD_I2C_ADDRESS 0x34', 'OGUZ_AUDIO_I2S_MIC_IN 46'):
+        for item in ('OGUZ_LCD_SPI_HOST SPI3_HOST', 'OGUZ_LCD_OFFSET_X 52', 'OGUZ_KEYBOARD_I2C_ADDRESS 0x34',
+                     'OGUZ_AUDIO_I2S_MIC_IN 46', 'OGUZ_IMU_I2C_ADDRESS 0x68', 'OGUZ_IR_PIN_TX 44',
+                     'OGUZ_BATTERY_PIN 10', 'OGUZ_BATTERY_ADC_CHANNEL ADC_CHANNEL_9'):
             self.assertIn(item, pins)
         main = (root / 'main/app_main.c').read_text()
         self.assertIn('No radio, feed, media, recording, emulator or Bluetooth session starts at boot.', main)
-        self.assertIn('TEMEL KABUL TAMAM', main)
+        self.assertIn('oguz_board_confirm_ota()', main)
+        self.assertNotIn('TEMEL KABUL TAMAM', main)
 
-    def test_shell_navigation_is_host_testable_and_keeps_unsafe_features_closed(self):
-        compiler = shutil.which('cc')
-        if not compiler:
-            self.skipTest('C compiler is not available for the hardware-independent shell contract.')
-        program = r'''
-#include <string.h>
-#include "oguz_shell.h"
-int main(void) {
-    oguz_shell_state_t state;
-    oguz_shell_init(&state, OGUZ_THEME_PARCHMENT);
-    if (state.page != OGUZ_SHELL_HOME || state.theme != OGUZ_THEME_PARCHMENT) return 1;
-    oguz_shell_handle_key(&state, OGUZ_SHELL_KEY_RIGHT);
-    if (strcmp(oguz_shell_home_item(state.home_selection), "RADYO") != 0) return 2;
-    oguz_shell_handle_key(&state, OGUZ_SHELL_KEY_ENTER);
-    if (state.page != OGUZ_SHELL_RADIO || !strstr(oguz_shell_page_detail(&state), "kaynak sahibi")) return 3;
-    oguz_shell_handle_key(&state, OGUZ_SHELL_KEY_BACK);
-    state.home_selection = 3;
-    oguz_shell_handle_key(&state, OGUZ_SHELL_KEY_ENTER);
-    if (state.page != OGUZ_SHELL_SETTINGS) return 4;
-    oguz_shell_handle_key(&state, OGUZ_SHELL_KEY_LEFT);
-    if (state.theme != OGUZ_THEME_NIGHT) return 5;
-    if (!strstr(oguz_shell_page_detail(&state), "NVS")) return 6;
-    return 0;
-}
-'''
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            source = root / 'shell-contract.c'; source.write_text(program)
-            executable = root / 'shell-contract'
-            command = [compiler, '-std=c11', '-Wall', '-Wextra', '-Werror',
-                       '-I', str(ROOT / 'cardputer/main/include'),
-                       str(ROOT / 'cardputer/main/oguz_shell.c'), str(source),
-                       '-o', str(executable)]
-            build = subprocess.run(command, capture_output=True, text=True)
-            self.assertEqual(build.returncode, 0, build.stderr)
-            run = subprocess.run([str(executable)], capture_output=True, text=True)
-            self.assertEqual(run.returncode, 0, run.stderr)
+    def test_hardware_safety_and_consent_boundaries_hold_in_source(self):
+        main = ROOT / 'cardputer/main'
+        net = (main / 'oguz_net.c').read_text()
+        without_comments = re.sub(r'/\*.*?\*/', '', net, flags=re.S)
+        init_body = without_comments.split('esp_err_t oguz_net_init(')[1].split('\n}')[0]
+        self.assertNotIn('esp_wifi_start(', init_body)
+        self.assertNotIn('esp_wifi_connect(', init_body)
+        self.assertNotIn('esp_wifi_scan_start(', init_body)
+        self.assertIn('esp_crt_bundle_attach', net)
+        self.assertIn('strncmp(next, "https://", 8) != 0', net)  # refuse HTTPS->HTTP downgrade
+        storage = (main / 'oguz_storage.c').read_text()
+        self.assertIn('.format_if_mount_failed = false', storage)
+        audio = (main / 'oguz_audio.c').read_text()
+        self.assertIn('codec_write(ES8311_REG_SYSTEM, 0x01)', audio)  # post-I2S-clock re-arm
+        self.assertIn('OGUZ_AUDIO_RECORDING', audio)
+        i2c = (main / 'oguz_i2c.c').read_text()
+        self.assertIn('i2c_master_probe', i2c)
+        # Shared bus lock must protect TCA8418, ES8311 and BMI270 multi-register traffic.
+        self.assertIn('xSemaphoreCreateRecursiveMutex', i2c)
+        # v0.2.0 template must never satisfy the release gate by itself.
+        template = json.loads((ROOT / 'docs/releases/cardputer-adv-0.2.0-hardware-acceptance.template.json').read_text())
+        self.assertFalse(any(template['hardware_acceptance'].values()))
+        self.assertFalse(any(template['scope'].values()))
+        self.assertFalse((ROOT / 'docs/releases/cardputer-adv-0.2.0-hardware-acceptance.json').exists())
+        self.assertFalse((ROOT / 'docs/releases/cardputer-adv-release.json').exists())
+
+    def test_shell_navigation_and_all_pure_c_modules_pass_host_suite(self):
+        if not shutil.which('cc'):
+            self.skipTest('C compiler is not available for the hardware-independent C11 suite.')
+        run = subprocess.run(['sh', str(ROOT / 'cardputer/tools/run_host_tests.sh')],
+                             capture_output=True, text=True, env={**os.environ, 'CC': shutil.which('cc')})
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertIn('PASS:', run.stdout)
         input_source = (ROOT / 'cardputer/main/oguz_input.c').read_text()
-        self.assertIn('TCA8418_REG_KEY_EVENT_A', input_source)
-        self.assertIn('i2c_master_probe', input_source)
+        self.assertIn('REG_KEY_EVENT_A', input_source)
         self.assertIn('physical key/Fn acceptance recorded', input_source)
-        self.assertIn('ADV key/Fn acceptance recorded for 0.1.0', input_source)
+        self.assertIn('REPEAT_DELAY_MS 420', input_source)
+        self.assertIn('G0_LONG_PRESS_MS 900', input_source)
+        self.assertIn('vTaskNotifyGiveFromISR', input_source)
         self.assertNotIn('Bluetooth', input_source)
+
+    def test_third_party_local_sha256_digests_match_vendored_files(self):
+        notices = (ROOT / 'cardputer/THIRD_PARTY.md').read_text()
+        expected = {
+            'cardputer/tools/fonts/Montserrat-Medium.ttf': 'dae47428bb041f9716604e0e07b5b0c8585b3bdd8183362f75c69fe7bb3cfaf4',
+            'cardputer/tools/fonts/OFL.txt': None,
+            'cardputer/components/minimp3/minimp3.h': 'eb4b44812cfe77a358aa1820462cc877473a8d97206009ebecd18b60a123875a',
+            'cardputer/components/bmi270/bmi2.c': '046dfcead51507071ab9e97333ec67caa0bd9e5433ff4de0d293e4862b4e024d',
+            'cardputer/components/bmi270/bmi270.c': '69ef54827569de27ac76ca2f0cf532ee658f4da3d91eaa9546a96c233da330d8',
+            'cardputer/components/bmi270/LICENSE': '56df116398e0b72a12ae353d93002d29175583590283ced2c2510e3d8075546f',
+        }
+        for rel, known in expected.items():
+            digest = hashlib.sha256((ROOT / rel).read_bytes()).hexdigest()
+            if known is not None:
+                self.assertEqual(digest, known, rel)
+            self.assertIn(digest, notices, rel + ' digest missing or stale in THIRD_PARTY.md')
+
+    def test_turkish_font_generator_is_reproducible_when_pillow_fonttools_exist(self):
+        probe = subprocess.run(['python3', '-c', 'import PIL, fontTools'], capture_output=True)
+        if probe.returncode != 0:
+            self.skipTest('Pillow/fontTools not installed on host (CI installs them in an isolated venv).')
+        check = subprocess.run(['python3', str(ROOT / 'cardputer/tools/generate_tr_font.py'), '--check'],
+                               capture_output=True, text=True)
+        self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
 
     def test_turkey_first_catalog_keeps_only_provenanced_non_playable_candidates_until_device_checks_exist(self):
         radio = json.loads((ROOT / 'cardputer/catalog/radios.tr.json').read_text())
@@ -96,10 +133,12 @@ int main(void) {
             self.assertIsNone(item['stream_url'])
             self.assertIsNone(item['codec'])
             self.assertEqual(item['device_compatibility'], 'unverified')
+            self.assertFalse(item['observed_delivery']['device_decodes'])
             self.assertTrue(item['publisher_page_url'].startswith('https://www.trtdinle.com/'))
         self.assertEqual(news['feeds'][0]['id'], 'trt-haber-son-dakika')
         self.assertEqual(news['feeds'][0]['status'], 'pending_device_tls_parser_acceptance')
         self.assertEqual(news['feeds'][0]['feed_format'], 'rss')
+        self.assertEqual(news['feeds'][0]['host_verification']['captured_fields'], ['title', 'pubDate'])
         self.assertTrue(news['feeds'][0]['publisher_page_url'].startswith('https://www.trthaber.com/'))
         check = subprocess.run([str(ROOT / 'cardputer/tools/validate_catalog.py')], capture_output=True, text=True)
         self.assertEqual(check.returncode, 0, check.stderr)
@@ -163,6 +202,42 @@ class ReleasePipelineTests(unittest.TestCase):
         self.assertIn('git push origin', auditor)
         self.assertTrue(key.is_file())
         self.assertIn('BEGIN PUBLIC KEY', key.read_text())
+
+    def test_v020_workflows_are_separate_fail_closed_and_require_extended_hardware_scope(self):
+        workflows = ROOT / '.github/workflows'
+        publisher = (workflows / 'cardputer-release-0.2.0.yml').read_text()
+        auditor = (workflows / 'cardputer-release-audit-0.2.0.yml').read_text()
+        self.assertIn('PENDING_HARDWARE_ACCEPTANCE_SET_40_HEX_SHA', publisher)
+        self.assertIn('PENDING_HARDWARE_ACCEPTANCE_SET_40_HEX_SHA', auditor)
+        self.assertIn('workflow_dispatch:', publisher)
+        self.assertNotIn('pull_request:', publisher)
+        self.assertNotIn('push:', publisher)
+        self.assertIn('cardputer-adv-0.2.0-hardware-acceptance.json', publisher)
+        self.assertIn('cmp -s', publisher)
+        self.assertIn('PUBLISHER_JWK_X: ganf0EITgFmkbh3nuTHuDRP76OPQzsnLHDuViyP-Now', publisher)
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            base = json.loads((ROOT / 'docs/releases/cardputer-adv-0.2.0-hardware-acceptance.json'.replace(
+                'cardputer-adv-0.2.0-hardware-acceptance.json',
+                'cardputer-adv-0.2.0-hardware-acceptance.template.json')).read_text())
+            base.pop('_comment', None)
+            base['source_revision'] = 'c' * 40
+            base['accepted_at'] = '2026-12-06'
+            record = root / 'hw.json'
+            for key in base['hardware_acceptance']:
+                base['hardware_acceptance'][key] = True
+            for key in base['scope']:
+                base['scope'][key] = True
+            record.write_text(json.dumps(base))
+            audit = load('audit_public_release_test', 'cardputer/tools/audit-public-release.py')
+            self.assertEqual(audit.validate_hardware_acceptance(record, version='0.2.0', revision='c' * 40),
+                             base['hardware_acceptance'])
+            # Dropping any new 0.2.0 peripheral acceptance must close the gate.
+            base['scope']['es8311_playback_and_opt_in_mic'] = False
+            record.write_text(json.dumps(base))
+            with self.assertRaises(SystemExit):
+                audit.validate_hardware_acceptance(record, version='0.2.0', revision='c' * 40)
 
     def test_public_release_audit_requires_a_stable_signed_asset_set(self):
         with tempfile.TemporaryDirectory() as directory:

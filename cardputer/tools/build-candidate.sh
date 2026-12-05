@@ -28,7 +28,9 @@ REVISION=$(git -C "$ROOT" rev-parse HEAD)
 export SOURCE_DATE_EPOCH
 SOURCE_DATE_EPOCH=$(git -C "$ROOT" show -s --format=%ct "$REVISION")
 cd "$PROJECT"
-rm -rf build
+# Always regenerate sdkconfig from sdkconfig.defaults: a stale local sdkconfig
+# silently overrides newly added defaults and breaks host-vs-CI reproducibility.
+rm -rf build sdkconfig
 idf.py set-target esp32s3
 idf.py build
 # idf.py runs merge-bin from build/, so this output is relative to build/.

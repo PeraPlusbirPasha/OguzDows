@@ -1,13 +1,18 @@
 #pragma once
 
+#include <stdint.h>
+
 #include "esp_err.h"
 #include "oguz_shell.h"
 
-/* Only non-sensitive local presentation preferences live in NVS. Network
- * credentials, microphone notes and user media are deliberately not stored by
- * this first shell. */
+/* Only non-sensitive local presentation/game preferences live in NVS. Wi-Fi
+ * passwords stay in RAM for the session; notes and recordings live on SD only. */
 typedef struct {
     oguz_shell_theme_t theme;
+    uint8_t brightness;
+    uint8_t volume;
+    bool key_sound;
+    uint16_t snake_high_score;
 } oguz_preferences_t;
 
 void oguz_preferences_defaults(oguz_preferences_t *preferences);

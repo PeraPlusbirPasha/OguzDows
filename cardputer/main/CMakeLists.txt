@@ -1,5 +1,45 @@
 idf_component_register(
-    SRCS "oguz_board.c" "oguz_audio.c" "oguz_input.c" "oguz_lvgl.c" "oguz_preferences.c" "oguz_shell.c" "app_main.c"
+    SRCS
+        "app_main.c"
+        "oguz_audio.c"
+        "oguz_board.c"
+        "oguz_font_tr.c"
+        "oguz_i2c.c"
+        "oguz_imu.c"
+        "oguz_input.c"
+        "oguz_ir.c"
+        "oguz_ir_nec.c"
+        "oguz_keymap.c"
+        "oguz_lvgl.c"
+        "oguz_m3u.c"
+        "oguz_net.c"
+        "oguz_path.c"
+        "oguz_power.c"
+        "oguz_preferences.c"
+        "oguz_rss.c"
+        "oguz_shell.c"
+        "oguz_snake.c"
+        "oguz_storage.c"
+        "oguz_textbuf.c"
+        "oguz_wav.c"
     INCLUDE_DIRS "include"
-    REQUIRES driver esp_lcd esp_timer esp_wifi nvs_flash lvgl
+    REQUIRES
+        app_update
+        bmi270
+        minimp3
+        driver
+        esp_adc
+        esp_http_client
+        esp_event
+        esp_lcd
+        esp_netif
+        esp_timer
+        esp_wifi
+        esp_ringbuf
+        fatfs
+        lvgl
+        mbedtls
+        nvs_flash
+        sdmmc
+        spi_flash
 )

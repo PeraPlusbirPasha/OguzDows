@@ -1,18 +1,598 @@
 #include "oguz_audio.h"
 #include "oguz_cardputer_adv.h"
+#include "oguz_i2c.h"
+#include "oguz_path.h"
+#include "oguz_wav.h"
 
+#include <stdio.h>
+#include <string.h>
+
+#include "driver/i2s_std.h"
 #include "esp_log.h"
+#include "esp_timer.h"
+#include "freertos/queue.h"
+#include "freertos/task.h"
+#include "portmacro.h"
+
+#define MINIMP3_ONLY_MP3
+#define MINIMP3_NO_SIMD
+#define MINIMP3_IMPLEMENTATION
+#include "minimp3.h"
+
+#define ES8311_REG_RESET 0x00
+#define ES8311_REG_CLK1 0x01
+#define ES8311_REG_CLK2 0x02
+#define ES8311_REG_SYSTEM 0x0d
+#define ES8311_REG_ADC_PWR 0x0e
+#define ES8311_REG_DAC_PWR 0x12
+#define ES8311_REG_OUT 0x13
+#define ES8311_REG_ADC_VOL 0x17
+#define ES8311_REG_ADC_EQ 0x1c
+#define ES8311_REG_DAC_VOL 0x32
+#define ES8311_REG_DAC_EQ 0x37
+
+#define MP3_BUF_BYTES 8192
+#define IO_FRAMES 512
+#define RECORD_DIR OGUZ_SD_MOUNT_POINT "/oguz/kayit"
+
+typedef enum {
+    CMD_NONE = 0,
+    CMD_TONE,
+    CMD_FILE,
+    CMD_STREAM,
+    CMD_RECORD,
+    CMD_STOP,
+} cmd_type_t;
+
+typedef struct {
+    cmd_type_t type;
+    uint32_t arg;
+    uint32_t arg2;
+    oguz_stream_session_t *session;
+    char text[160];
+} audio_cmd_t;
 
 static const char *TAG = "oguz_audio";
+static i2s_chan_handle_t s_tx;
+static i2s_chan_handle_t s_rx;
+static QueueHandle_t s_cmds;
+static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
+static oguz_audio_status_t s_status;
+static bool s_codec_present;
+static bool s_i2s_ready;
+static uint8_t s_volume = 50;
+static volatile bool s_abort;
+
+/* Large working buffers live in internal BSS, never on task stacks. */
+static mp3dec_t s_mp3;
+static int16_t s_pcm[MINIMP3_MAX_SAMPLES_PER_FRAME];
+static int16_t s_out_stereo[IO_FRAMES * 2];
+static uint8_t s_io_buf[2048];
+static uint8_t s_mp3_buf[MP3_BUF_BYTES];
+static uint16_t s_sine_lut[256];
+
+static esp_err_t codec_write(uint8_t reg, uint8_t value) {
+    return oguz_i2c_write_reg8(OGUZ_AUDIO_CODEC_I2C_ADDRESS, reg, value);
+}
+
+static esp_err_t codec_speaker_on(void) {
+    /* Verified M5Stack Cardputer ADV ES8311 playback profile (MCLK = BCLK). */
+    static const uint8_t seq[][2] = {
+        {ES8311_REG_RESET, 0x80}, {ES8311_REG_CLK1, 0xb5}, {ES8311_REG_CLK2, 0x18},
+        {ES8311_REG_SYSTEM, 0x01}, {ES8311_REG_DAC_PWR, 0x00}, {ES8311_REG_OUT, 0x10},
+        {ES8311_REG_DAC_VOL, 0xbf}, {ES8311_REG_DAC_EQ, 0x08},
+    };
+    oguz_i2c_lock();
+    esp_err_t err = ESP_OK;
+    for (size_t i = 0; i < sizeof(seq) / sizeof(seq[0]); ++i) {
+        if ((err = codec_write(seq[i][0], seq[i][1])) != ESP_OK) break;
+    }
+    oguz_i2c_unlock();
+    return err;
+}
+
+static esp_err_t codec_mic_on(void) {
+    static const uint8_t seq[][2] = {
+        {ES8311_REG_RESET, 0x80}, {ES8311_REG_CLK1, 0xba}, {ES8311_REG_CLK2, 0x18},
+        {ES8311_REG_SYSTEM, 0x01}, {ES8311_REG_ADC_PWR, 0x02},
+        {0x14, 0x10}, {ES8311_REG_ADC_VOL, 0xbf}, {ES8311_REG_ADC_EQ, 0x6a},
+    };
+    oguz_i2c_lock();
+    esp_err_t err = ESP_OK;
+    for (size_t i = 0; i < sizeof(seq) / sizeof(seq[0]); ++i) {
+        if ((err = codec_write(seq[i][0], seq[i][1])) != ESP_OK) break;
+    }
+    oguz_i2c_unlock();
+    return err;
+}
+
+static void publish_mode(oguz_audio_mode_t mode, uint32_t rate, uint16_t channels,
+                         uint32_t duration_ms, const char *detail) {
+    taskENTER_CRITICAL(&s_lock);
+    s_status.mode = mode;
+    s_status.sample_rate = rate;
+    s_status.channels = channels;
+    s_status.duration_ms = duration_ms;
+    s_status.elapsed_ms = 0;
+    s_status.recorded_bytes = 0;
+    snprintf(s_status.detail, sizeof(s_status.detail), "%s", detail ? detail : "");
+    taskEXIT_CRITICAL(&s_lock);
+}
+
+static void publish_progress(uint32_t elapsed_ms, uint32_t recorded_bytes) {
+    taskENTER_CRITICAL(&s_lock);
+    s_status.elapsed_ms = elapsed_ms;
+    s_status.recorded_bytes = recorded_bytes;
+    taskEXIT_CRITICAL(&s_lock);
+}
+
+static esp_err_t set_i2s_rate(uint32_t sample_rate, bool enable_tx, bool enable_rx) {
+    if (!s_i2s_ready) return ESP_ERR_INVALID_STATE;
+    (void)i2s_channel_disable(s_tx);
+    (void)i2s_channel_disable(s_rx);
+    const i2s_std_clk_config_t clk = I2S_STD_CLK_DEFAULT_CONFIG(sample_rate);
+    esp_err_t err = i2s_channel_reconfig_std_clock(s_tx, &clk);
+    if (err == ESP_OK) err = i2s_channel_reconfig_std_clock(s_rx, &clk);
+    if (err == ESP_OK && enable_tx) err = i2s_channel_enable(s_tx);
+    if (err == ESP_OK && enable_rx) err = i2s_channel_enable(s_rx);
+    return err;
+}
+
+static inline int32_t apply_gain(int32_t sample) {
+    const int32_t g = ((int32_t)s_volume * (int32_t)s_volume * 256) / 10000;
+    int32_t scaled = (sample * g) >> 8;
+    if (scaled > 32767) scaled = 32767;
+    if (scaled < -32768) scaled = -32768;
+    return scaled;
+}
+
+static void init_sine_lut(void) {
+    /* 256-entry quarter-wave-free Q1.15 sine table generated without libm. */
+    static const uint16_t quarter[65] = {
+        0, 804, 1608, 2410, 3212, 4011, 4808, 5602, 6393, 7179, 7962, 8739, 9512,
+        10278, 11039, 11793, 12539, 13279, 14010, 14732, 15446, 16151, 16846, 17530, 18204, 18868,
+        19519, 20159, 20787, 21403, 22005, 22594, 23170, 23731, 24279, 24811, 25329, 25832, 26319,
+        26790, 27245, 27683, 28105, 28510, 28898, 29268, 29621, 29956, 30273, 30571, 30852, 31113,
+        31356, 31580, 31785, 31971, 32137, 32285, 32412, 32521, 32609, 32678, 32728, 32757, 32767,
+    };
+    for (int i = 0; i < 64; ++i) s_sine_lut[i] = quarter[i];
+    for (int i = 64; i < 128; ++i) s_sine_lut[i] = quarter[128 - i];
+    for (int i = 128; i < 256; ++i) s_sine_lut[i] = (uint16_t)(0u - s_sine_lut[i - 128]);
+}
+
+static inline int16_t sine_sample(uint32_t phase) {
+    return (int16_t)s_sine_lut[(phase >> 24) & 0xffu];
+}
+
+static void write_stereo_frames(const int16_t *frames, size_t start_frame, size_t count) {
+    while (count > 0 && !s_abort) {
+        const size_t chunk = count > IO_FRAMES ? IO_FRAMES : count;
+        const int16_t *src = frames + start_frame * 2;
+        for (size_t i = 0; i < chunk * 2; ++i) s_out_stereo[i] = (int16_t)apply_gain(src[i]);
+        size_t written = 0;
+        (void)i2s_channel_write(s_tx, s_out_stereo, chunk * 4, &written, pdMS_TO_TICKS(250));
+        start_frame += chunk;
+        count -= chunk;
+    }
+}
+
+static oguz_audio_mode_t current_mode(void) {
+    taskENTER_CRITICAL(&s_lock);
+    const oguz_audio_mode_t mode = s_status.mode;
+    taskEXIT_CRITICAL(&s_lock);
+    return mode;
+}
+
+static void wait_if_paused(void) {
+    while (current_mode() == OGUZ_AUDIO_PAUSED && !s_abort) {
+        vTaskDelay(pdMS_TO_TICKS(40));
+    }
+}
+
+static void play_tone(uint32_t freq_hz, uint32_t duration_ms) {
+    if (!s_codec_present || s_volume == 0 || freq_hz < 40 || freq_hz > 12000) return;
+    duration_ms = duration_ms > 600 ? 600 : duration_ms;
+    s_abort = false;
+    if (codec_speaker_on() != ESP_OK || set_i2s_rate(48000, true, false) != ESP_OK) return;
+    publish_mode(OGUZ_AUDIO_TONE, 48000, 2, duration_ms, "TON");
+    const uint32_t total_frames = 48u * duration_ms;
+    const uint32_t phase_step = (uint32_t)(((uint64_t)freq_hz << 32) / 48000ull);
+    uint32_t phase = 0;
+    const uint32_t fade = 144; /* 3 ms */
+    for (uint32_t pos = 0; pos < total_frames && !s_abort;) {
+        uint32_t n = total_frames - pos;
+        if (n > IO_FRAMES) n = IO_FRAMES;
+        for (uint32_t i = 0; i < n; ++i) {
+            const uint32_t idx = pos + i;
+            int32_t env = 6554; /* -14 dBFS gentle UI click */
+            if (idx < fade) env = (int32_t)(6554u * idx / fade);
+            else if (total_frames - idx < fade) env = (int32_t)(6554u * (total_frames - idx) / fade);
+            const int16_t v = (int16_t)(((int32_t)sine_sample(phase) * env) >> 16);
+            s_out_stereo[i * 2] = (int16_t)apply_gain(v);
+            s_out_stereo[i * 2 + 1] = s_out_stereo[i * 2];
+            phase += phase_step;
+        }
+        size_t written = 0;
+        (void)i2s_channel_write(s_tx, s_out_stereo, n * 4, &written, pdMS_TO_TICKS(150));
+        pos += n;
+    }
+}
+
+static size_t skip_id3(const uint8_t *buf, size_t len) {
+    if (len >= 10 && memcmp(buf, "ID3", 3) == 0) {
+        const uint32_t size = ((uint32_t)(buf[6] & 0x7f) << 21) | ((uint32_t)(buf[7] & 0x7f) << 14)
+                              | ((uint32_t)(buf[8] & 0x7f) << 7) | (uint32_t)(buf[9] & 0x7f);
+        return (size_t)size + 10u;
+    }
+    return 0;
+}
+
+static void play_wav(FILE *f, const char *name) {
+    uint8_t header[512];
+    const size_t got = fread(header, 1, sizeof(header), f);
+    oguz_wav_info_t info;
+    if (oguz_wav_parse(header, got, &info) != OGUZ_WAV_OK) {
+        publish_mode(OGUZ_AUDIO_IDLE, 0, 0, 0, "WAV BICIMI DESTEKLENMIYOR");
+        return;
+    }
+    if (set_i2s_rate(info.sample_rate, true, false) != ESP_OK) return;
+    (void)fseek(f, (long)info.data_offset, SEEK_SET);
+    publish_mode(OGUZ_AUDIO_PLAYING, info.sample_rate, info.channels, info.duration_ms, name);
+
+    const uint32_t bytes_per_frame = info.channels * (info.bits_per_sample / 8u);
+    uint32_t remaining = info.data_bytes;
+    uint64_t frames_done = 0;
+    while (remaining > 0 && !s_abort) {
+        wait_if_paused();
+        const size_t max_read = IO_FRAMES * bytes_per_frame;
+        size_t want = remaining > max_read ? max_read : remaining;
+        want -= want % bytes_per_frame;
+        if (!want) break;
+        const size_t n = fread(s_io_buf, 1, want, f);
+        if (!n) break;
+        const size_t frames = n / bytes_per_frame;
+        for (size_t i = 0; i < frames && i < IO_FRAMES; ++i) {
+            int32_t l, r;
+            if (info.bits_per_sample == 8) {
+                l = ((int32_t)s_io_buf[i * info.channels] - 128) << 8;
+                r = info.channels == 2 ? ((int32_t)s_io_buf[i * 2 + 1] - 128) << 8 : l;
+            } else {
+                const int16_t *pcm = (const int16_t *)(s_io_buf + i * bytes_per_frame);
+                l = pcm[0];
+                r = info.channels == 2 ? pcm[1] : l;
+            }
+            s_out_stereo[i * 2] = (int16_t)apply_gain(l);
+            s_out_stereo[i * 2 + 1] = (int16_t)apply_gain(r);
+        }
+        size_t written = 0;
+        (void)i2s_channel_write(s_tx, s_out_stereo, frames * 4, &written, pdMS_TO_TICKS(250));
+        frames_done += frames;
+        remaining -= (uint32_t)n;
+        const uint32_t media_ms = (uint32_t)((frames_done * 1000ull) / info.sample_rate);
+        publish_progress(media_ms, 0);
+    }
+}
+
+static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, FILE *file, size_t skip_bytes) {
+    mp3dec_init(&s_mp3);
+    size_t avail = 0;
+    bool configured = false;
+    bool source_done = false;
+    uint32_t duration_ms = 0;
+    if (file) {
+        struct { long off; } seek = {.off = (long)skip_bytes};
+        if (skip_bytes) (void)fseek(file, seek.off, SEEK_SET);
+    }
+    uint32_t active_rate = 0;
+    int64_t last_data = esp_timer_get_time();
+    RingbufHandle_t ring = session ? session->ring : NULL;
+    publish_mode(ring ? OGUZ_AUDIO_STREAMING : OGUZ_AUDIO_PLAYING, 0, 0, 0, title);
+
+    while (!s_abort && !(session && session->abort)) {
+        wait_if_paused();
+        if (avail < MP3_BUF_BYTES / 2 && !source_done) {
+            size_t got = 0;
+            if (file) {
+                got = fread(s_mp3_buf + avail, 1, MP3_BUF_BYTES - avail, file);
+                if (got == 0) source_done = true;
+            } else if (ring) {
+                size_t item_size = 0;
+                void *item = xRingbufferReceiveUpTo(ring, &item_size, pdMS_TO_TICKS(120), MP3_BUF_BYTES - avail);
+                if (item) {
+                    memcpy(s_mp3_buf + avail, item, item_size);
+                    got = item_size;
+                    vRingbufferReturnItem(ring, item);
+                } else if (session && session->producer_done) {
+                    source_done = true;
+                }
+            }
+            if (got) {
+                avail += got;
+                last_data = esp_timer_get_time();
+            } else if (ring && esp_timer_get_time() - last_data > 15000000) {
+                publish_mode(OGUZ_AUDIO_IDLE, 0, 0, 0, "AKIS ZAMAN ASIMI");
+                return;
+            }
+        }
+
+        if (avail == 0 && source_done) break;
+        mp3dec_frame_info_t info;
+        memset(&info, 0, sizeof(info));
+        const int samples = mp3dec_decode_frame(&s_mp3, s_mp3_buf, (int)avail, s_pcm, &info);
+        if (info.frame_bytes > 0) {
+            memmove(s_mp3_buf, s_mp3_buf + info.frame_bytes, avail - (size_t)info.frame_bytes);
+            avail -= (size_t)info.frame_bytes;
+        } else if (!source_done) {
+            continue;
+        } else {
+            break;
+        }
+        if (samples > 0 && info.channels > 0) {
+            if (info.hz < 8000 || info.hz > 48000) continue;
+            if (!configured || (uint32_t)info.hz != active_rate) {
+                if (set_i2s_rate((uint32_t)info.hz, true, false) != ESP_OK) return;
+                configured = true;
+                active_rate = (uint32_t)info.hz;
+            }
+            const size_t frames = (size_t)samples / (size_t)info.channels;
+            if (info.channels == 1) {
+                static int16_t stereo[1152 * 2];
+                const size_t n = frames > 1152 ? 1152 : frames;
+                for (size_t i = 0; i < n; ++i) { stereo[i * 2] = s_pcm[i]; stereo[i * 2 + 1] = s_pcm[i]; }
+                write_stereo_frames(stereo, 0, n);
+            } else {
+                write_stereo_frames(s_pcm, 0, frames);
+            }
+            duration_ms += (uint32_t)((frames * 1000u) / (uint32_t)info.hz);
+            if (active_rate != (uint32_t)info.hz) active_rate = (uint32_t)info.hz;
+            taskENTER_CRITICAL(&s_lock);
+            s_status.mode = ring ? OGUZ_AUDIO_STREAMING : OGUZ_AUDIO_PLAYING;
+            s_status.sample_rate = (uint32_t)info.hz;
+            s_status.channels = (uint16_t)info.channels;
+            s_status.elapsed_ms = duration_ms;
+            taskEXIT_CRITICAL(&s_lock);
+        }
+    }
+}
+
+static void record_wav(const char *path, uint32_t max_seconds) {
+    if (!s_codec_present) return;
+    if (strncmp(path, RECORD_DIR "/", strlen(RECORD_DIR) + 1) != 0 || strstr(path, "..")) {
+        publish_mode(OGUZ_AUDIO_IDLE, 0, 0, 0, "KAYIT YOLU REDDEDILDI");
+        return;
+    }
+    if (max_seconds == 0 || max_seconds > 120) max_seconds = 120;
+    FILE *f = fopen(path, "wb");
+    if (!f) {
+        publish_mode(OGUZ_AUDIO_IDLE, 0, 0, 0, "SD KAYIT ACILAMADI");
+        return;
+    }
+    uint8_t hdr[44];
+    oguz_wav_write_header(hdr, 16000, 1, 0);
+    (void)fwrite(hdr, 1, 44, f);
+
+    s_abort = false;
+    if (codec_mic_on() != ESP_OK || set_i2s_rate(16000, false, true) != ESP_OK) {
+        fclose(f);
+        publish_mode(OGUZ_AUDIO_IDLE, 0, 0, 0, "MIKROFON BASLATILAMADI");
+        return;
+    }
+    /* ES8311 absorbs SYSTEM(0x0D) writes unless the I2S clock is already
+     * running (M5Unified hardware erratum): re-arm at +30/+60/+90 ms. */
+    for (unsigned i = 0; i < 3; ++i) {
+        vTaskDelay(pdMS_TO_TICKS(30));
+        (void)codec_write(ES8311_REG_SYSTEM, 0x01);
+    }
+    publish_mode(OGUZ_AUDIO_RECORDING, 16000, 1, max_seconds * 1000u, "KAYIT SURUYOR");
+
+    int16_t stereo[IO_FRAMES * 2];
+    int16_t mono[IO_FRAMES];
+    uint32_t data_bytes = 0;
+    uint64_t sum_l = 0, sum_r = 0;
+    uint32_t probe_frames = 0;
+    bool pick_right = false;
+    const uint32_t max_bytes = max_seconds * 16000u * 2u;
+    while (!s_abort && data_bytes < max_bytes) {
+        size_t got = 0;
+        if (i2s_channel_read(s_rx, stereo, sizeof(stereo), &got, pdMS_TO_TICKS(200)) != ESP_OK || got < 4) continue;
+        const size_t frames = got / 4;
+        for (size_t i = 0; i < frames; ++i) {
+            const int32_t l = stereo[i * 2], r = stereo[i * 2 + 1];
+            if (probe_frames < 4800) {
+                sum_l += (uint64_t)(l < 0 ? -l : l);
+                sum_r += (uint64_t)(r < 0 ? -r : r);
+                ++probe_frames;
+                if (probe_frames == 4800) pick_right = sum_r > sum_l * 2u && sum_r > 0;
+            }
+            mono[i] = pick_right ? (int16_t)r : (int16_t)l;
+        }
+        const size_t payload = frames * 2;
+        if (fwrite(mono, 1, payload, f) != payload) break;
+        data_bytes += (uint32_t)payload;
+        publish_progress(data_bytes / 32u, data_bytes);
+    }
+    oguz_wav_write_header(hdr, 16000, 1, data_bytes);
+    (void)fseek(f, 0, SEEK_SET);
+    (void)fwrite(hdr, 1, 44, f);
+    fclose(f);
+    (void)i2s_channel_disable(s_rx);
+    (void)codec_speaker_on();
+    (void)set_i2s_rate(48000, true, false);
+    publish_mode(OGUZ_AUDIO_IDLE, 0, 0, 0, data_bytes ? "KAYIT KAYDEDILDI" : "BOS KAYIT");
+}
+
+static void audio_task(void *arg) {
+    (void)arg;
+    audio_cmd_t cmd;
+    for (;;) {
+        if (xQueueReceive(s_cmds, &cmd, portMAX_DELAY) != pdTRUE) continue;
+        if (cmd.type == CMD_STOP) { s_abort = true; continue; }
+        if (!s_codec_present) continue;
+        s_abort = false;
+        switch (cmd.type) {
+            case CMD_TONE:
+                play_tone(cmd.arg, cmd.arg2);
+                break;
+            case CMD_FILE: {
+                FILE *f = fopen(cmd.text, "rb");
+                if (!f) { publish_mode(OGUZ_AUDIO_IDLE, 0, 0, 0, "DOSYA ACILAMADI"); break; }
+                if (codec_speaker_on() != ESP_OK) { fclose(f); break; }
+                char base[64];
+                oguz_path_basename(cmd.text, base, sizeof(base));
+                if (oguz_path_has_ext(cmd.text, ".wav")) {
+                    play_wav(f, base);
+                } else {
+                    size_t skip = 0;
+                    uint8_t probe[10];
+                    if (fread(probe, 1, 10, f) == 10) skip = skip_id3(probe, 10);
+                    (void)fseek(f, 0, SEEK_SET);
+                    pump_mp3_decoder(base, NULL, f, skip);
+                }
+                fclose(f);
+                break;
+            }
+            case CMD_STREAM:
+                if (codec_speaker_on() == ESP_OK && cmd.session) {
+                    pump_mp3_decoder(cmd.text, cmd.session, NULL, 0);
+                }
+                if (cmd.session) cmd.session->consumer_done = true;
+                break;
+            case CMD_RECORD:
+                record_wav(cmd.text, cmd.arg);
+                break;
+            default:
+                break;
+        }
+        (void)i2s_channel_disable(s_tx);
+        (void)i2s_channel_disable(s_rx);
+        oguz_audio_mode_t last = s_status.mode;
+        if (last != OGUZ_AUDIO_IDLE || s_abort) {
+            publish_mode(OGUZ_AUDIO_IDLE, 0, 0, 0, s_abort ? "DURDURULDU" : "TAMAMLANDI");
+        }
+    }
+}
 
 esp_err_t oguz_audio_init(void) {
-    /*
-     * The ES8311 needs a verified I2C register sequence and a physical
-     * headphone/speaker/microphone acceptance run. Do not emit PCM or claim
-     * playback/recording before that work exists.
-     */
-    ESP_LOGW(TAG, "ES8311/I2S profile recorded; audio remains disabled until hardware acceptance");
-    ESP_LOGI(TAG, "I2S pins BCLK=%d WS=%d OUT=%d MIC=%d", OGUZ_AUDIO_I2S_BCLK,
-             OGUZ_AUDIO_I2S_WS, OGUZ_AUDIO_I2S_SPEAKER_OUT, OGUZ_AUDIO_I2S_MIC_IN);
+    init_sine_lut();
+    memset(&s_status, 0, sizeof(s_status));
+    s_status.volume = s_volume;
+    s_cmds = xQueueCreate(4, sizeof(audio_cmd_t));
+    if (!s_cmds) return ESP_ERR_NO_MEM;
+
+    if (oguz_i2c_bus() == NULL && oguz_i2c_init() != ESP_OK) return ESP_FAIL;
+    if (oguz_i2c_probe(OGUZ_AUDIO_CODEC_I2C_ADDRESS) != ESP_OK) {
+        ESP_LOGW(TAG, "ES8311 at 0x%02x absent; audio disabled safely", OGUZ_AUDIO_CODEC_I2C_ADDRESS);
+        if (xTaskCreate(audio_task, "oguz_audio", 6144, NULL, 4, NULL) != pdPASS) return ESP_ERR_NO_MEM;
+        return ESP_OK;
+    }
+
+    const i2s_chan_config_t chan_cfg = I2S_CHANNEL_DEFAULT_CONFIG(OGUZ_AUDIO_I2S_PORT, I2S_ROLE_MASTER);
+    esp_err_t err = i2s_new_channel(&chan_cfg, &s_tx, &s_rx);
+    if (err != ESP_OK) return err;
+    const i2s_std_config_t std_cfg = {
+        .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(48000),
+        .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO),
+        .gpio_cfg = {
+            .mclk = GPIO_NUM_NC,
+            .bclk = OGUZ_AUDIO_I2S_BCLK,
+            .ws = OGUZ_AUDIO_I2S_WS,
+            .dout = OGUZ_AUDIO_I2S_SPEAKER_OUT,
+            .din = OGUZ_AUDIO_I2S_MIC_IN,
+            .invert_flags = {.mclk_inv = false, .bclk_inv = false, .ws_inv = false},
+        },
+    };
+    if ((err = i2s_channel_init_std_mode(s_tx, &std_cfg)) != ESP_OK) return err;
+    if ((err = i2s_channel_init_std_mode(s_rx, &std_cfg)) != ESP_OK) return err;
+    s_i2s_ready = true;
+    if ((err = codec_speaker_on()) != ESP_OK) {
+        ESP_LOGW(TAG, "ES8311 playback register setup failed: %s", esp_err_to_name(err));
+        return err;
+    }
+    s_codec_present = true;
+    s_status.codec_present = true;
+    if (xTaskCreate(audio_task, "oguz_audio", 6144, NULL, 4, NULL) != pdPASS) return ESP_ERR_NO_MEM;
+    ESP_LOGI(TAG, "ES8311 + I2S std duplex ready (48 kHz playback, 16 kHz opt-in capture)");
     return ESP_OK;
+}
+
+bool oguz_audio_present(void) {
+    return s_codec_present;
+}
+
+esp_err_t oguz_audio_set_volume(uint8_t percent) {
+    s_volume = percent > 100 ? 100 : percent;
+    taskENTER_CRITICAL(&s_lock);
+    s_status.volume = s_volume;
+    taskEXIT_CRITICAL(&s_lock);
+    return ESP_OK;
+}
+
+static esp_err_t send_cmd(const audio_cmd_t *cmd, bool replace_active) {
+    if (!s_cmds || !cmd) return ESP_ERR_INVALID_STATE;
+    if (replace_active) {
+        audio_cmd_t stop = {.type = CMD_STOP};
+        xQueueReset(s_cmds);
+        s_abort = true;
+        (void)xQueueSend(s_cmds, &stop, 0);
+    }
+    if (xQueueSend(s_cmds, cmd, pdMS_TO_TICKS(20)) != pdTRUE) return ESP_ERR_TIMEOUT;
+    return ESP_OK;
+}
+
+esp_err_t oguz_audio_beep(uint16_t freq_hz, uint16_t duration_ms) {
+    if (!s_codec_present || s_status.mode == OGUZ_AUDIO_PLAYING || s_status.mode == OGUZ_AUDIO_STREAMING
+        || s_status.mode == OGUZ_AUDIO_RECORDING) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (s_status.mode == OGUZ_AUDIO_TONE) return ESP_OK; /* coalesce rapid key clicks */
+    const audio_cmd_t cmd = {.type = CMD_TONE, .arg = freq_hz, .arg2 = duration_ms};
+    return send_cmd(&cmd, false);
+}
+
+esp_err_t oguz_audio_play_file(const char *path) {
+    if (!s_codec_present || !path || strncmp(path, OGUZ_SD_MOUNT_POINT "/", strlen(OGUZ_SD_MOUNT_POINT) + 1) != 0
+        || strstr(path, "..")) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    audio_cmd_t cmd = {.type = CMD_FILE};
+    snprintf(cmd.text, sizeof(cmd.text), "%s", path);
+    return send_cmd(&cmd, true);
+}
+
+esp_err_t oguz_audio_play_stream(oguz_stream_session_t *session, const char *title) {
+    if (!s_codec_present || !session || !session->ring) return ESP_ERR_INVALID_ARG;
+    audio_cmd_t cmd = {.type = CMD_STREAM, .session = session};
+    snprintf(cmd.text, sizeof(cmd.text), "%s", title ? title : "CANLI YAYIN");
+    return send_cmd(&cmd, true);
+}
+
+void oguz_audio_pause_toggle(void) {
+    taskENTER_CRITICAL(&s_lock);
+    if (s_status.mode == OGUZ_AUDIO_PLAYING) s_status.mode = OGUZ_AUDIO_PAUSED;
+    else if (s_status.mode == OGUZ_AUDIO_PAUSED) s_status.mode = OGUZ_AUDIO_PLAYING;
+    taskEXIT_CRITICAL(&s_lock);
+}
+
+void oguz_audio_stop(void) {
+    if (!s_cmds) return;
+    xQueueReset(s_cmds);
+    s_abort = true;
+}
+
+esp_err_t oguz_audio_record_start(const char *path, uint16_t max_seconds) {
+    if (!s_codec_present || !path) return ESP_ERR_INVALID_STATE;
+    audio_cmd_t cmd = {.type = CMD_RECORD, .arg = max_seconds};
+    snprintf(cmd.text, sizeof(cmd.text), "%s", path);
+    return send_cmd(&cmd, true);
+}
+
+void oguz_audio_record_stop(void) {
+    if (s_status.mode == OGUZ_AUDIO_RECORDING) s_abort = true;
+}
+
+void oguz_audio_get_status(oguz_audio_status_t *out) {
+    if (!out) return;
+    taskENTER_CRITICAL(&s_lock);
+    *out = s_status;
+    taskEXIT_CRITICAL(&s_lock);
 }

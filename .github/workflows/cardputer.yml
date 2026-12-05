@@ -13,9 +13,9 @@ on:
       - 'packages/common.list'
       - 'hooks/0270-maintenance.hook.chroot'
       - 'tests/test_cardputer.py'
+      - 'website/cardputer.py'
       - '.github/workflows/cardputer.yml'
-      - '.github/workflows/cardputer-release.yml'
-      - '.github/workflows/cardputer-release-audit.yml'
+      - '.github/workflows/cardputer-release*.yml'
   push:
     paths:
       - 'cardputer/**'
@@ -28,9 +28,9 @@ on:
       - 'packages/common.list'
       - 'hooks/0270-maintenance.hook.chroot'
       - 'tests/test_cardputer.py'
+      - 'website/cardputer.py'
       - '.github/workflows/cardputer.yml'
-      - '.github/workflows/cardputer-release.yml'
-      - '.github/workflows/cardputer-release-audit.yml'
+      - '.github/workflows/cardputer-release*.yml'
   workflow_dispatch:
 
 permissions:
@@ -38,24 +38,78 @@ permissions:
 
 jobs:
   contracts:
-    name: Source and installer contracts
+    name: Source, host C11, font and installer contracts
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-      - name: Check Cardputer manifest and installer contracts
+      - name: Install deterministic font verification dependencies
         run: |
-          PYTHONPATH=tests python3 -m unittest test_cardputer test_local_tools
+          python3 -m venv /tmp/cep-font-venv
+          /tmp/cep-font-venv/bin/pip install --disable-pip-version-check pillow fonttools
+      - name: Check Cardputer manifest, host C11, font and installer contracts
+        run: |
+          PATH="/tmp/cep-font-venv/bin:$PATH" PYTHONPATH=tests python3 -m unittest test_cardputer test_local_tools test_cardputer_website
+          bash cardputer/tools/run_host_tests.sh
+          /tmp/cep-font-venv/bin/python cardputer/tools/generate_tr_font.py --check
           python3 cardputer/tools/validate_catalog.py
-          python3 -m py_compile system/usr/lib/oguzdows/cardputer_manifest.py system/usr/lib/oguzdows/cardputer_flasher.py cardputer/tools/audit-public-release.py
+          python3 -m py_compile system/usr/lib/oguzdows/cardputer_manifest.py system/usr/lib/oguzdows/cardputer_flasher.py cardputer/tools/audit-public-release.py cardputer/tools/generate_tr_font.py
           test -s system/usr/share/oguzdows/keys/cardputer-release-ed25519.pub
           git diff --check
+
+  compile:
+    name: ESP-IDF 5.4.2 firmware build and memory budget
+    needs: contracts
+    runs-on: ubuntu-24.04
+    container: espressif/idf:v5.4.2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Compile firmware and enforce no-PSRAM flash/RAM budgets
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git config --global --add safe.directory "$GITHUB_WORKSPACE/cardputer/components/lvgl"
+          . /opt/esp/idf/export.sh
+          cd cardputer
+          rm -rf build sdkconfig
+          idf.py set-target esp32s3
+          log="$RUNNER_TEMP/cardputer-pr-build.log"
+          if ! idf.py build >"$log" 2>&1; then
+            cat "$log"
+            exit 1
+          fi
+          tail -n 20 "$log"
+          if grep -E "warning: " "$log"; then
+            echo "::error title=Compiler warning in Cardputer build::Warnings are not accepted in the firmware build."
+            exit 1
+          fi
+          grep -E 'CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y|CONFIG_MBEDTLS_DYNAMIC_BUFFER=y|CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_FULL=y' sdkconfig
+          test "$(grep -c 'CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y' sdkconfig)" = 1
+          test "$(grep -c 'CONFIG_MBEDTLS_DYNAMIC_BUFFER=y' sdkconfig)" = 1
+          size_log="$RUNNER_TEMP/cardputer-size.log"
+          idf.py size >"$size_log" 2>&1
+          tail -n 20 "$size_log"
+          python3 - "$size_log" build/oguzdows_cep.bin <<'PY'
+          import pathlib, re, sys
+          report, binary = sys.argv[1], pathlib.Path(sys.argv[2])
+          app_limit = 0x200000
+          if binary.stat().st_size >= app_limit:
+              raise SystemExit(f'app image {binary.stat().st_size} exceeds 2 MiB OTA slot')
+          text = pathlib.Path(report).read_text()
+          match = re.search(r'│ DIRAM\s+│\s+(\d+)\s+│\s+[0-9.]+\s+│\s+(\d+)\s+│\s+(\d+)\s+│', text)
+          if not match or int(match.group(2)) < 60000:
+              raise SystemExit('static DIRAM headroom below 60 KiB for Wi-Fi + TLS + task stacks')
+          print(f'::notice title=Cardputer firmware budget::app={binary.stat().st_size}/{app_limit} bytes; static DIRAM remain={match.group(2)} bytes')
+          PY
 
   candidate:
     name: Reproducible candidate (manual only)
     if: github.event_name == 'workflow_dispatch'
-    needs: contracts
+    needs: [contracts, compile]
     runs-on: ubuntu-24.04
     container: espressif/idf:v5.4.2
     steps:
@@ -76,9 +130,6 @@ jobs:
             if [ -z "$detail" ]; then
               detail=$(grep -E 'error:|warning:|undefined reference|FAILED:|ninja:' "$log" | tail -n 24)
             fi
-            # A tool can fail before it emits one of the conventional compiler
-            # markers above. Surface its final diagnostics in the annotation;
-            # raw GitHub log downloads are not always available to reviewers.
             if [ -z "$detail" ]; then
               detail=$(tail -n 24 "$log")
             fi

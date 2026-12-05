@@ -1,121 +1,434 @@
 #include "oguz_shell.h"
 
-#include <stddef.h>
+#include <stdio.h>
+#include <string.h>
 
 static const char *const HOME_ITEMS[OGUZ_SHELL_HOME_ITEM_COUNT] = {
-    "MEDYA", "RADYO", "HABER", "AYAR", "OYUN",
+    "MEDYA", "RADYO", "HABER", "ARAÇLAR", "OYUN", "AYARLAR",
 };
 
 static const char *const HOME_DETAILS[OGUZ_SHELL_HOME_ITEM_COUNT] = {
-    "SD muzigi fiziksel kabul bekliyor.",
-    "Turkiye katalog girisleri henuz oynatilmaz.",
-    "Turkce RSS kaynaklari cihaz kabulunu bekliyor.",
-    "Tema yerelde saklanir; ag ayri onay ister.",
-    "Yalniz homebrew, public-domain veya kullanici icerigi.",
+    "SD karttan MP3/WAV çal veya mikrofonla WAV kaydet.",
+    "Kendi radyo.m3u listen; TRT HLS/AAC durumu şeffaf.",
+    "Wi-Fi açıkken TRT Haber RSS son dakika başlıkları.",
+    "Notlar, kronometre, BMI270 hareket ve IR kumanda.",
+    "Çay Molası: ROM gerektirmeyen yerleşik yılan oyunu.",
+    "Tema, parlaklık, ses, Wi-Fi, saat ve donanım öz-testi.",
 };
 
 static const oguz_shell_page_t HOME_PAGES[OGUZ_SHELL_HOME_ITEM_COUNT] = {
     OGUZ_SHELL_MEDIA,
     OGUZ_SHELL_RADIO,
     OGUZ_SHELL_NEWS,
-    OGUZ_SHELL_SETTINGS,
+    OGUZ_SHELL_TOOLS,
     OGUZ_SHELL_GAMES,
+    OGUZ_SHELL_SETTINGS,
+};
+
+static const char *const SETTING_LABELS[OGUZ_SHELL_SETTINGS_COUNT] = {
+    "Tema",
+    "Parlaklık",
+    "Ses düzeyi",
+    "Tuş sesi",
+    "Wi-Fi ağı",
+    "Saati eşitle (NTP)",
+    "Donanım öz-testi",
+};
+
+static const char *const TOOL_LABELS[OGUZ_SHELL_TOOLS_COUNT] = {
+    "Notlar (SD kart)",
+    "Kronometre",
+    "Hareket / BMI270 IMU",
+    "IR kumanda (NEC)",
+    "Klavye ve Türkçe kılavuzu",
+};
+
+static const char *const IR_PRESETS[] = {
+    "TV Güç (NEC 0x00/0x0C)",
+    "TV Ses + (0x00/0x40)",
+    "TV Ses - (0x00/0x44)",
+    "TV Kanal + (0x00/0x04)",
+    "Özel: 0x20DF LG Güç",
 };
 
 static bool valid_theme(oguz_shell_theme_t theme) {
-    return theme == OGUZ_THEME_NIGHT || theme == OGUZ_THEME_PARCHMENT;
+    return theme == OGUZ_THEME_NIGHT || theme == OGUZ_THEME_PARCHMENT || theme == OGUZ_THEME_COPPER;
 }
 
-void oguz_shell_init(oguz_shell_state_t *state, oguz_shell_theme_t theme) {
-    if (!state) return;
-    state->page = OGUZ_SHELL_HOME;
-    state->theme = valid_theme(theme) ? theme : OGUZ_THEME_NIGHT;
-    state->home_selection = 0;
+static void queue(oguz_shell_state_t *s, oguz_shell_action_t action) {
+    /* Higher-priority stop/save actions are not lost behind cosmetic beeps. */
+    if (action != OGUZ_ACTION_BEEP || s->pending_action == OGUZ_ACTION_NONE) {
+        s->pending_action = action;
+    }
 }
 
-bool oguz_shell_handle_key(oguz_shell_state_t *state, oguz_shell_key_t key) {
-    if (!state) return false;
-    if (state->page == OGUZ_SHELL_HOME) {
-        switch (key) {
-            case OGUZ_SHELL_KEY_LEFT:
-            case OGUZ_SHELL_KEY_UP:
-                state->home_selection = (state->home_selection + OGUZ_SHELL_HOME_ITEM_COUNT - 1)
-                                        % OGUZ_SHELL_HOME_ITEM_COUNT;
-                return true;
-            case OGUZ_SHELL_KEY_RIGHT:
-            case OGUZ_SHELL_KEY_DOWN:
-                state->home_selection = (state->home_selection + 1) % OGUZ_SHELL_HOME_ITEM_COUNT;
-                return true;
-            case OGUZ_SHELL_KEY_ENTER:
-                state->page = HOME_PAGES[state->home_selection];
-                return true;
-            case OGUZ_SHELL_KEY_BACK:
-                return false;
-        }
-    }
+static uint8_t clamp_u8(int value, uint8_t lo, uint8_t hi) {
+    if (value < lo) return lo;
+    if (value > hi) return hi;
+    return (uint8_t)value;
+}
 
-    if (state->page == OGUZ_SHELL_SETTINGS) {
-        switch (key) {
-            case OGUZ_SHELL_KEY_LEFT:
-            case OGUZ_SHELL_KEY_UP:
-                if (state->theme != OGUZ_THEME_NIGHT) {
-                    state->theme = OGUZ_THEME_NIGHT;
-                    return true;
-                }
-                return false;
-            case OGUZ_SHELL_KEY_RIGHT:
-            case OGUZ_SHELL_KEY_DOWN:
-            case OGUZ_SHELL_KEY_ENTER:
-                if (state->theme != OGUZ_THEME_PARCHMENT) {
-                    state->theme = OGUZ_THEME_PARCHMENT;
-                    return true;
-                }
-                return false;
-            case OGUZ_SHELL_KEY_BACK:
-                state->page = OGUZ_SHELL_HOME;
-                return true;
-        }
+static uint8_t list_total(const oguz_shell_state_t *s) {
+    switch (s->page) {
+        case OGUZ_SHELL_SETTINGS: return OGUZ_SHELL_SETTINGS_COUNT;
+        case OGUZ_SHELL_TOOLS:
+            if (s->view == OGUZ_VIEW_ROOT) return OGUZ_SHELL_TOOLS_COUNT;
+            if (s->view == OGUZ_VIEW_IR) return 5;
+            return s->list_count;
+        default:
+            return s->list_count;
     }
+}
 
-    if (key == OGUZ_SHELL_KEY_BACK || key == OGUZ_SHELL_KEY_LEFT) {
-        state->page = OGUZ_SHELL_HOME;
+static void fix_scroll(oguz_shell_state_t *s) {
+    const uint8_t total = list_total(s);
+    if (total == 0) { s->cursor = 0; s->scroll = 0; return; }
+    if (s->cursor >= total) s->cursor = (uint8_t)(total - 1);
+    const uint8_t rows = oguz_shell_visible_rows();
+    if (s->cursor < s->scroll) s->scroll = s->cursor;
+    if (s->cursor >= s->scroll + rows) s->scroll = (uint8_t)(s->cursor - rows + 1u);
+    if (s->scroll + rows > total && total > rows) s->scroll = (uint8_t)(total - rows);
+}
+
+static void move_cursor(oguz_shell_state_t *s, int delta) {
+    const uint8_t total = list_total(s);
+    if (!total) return;
+    const int next = (int)s->cursor + delta;
+    s->cursor = next < 0 ? 0 : (next >= total ? (uint8_t)(total - 1) : (uint8_t)next);
+    fix_scroll(s);
+    if (s->key_sound) queue(s, OGUZ_ACTION_BEEP);
+}
+
+void oguz_shell_set_status(oguz_shell_state_t *s, const char *status) {
+    if (!s) return;
+    if (!status || !status[0]) status = "HAZIR";
+    snprintf(s->status, sizeof(s->status), "%s", status);
+}
+
+oguz_shell_action_t oguz_shell_take_action(oguz_shell_state_t *s) {
+    if (!s) return OGUZ_ACTION_NONE;
+    const oguz_shell_action_t a = s->pending_action;
+    s->pending_action = OGUZ_ACTION_NONE;
+    return a;
+}
+
+void oguz_shell_init(oguz_shell_state_t *s, oguz_shell_theme_t theme) {
+    if (!s) return;
+    memset(s, 0, sizeof(*s));
+    s->page = OGUZ_SHELL_HOME;
+    s->view = OGUZ_VIEW_ROOT;
+    s->theme = valid_theme(theme) ? theme : OGUZ_THEME_NIGHT;
+    s->brightness = 60;
+    s->volume = 50;
+    s->key_sound = false;
+    oguz_shell_set_status(s, "YEREL KABUK");
+}
+
+uint8_t oguz_shell_visible_rows(void) {
+    return 4;
+}
+
+void oguz_shell_enter_page(oguz_shell_state_t *s, oguz_shell_page_t page) {
+    if (!s) return;
+    s->page = page;
+    s->view = OGUZ_VIEW_ROOT;
+    s->cursor = 0;
+    s->scroll = 0;
+    switch (page) {
+        case OGUZ_SHELL_MEDIA:
+            s->list_count = 2; /* [Yenile], [Ses kaydet] + SD files appended by HAL */
+            queue(s, OGUZ_ACTION_SD_REFRESH);
+            break;
+        case OGUZ_SHELL_RADIO:
+            s->list_count = 3; /* [radyo.m3u yenile] + TRT info entries unless M3U loaded */
+            queue(s, OGUZ_ACTION_RADIO_STOP);
+            break;
+        case OGUZ_SHELL_NEWS:
+            if (s->list_count == 0) s->list_count = 1; /* [RSS yenile] */
+            break;
+        case OGUZ_SHELL_TOOLS:
+            s->list_count = OGUZ_SHELL_TOOLS_COUNT;
+            break;
+        case OGUZ_SHELL_GAMES:
+            s->snake_dirty = false;
+            break;
+        case OGUZ_SHELL_SETTINGS:
+            s->list_count = OGUZ_SHELL_SETTINGS_COUNT;
+            break;
+        case OGUZ_SHELL_HOME:
+        default:
+            s->page = OGUZ_SHELL_HOME;
+            break;
+    }
+}
+
+static void adjust_setting(oguz_shell_state_t *s, int dir) {
+    switch (s->cursor) {
+        case OGUZ_SETTING_THEME:
+            s->theme = (oguz_shell_theme_t)(((int)s->theme + (dir > 0 ? 1 : 2)) % 3);
+            queue(s, OGUZ_ACTION_SAVE_PREFS);
+            oguz_shell_set_status(s, "TEMA KAYDEDİLDİ");
+            break;
+        case OGUZ_SETTING_BRIGHTNESS:
+            s->brightness = clamp_u8((int)s->brightness + dir * 10, 10, 100);
+            queue(s, OGUZ_ACTION_BACKLIGHT);
+            break;
+        case OGUZ_SETTING_VOLUME:
+            s->volume = clamp_u8((int)s->volume + dir * 5, 0, 100);
+            queue(s, OGUZ_ACTION_VOLUME);
+            break;
+        case OGUZ_SETTING_KEY_SOUND:
+            if (dir != 0) {
+                s->key_sound = !s->key_sound;
+                queue(s, OGUZ_ACTION_SAVE_PREFS);
+                if (s->key_sound) queue(s, OGUZ_ACTION_BEEP);
+            }
+            break;
+        default:
+            break;
+    }
+}
+
+static void activate_root(oguz_shell_state_t *s) {
+    switch (s->page) {
+        case OGUZ_SHELL_MEDIA:
+            if (s->cursor == 0) queue(s, OGUZ_ACTION_SD_REFRESH);
+            else if (s->cursor == 1) { s->view = OGUZ_VIEW_RECORDER; oguz_shell_set_status(s, "KAYIT HAZIR"); }
+            else { s->view = OGUZ_VIEW_PLAYER; queue(s, OGUZ_ACTION_MEDIA_PLAY); }
+            break;
+        case OGUZ_SHELL_RADIO:
+            if (s->cursor == 0) { queue(s, OGUZ_ACTION_SD_REFRESH); oguz_shell_set_status(s, "M3U OKUNUYOR"); }
+            else queue(s, OGUZ_ACTION_RADIO_PLAY);
+            break;
+        case OGUZ_SHELL_NEWS:
+            if (s->cursor == 0) queue(s, OGUZ_ACTION_NEWS_FETCH);
+            else s->view = OGUZ_VIEW_NEWS_ITEM;
+            break;
+        case OGUZ_SHELL_TOOLS:
+            switch (s->cursor) {
+                case OGUZ_TOOL_NOTES: s->view = OGUZ_VIEW_NOTE_LIST; s->cursor = 0; queue(s, OGUZ_ACTION_NOTE_LIST); break;
+                case OGUZ_TOOL_STOPWATCH: s->view = OGUZ_VIEW_STOPWATCH; break;
+                case OGUZ_TOOL_IMU: s->view = OGUZ_VIEW_IMU; break;
+                case OGUZ_TOOL_IR: s->view = OGUZ_VIEW_IR; s->cursor = s->ir_preset; break;
+                case OGUZ_TOOL_HELP: s->view = OGUZ_VIEW_HELP; break;
+                default: break;
+            }
+            break;
+        case OGUZ_SHELL_SETTINGS:
+            if (s->cursor <= OGUZ_SETTING_KEY_SOUND) adjust_setting(s, 1);
+            else if (s->cursor == OGUZ_SETTING_WIFI) {
+                if (s->wifi_connected) queue(s, OGUZ_ACTION_WIFI_DISCONNECT);
+                else { s->view = OGUZ_VIEW_WIFI_LIST; s->cursor = 0; queue(s, OGUZ_ACTION_WIFI_SCAN); }
+            } else if (s->cursor == OGUZ_SETTING_NTP) {
+                queue(s, OGUZ_ACTION_NTP_SYNC);
+            } else if (s->cursor == OGUZ_SETTING_DIAG) {
+                s->view = OGUZ_VIEW_DIAG;
+                queue(s, OGUZ_ACTION_DIAG_RUN);
+            }
+            break;
+        case OGUZ_SHELL_GAMES:
+        default:
+            break;
+    }
+}
+
+bool oguz_shell_handle_key(oguz_shell_state_t *s, oguz_shell_key_t key) {
+    if (!s || key == OGUZ_SHELL_KEY_NONE) return false;
+
+    /* Modal Wi-Fi password editor consumes Enter (connect) and Back (cancel). */
+    if (s->view == OGUZ_VIEW_WIFI_PASS) {
+        if (key == OGUZ_SHELL_KEY_ENTER) { queue(s, OGUZ_ACTION_WIFI_CONNECT); return true; }
+        if (key == OGUZ_SHELL_KEY_BACK) { s->view = OGUZ_VIEW_WIFI_LIST; s->cursor = 0; return true; }
+        return true; /* arrows/edit keys handled by the text buffer in LVGL */
+    }
+    if (s->view == OGUZ_VIEW_NOTE_EDIT) {
+        if (key == OGUZ_SHELL_KEY_BACK) { s->view = OGUZ_VIEW_NOTE_LIST; s->cursor = 0; queue(s, OGUZ_ACTION_NOTE_LIST); return true; }
         return true;
     }
-    return false;
+
+    if (key == OGUZ_SHELL_KEY_BACK) {
+        if (s->page == OGUZ_SHELL_HOME) return false;
+        if (s->page == OGUZ_SHELL_GAMES && s->snake_dirty) queue(s, OGUZ_ACTION_SNAKE_SAVE);
+        if (s->page == OGUZ_SHELL_MEDIA && s->view == OGUZ_VIEW_PLAYER) queue(s, OGUZ_ACTION_MEDIA_STOP);
+        if (s->page == OGUZ_SHELL_MEDIA && s->view == OGUZ_VIEW_RECORDER) queue(s, OGUZ_ACTION_RECORD_TOGGLE);
+        if (s->page == OGUZ_SHELL_RADIO) queue(s, OGUZ_ACTION_RADIO_STOP);
+        if (s->view != OGUZ_VIEW_ROOT) {
+            if (s->view == OGUZ_VIEW_NOTE_LIST || s->view == OGUZ_VIEW_STOPWATCH || s->view == OGUZ_VIEW_IMU
+                || s->view == OGUZ_VIEW_IR || s->view == OGUZ_VIEW_HELP) {
+                s->page = OGUZ_SHELL_TOOLS;
+                s->cursor = 0;
+            } else if (s->view == OGUZ_VIEW_WIFI_LIST || s->view == OGUZ_VIEW_DIAG) {
+                s->page = OGUZ_SHELL_SETTINGS;
+                s->cursor = 0;
+            }
+            s->view = OGUZ_VIEW_ROOT;
+            s->scroll = 0;
+            return true;
+        }
+        if (s->page == OGUZ_SHELL_RADIO) s->list_count = 0;
+        s->page = OGUZ_SHELL_HOME;
+        s->view = OGUZ_VIEW_ROOT;
+        s->cursor = 0;
+        s->scroll = 0;
+        return true;
+    }
+
+    if (s->view == OGUZ_VIEW_NEWS_ITEM) {
+        if (key == OGUZ_SHELL_KEY_BACK || key == OGUZ_SHELL_KEY_ENTER || key == OGUZ_SHELL_KEY_LEFT) {
+            s->view = OGUZ_VIEW_ROOT;
+        }
+        return true; /* keep cursor on the selected headline */
+    }
+
+    if (s->page == OGUZ_SHELL_HOME) {
+        uint8_t step = 0;
+        switch (key) {
+            case OGUZ_SHELL_KEY_LEFT:  step = OGUZ_SHELL_HOME_ITEM_COUNT - 1u; break;
+            case OGUZ_SHELL_KEY_RIGHT: step = 1u; break;
+            case OGUZ_SHELL_KEY_UP:    step = OGUZ_SHELL_HOME_ITEM_COUNT - 3u; break;
+            case OGUZ_SHELL_KEY_DOWN:  step = 3u; break;
+            default: break;
+        }
+        if (step) {
+            s->home_selection = (uint8_t)((s->home_selection + step) % OGUZ_SHELL_HOME_ITEM_COUNT);
+            if (s->key_sound) queue(s, OGUZ_ACTION_BEEP);
+            return true;
+        }
+        switch (key) {
+            case OGUZ_SHELL_KEY_ENTER:
+                oguz_shell_enter_page(s, HOME_PAGES[s->home_selection]);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /* Sub-views */
+    if (s->view == OGUZ_VIEW_PLAYER) {
+        if (key == OGUZ_SHELL_KEY_ENTER) queue(s, OGUZ_ACTION_MEDIA_PLAY); /* pause/resume */
+        else if (key == OGUZ_SHELL_KEY_LEFT) { s->volume = clamp_u8((int)s->volume - 5, 0, 100); queue(s, OGUZ_ACTION_VOLUME); }
+        else if (key == OGUZ_SHELL_KEY_RIGHT) { s->volume = clamp_u8((int)s->volume + 5, 0, 100); queue(s, OGUZ_ACTION_VOLUME); }
+        return true;
+    }
+    if (s->view == OGUZ_VIEW_RECORDER) {
+        if (key == OGUZ_SHELL_KEY_ENTER) queue(s, OGUZ_ACTION_RECORD_TOGGLE);
+        return true;
+    }
+    if (s->view == OGUZ_VIEW_IR) {
+        if (key == OGUZ_SHELL_KEY_UP || key == OGUZ_SHELL_KEY_LEFT) move_cursor(s, -1);
+        else if (key == OGUZ_SHELL_KEY_DOWN || key == OGUZ_SHELL_KEY_RIGHT) move_cursor(s, 1);
+        else if (key == OGUZ_SHELL_KEY_ENTER) { s->ir_preset = s->cursor; queue(s, OGUZ_ACTION_IR_SEND); }
+        return true;
+    }
+    if (s->view == OGUZ_VIEW_NOTE_LIST) {
+        if (key == OGUZ_SHELL_KEY_UP || key == OGUZ_SHELL_KEY_LEFT) move_cursor(s, -1);
+        else if (key == OGUZ_SHELL_KEY_DOWN || key == OGUZ_SHELL_KEY_RIGHT) move_cursor(s, 1);
+        else if (key == OGUZ_SHELL_KEY_ENTER) {
+            if (s->cursor == 0) { s->view = OGUZ_VIEW_NOTE_EDIT; queue(s, OGUZ_ACTION_NOTE_NEW); }
+            else { s->view = OGUZ_VIEW_NOTE_EDIT; queue(s, OGUZ_ACTION_NOTE_OPEN); }
+        }
+        return true;
+    }
+    if (s->view == OGUZ_VIEW_WIFI_LIST) {
+        if (key == OGUZ_SHELL_KEY_UP) move_cursor(s, -1);
+        else if (key == OGUZ_SHELL_KEY_DOWN) move_cursor(s, 1);
+        else if (key == OGUZ_SHELL_KEY_ENTER) {
+            if (s->cursor == 0) queue(s, OGUZ_ACTION_WIFI_SCAN);
+            else { s->view = OGUZ_VIEW_WIFI_PASS; oguz_shell_set_status(s, "PAROLA GİRİN"); }
+        } else if (key == OGUZ_SHELL_KEY_LEFT || key == OGUZ_SHELL_KEY_RIGHT) {
+            oguz_shell_handle_key(s, OGUZ_SHELL_KEY_BACK);
+        }
+        return true;
+    }
+    if (s->view == OGUZ_VIEW_STOPWATCH || s->view == OGUZ_VIEW_IMU || s->view == OGUZ_VIEW_DIAG
+        || s->view == OGUZ_VIEW_HELP) {
+        if (s->view == OGUZ_VIEW_DIAG && key == OGUZ_SHELL_KEY_ENTER) queue(s, OGUZ_ACTION_DIAG_RUN);
+        return s->view == OGUZ_VIEW_DIAG && key == OGUZ_SHELL_KEY_ENTER;
+    }
+
+    /* Root lists (Settings / Tools / Media / Radio / News). */
+    if (s->page == OGUZ_SHELL_GAMES) return false; /* game loop consumes keys directly */
+    switch (key) {
+        case OGUZ_SHELL_KEY_UP:
+            move_cursor(s, -1);
+            return true;
+        case OGUZ_SHELL_KEY_DOWN:
+            move_cursor(s, 1);
+            return true;
+        case OGUZ_SHELL_KEY_PAGE_UP:
+            move_cursor(s, -3);
+            return true;
+        case OGUZ_SHELL_KEY_PAGE_DOWN:
+            move_cursor(s, 3);
+            return true;
+        case OGUZ_SHELL_KEY_LEFT:
+        case OGUZ_SHELL_KEY_RIGHT:
+            if (s->page == OGUZ_SHELL_SETTINGS && s->cursor <= OGUZ_SETTING_KEY_SOUND) {
+                adjust_setting(s, key == OGUZ_SHELL_KEY_RIGHT ? 1 : -1);
+                return true;
+            }
+            if (s->page == OGUZ_SHELL_RADIO) {
+                if (key == OGUZ_SHELL_KEY_LEFT) { s->volume = clamp_u8((int)s->volume - 5, 0, 100); queue(s, OGUZ_ACTION_VOLUME); }
+                else { s->volume = clamp_u8((int)s->volume + 5, 0, 100); queue(s, OGUZ_ACTION_VOLUME); }
+                return true;
+            }
+            oguz_shell_handle_key(s, OGUZ_SHELL_KEY_BACK);
+            return true;
+        case OGUZ_SHELL_KEY_ENTER:
+            activate_root(s);
+            return true;
+        default:
+            return false;
+    }
 }
 
-const char *oguz_shell_page_title(const oguz_shell_state_t *state) {
-    if (!state) return "OĞUZDOWS CEP";
-    switch (state->page) {
+const char *oguz_shell_theme_name(oguz_shell_theme_t theme) {
+    switch (theme) {
+        case OGUZ_THEME_NIGHT: return "Gece";
+        case OGUZ_THEME_PARCHMENT: return "Parşömen";
+        case OGUZ_THEME_COPPER: return "Bakır";
+        default: return "Gece";
+    }
+}
+
+const char *oguz_shell_page_title(const oguz_shell_state_t *s) {
+    if (!s) return "OğuzDows Cep";
+    if (s->view == OGUZ_VIEW_PLAYER) return "Medya Oynatıcı";
+    if (s->view == OGUZ_VIEW_RECORDER) return "Ses Kaydı";
+    if (s->view == OGUZ_VIEW_WIFI_LIST) return "Wi-Fi Ağları";
+    if (s->view == OGUZ_VIEW_WIFI_PASS) return "Wi-Fi Parolası";
+    if (s->view == OGUZ_VIEW_NOTE_LIST) return "Notlar";
+    if (s->view == OGUZ_VIEW_NOTE_EDIT) return "Not Düzenle";
+    if (s->view == OGUZ_VIEW_IMU) return "BMI270 Hareket";
+    if (s->view == OGUZ_VIEW_IR) return "IR Kumanda";
+    if (s->view == OGUZ_VIEW_STOPWATCH) return "Kronometre";
+    if (s->view == OGUZ_VIEW_DIAG) return "Donanım Öz-Testi";
+    if (s->view == OGUZ_VIEW_HELP) return "Klavye Kılavuzu";
+    if (s->view == OGUZ_VIEW_NEWS_ITEM) return "Haber Özeti";
+    switch (s->page) {
         case OGUZ_SHELL_HOME: return "OğuzDows Cep";
         case OGUZ_SHELL_MEDIA: return "Medya";
         case OGUZ_SHELL_RADIO: return "Radyo";
         case OGUZ_SHELL_NEWS: return "Haber";
+        case OGUZ_SHELL_TOOLS: return "Araçlar";
+        case OGUZ_SHELL_GAMES: return "Çay Molası";
         case OGUZ_SHELL_SETTINGS: return "Ayarlar";
-        case OGUZ_SHELL_GAMES: return "Oyun";
     }
     return "OğuzDows Cep";
 }
 
-const char *oguz_shell_page_detail(const oguz_shell_state_t *state) {
-    if (!state) return "Durum bilinmiyor.";
-    switch (state->page) {
-        case OGUZ_SHELL_HOME:
-            return "Klavye odakli, yerel retro ana ekran.";
-        case OGUZ_SHELL_MEDIA:
-            return "SD medya yolu ve codec siniri fiziksel kabul bekliyor.";
-        case OGUZ_SHELL_RADIO:
-            return "Yalniz kaynak sahibi dogrulanmis, cihazda kabul edilmis akislar acilir.";
-        case OGUZ_SHELL_NEWS:
-            return "Turkce RSS/Atom kaynaklari TLS ve ayrıştırıcı kabulunu bekliyor.";
-        case OGUZ_SHELL_SETTINGS:
-            return state->theme == OGUZ_THEME_NIGHT
-                       ? "Tema: Gece. Sag/Enter ile Acik tema; tercih NVS'de saklanir."
-                       : "Tema: Acik. Sol ile Gece tema; tercih NVS'de saklanir.";
-        case OGUZ_SHELL_GAMES:
-            return "ROM veya BIOS dagitilmaz; yalniz hukuka uygun kullanici icerigi.";
+const char *oguz_shell_page_detail(const oguz_shell_state_t *s) {
+    if (!s) return "Durum bilinmiyor.";
+    switch (s->page) {
+        case OGUZ_SHELL_HOME: return "Klavye odaklı, Türkçe cep kabuğu.";
+        case OGUZ_SHELL_MEDIA: return s->sd_mounted ? "MP3/WAV listede. Enter: çal · Geri: durdur." : "SD kart takılı değil. Kart takıp Yenile'yi seçin.";
+        case OGUZ_SHELL_RADIO: return "/sdcard/oguz/radyo.m3u içindeki HTTPS MP3 akışları çalınır.";
+        case OGUZ_SHELL_NEWS: return s->wifi_connected ? "Enter: seç · İlk satır: RSS yenile." : "Wi-Fi kapalı. Ayarlar > Wi-Fi ile kullanıcı onaylı bağlanın.";
+        case OGUZ_SHELL_TOOLS: return "Yerel yardımcılar; mikrofon/ağ kendiliğinden açılmaz.";
+        case OGUZ_SHELL_GAMES: return "Enter: başlat/duraklat · Fn+oklar: yön · Geri: çık.";
+        case OGUZ_SHELL_SETTINGS: return "Sol/Sağ: değiştir · Enter: uygula · Geri: ana ekran.";
     }
-    return "Durum bilinmiyor.";
+    return "";
 }
 
 const char *oguz_shell_home_item(uint8_t index) {
@@ -124,4 +437,16 @@ const char *oguz_shell_home_item(uint8_t index) {
 
 const char *oguz_shell_home_detail(uint8_t index) {
     return index < OGUZ_SHELL_HOME_ITEM_COUNT ? HOME_DETAILS[index] : "";
+}
+
+const char *oguz_shell_setting_label(uint8_t index) {
+    return index < OGUZ_SHELL_SETTINGS_COUNT ? SETTING_LABELS[index] : "";
+}
+
+const char *oguz_shell_tool_label(uint8_t index) {
+    return index < OGUZ_SHELL_TOOLS_COUNT ? TOOL_LABELS[index] : "";
+}
+
+const char *oguz_shell_ir_preset_label(uint8_t index) {
+    return index < sizeof(IR_PRESETS) / sizeof(IR_PRESETS[0]) ? IR_PRESETS[index] : "";
 }

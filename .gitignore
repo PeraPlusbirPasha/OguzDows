@@ -25,3 +25,5 @@ __pycache__/
 
 # ESP-IDF Cardputer ADV yapı ve yayın-adayı çıktıları
 /cardputer/build/
+/cardputer/sdkconfig
+/cardputer/sdkconfig.old

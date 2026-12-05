@@ -1,0 +1,39 @@
+{
+  "_comment": "ŞABLON — FİZİKSEL KABUL TAMAMLANMADI. Gerçek M5Stack Cardputer ADV üzerinde her satırı test ettikten sonra bu dosyayı docs/releases/cardputer-adv-0.2.0-hardware-acceptance.json olarak kopyalayın, source_revision alanına test edilen birleştirme commit'inin 40 hex SHA'sını yazın ve YALNIZ fiziksel olarak doğruladığınız alanları true yapın. Bu şablon yayın kapısını AÇMAZ.",
+  "schema_version": 1,
+  "product": "oguzdows-cep",
+  "board": "m5stack-cardputer-adv",
+  "version": "0.2.0",
+  "source_revision": "",
+  "accepted_at": "",
+  "hardware_acceptance": {
+    "physical_cardputer_adv": false,
+    "usb_serial": false,
+    "display": false,
+    "keyboard": false,
+    "web_serial_flash": false,
+    "recovery_documented": false
+  },
+  "scope": {
+    "display_orientation_and_offsets": false,
+    "tca8418_navigation_and_fn_mapping": false,
+    "nvs_theme_persistence": false,
+    "usb_serial_installation": false,
+    "web_serial_installation": false,
+    "recovery_flow": false,
+    "tca8418_full_56_key_turkish_text": false,
+    "sdspi_media_and_notes": false,
+    "es8311_playback_and_opt_in_mic": false,
+    "bmi270_imu": false,
+    "nec_ir_transmit": false,
+    "wifi_https_rss_and_mp3": false,
+    "battery_adc_and_idle_dim": false,
+    "ab_ota_rollback_confirmation": false
+  },
+  "not_accepted": [
+    "ALL 0.2.0 features pending physical Cardputer ADV verification",
+    "Bluetooth (disabled at build: CONFIG_BT_ENABLED=n)",
+    "emulation / commercial ROM-BIOS playback (not implemented)",
+    "TRT HLS/AAC live radio (unsupported on no-PSRAM MP3-only build; user HTTPS MP3 M3U only)"
+  ]
+}

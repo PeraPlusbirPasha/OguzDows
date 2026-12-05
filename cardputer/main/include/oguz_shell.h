@@ -1,16 +1,18 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 /*
- * Small, hardware-independent navigation model for the first OğuzDows Cep
- * shell. Keeping it outside LVGL makes the keyboard policy testable on a host
- * and lets later handheld profiles reuse the same Turkish-first structure.
+ * Hardware-independent OğuzDows Cep shell model (pure C11).
+ * LVGL + ESP-IDF execute the emitted oguz_shell_action_t commands and push
+ * asynchronous results back into this state.
  */
 typedef enum {
     OGUZ_THEME_NIGHT = 0,
     OGUZ_THEME_PARCHMENT = 1,
+    OGUZ_THEME_COPPER = 2,
 } oguz_shell_theme_t;
 
 typedef enum {
@@ -18,30 +20,123 @@ typedef enum {
     OGUZ_SHELL_MEDIA,
     OGUZ_SHELL_RADIO,
     OGUZ_SHELL_NEWS,
-    OGUZ_SHELL_SETTINGS,
+    OGUZ_SHELL_TOOLS,
     OGUZ_SHELL_GAMES,
+    OGUZ_SHELL_SETTINGS,
 } oguz_shell_page_t;
 
 typedef enum {
-    OGUZ_SHELL_KEY_LEFT = 0,
+    OGUZ_SHELL_KEY_NONE = 0,
+    OGUZ_SHELL_KEY_LEFT,
     OGUZ_SHELL_KEY_RIGHT,
     OGUZ_SHELL_KEY_UP,
     OGUZ_SHELL_KEY_DOWN,
     OGUZ_SHELL_KEY_ENTER,
     OGUZ_SHELL_KEY_BACK,
+    OGUZ_SHELL_KEY_HOME,
+    OGUZ_SHELL_KEY_END,
+    OGUZ_SHELL_KEY_PAGE_UP,
+    OGUZ_SHELL_KEY_PAGE_DOWN,
 } oguz_shell_key_t;
+
+typedef enum {
+    OGUZ_VIEW_ROOT = 0,
+    OGUZ_VIEW_PLAYER,
+    OGUZ_VIEW_RECORDER,
+    OGUZ_VIEW_WIFI_LIST,
+    OGUZ_VIEW_WIFI_PASS,
+    OGUZ_VIEW_NOTE_LIST,
+    OGUZ_VIEW_NOTE_EDIT,
+    OGUZ_VIEW_IMU,
+    OGUZ_VIEW_IR,
+    OGUZ_VIEW_STOPWATCH,
+    OGUZ_VIEW_DIAG,
+    OGUZ_VIEW_HELP,
+    OGUZ_VIEW_NEWS_ITEM,
+} oguz_shell_view_t;
+
+typedef enum {
+    OGUZ_ACTION_NONE = 0,
+    OGUZ_ACTION_SAVE_PREFS,
+    OGUZ_ACTION_BACKLIGHT,
+    OGUZ_ACTION_VOLUME,
+    OGUZ_ACTION_BEEP,
+    OGUZ_ACTION_SD_REFRESH,
+    OGUZ_ACTION_MEDIA_PLAY,
+    OGUZ_ACTION_MEDIA_STOP,
+    OGUZ_ACTION_RECORD_TOGGLE,
+    OGUZ_ACTION_RADIO_PLAY,
+    OGUZ_ACTION_RADIO_STOP,
+    OGUZ_ACTION_NEWS_FETCH,
+    OGUZ_ACTION_WIFI_SCAN,
+    OGUZ_ACTION_WIFI_CONNECT,
+    OGUZ_ACTION_WIFI_DISCONNECT,
+    OGUZ_ACTION_NTP_SYNC,
+    OGUZ_ACTION_NOTE_LIST,
+    OGUZ_ACTION_NOTE_NEW,
+    OGUZ_ACTION_NOTE_OPEN,
+    OGUZ_ACTION_NOTE_SAVE,
+    OGUZ_ACTION_IR_SEND,
+    OGUZ_ACTION_DIAG_RUN,
+    OGUZ_ACTION_SNAKE_SAVE,
+} oguz_shell_action_t;
+
+#define OGUZ_SHELL_HOME_ITEM_COUNT 6
+#define OGUZ_SHELL_SETTINGS_COUNT 7
+#define OGUZ_SHELL_TOOLS_COUNT 5
+#define OGUZ_SHELL_MAX_LIST 24
+#define OGUZ_SHELL_STATUS_BYTES 48
+
+typedef enum {
+    OGUZ_SETTING_THEME = 0,
+    OGUZ_SETTING_BRIGHTNESS,
+    OGUZ_SETTING_VOLUME,
+    OGUZ_SETTING_KEY_SOUND,
+    OGUZ_SETTING_WIFI,
+    OGUZ_SETTING_NTP,
+    OGUZ_SETTING_DIAG,
+} oguz_setting_id_t;
+
+typedef enum {
+    OGUZ_TOOL_NOTES = 0,
+    OGUZ_TOOL_STOPWATCH,
+    OGUZ_TOOL_IMU,
+    OGUZ_TOOL_IR,
+    OGUZ_TOOL_HELP,
+} oguz_tool_id_t;
 
 typedef struct {
     oguz_shell_page_t page;
+    oguz_shell_view_t view;
     oguz_shell_theme_t theme;
     uint8_t home_selection;
+    uint8_t cursor;          /* list/settings/tool selection */
+    uint8_t scroll;          /* first visible row */
+    uint8_t list_count;      /* items available in the current list */
+    uint8_t brightness;      /* 10..100 */
+    uint8_t volume;          /* 0..100 */
+    bool key_sound;
+    bool wifi_connected;
+    bool sd_mounted;
+    bool busy;
+    oguz_shell_action_t pending_action;
+    uint8_t ir_preset;       /* 0..4 */
+    bool snake_dirty;
+    char status[OGUZ_SHELL_STATUS_BYTES];
 } oguz_shell_state_t;
 
-#define OGUZ_SHELL_HOME_ITEM_COUNT 5
-
 void oguz_shell_init(oguz_shell_state_t *state, oguz_shell_theme_t theme);
+void oguz_shell_set_status(oguz_shell_state_t *state, const char *status);
+oguz_shell_action_t oguz_shell_take_action(oguz_shell_state_t *state);
 bool oguz_shell_handle_key(oguz_shell_state_t *state, oguz_shell_key_t key);
+void oguz_shell_enter_page(oguz_shell_state_t *state, oguz_shell_page_t page);
+uint8_t oguz_shell_visible_rows(void);
+
+const char *oguz_shell_theme_name(oguz_shell_theme_t theme);
 const char *oguz_shell_page_title(const oguz_shell_state_t *state);
 const char *oguz_shell_page_detail(const oguz_shell_state_t *state);
 const char *oguz_shell_home_item(uint8_t index);
 const char *oguz_shell_home_detail(uint8_t index);
+const char *oguz_shell_setting_label(uint8_t index);
+const char *oguz_shell_tool_label(uint8_t index);
+const char *oguz_shell_ir_preset_label(uint8_t index);
