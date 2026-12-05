@@ -35,15 +35,23 @@ jobs:
           test -f system/usr/share/oguzdows/keys/cardputer-release-ed25519.pub
           test -f docs/releases/cardputer-adv-0.2.0-hardware-acceptance.json
           if [ -e docs/releases/cardputer-adv-release.json ]; then
-            python3 - <<'PY'
+            # audit-public-release.py refuses to overwrite an existing receipt.
+            # Preserve any older (<0.2.0) receipt under an immutable versioned
+            # archive name before activating 0.2.0 at the live path.
+            archive="$(python3 - <<'PY'
           import json
           from pathlib import Path
           current = json.loads(Path('docs/releases/cardputer-adv-release.json').read_text())
           parts = tuple(int(p) for p in current['version'].split('-')[0].split('.'))
           if parts >= (0, 2, 0):
               raise SystemExit('A >=0.2.0 receipt is already active; refusing to overwrite it.')
-          print('Upgrading active Web Serial receipt from', current['version'], 'to 0.2.0')
+          print('docs/releases/cardputer-adv-' + current['version'] + '-release-receipt.json')
           PY
+            )"
+            test -n "$archive"
+            test ! -e "$archive"
+            git mv docs/releases/cardputer-adv-release.json "$archive"
+            echo "Archived previous Web Serial receipt to $archive"
           fi
       - name: Redownload every release asset and create the immutable receipt
         env:

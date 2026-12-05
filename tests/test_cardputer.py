@@ -209,6 +209,8 @@ class ReleasePipelineTests(unittest.TestCase):
         auditor = (workflows / 'cardputer-release-audit-0.2.0.yml').read_text()
         self.assertIn('PENDING_HARDWARE_ACCEPTANCE_SET_40_HEX_SHA', publisher)
         self.assertIn('PENDING_HARDWARE_ACCEPTANCE_SET_40_HEX_SHA', auditor)
+        self.assertIn('git mv docs/releases/cardputer-adv-release.json "$archive"', auditor)
+        self.assertIn('parts >= (0, 2, 0)', auditor)
         self.assertIn('workflow_dispatch:', publisher)
         self.assertNotIn('pull_request:', publisher)
         self.assertNotIn('push:', publisher)
