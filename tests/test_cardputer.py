@@ -250,6 +250,14 @@ class ReleasePipelineTests(unittest.TestCase):
         self.assertNotIn('cardputer-adv-release.json', workflow)
         self.assertNotIn('firmware-manifest.json.sig', workflow)
         self.assertNotIn('git push', workflow)
+        # espressif/idf containers do not ship GitHub CLI (gh): publishing must
+        # run on the hosted runner after downloading the verified build artifact.
+        build_job, _, publish_job = workflow.partition('  publish:\n')
+        self.assertIn('gh release create', publish_job)
+        self.assertNotIn('gh release', build_job)
+        self.assertNotIn('container:', publish_job)
+        self.assertIn('actions/upload-artifact@v4', build_job)
+        self.assertIn('actions/download-artifact@v4', publish_job)
 
     def test_public_release_audit_requires_a_stable_signed_asset_set(self):
         with tempfile.TemporaryDirectory() as directory:

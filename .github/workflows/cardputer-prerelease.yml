@@ -14,25 +14,28 @@ on:
 # .bin burner for physical acceptance. It never creates a signed manifest and
 # never activates the official Web Serial release receipt on the website.
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: cardputer-prerelease-publication
   cancel-in-progress: false
 
 jobs:
-  build-and-prerelease:
-    name: Double clean build and publish pre-release
+  build:
+    name: Double clean build in ESP-IDF 5.4.2
     runs-on: ubuntu-24.04
     container: espressif/idf:v5.4.2
+    outputs:
+      revision: ${{ steps.package.outputs.revision }}
+      version: ${{ steps.package.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
           fetch-depth: 0
-      - name: Build twice, verify byte identity, and create pre-release
+      - name: Build twice, verify byte identity, and stage release assets
+        id: package
         env:
-          GH_TOKEN: ${{ github.token }}
           RC_TAG: ${{ inputs.tag }}
         shell: bash
         run: |
@@ -50,7 +53,6 @@ jobs:
           mkdir -p "$stage"
           cardputer/tools/build-candidate.sh > "$stage/build-1.log" 2>&1 || { tail -n 60 "$stage/build-1.log"; exit 1; }
           cp cardputer/build/release-candidate/oguzdows-cep-cardputer-adv.bin "$stage/first.bin"
-          cp cardputer/build/release-candidate/build-evidence.json "$stage/first-evidence.json"
           cardputer/tools/build-candidate.sh > "$stage/build-2.log" 2>&1 || { tail -n 60 "$stage/build-2.log"; exit 1; }
           cp cardputer/build/release-candidate/oguzdows-cep-cardputer-adv.bin "$stage/oguzdows-cep-cardputer-adv.bin"
           cp cardputer/build/release-candidate/build-evidence.json "$stage/build-evidence.json"
@@ -85,6 +87,39 @@ jobs:
           doğrudan HTTPS MP3 akışları (\`/sdcard/oguz/radyo.m3u\`) çalınır.
           Wi-Fi parolası yalnız RAM'de tutulur ve açılışta Wi-Fi kapalıdır.
           EOF
+          echo "revision=$REVISION" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          sha256sum "$stage/oguzdows-cep-cardputer-adv.bin"
+      - name: Upload verified pre-release bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: cardputer-prerelease-stage
+          path: ${{ runner.temp }}/cardputer-prerelease-stage/
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish unsigned GitHub pre-release
+    needs: build
+    # GitHub CLI (gh) is preinstalled on the hosted runner, not inside espressif/idf.
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RC_TAG: ${{ inputs.tag }}
+      REVISION: ${{ needs.build.outputs.revision }}
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: cardputer-prerelease-stage
+          path: ${{ runner.temp }}/cardputer-prerelease-stage
+      - name: Verify staged digest and publish pre-release
+        run: |
+          set -euo pipefail
+          stage="$RUNNER_TEMP/cardputer-prerelease-stage"
+          (cd "$stage" && sha256sum -c SHA256SUMS)
           if gh release view "$RC_TAG" >/dev/null 2>&1; then
             echo "Refusing to overwrite existing release: $RC_TAG" >&2
             exit 1
@@ -98,4 +133,3 @@ jobs:
             "$stage/SHA256SUMS" \
             "$stage/build-evidence.json" \
             "$stage/build-1.log"
-          sha256sum "$stage/oguzdows-cep-cardputer-adv.bin"
