@@ -13,6 +13,7 @@
 #include "esp_event.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
+#include "esp_system.h"
 #include "esp_heap_caps.h"
 #include "esp_netif.h"
 #include "esp_netif_sntp.h"
@@ -32,6 +33,7 @@
 #define WIFI_ASSOCIATED_BIT BIT4
 #define WIFI_DISCONNECT_ACK_BIT BIT5
 #define WIFI_FENCE_BIT BIT6
+#define WIFI_SCAN_READY_BIT BIT7
 ESP_EVENT_DEFINE_BASE(OGUZ_NET_CONTROL);
 #define WIFI_DONE_BITS (WIFI_CONNECTED_BIT | WIFI_FAILED_BIT)
 #define RSS_MAX_WIRE_BYTES (128 * 1024)
@@ -96,29 +98,6 @@ static void notify_user(const char *message) {
     if (s_event_cb) s_event_cb(message, s_cb_ctx);
 }
 
-static void publish_ap_count(uint16_t count, const wifi_ap_record_t *records) {
-    const uint8_t keep = count > OGUZ_NET_MAX_APS ? OGUZ_NET_MAX_APS : (uint8_t)count;
-    oguz_ap_info_t sorted[OGUZ_NET_MAX_APS]={0};
-    for (uint8_t i = 0; i < keep; ++i) {
-        memset(&sorted[i], 0, sizeof(sorted[i]));
-        snprintf(sorted[i].ssid, sizeof(sorted[i].ssid), "%s", (const char *)records[i].ssid);
-        sorted[i].rssi = records[i].rssi;
-        sorted[i].secure = records[i].authmode != WIFI_AUTH_OPEN;
-        sorted[i].channel=records[i].primary;sorted[i].authmode=records[i].authmode;
-        memcpy(sorted[i].bssid,records[i].bssid,6);
-        for (uint8_t j = i; j > 0 && sorted[j].rssi > sorted[j - 1].rssi; --j) {
-            oguz_ap_info_t tmp = sorted[j];
-            sorted[j] = sorted[j - 1];
-            sorted[j - 1] = tmp;
-        }
-    }
-    taskENTER_CRITICAL(&s_lock);
-    memcpy(s_aps, sorted, sizeof(sorted));
-    s_status.ap_count = keep;
-    s_scanning = false;
-    taskEXIT_CRITICAL(&s_lock);
-}
-
 static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *data) {
     (void)arg;
     if(base==OGUZ_NET_CONTROL){xEventGroupSetBits(s_wifi_events,WIFI_FENCE_BIT);return;}
@@ -161,20 +140,15 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
         xEventGroupSetBits(s_wifi_events, WIFI_CONNECTED_BIT);
         notify_user("Wi-Fi bağlandı");
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_SCAN_DONE) {
-        const wifi_event_sta_scan_done_t *ev = data;
-        uint16_t count = ev ? ev->number : 0;
-        if (count > OGUZ_NET_MAX_APS) count = OGUZ_NET_MAX_APS;
-        wifi_ap_record_t records[OGUZ_NET_MAX_APS];
-        memset(records, 0, sizeof(records));
-        if (count && esp_wifi_scan_get_ap_records(&count, records) == ESP_OK) publish_ap_count(count, records);
-        else publish_ap_count(0, records);
-        set_job(OGUZ_NET_JOB_NONE, "TARAMA TAMAM");
-        notify_user("Wi-Fi taraması tamamlandı");
+        /* Event task has only 2304 bytes. Never build record/sort arrays
+         * or call UI callbacks here; the network worker owns scan results. */
+        xEventGroupSetBits(s_wifi_events,WIFI_SCAN_READY_BIT);
     }
 }
 
 static bool ensure_wifi_started(void) {
     if (!s_wifi_initialized) {
+        ESP_LOGI(TAG,"Wi-Fi pre-init heap=%u largest=%u",(unsigned)esp_get_free_heap_size(),(unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
         const wifi_init_config_t cfg=WIFI_INIT_CONFIG_DEFAULT();
         esp_err_t err=esp_wifi_init(&cfg);
         if (err!=ESP_OK) {
@@ -361,9 +335,10 @@ const char *oguz_net_news_source_name(uint8_t source) {
     return names[source<OGUZ_NEWS_SOURCES?source:0];
 }
 /* Mutually exclusive network jobs share workspace on the no-PSRAM board. */
-static union { oguz_rss_parser_t rss; char manifest[16384]; } s_net_workspace;
-#define s_rss_parser s_net_workspace.rss
-#define s_hls_manifest s_net_workspace.manifest
+typedef union {oguz_rss_parser_t rss;char manifest[8192];} net_workspace_t;
+static net_workspace_t *s_net_workspace;
+#define s_rss_parser s_net_workspace->rss
+#define s_hls_manifest s_net_workspace->manifest
 static void run_news_job(uint8_t source) {
     set_job(OGUZ_NET_JOB_NEWS, "RSS INDIRILIYOR");
     notify_user("TRT Haber RSS indiriliyor...");
@@ -633,12 +608,37 @@ static void run_radio_job(const net_request_t *req) {
     else notify_user("Radyo durduruldu");
 }
 
+static void collect_scan_results(void){
+    if(!(xEventGroupGetBits(s_wifi_events)&WIFI_SCAN_READY_BIT))return;
+    xEventGroupClearBits(s_wifi_events,WIFI_SCAN_READY_BIT);
+    wifi_ap_record_t record; /* one AP at a time, not an array on event stack */
+    uint16_t count=0;oguz_ap_info_t sorted[OGUZ_NET_MAX_APS]={0};unsigned kept=0;
+    if(esp_wifi_scan_get_ap_num(&count)==ESP_OK){
+        for(unsigned i=0;i<count;i++){
+            if(esp_wifi_scan_get_ap_record(&record)!=ESP_OK)break;
+            if(kept<OGUZ_NET_MAX_APS){
+                oguz_ap_info_t *a=&sorted[kept++];
+                snprintf(a->ssid,sizeof(a->ssid),"%s",(char*)record.ssid);
+                a->rssi=record.rssi;a->secure=record.authmode!=WIFI_AUTH_OPEN;
+                a->channel=record.primary;a->authmode=record.authmode;memcpy(a->bssid,record.bssid,6);
+            }
+        }
+    }
+    esp_wifi_clear_ap_list();
+    taskENTER_CRITICAL(&s_lock);
+    memcpy(s_aps,sorted,sizeof(sorted));s_status.ap_count=(uint8_t)kept;s_scanning=false;
+    if(s_status.wifi!=OGUZ_WIFI_CONNECTING)snprintf(s_status.message,sizeof(s_status.message),"%u ağ bulundu",kept);
+    taskEXIT_CRITICAL(&s_lock);
+    notify_user("Wi-Fi taraması tamamlandı");
+}
+
 static void net_task(void *arg) {
     (void)arg;
     net_request_t req;
     int8_t rssi = 0;
     TickType_t last_rssi = 0;
     for (;;) {
+        collect_scan_results();
         if (xQueueReceive((QueueHandle_t)arg, &req, pdMS_TO_TICKS(500)) != pdTRUE) {
             if (s_status.wifi == OGUZ_WIFI_CONNECTED && xTaskGetTickCount() - last_rssi >= pdMS_TO_TICKS(3000)) {
                 last_rssi = xTaskGetTickCount();
@@ -701,7 +701,9 @@ static void net_task(void *arg) {
                 notify_user("Wi-Fi kapatıldı");
                 break;
             case REQ_NEWS:
-                run_news_job(req.source);
+                s_net_workspace=malloc(sizeof(*s_net_workspace));
+                if(s_net_workspace){run_news_job(req.source);free(s_net_workspace);s_net_workspace=NULL;}
+                else {notify_user("RSS için bellek yetersiz");if(s_news_cb)s_news_cb(NULL,ESP_ERR_NO_MEM,s_cb_ctx);}
                 taskENTER_CRITICAL(&s_lock);
                 s_job_reserved = false;
                 taskEXIT_CRITICAL(&s_lock);
@@ -713,7 +715,9 @@ static void net_task(void *arg) {
                 taskEXIT_CRITICAL(&s_lock);
                 break;
             case REQ_RADIO:
-                run_radio_job(&req);
+                s_net_workspace=malloc(sizeof(*s_net_workspace));
+                if(s_net_workspace){run_radio_job(&req);free(s_net_workspace);s_net_workspace=NULL;}
+                else notify_user("Radyo için bellek yetersiz");
                 taskENTER_CRITICAL(&s_lock);
                 s_job_reserved = false;
                 taskEXIT_CRITICAL(&s_lock);
@@ -746,7 +750,7 @@ esp_err_t oguz_net_init(oguz_net_news_cb_t news_cb, oguz_net_event_cb_t event_cb
     err=esp_event_handler_instance_register(IP_EVENT,IP_EVENT_STA_GOT_IP,on_wifi_event,NULL,NULL);
     if (err!=ESP_OK) return err;
     /* Deliberately do not esp_wifi_start(): zero RF and zero DHCP at boot. */
-    s_req_queue = xQueueCreate(4, sizeof(net_request_t));
+    s_req_queue = xQueueCreate(2, sizeof(net_request_t));
     if (!s_req_queue) return ESP_ERR_NO_MEM;
     if (xTaskCreatePinnedToCore(net_task, "oguz_net", 12288, s_req_queue, 4, &s_net_task, 0) != pdPASS) return ESP_ERR_NO_MEM;
     s_inited = true;

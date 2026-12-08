@@ -1,6 +1,7 @@
 #include "oguz_lvgl.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <time.h>
@@ -38,9 +39,9 @@
 #include "oguz_storage.h"
 #include "oguz_textbuf.h"
 
-#define DRAW_LINES 20
+#define DRAW_LINES 8
 #define DRAW_PIXELS (OGUZ_LCD_WIDTH * DRAW_LINES)
-#define UI_QUEUE_LEN 16
+#define UI_QUEUE_LEN 8
 #define TOAST_MS 2600
 #define PREF_FLUSH_MS 1200
 #define VISIBLE_ROWS 4
@@ -131,7 +132,7 @@ static int64_t s_station_deadline;
 static lv_obj_t *s_idle_overlay;
 static lv_obj_t *s_idle_clock;
 static portMUX_TYPE s_news_lock = portMUX_INITIALIZER_UNLOCKED;
-static oguz_rss_parser_t s_pending_news;
+static oguz_rss_parser_t *s_pending_news;
 static bool s_news_ready;
 static esp_err_t s_news_result;
 
@@ -615,6 +616,9 @@ static void build_list(const char *footer_hint) {
 }
 
 static void refresh_list(void) {
+    /* Modal screens do not own list row widgets. Never style NULL/stale rows. */
+    if(!w.count || !w.detail)return;
+    for(unsigned i=0;i<VISIBLE_ROWS;i++)if(!w.row_bg[i] || !w.row_lbl[i])return;
     const palette_t *c = pal();
     const oguz_shell_state_t *s = &s_app.shell;
     const uint8_t total = current_list_total();
@@ -895,6 +899,15 @@ static void run_diagnostics(void) {
     s_app.diag_count = n;
 }
 
+static void build_calculator(void){
+            small_label(w.body,8,3,224,"HESAP MAKİNESİ · + - * / ( )",pal()->accent);
+            box(w.body,6,18,228,61,pal()->panel,pal()->border,1,4);
+            w.heading=label(w.body,12,23,216,s_app.calc_text,pal()->text);
+            w.big=label(w.body,12,49,216,s_app.calc_result,pal()->accent);
+            small_label(w.body,8,83,224,"Klavye: işlem · Enter veya =: sonuç",pal()->muted);
+            set_label(w.footer,"Del: sil · Ctrl+Back: temizle · Ctrl+Q: çık");
+}
+
 static void rebuild_screen(void) {
     const palette_t *c = pal();
     lv_obj_scroll_to_y(w.body,0,LV_ANIM_OFF);
@@ -947,13 +960,8 @@ static void rebuild_screen(void) {
             build_lines_view(6, "Yuk/Aş: kaydır · `: geri");
             return;
         case OGUZ_VIEW_CALC:
-            small_label(w.body,8,3,224,"HESAP MAKİNESİ · + - * / ( )",pal()->accent);
-            box(w.body,6,18,228,61,pal()->panel,pal()->border,1,4);
-            w.heading=label(w.body,12,23,216,s_app.calc_text,pal()->text);
-            w.big=label(w.body,12,49,216,s_app.calc_result,pal()->accent);
-            small_label(w.body,8,83,224,"Klavye: işlem · Enter veya =: sonuç",pal()->muted);
-            set_label(w.footer,"Del: sil · Ctrl+Back: temizle · Ctrl+Q: çık");
-            break;
+            build_calculator();
+            return;
         case OGUZ_VIEW_WIFI_LIST:
             build_list("Yuk/Aş: seç · Enter: bağlan · `: geri");
             break;
@@ -1704,10 +1712,13 @@ static void process_key(const oguz_key_output_t *ev) {
  * -------------------------------------------------------------------------- */
 static void on_news_done(const oguz_rss_parser_t *feed, esp_err_t result, void *ctx) {
     (void)ctx;
+    oguz_rss_parser_t *copy=NULL;
+    if(feed && result==ESP_OK){copy=malloc(sizeof(*copy));if(copy)*copy=*feed;else result=ESP_ERR_NO_MEM;}
     taskENTER_CRITICAL(&s_news_lock);
-    if (feed && result==ESP_OK) s_pending_news=*feed;
-    s_news_result=result; s_news_ready=true;
+    oguz_rss_parser_t *old=s_pending_news;s_pending_news=copy;
+    s_news_result=result;s_news_ready=true;
     taskEXIT_CRITICAL(&s_news_lock);
+    free(old);
 }
 
 static void on_net_message(const char *message, void *ctx) {
@@ -1737,8 +1748,9 @@ static void process_event(const ui_event_t *ev) {
             s_app.news_loading=false;
             if (ev->result == ESP_OK) {
                 taskENTER_CRITICAL(&s_news_lock);
-                s_app.news = s_pending_news;
+                oguz_rss_parser_t *ready=s_pending_news;s_pending_news=NULL;
                 taskEXIT_CRITICAL(&s_news_lock);
+                if(ready){s_app.news=*ready;free(ready);}
                 show_toast("TRT Haber başlıkları güncellendi");
             } else {
                 char failure[96];
@@ -1882,7 +1894,7 @@ static void lvgl_task(void *arg) {
         }
         if (ms - last_chrome >= 1000 || structural) {
             last_chrome = ms;
-            if (s_app.shell.view == OGUZ_VIEW_WIFI_LIST || s_app.shell.page == OGUZ_SHELL_SETTINGS) {
+            if (s_app.shell.view == OGUZ_VIEW_WIFI_LIST || (s_app.shell.page == OGUZ_SHELL_SETTINGS && s_app.shell.view == OGUZ_VIEW_ROOT)) {
                 s_app.ap_count = (uint8_t)oguz_net_get_aps(s_app.aps, OGUZ_NET_MAX_APS);
                 refresh_list();
             }

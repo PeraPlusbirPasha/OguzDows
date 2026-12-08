@@ -17,10 +17,12 @@ top='''#include <stdio.h>
 #include "oguz_rss.h"
 #include "oguz_font_tr.h"
 #include "oguz_textbuf.h"
+#include "oguz_keymap.h"
+#include "oguz_calc.h"
 #define EDITOR_COLS 29
 #define VISIBLE_ROWS 4
 #define ESP_OK 0
-static struct {oguz_shell_state_t shell;struct{uint8_t last_news_feed;}prefs;oguz_rss_parser_t news;oguz_textbuf_t note_buf;char note_name[48],calc_text[128],calc_result[96];uint8_t note_top_line;bool news_loading;char media_path[256],toast[128];int64_t toast_until_ms;}s_app;
+static struct {oguz_shell_state_t shell;struct{uint8_t last_news_feed;}prefs;oguz_rss_parser_t news;oguz_textbuf_t note_buf,pass_buf;struct {char ssid[33];}aps[10];uint8_t ap_count,diag_count,text_scroll;char note_name[48],calc_text[128],calc_result[96];uint8_t note_top_line;bool news_loading;char media_path[256],toast[128];int64_t toast_until_ms;}s_app;
 static int s_pending_station=-1;
 static int64_t now_ms(void){return 10000;}
 typedef struct {int mode;unsigned sample_rate,channels,elapsed_ms,duration_ms;uint8_t stream_codec,queue_percent;bool queue_known;char detail[48];}oguz_audio_status_t;
@@ -37,9 +39,24 @@ static void oguz_path_basename(const char*s,char*d,size_t n){snprintf(d,n,"%s",s
 '''
 a=s.index('typedef struct {\n    uint32_t bg');b=s.index('typedef enum {',a);top+=s[a:b]
 a=s.index('static struct {\n    lv_obj_t *bar;');b=s.index('} w;',a)+len('} w;');top+=s[a:b]+'\n'
-for f in ['copy_str','pal','box','label','pocket_page','small_label','pocket_footer','set_label','fill_rect','draw_home_icon_cb','build_home','refresh_home','build_note_edit','refresh_editor','build_player','build_news_list','refresh_news_list','build_news_item','fmt_mmss','refresh_player']:top+=func(f)
-a=s.index('            small_label(w.body,8,3,224,"HESAP');b=s.index('            break;',a)
-top+='static void build_calc_test(void){\n'+s[a:b]+'}\n'
+for f in ['copy_str','pal','box','label','pocket_page','small_label','pocket_footer','set_label','fill_rect','draw_home_icon_cb','build_home','refresh_home','build_calculator','build_wifi_pass','refresh_pass','build_note_edit','refresh_editor','build_player','build_news_list','refresh_news_list','build_news_item','fmt_mmss','refresh_player']:top+=func(f)
+# Exercise the whole dispatcher and list refresh, not isolated screen snippets.
+top+='''
+static uint8_t current_list_total(void){return 4;}
+static void list_row_text(uint8_t n,char *out,size_t cap){snprintf(out,cap,"Item %u",n);}
+static void list_detail_text(uint8_t n,char *out,size_t cap){snprintf(out,cap,"Detail %u",n);}
+static void sync_list_count(void){}
+static void build_recorder(void){}static void build_stopwatch(void){}
+static void build_imu(void){}static void run_diagnostics(void){}
+static void fill_help_lines(void){}static void build_lines_view(int n,const char *s){}
+static void build_game(void){}
+static void handle_nav_key(oguz_shell_key_t k){if(k==OGUZ_SHELL_KEY_BACK)s_app.shell.view=OGUZ_VIEW_ROOT;}
+'''
+for f in ['build_list','refresh_list','build_pocket_list','rebuild_screen']:top+=func(f)
+a=s.index('    if (s->view == OGUZ_VIEW_CALC) {',s.index('static void process_key'))
+b=s.index('    const bool editing_note',a)
+block=s[a:b];block=block.replace('if (s->view == OGUZ_VIEW_CALC)','if (s_app.shell.view == OGUZ_VIEW_CALC)')
+top+='static void process_calc_test(const oguz_key_output_t *ev){\n'+block+'}\n'
 top+='''
 static unsigned char framebuffer[240*135*3],buf[240*135*3];
 static void flush(lv_display_t*d,const lv_area_t*a,uint8_t*p){for(int y=a->y1;y<=a->y2;y++)for(int x=a->x1;x<=a->x2;x++){int dst=(y*240+x)*3;framebuffer[dst]=p[2];framebuffer[dst+1]=p[1];framebuffer[dst+2]=p[0];p+=3;}lv_display_flush_ready(d);}
@@ -47,7 +64,19 @@ static void reset(void){lv_obj_t*scr=lv_screen_active();lv_obj_clean(scr);memset
 static void snapshot(lv_display_t*d,const char*file){lv_obj_update_layout(lv_screen_active());lv_refr_now(d);FILE*f=fopen(file,"wb");assert(f);fprintf(f,"P6\\n240 135\\n255\\n");fwrite(framebuffer,1,sizeof(framebuffer),f);fclose(f);}
 int main(int argc,char**argv){assert(argc==3);lv_init();lv_display_t*d=lv_display_create(240,135);lv_display_set_color_format(d,LV_COLOR_FORMAT_RGB888);lv_display_set_buffers(d,buf,NULL,sizeof(buf),LV_DISPLAY_RENDER_MODE_FULL);lv_display_set_flush_cb(d,flush);s_app.shell.volume=60;
 s_app.shell.page=OGUZ_SHELL_HOME;reset();build_home();refresh_home();snapshot(d,"home-icons-native.ppm");assert(w.tiles[5]);unsigned objects=0;for(unsigned i=0;i<6;i++){unsigned n=lv_obj_get_child_count(w.tiles[i]);assert(n==1);objects+=n+1;}assert(objects==12);for(int cycle=0;cycle<100;cycle++){reset();build_home();refresh_home();lv_obj_update_layout(lv_screen_active());lv_refr_now(d);}lv_mem_monitor_t m;lv_mem_monitor(&m);printf("HOME objects=%u LVGL used=%zu peak=%zu; zero icon objects; 100 rebuild cycles\\n",objects,m.total_size-m.free_size,m.max_used);
-s_app.shell.page=OGUZ_SHELL_TOOLS;strcpy(s_app.calc_text,"(2+3)*4/2");strcpy(s_app.calc_result,"= 10");reset();build_calc_test();snapshot(d,"calculator-native.ppm");
+s_app.shell.page=OGUZ_SHELL_TOOLS;s_app.shell.view=OGUZ_VIEW_CALC;reset();rebuild_screen();
+oguz_key_output_t key={.action=OGUZ_KEY_ACTION_TEXT};const char *expression="(2+3)*4/2";
+for(unsigned k=0;expression[k];k++){key.text[0]=expression[k];key.text[1]=0;process_calc_test(&key);}
+key.action=OGUZ_KEY_ACTION_SUBMIT;process_calc_test(&key);assert(!strcmp(s_app.calc_result,"= 10"));
+for(int tick=0;tick<100;tick++){refresh_list();lv_refr_now(d);}snapshot(d,"calculator-native.ppm");
+s_app.shell.page=OGUZ_SHELL_SETTINGS;s_app.shell.view=OGUZ_VIEW_WIFI_PASS;s_app.ap_count=1;s_app.shell.cursor=1;strcpy(s_app.aps[0].ssid,"WiFi test");char pass[65];oguz_textbuf_init(&s_app.pass_buf,pass,sizeof(pass));reset();rebuild_screen();
+for(int tick=0;tick<1000;tick++){refresh_list();refresh_pass();if(tick%10==0)lv_refr_now(d);}assert(w.big && !w.row_bg[0]);assert(oguz_textbuf_insert(&s_app.pass_buf,"a"));refresh_pass();snapshot(d,"wifi-password-native.ppm");
+for(int cycle=0;cycle<50;cycle++){
+s_app.shell.page=OGUZ_SHELL_SETTINGS;s_app.shell.view=OGUZ_VIEW_ROOT;rebuild_screen();refresh_list();
+s_app.shell.view=OGUZ_VIEW_WIFI_PASS;s_app.shell.cursor=1;rebuild_screen();for(int tick=0;tick<20;tick++){refresh_list();refresh_pass();}
+s_app.shell.page=OGUZ_SHELL_TOOLS;s_app.shell.view=OGUZ_VIEW_CALC;s_app.calc_text[0]=s_app.calc_result[0]=0;rebuild_screen();
+key.action=OGUZ_KEY_ACTION_TEXT;key.text[0]='2';key.text[1]=0;process_calc_test(&key);key.text[0]='+';process_calc_test(&key);key.text[0]='3';process_calc_test(&key);key.action=OGUZ_KEY_ACTION_SUBMIT;process_calc_test(&key);assert(!strcmp(s_app.calc_result,"= 5"));refresh_list();lv_refr_now(d);}
+printf("PASS: 50 list/password/calculator transitions; full calculator dispatcher+key handler =10; Wi-Fi password with1000 periodic refreshes; no list widgets accessed.\\n");
 char note_data[1024];oguz_textbuf_init(&s_app.note_buf,note_data,sizeof(note_data));strcpy(note_data,"Merhaba OguzDows!");s_app.note_buf.length=strlen(note_data);s_app.note_buf.cursor=s_app.note_buf.length;strcpy(s_app.note_name,"taslak.txt");reset();build_note_edit();refresh_editor();snapshot(d,"notes-native.ppm");assert(strstr(lv_label_get_text(w.lines[0]),"Merhaba"));
 s_app.shell.page=OGUZ_SHELL_RADIO;strcpy(s_app.media_path,"Radio Paradise");reset();build_player();refresh_player();snapshot(d,"radio-native.ppm");assert(lv_bar_get_value(w.bar_prog)==63);
 FILE*f=fopen(argv[1],"rb");assert(f);char chunk[127];size_t n;oguz_rss_init(&s_app.news);while((n=fread(chunk,1,sizeof(chunk),f)))oguz_rss_feed(&s_app.news,chunk,n);fclose(f);oguz_rss_finish(&s_app.news);assert(s_app.news.count>0);
