@@ -424,7 +424,7 @@ const char *oguz_shell_page_detail(const oguz_shell_state_t *s) {
         case OGUZ_SHELL_RADIO: return "/sdcard/oguz/radyo.m3u içindeki HTTPS MP3 akışları çalınır.";
         case OGUZ_SHELL_NEWS: return s->wifi_connected ? "Enter: seç · İlk satır: RSS yenile." : "Wi-Fi kapalı. Ayarlar > Wi-Fi ile kullanıcı onaylı bağlanın.";
         case OGUZ_SHELL_TOOLS: return "Yerel yardımcılar; mikrofon/ağ kendiliğinden açılmaz.";
-        case OGUZ_SHELL_GAMES: return "Enter: başlat/duraklat · Fn+oklar: yön · Geri: çık.";
+        case OGUZ_SHELL_GAMES: return "Enter: başlat/duraklat · WASD: yön · Geri: çık.";
         case OGUZ_SHELL_SETTINGS: return "Sol/Sağ: değiştir · Enter: uygula · Geri: ana ekran.";
     }
     return "";

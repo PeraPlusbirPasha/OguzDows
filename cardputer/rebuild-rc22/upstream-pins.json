@@ -1,0 +1,38 @@
+{
+  "bruce": {
+    "url": "https://github.com/BruceDevices/firmware",
+    "commit": "2b6ba4d490bfcf94ce2574c6154537dbd5838c3d",
+    "license": "AGPL-3.0; retain notices; integration not done",
+    "relevant_paths": [
+      "boards/m5stack-cardputer/interface.cpp",
+      "boards/m5stack-cardputer/m5stack-cardputer.ini",
+      "src/core/wifi/wifi_common.cpp",
+      "src/hal/bright/bright.cpp",
+      "src/modules/ble/ble_common.cpp"
+    ],
+    "framework": "Arduino C++, TFT_eSPI, NimBLE"
+  },
+  "archy-radio": {
+    "url": "https://github.com/othex-labs/archy-radio",
+    "commit": "fef32bcc189678f487de02237f6b4533ab76623f",
+    "license": "App source MIT; built binary GPL-3.0 per author due to ESP8266Audio",
+    "relevant_paths": [
+      "src/main.cpp",
+      "src/ArchyHls.h",
+      "src/ArchyHttp.h",
+      "src/AudioOutputM5Speaker.h"
+    ],
+    "framework": "Arduino C++, M5Cardputer/M5GFX; not yet ported"
+  },
+  "news-reader-candidate": {
+    "url": "https://github.com/dkyazzentwatwa/cardputer-app-bundle/tree/main/News-Reader",
+    "commit": "0bb690f315881b3fcc5d371cdbf7e489013bb86e",
+    "license": "No News-Reader-specific or root license found; NOT copied into app",
+    "requires": "Guardian API key; not RSS drop-in"
+  },
+  "catalog": {
+    "url": "https://api.launcherhub.net/giveMeTheList",
+    "checked": "2026-12-08",
+    "result": "Archy Radio1.2.1 found for cardputer and cardputer-adv; no clearly reusable standalone Cardputer news-reader found in returned entries. This is not proof none exists."
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "navigation": "passed",
+  "calculator": "passed",
+  "zero_division_rejected": true,
+  "executable_input_rejected": true,
+  "three_game_modes": "passed",
+  "mobile_horizontal_overflow": false,
+  "browser_errors": [],
+  "external_network_requests": [],
+  "physical_device_tested": false,
+  "firmware_integrated": false
+}

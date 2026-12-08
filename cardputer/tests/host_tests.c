@@ -392,57 +392,54 @@ static void test_keymap(void) {
         CHECK(out.action == OGUZ_KEY_ACTION_TEXT && strcmp(out.text, tr[i].lo) == 0);
     }
 
-    /* Shift, Fn uppercase and Fn+Aa Caps Lock. */
+    /* Shift remains available; Fn and every Fn combination are suppressed. */
     oguz_keymap_init(&km);
-    tap(&km, 2, 2, true, &out);
-    CHECK(out.action == OGUZ_KEY_ACTION_TEXT && strcmp(out.text, "a") == 0);
-    hold(&km, 2, 1, true);
-    tap(&km, 2, 2, true, &out);
-    CHECK(strcmp(out.text, "A") == 0);
-    hold(&km, 2, 1, false);
-    hold(&km, 2, 0, true); /* Fn */
-    tap(&km, 1, 1, true, &out);
-    CHECK(strcmp(out.text, "Q") == 0);
-    hold(&km, 2, 1, true); /* Fn+Aa -> Caps Lock ON */
-    hold(&km, 2, 1, false);
-    hold(&km, 2, 0, false);
-    CHECK(km.modifiers & OGUZ_MOD_CAPS);
-    tap(&km, 2, 2, true, &out);
-    CHECK(strcmp(out.text, "A") == 0);
-
-    /* Backtick in text vs Back in nav; Fn+` is always Back; Fn+Del forward-delete. */
-    oguz_keymap_init(&km);
-    tap(&km, 0, 0, false, &out);
-    CHECK(out.action == OGUZ_KEY_ACTION_NAV && out.nav == OGUZ_SHELL_KEY_BACK);
-    tap(&km, 0, 0, true, &out);
-    CHECK(out.action == OGUZ_KEY_ACTION_TEXT && strcmp(out.text, "`") == 0);
-    hold(&km, 2, 1, true);
-    tap(&km, 0, 0, true, &out);
-    CHECK(out.action == OGUZ_KEY_ACTION_TEXT && strcmp(out.text, "~") == 0);
-    hold(&km, 2, 1, false);
-    hold(&km, 2, 0, true);
-    tap(&km, 0, 0, true, &out);
-    CHECK(out.action == OGUZ_KEY_ACTION_NAV && out.nav == OGUZ_SHELL_KEY_BACK);
-    tap(&km, 0, 13, true, &out);
-    CHECK(out.action == OGUZ_KEY_ACTION_DELETE);
-    hold(&km, 2, 0, false);
-
-    /* Fn arrows & auto-repeat. */
-    oguz_keymap_init(&km);
-    hold(&km, 2, 0, true);
-    const struct { uint8_t r, c; oguz_shell_key_t nav; } arrows[] = {
-        {3, 10, OGUZ_SHELL_KEY_LEFT}, {2, 11, OGUZ_SHELL_KEY_UP},
-        {3, 11, OGUZ_SHELL_KEY_DOWN}, {3, 12, OGUZ_SHELL_KEY_RIGHT},
-    };
-    for (size_t i = 0; i < 4; ++i) {
-        CHECK(oguz_keymap_feed(&km, raw_for(arrows[i].r, arrows[i].c, true), false, &out));
-        CHECK(out.action == OGUZ_KEY_ACTION_NAV && out.nav == arrows[i].nav && out.repeatable);
-        CHECK(oguz_keymap_repeat(&km, false, &out) && out.nav == arrows[i].nav);
-        oguz_key_output_t rel;
-        CHECK(!oguz_keymap_feed(&km, raw_for(arrows[i].r, arrows[i].c, false), false, &rel));
-        CHECK(!oguz_keymap_repeat(&km, false, &out));
+    hold(&km,2,1,true);
+    tap(&km,2,2,true,&out);
+    CHECK(strcmp(out.text,"A")==0);
+    hold(&km,2,1,false);
+    for (unsigned mode=0;mode<2;++mode) {
+        for(uint8_t r=0;r<4;++r) for(uint8_t c=0;c<14;++c) {
+            oguz_keymap_init(&km);
+            CHECK(!oguz_keymap_feed(&km,raw_for(2,0,true),mode,&out));
+            CHECK(km.fn_down && out.action==OGUZ_KEY_ACTION_NONE);
+            CHECK(!oguz_keymap_feed(&km,raw_for(r,c,true),mode,&out));
+            CHECK(out.action==OGUZ_KEY_ACTION_NONE);
+            CHECK(!oguz_keymap_repeat(&km,mode,&out));
+            CHECK(!oguz_keymap_feed(&km,raw_for(r,c,false),mode,&out));
+            CHECK(!oguz_keymap_feed(&km,raw_for(2,0,false),mode,&out));
+            CHECK(!km.fn_down && !(km.modifiers&(OGUZ_MOD_FN|OGUZ_MOD_CAPS)));
+        }
     }
-    hold(&km, 2, 0, false);
+    /* Fn cancels a held key, and release never replays a suppressed key. */
+    oguz_keymap_init(&km);
+    CHECK(oguz_keymap_feed(&km,raw_for(1,2,true),false,&out));
+    CHECK(!oguz_keymap_feed(&km,raw_for(2,0,true),false,&out));
+    CHECK(!oguz_keymap_repeat(&km,false,&out));
+    CHECK(!oguz_keymap_feed(&km,raw_for(2,0,false),false,&out));
+    CHECK(!oguz_keymap_repeat(&km,false,&out));
+    /* Releasing a modifier under Fn must not leave it stuck. */
+    hold(&km,2,1,true);
+    CHECK(!oguz_keymap_feed(&km,raw_for(2,0,true),true,&out));
+    CHECK(!oguz_keymap_feed(&km,raw_for(2,1,false),true,&out));
+    CHECK(!oguz_keymap_feed(&km,raw_for(2,0,false),true,&out));
+    CHECK(!km.modifiers);
+    tap(&km,2,2,true,&out);CHECK(strcmp(out.text,"a")==0);
+    tap(&km,0,0,false,&out);CHECK(out.nav==OGUZ_SHELL_KEY_BACK);
+    tap(&km,0,0,true,&out);CHECK(strcmp(out.text,"`")==0);
+
+    /* All editor navigation remains reachable without Fn. */
+    const struct {uint8_t r,c;oguz_shell_key_t nav;} ctrl_nav[]={
+        {1,8,OGUZ_SHELL_KEY_UP},{2,8,OGUZ_SHELL_KEY_LEFT},
+        {2,9,OGUZ_SHELL_KEY_DOWN},{2,10,OGUZ_SHELL_KEY_RIGHT},
+        {1,7,OGUZ_SHELL_KEY_PAGE_UP},{1,9,OGUZ_SHELL_KEY_PAGE_DOWN},
+        {2,7,OGUZ_SHELL_KEY_HOME},{1,3,OGUZ_SHELL_KEY_END}};
+    for(unsigned n=0;n<sizeof(ctrl_nav)/sizeof(ctrl_nav[0]);++n){
+        oguz_keymap_init(&km);hold(&km,3,0,true);
+        tap(&km,ctrl_nav[n].r,ctrl_nav[n].c,true,&out);
+        CHECK(out.action==OGUZ_KEY_ACTION_NAV && out.nav==ctrl_nav[n].nav);
+    }
+    oguz_keymap_init(&km);
 
     /* Tab / Shift+Tab in nav mode; Enter is never auto-repeated. */
     oguz_keymap_init(&km);

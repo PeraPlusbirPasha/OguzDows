@@ -80,19 +80,6 @@ static bool is_letter(const key_entry_t *entry) {
     return entry->base >= 'a' && entry->base <= 'z' && entry->shifted == 0;
 }
 
-static oguz_shell_key_t fn_navigation(uint8_t row, uint8_t col) {
-    if (row == 0 && col == 0) return OGUZ_SHELL_KEY_BACK;      /* Fn + ` */
-    if (row == 3 && col == 10) return OGUZ_SHELL_KEY_LEFT;     /* Fn + , */
-    if (row == 2 && col == 11) return OGUZ_SHELL_KEY_UP;       /* Fn + ; */
-    if (row == 3 && col == 11) return OGUZ_SHELL_KEY_DOWN;     /* Fn + . */
-    if (row == 3 && col == 12) return OGUZ_SHELL_KEY_RIGHT;    /* Fn + / */
-    if (row == 0 && col == 12) return OGUZ_SHELL_KEY_HOME;     /* Fn + = */
-    if (row == 0 && col == 11) return OGUZ_SHELL_KEY_END;      /* Fn + - */
-    if (row == 1 && col == 11) return OGUZ_SHELL_KEY_PAGE_UP;  /* Fn + [ */
-    if (row == 1 && col == 12) return OGUZ_SHELL_KEY_PAGE_DOWN;/* Fn + ] */
-    return OGUZ_SHELL_KEY_NONE;
-}
-
 void oguz_keymap_init(oguz_keymap_state_t *state) {
     if (!state) return;
     memset(state, 0, sizeof(*state));
@@ -126,14 +113,13 @@ static void decode(const oguz_keymap_state_t *state, uint8_t row, uint8_t col,
 
     const key_entry_t *entry = &MATRIX[row][col];
     const uint8_t mods = state->modifiers;
-    const bool fn = (mods & OGUZ_MOD_FN) != 0;
+
     const bool shift = ((mods & (OGUZ_MOD_SHIFT | OGUZ_MOD_CAPS)) == OGUZ_MOD_SHIFT)
                        || ((mods & (OGUZ_MOD_SHIFT | OGUZ_MOD_CAPS)) == OGUZ_MOD_CAPS);
 
     /* Navigation layer: works in every screen, even while editing text. */
     oguz_shell_key_t nav = OGUZ_SHELL_KEY_NONE;
     if (entry->base == K_ENTER) nav = text_mode ? OGUZ_SHELL_KEY_NONE : OGUZ_SHELL_KEY_ENTER;
-    else if (fn) nav = fn_navigation(row, col);
     else if (row == 0 && col == 0 && !text_mode && !(mods & OGUZ_MOD_CTRL)) nav = OGUZ_SHELL_KEY_BACK;
     else if (entry->base == K_TAB && !text_mode) nav = shift ? OGUZ_SHELL_KEY_UP : OGUZ_SHELL_KEY_DOWN;
     if (nav != OGUZ_SHELL_KEY_NONE) {
@@ -143,19 +129,29 @@ static void decode(const oguz_keymap_state_t *state, uint8_t row, uint8_t col,
         return;
     }
 
+    /* Fn-free editor navigation: Ctrl+I/J/K/L and U/O/H/E. */
+    if (mods & OGUZ_MOD_CTRL) {
+        oguz_shell_key_t cursor=OGUZ_SHELL_KEY_NONE;
+        switch(entry->base) {
+            case 'i': cursor=OGUZ_SHELL_KEY_UP;break;
+            case 'j': cursor=OGUZ_SHELL_KEY_LEFT;break;
+            case 'k': cursor=OGUZ_SHELL_KEY_DOWN;break;
+            case 'l': cursor=OGUZ_SHELL_KEY_RIGHT;break;
+            case 'u': cursor=OGUZ_SHELL_KEY_PAGE_UP;break;
+            case 'o': cursor=OGUZ_SHELL_KEY_PAGE_DOWN;break;
+            case 'h': cursor=OGUZ_SHELL_KEY_HOME;break;
+            case 'e': cursor=OGUZ_SHELL_KEY_END;break;
+            default:break;
+        }
+        if(cursor!=OGUZ_SHELL_KEY_NONE){out->action=OGUZ_KEY_ACTION_NAV;out->nav=cursor;out->repeatable=true;return;}
+    }
+
     /* Ctrl shortcuts are semantic even in text fields (save/submit/cancel). */
     if ((mods & OGUZ_MOD_CTRL) != 0) {
         if (entry->base == 's') { out->action = OGUZ_KEY_ACTION_SUBMIT; return; }
         if ((row == 0 && col == 0) || entry->base == 'q') {
             out->action = OGUZ_KEY_ACTION_NAV; out->nav = OGUZ_SHELL_KEY_BACK; return;
         }
-        return;
-    }
-
-    /* Fn+Aa toggles Caps Lock on press; handled in feed(). */
-    if (fn && text_mode && entry->base == K_BACKSPACE) {
-        out->action = OGUZ_KEY_ACTION_DELETE;
-        out->repeatable = true;
         return;
     }
 
@@ -199,7 +195,7 @@ static void decode(const oguz_keymap_state_t *state, uint8_t row, uint8_t col,
     }
 
     if ((mods & (OGUZ_MOD_ALT | OGUZ_MOD_OPT)) != 0 && entry->tr != 0) {
-        const char *utf8 = TR_PAIRS[entry->tr][(shift || fn) ? 1 : 0];
+        const char *utf8 = TR_PAIRS[entry->tr][shift ? 1 : 0];
         out->action = OGUZ_KEY_ACTION_TEXT;
         out->text[0] = utf8[0];
         out->text[1] = utf8[1];
@@ -209,8 +205,7 @@ static void decode(const oguz_keymap_state_t *state, uint8_t row, uint8_t col,
     }
 
     char ch = 0;
-    if (fn && entry->fn) ch = entry->fn;
-    else if (is_letter(entry)) ch = (shift || fn) ? (char)(entry->base - 'a' + 'A') : entry->base;
+    if (is_letter(entry)) ch = shift ? (char)(entry->base - 'a' + 'A') : entry->base;
     else ch = shift && entry->shifted ? entry->shifted : entry->base;
 
     if (ch >= 0x20 && ch < 0x7f) {
@@ -228,20 +223,26 @@ bool oguz_keymap_feed(oguz_keymap_state_t *state, uint8_t raw_event,
     bool pressed = false;
     if (!oguz_keymap_position(raw_event, &row, &col, &pressed)) return false;
 
-    if (is_modifier(row, col)) {
-        const uint8_t bit = modifier_bit(row, col);
-        if (pressed) {
-            /* Fn + Aa press toggles Caps Lock. */
-            if (row == 2 && col == 1 && (state->modifiers & OGUZ_MOD_FN)) {
-                state->modifiers ^= OGUZ_MOD_CAPS;
-            }
-            state->modifiers |= bit;
-        } else {
-            state->modifiers &= (uint8_t)~bit;
-        }
-        out->action = OGUZ_KEY_ACTION_MODIFIER;
-        out->modifiers = state->modifiers;
+    /* Explicit user requirement: Fn and every chord containing Fn do nothing.
+     * Still consume releases so Shift/Alt cannot get stuck across a blocked chord. */
+    if (row==2 && col==0) {
+        state->fn_down=pressed;
+        state->has_held=false;
+        state->modifiers &= (uint8_t)~OGUZ_MOD_FN;
+        return false;
+    }
+    if (is_modifier(row,col)) {
+        const uint8_t bit=modifier_bit(row,col);
+        if (!pressed) state->modifiers &= (uint8_t)~bit;
+        else if (!state->fn_down) state->modifiers |= bit;
+        if (state->fn_down) return false;
+        out->action=OGUZ_KEY_ACTION_MODIFIER;
+        out->modifiers=state->modifiers;
         return true;
+    }
+    if (state->fn_down) {
+        state->has_held=false;
+        return false;
     }
 
     if (!pressed) {
@@ -261,7 +262,7 @@ bool oguz_keymap_feed(oguz_keymap_state_t *state, uint8_t raw_event,
 bool oguz_keymap_repeat(const oguz_keymap_state_t *state, bool text_mode,
                         oguz_key_output_t *out) {
     if (out) memset(out, 0, sizeof(*out));
-    if (!state || !out || !state->has_held) return false;
+    if (!state || !out || !state->has_held || state->fn_down) return false;
     decode(state, state->held_row, state->held_col, text_mode, out);
     if (out->action == OGUZ_KEY_ACTION_NONE || !out->repeatable) {
         memset(out, 0, sizeof(*out));

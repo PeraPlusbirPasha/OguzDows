@@ -335,7 +335,7 @@ static const char *TOOL_HINTS[OGUZ_SHELL_TOOLS_COUNT] = {
     "SD /oguz/notlar altında UTF-8 .txt düzenle.",
     "Enter: başlat/dur · Sağ: tur/sıfırla.",
     "İvme, jiroskop ve eğim baloncuğu (I2C 0x68).",
-    "Fn katmanı, Türkçe harfler ve kısayollar.",
+    "Fn kapalı; WASD ve Ctrl ile gezinme.",
     "İşlem yaz · Enter: hesapla · Sol: temizle.",
 };
 
@@ -563,7 +563,7 @@ static void build_home(void) {
         lv_obj_set_style_text_align(w.tile_lbl[i], LV_TEXT_ALIGN_CENTER, 0);
     }
     w.detail = label(w.body, 4, 81, 232, "", c->muted);
-    set_label(w.footer, "Fn+oklar: seç · Enter: aç");
+    set_label(w.footer, "WASD: seç · Enter: aç");
 }
 
 static void refresh_home(void) {
@@ -691,7 +691,7 @@ static void build_note_edit(void) {
     for (uint8_t i = 0; i < 5; ++i) {
         w.lines[i] = label(w.body, 4, 17 + i * 16, 232, "", c->text);
     }
-    set_label(w.footer, "Fn+ok: imleç · Enter: satır · `: kaydet&çık");
+    set_label(w.footer, "Ctrl+IJKL: imleç · Ctrl+Q: kaydet/çık");
 }
 
 static void build_stopwatch(void) {
@@ -737,14 +737,14 @@ static void build_game(void) {
 static void fill_help_lines(void) {
     static const char HELP[HELP_MAX_LINES][48] = {
         "KLAVYE KILAVUZU (1/3)",
-        "Fn + ,  ;  .  /   = Sol/Yuk/Aş/Sağ ok",
-        "Fn + = / -        = Home / End",
-        "Fn + [ / ]        = Sayfa Yukarı / Aşağı",
+        "Fn ve Fn kombinasyonları kapalı.",
+        "Ctrl+I/J/K/L = Yuk/Sol/Aş/Sağ",
+        "Ctrl+U/O = Sayfa Yukarı / Aşağı",
         "Alt veya Opt + c g i o s u =",
-        "  ç ğ ı ö ş ü  (Shift/Fn ile büyük)",
-        "Fn + Aa = Caps Lock · Shift+Tab = geri",
+        "  ç ğ ı ö ş ü  (Shift ile büyük)",
+        "Ctrl+H/E = Home/End · Shift+Tab geri",
         "KLAVYE KILAVUZU (2/3)",
-        "Fn + Del = ileri sil · ` = Geri / tırnak",
+        "Del = geri sil · Ctrl+Q = geri/çık",
         "Ctrl + S = Kaydet / Bağlan · G0 = Geri",
         "G0 uzun bas = Ana ekrana dön",
         "Notlar SD'ye yazılır; parola RAM'de kalır.",

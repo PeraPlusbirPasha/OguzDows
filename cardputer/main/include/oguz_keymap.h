@@ -43,6 +43,7 @@ typedef struct {
     uint8_t held_row;
     uint8_t held_col;
     bool has_held;
+    bool fn_down; /* physical suppression only: Fn never emits an action */
 } oguz_keymap_state_t;
 
 void oguz_keymap_init(oguz_keymap_state_t *state);
