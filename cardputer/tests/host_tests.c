@@ -9,7 +9,6 @@
 #include <string.h>
 
 #include "oguz_battery.h"
-#include "oguz_ir_nec.h"
 #include "oguz_keymap.h"
 #include "oguz_m3u.h"
 #include "oguz_path.h"
@@ -143,29 +142,30 @@ static void test_m3u(void) {
     CHECK(oguz_m3u_parse(m3u, strlen(m3u), entries, 1) == 1);
 }
 
-static void test_ir_nec(void) {
-    oguz_ir_pair_t pairs[OGUZ_IR_NEC_PAIR_COUNT];
-    CHECK(oguz_ir_nec_encode(0x00, 0x0c, false, pairs, 33) == 0);
-    CHECK(oguz_ir_nec_encode(0x00, 0x0c, false, pairs, OGUZ_IR_NEC_PAIR_COUNT) == 34);
-    CHECK(pairs[0].level0 && pairs[0].duration0 == 9000 && !pairs[0].level1 && pairs[0].duration1 == 4500);
-
-    /* Reconstruct the 32 LSB-first bits from RMT mark/space durations. */
-    uint8_t bytes[4] = {0};
-    for (unsigned bit = 0; bit < 32; ++bit) {
-        const oguz_ir_pair_t *p = &pairs[1 + bit];
-        CHECK(p->level0 && p->duration0 == 560 && !p->level1);
-        CHECK(p->duration1 == 560 || p->duration1 == 1690);
-        if (p->duration1 == 1690) bytes[bit / 8] |= (uint8_t)(1u << (bit % 8));
+static void test_rss_turkish(void) {
+    const char *xml = "<rss><channel><title>I\xcc\x87stanbul</title><item><title>"
+        "C\xcc\xa7 c\xcc\xa7 G\xcc\x86 g\xcc\x86 I\xcc\x87 "
+        "O\xcc\x88 o\xcc\x88 S\xcc\xa7 s\xcc\xa7 U\xcc\x88 u\xcc\x88"
+        "</title></item></channel></rss>";
+    for (size_t split = 0; split <= strlen(xml); ++split) {
+        oguz_rss_parser_t p;
+        oguz_rss_init(&p);
+        oguz_rss_feed(&p, xml, split);
+        oguz_rss_feed(&p, xml + split, strlen(xml) - split);
+        oguz_rss_finish(&p);
+        CHECK(p.count == 1);
+        CHECK(strcmp(p.channel_title, "İstanbul") == 0);
+        CHECK(strcmp(p.items[0].title, "Ç ç Ğ ğ İ Ö ö Ş ş Ü ü") == 0);
     }
-    CHECK(bytes[0] == 0x00 && bytes[1] == 0xff && bytes[2] == 0x0c && bytes[3] == 0xf3);
-    CHECK(pairs[33].level0 && pairs[33].duration0 == 560 && !pairs[33].level1);
-
-    CHECK(oguz_ir_nec_encode(0x20df, 0x10, true, pairs, OGUZ_IR_NEC_PAIR_COUNT) == 34);
-    memset(bytes, 0, sizeof(bytes));
-    for (unsigned bit = 0; bit < 16; ++bit) {
-        if (pairs[1 + bit].duration1 == 1690) bytes[bit / 8] |= (uint8_t)(1u << (bit % 8));
-    }
-    CHECK(bytes[0] == 0xdf && bytes[1] == 0x20); /* extended 16-bit address LSB first */
+    oguz_rss_parser_t p;
+    oguz_rss_init(&p);
+    const char *open = "<rss><channel><item><title>";
+    oguz_rss_feed(&p, open, strlen(open));
+    for (size_t i = 0; i < OGUZ_RSS_TITLE_BYTES - 2; ++i) oguz_rss_feed(&p, "a", 1);
+    oguz_rss_feed(&p, "ü</title></item></channel></rss>", strlen("ü</title></item></channel></rss>"));
+    oguz_rss_finish(&p);
+    CHECK(p.truncated);
+    CHECK(strlen(p.items[0].title) == OGUZ_RSS_TITLE_BYTES - 2);
 }
 
 static void test_textbuf(void) {
@@ -521,7 +521,7 @@ static void test_shell(void) {
     oguz_shell_handle_key(&s, OGUZ_SHELL_KEY_UP);
     CHECK(s.home_selection == 0);
 
-    /* Settings: all 3 themes + brightness/volume clamps + SAVE/BACKLIGHT/VOLUME actions. */
+    /* Settings: all 9 themes + brightness/volume clamps + SAVE/BACKLIGHT/VOLUME actions. */
     s.home_selection = 5; /* AYARLAR */
     oguz_shell_handle_key(&s, OGUZ_SHELL_KEY_ENTER);
     CHECK(s.page == OGUZ_SHELL_SETTINGS);
@@ -529,8 +529,19 @@ static void test_shell(void) {
     CHECK(s.theme == OGUZ_THEME_PARCHMENT && oguz_shell_take_action(&s) == OGUZ_ACTION_SAVE_PREFS);
     oguz_shell_handle_key(&s, OGUZ_SHELL_KEY_RIGHT);
     CHECK(s.theme == OGUZ_THEME_COPPER && oguz_shell_take_action(&s) == OGUZ_ACTION_SAVE_PREFS);
+    for (unsigned theme = 3; theme < OGUZ_THEME_COUNT; ++theme) {
+        oguz_shell_handle_key(&s, OGUZ_SHELL_KEY_RIGHT);
+        CHECK((unsigned)s.theme == theme);
+        CHECK(strlen(oguz_shell_theme_name(s.theme)) > 0);
+        CHECK(oguz_shell_take_action(&s) == OGUZ_ACTION_SAVE_PREFS);
+    }
     oguz_shell_handle_key(&s, OGUZ_SHELL_KEY_RIGHT);
     CHECK(s.theme == OGUZ_THEME_NIGHT && oguz_shell_take_action(&s) == OGUZ_ACTION_SAVE_PREFS);
+    oguz_shell_handle_key(&s, OGUZ_SHELL_KEY_LEFT);
+    CHECK(s.theme == OGUZ_THEME_HIGH_CONTRAST);
+    oguz_shell_handle_key(&s, OGUZ_SHELL_KEY_RIGHT);
+    CHECK(s.theme == OGUZ_THEME_NIGHT);
+
 
     oguz_shell_handle_key(&s, OGUZ_SHELL_KEY_DOWN); /* brightness */
     for (unsigned i = 0; i < 20; ++i) oguz_shell_handle_key(&s, OGUZ_SHELL_KEY_LEFT);
@@ -576,12 +587,12 @@ int main(void) {
     test_battery();
     test_wav();
     test_m3u();
-    test_ir_nec();
     test_textbuf();
     test_rss();
+    test_rss_turkish();
     test_keymap();
     test_snake();
     test_shell();
-    printf("PASS: %u assertions across 10 host-testable modules\n", g_checks);
+    printf("PASS: %u assertions across 9 host-testable modules\n", g_checks);
     return 0;
 }

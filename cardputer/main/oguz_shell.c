@@ -11,7 +11,7 @@ static const char *const HOME_DETAILS[OGUZ_SHELL_HOME_ITEM_COUNT] = {
     "SD karttan MP3/WAV çal veya mikrofonla WAV kaydet.",
     "Kendi radyo.m3u listen; TRT HLS/AAC durumu şeffaf.",
     "Wi-Fi açıkken TRT Haber RSS son dakika başlıkları.",
-    "Notlar, kronometre, BMI270 hareket ve IR kumanda.",
+    "Notlar, kronometre ve BMI270 hareket.",
     "Çay Molası: ROM gerektirmeyen yerleşik yılan oyunu.",
     "Tema, parlaklık, ses, Wi-Fi, saat ve donanım öz-testi.",
 };
@@ -39,20 +39,11 @@ static const char *const TOOL_LABELS[OGUZ_SHELL_TOOLS_COUNT] = {
     "Notlar (SD kart)",
     "Kronometre",
     "Hareket / BMI270 IMU",
-    "IR kumanda (NEC)",
     "Klavye ve Türkçe kılavuzu",
 };
 
-static const char *const IR_PRESETS[] = {
-    "TV Güç (NEC 0x00/0x0C)",
-    "TV Ses + (0x00/0x40)",
-    "TV Ses - (0x00/0x44)",
-    "TV Kanal + (0x00/0x04)",
-    "Özel: 0x20DF LG Güç",
-};
-
 static bool valid_theme(oguz_shell_theme_t theme) {
-    return theme == OGUZ_THEME_NIGHT || theme == OGUZ_THEME_PARCHMENT || theme == OGUZ_THEME_COPPER;
+    return (unsigned)theme < OGUZ_THEME_COUNT;
 }
 
 static void queue(oguz_shell_state_t *s, oguz_shell_action_t action) {
@@ -73,7 +64,6 @@ static uint8_t list_total(const oguz_shell_state_t *s) {
         case OGUZ_SHELL_SETTINGS: return OGUZ_SHELL_SETTINGS_COUNT;
         case OGUZ_SHELL_TOOLS:
             if (s->view == OGUZ_VIEW_ROOT) return OGUZ_SHELL_TOOLS_COUNT;
-            if (s->view == OGUZ_VIEW_IR) return 5;
             return s->list_count;
         default:
             return s->list_count;
@@ -165,7 +155,7 @@ void oguz_shell_enter_page(oguz_shell_state_t *s, oguz_shell_page_t page) {
 static void adjust_setting(oguz_shell_state_t *s, int dir) {
     switch (s->cursor) {
         case OGUZ_SETTING_THEME:
-            s->theme = (oguz_shell_theme_t)(((int)s->theme + (dir > 0 ? 1 : 2)) % 3);
+            s->theme = (oguz_shell_theme_t)(((int)s->theme + (dir > 0 ? 1 : OGUZ_THEME_COUNT - 1)) % OGUZ_THEME_COUNT);
             queue(s, OGUZ_ACTION_SAVE_PREFS);
             oguz_shell_set_status(s, "TEMA KAYDEDİLDİ");
             break;
@@ -209,7 +199,6 @@ static void activate_root(oguz_shell_state_t *s) {
                 case OGUZ_TOOL_NOTES: s->view = OGUZ_VIEW_NOTE_LIST; s->cursor = 0; queue(s, OGUZ_ACTION_NOTE_LIST); break;
                 case OGUZ_TOOL_STOPWATCH: s->view = OGUZ_VIEW_STOPWATCH; break;
                 case OGUZ_TOOL_IMU: s->view = OGUZ_VIEW_IMU; break;
-                case OGUZ_TOOL_IR: s->view = OGUZ_VIEW_IR; s->cursor = s->ir_preset; break;
                 case OGUZ_TOOL_HELP: s->view = OGUZ_VIEW_HELP; break;
                 default: break;
             }
@@ -254,7 +243,7 @@ bool oguz_shell_handle_key(oguz_shell_state_t *s, oguz_shell_key_t key) {
         if (s->page == OGUZ_SHELL_RADIO) queue(s, OGUZ_ACTION_RADIO_STOP);
         if (s->view != OGUZ_VIEW_ROOT) {
             if (s->view == OGUZ_VIEW_NOTE_LIST || s->view == OGUZ_VIEW_STOPWATCH || s->view == OGUZ_VIEW_IMU
-                || s->view == OGUZ_VIEW_IR || s->view == OGUZ_VIEW_HELP) {
+                || s->view == OGUZ_VIEW_HELP) {
                 s->page = OGUZ_SHELL_TOOLS;
                 s->cursor = 0;
             } else if (s->view == OGUZ_VIEW_WIFI_LIST || s->view == OGUZ_VIEW_DIAG) {
@@ -312,12 +301,6 @@ bool oguz_shell_handle_key(oguz_shell_state_t *s, oguz_shell_key_t key) {
     }
     if (s->view == OGUZ_VIEW_RECORDER) {
         if (key == OGUZ_SHELL_KEY_ENTER) queue(s, OGUZ_ACTION_RECORD_TOGGLE);
-        return true;
-    }
-    if (s->view == OGUZ_VIEW_IR) {
-        if (key == OGUZ_SHELL_KEY_UP || key == OGUZ_SHELL_KEY_LEFT) move_cursor(s, -1);
-        else if (key == OGUZ_SHELL_KEY_DOWN || key == OGUZ_SHELL_KEY_RIGHT) move_cursor(s, 1);
-        else if (key == OGUZ_SHELL_KEY_ENTER) { s->ir_preset = s->cursor; queue(s, OGUZ_ACTION_IR_SEND); }
         return true;
     }
     if (s->view == OGUZ_VIEW_NOTE_LIST) {
@@ -387,6 +370,12 @@ const char *oguz_shell_theme_name(oguz_shell_theme_t theme) {
         case OGUZ_THEME_NIGHT: return "Gece";
         case OGUZ_THEME_PARCHMENT: return "Parşömen";
         case OGUZ_THEME_COPPER: return "Bakır";
+        case OGUZ_THEME_DARK_NEON: return "Dark Neon";
+        case OGUZ_THEME_RETRO_AMBER: return "Retro Amber";
+        case OGUZ_THEME_RETRO_GREEN: return "Retro Green";
+        case OGUZ_THEME_CYBER_CYAN: return "Cyber Cyan";
+        case OGUZ_THEME_SUNSET: return "Sunset";
+        case OGUZ_THEME_HIGH_CONTRAST: return "Yüksek Kontrast";
         default: return "Gece";
     }
 }
@@ -400,7 +389,6 @@ const char *oguz_shell_page_title(const oguz_shell_state_t *s) {
     if (s->view == OGUZ_VIEW_NOTE_LIST) return "Notlar";
     if (s->view == OGUZ_VIEW_NOTE_EDIT) return "Not Düzenle";
     if (s->view == OGUZ_VIEW_IMU) return "BMI270 Hareket";
-    if (s->view == OGUZ_VIEW_IR) return "IR Kumanda";
     if (s->view == OGUZ_VIEW_STOPWATCH) return "Kronometre";
     if (s->view == OGUZ_VIEW_DIAG) return "Donanım Öz-Testi";
     if (s->view == OGUZ_VIEW_HELP) return "Klavye Kılavuzu";
@@ -445,8 +433,4 @@ const char *oguz_shell_setting_label(uint8_t index) {
 
 const char *oguz_shell_tool_label(uint8_t index) {
     return index < OGUZ_SHELL_TOOLS_COUNT ? TOOL_LABELS[index] : "";
-}
-
-const char *oguz_shell_ir_preset_label(uint8_t index) {
-    return index < sizeof(IR_PRESETS) / sizeof(IR_PRESETS[0]) ? IR_PRESETS[index] : "";
 }

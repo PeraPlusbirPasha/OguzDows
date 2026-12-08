@@ -46,6 +46,7 @@ static void *s_cb_ctx;
 static bool s_sntp_started;
 static bool s_sntp_pending;
 static bool s_radio_abort;
+static bool s_job_reserved; /* covers queued as well as running TLS/NTP jobs */
 static oguz_stream_session_t *s_radio_session;
 
 typedef enum {
@@ -414,9 +415,24 @@ static void net_task(void *arg) {
                 (void)esp_wifi_stop();
                 notify_user("Wi-Fi kapatıldı");
                 break;
-            case REQ_NEWS: run_news_job(); break;
-            case REQ_NTP: run_ntp_job(); break;
-            case REQ_RADIO: run_radio_job(&req); break;
+            case REQ_NEWS:
+                run_news_job();
+                taskENTER_CRITICAL(&s_lock);
+                s_job_reserved = false;
+                taskEXIT_CRITICAL(&s_lock);
+                break;
+            case REQ_NTP:
+                run_ntp_job();
+                taskENTER_CRITICAL(&s_lock);
+                s_job_reserved = false;
+                taskEXIT_CRITICAL(&s_lock);
+                break;
+            case REQ_RADIO:
+                run_radio_job(&req);
+                taskENTER_CRITICAL(&s_lock);
+                s_job_reserved = false;
+                taskEXIT_CRITICAL(&s_lock);
+                break;
             default: break;
         }
     }
@@ -469,6 +485,23 @@ static esp_err_t enqueue(const net_request_t *req) {
     return xQueueSend(s_req_queue, req, pdMS_TO_TICKS(50)) == pdTRUE ? ESP_OK : ESP_ERR_TIMEOUT;
 }
 
+/* Reserve before queueing: repeated keypresses must not schedule another TLS
+ * session while the first request is still waiting in the network queue. */
+static esp_err_t enqueue_exclusive(const net_request_t *req) {
+    taskENTER_CRITICAL(&s_lock);
+    const bool busy = s_job_reserved || s_status.job != OGUZ_NET_JOB_NONE;
+    if (!busy) s_job_reserved = true;
+    taskEXIT_CRITICAL(&s_lock);
+    if (busy) return ESP_ERR_INVALID_STATE;
+    esp_err_t err = enqueue(req);
+    if (err != ESP_OK) {
+        taskENTER_CRITICAL(&s_lock);
+        s_job_reserved = false;
+        taskEXIT_CRITICAL(&s_lock);
+    }
+    return err;
+}
+
 esp_err_t oguz_net_wifi_scan(void) {
     const net_request_t req = {.type = REQ_SCAN};
     return enqueue(&req);
@@ -494,9 +527,8 @@ void oguz_net_wifi_disconnect(void) {
 }
 
 esp_err_t oguz_net_fetch_news(void) {
-    if (s_status.job != OGUZ_NET_JOB_NONE) return ESP_ERR_INVALID_STATE;
     const net_request_t req = {.type = REQ_NEWS};
-    return enqueue(&req);
+    return enqueue_exclusive(&req);
 }
 
 esp_err_t oguz_net_play_radio(const char *url, const char *title) {
@@ -506,7 +538,7 @@ esp_err_t oguz_net_play_radio(const char *url, const char *title) {
     req.type = REQ_RADIO;
     snprintf(req.url, sizeof(req.url), "%s", url);
     snprintf(req.title, sizeof(req.title), "%s", title ? title : "RADYO");
-    return enqueue(&req);
+    return enqueue_exclusive(&req);
 }
 
 void oguz_net_stop_radio(void) {
@@ -516,7 +548,6 @@ void oguz_net_stop_radio(void) {
 }
 
 esp_err_t oguz_net_sync_time(void) {
-    if (s_status.job != OGUZ_NET_JOB_NONE) return ESP_ERR_INVALID_STATE;
     const net_request_t req = {.type = REQ_NTP};
-    return enqueue(&req);
+    return enqueue_exclusive(&req);
 }

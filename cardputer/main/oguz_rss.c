@@ -72,7 +72,58 @@ static void end_entity(oguz_rss_parser_t *p) {
     }
 }
 
+/* Compose the decomposed Turkish glyphs supported by our UI font. Also drop
+ * incomplete/invalid UTF-8 sequences left by a bounded capture at its edge. */
+static void normalize_turkish(char *s) {
+    size_t read = 0, write = 0;
+    const size_t length = strlen(s);
+    while (read < length) {
+        const unsigned char c = (unsigned char)s[read];
+        if (read + 2 < length && (unsigned char)s[read + 1] == 0xcc) {
+            const unsigned char mark = (unsigned char)s[read + 2];
+            uint16_t composed = 0;
+            if (mark == 0xa7) { /* cedilla */
+                if (c == 'C') composed = 0x00c7;
+                if (c == 'c') composed = 0x00e7;
+                if (c == 'S') composed = 0x015e;
+                if (c == 's') composed = 0x015f;
+            } else if (mark == 0x86) { /* breve */
+                if (c == 'G') composed = 0x011e;
+                if (c == 'g') composed = 0x011f;
+            } else if (mark == 0x87 && c == 'I') composed = 0x0130;
+            else if (mark == 0x88) { /* diaeresis */
+                if (c == 'O') composed = 0x00d6;
+                if (c == 'o') composed = 0x00f6;
+                if (c == 'U') composed = 0x00dc;
+                if (c == 'u') composed = 0x00fc;
+            }
+            if (composed) {
+                s[write++] = (char)(0xc0u | (composed >> 6));
+                s[write++] = (char)(0x80u | (composed & 0x3fu));
+                read += 3;
+                continue;
+            }
+        }
+        size_t bytes = c < 0x80 ? 1u : c >= 0xc2 && c <= 0xdf ? 2u
+            : c >= 0xe0 && c <= 0xef ? 3u : c >= 0xf0 && c <= 0xf4 ? 4u : 0u;
+        if (bytes == 0) { ++read; continue; }
+        if (read + bytes > length) break;
+        bool valid = true;
+        for (size_t j = 1; j < bytes; ++j)
+            if (((unsigned char)s[read + j] & 0xc0u) != 0x80u) valid = false;
+        if (bytes >= 3) {
+            const unsigned char second = (unsigned char)s[read + 1];
+            if ((c == 0xe0 && second < 0xa0) || (c == 0xed && second >= 0xa0)
+                || (c == 0xf0 && second < 0x90) || (c == 0xf4 && second >= 0x90)) valid = false;
+        }
+        if (!valid) { ++read; continue; }
+        memmove(s + write, s + read, bytes); write += bytes; read += bytes;
+    }
+    s[write] = '\0';
+}
+
 static void trim(char *s) {
+    normalize_turkish(s);
     size_t len = strlen(s);
     while (len > 0 && s[len - 1] == ' ') s[--len] = '\0';
 }

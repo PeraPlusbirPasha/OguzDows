@@ -13,6 +13,12 @@ typedef struct {
     uint8_t volume;
     bool key_sound;
     uint16_t snake_high_score;
+    uint16_t platform_high_score;
+    uint16_t tetris_high_score;
+    uint16_t race_high_score;
+    uint8_t last_radio_station;
+    uint8_t last_news_feed;
+    uint16_t idle_timeout_seconds;
 } oguz_preferences_t;
 
 void oguz_preferences_defaults(oguz_preferences_t *preferences);

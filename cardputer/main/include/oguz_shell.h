@@ -13,6 +13,13 @@ typedef enum {
     OGUZ_THEME_NIGHT = 0,
     OGUZ_THEME_PARCHMENT = 1,
     OGUZ_THEME_COPPER = 2,
+    OGUZ_THEME_DARK_NEON,
+    OGUZ_THEME_RETRO_AMBER,
+    OGUZ_THEME_RETRO_GREEN,
+    OGUZ_THEME_CYBER_CYAN,
+    OGUZ_THEME_SUNSET,
+    OGUZ_THEME_HIGH_CONTRAST,
+    OGUZ_THEME_COUNT,
 } oguz_shell_theme_t;
 
 typedef enum {
@@ -48,7 +55,6 @@ typedef enum {
     OGUZ_VIEW_NOTE_LIST,
     OGUZ_VIEW_NOTE_EDIT,
     OGUZ_VIEW_IMU,
-    OGUZ_VIEW_IR,
     OGUZ_VIEW_STOPWATCH,
     OGUZ_VIEW_DIAG,
     OGUZ_VIEW_HELP,
@@ -76,14 +82,13 @@ typedef enum {
     OGUZ_ACTION_NOTE_NEW,
     OGUZ_ACTION_NOTE_OPEN,
     OGUZ_ACTION_NOTE_SAVE,
-    OGUZ_ACTION_IR_SEND,
     OGUZ_ACTION_DIAG_RUN,
     OGUZ_ACTION_SNAKE_SAVE,
 } oguz_shell_action_t;
 
 #define OGUZ_SHELL_HOME_ITEM_COUNT 6
 #define OGUZ_SHELL_SETTINGS_COUNT 7
-#define OGUZ_SHELL_TOOLS_COUNT 5
+#define OGUZ_SHELL_TOOLS_COUNT 4
 #define OGUZ_SHELL_MAX_LIST 24
 #define OGUZ_SHELL_STATUS_BYTES 48
 
@@ -101,7 +106,6 @@ typedef enum {
     OGUZ_TOOL_NOTES = 0,
     OGUZ_TOOL_STOPWATCH,
     OGUZ_TOOL_IMU,
-    OGUZ_TOOL_IR,
     OGUZ_TOOL_HELP,
 } oguz_tool_id_t;
 
@@ -120,7 +124,6 @@ typedef struct {
     bool sd_mounted;
     bool busy;
     oguz_shell_action_t pending_action;
-    uint8_t ir_preset;       /* 0..4 */
     bool snake_dirty;
     char status[OGUZ_SHELL_STATUS_BYTES];
 } oguz_shell_state_t;
@@ -139,4 +142,3 @@ const char *oguz_shell_home_item(uint8_t index);
 const char *oguz_shell_home_detail(uint8_t index);
 const char *oguz_shell_setting_label(uint8_t index);
 const char *oguz_shell_tool_label(uint8_t index);
-const char *oguz_shell_ir_preset_label(uint8_t index);

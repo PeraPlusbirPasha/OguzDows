@@ -8,7 +8,7 @@ TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 
 SOURCES=""
-for mod in ir_nec keymap m3u path rss shell snake textbuf wav; do
+for mod in keymap m3u path rss shell snake textbuf wav; do
     SOURCES="$SOURCES $ROOT/cardputer/main/oguz_$mod.c"
 done
 
@@ -34,3 +34,11 @@ fi
     $SAN_FLAGS -I "$ROOT/cardputer/main/include" \
     $SOURCES "$ROOT/cardputer/tests/host_tests.c" -o "$TMP/host_tests"
 "$TMP/host_tests"
+
+# Compile the real preferences implementation against a deterministic NVS stub.
+# shellcheck disable=SC2086
+"$CC_BIN" -std=c11 -O1 -g -Wall -Wextra -Werror -Wshadow -Wconversion \
+    $SAN_FLAGS -I "$ROOT/cardputer/tests/stubs" -I "$ROOT/cardputer/main/include" \
+    "$ROOT/cardputer/main/oguz_preferences.c" "$ROOT/cardputer/tests/preferences_tests.c" \
+    -o "$TMP/preferences_tests"
+"$TMP/preferences_tests"

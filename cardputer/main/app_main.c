@@ -6,7 +6,6 @@
 #include "oguz_i2c.h"
 #include "oguz_imu.h"
 #include "oguz_input.h"
-#include "oguz_ir.h"
 #include "oguz_lvgl.h"
 #include "oguz_power.h"
 #include "oguz_preferences.h"
@@ -40,7 +39,6 @@ void app_main(void) {
     ESP_ERROR_CHECK(oguz_input_set_handler(oguz_lvgl_handle_input, oguz_lvgl_text_mode_query, NULL));
     /* Optional peripherals never abort boot when absent. */
     (void)oguz_imu_init();
-    (void)oguz_ir_init();
     (void)oguz_storage_mount();
 
     /* Confirm a newly booted OTA image only after display, input, audio and

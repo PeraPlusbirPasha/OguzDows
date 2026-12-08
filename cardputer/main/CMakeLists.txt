@@ -7,8 +7,6 @@ idf_component_register(
         "oguz_i2c.c"
         "oguz_imu.c"
         "oguz_input.c"
-        "oguz_ir.c"
-        "oguz_ir_nec.c"
         "oguz_keymap.c"
         "oguz_lvgl.c"
         "oguz_m3u.c"

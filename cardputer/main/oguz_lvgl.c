@@ -26,7 +26,6 @@
 #include "oguz_cardputer_adv.h"
 #include "oguz_font_tr.h"
 #include "oguz_imu.h"
-#include "oguz_ir.h"
 #include "oguz_m3u.h"
 #include "oguz_net.h"
 #include "oguz_path.h"
@@ -51,10 +50,16 @@ typedef struct {
     uint32_t bg, panel, border, accent, text, muted, danger, ok;
 } palette_t;
 
-static const palette_t PALETTES[3] = {
+static const palette_t PALETTES[OGUZ_THEME_COUNT] = {
     {0x0e1c2b, 0x1b3047, 0xd8b45d, 0xffe5a2, 0xeef4f5, 0x93b8c9, 0xff6b5e, 0x7be495}, /* Gece */
     {0xf3e9ce, 0xe4d3a8, 0x72522e, 0x613d1f, 0x233440, 0x536675, 0xb3261e, 0x2e6b3a}, /* Parşömen */
     {0x21120b, 0x3a2114, 0xe08a4c, 0xffb877, 0xfbe9d9, 0xcfa186, 0xff6f61, 0x8ce99a}, /* Bakır */
+    {0x080912, 0x171329, 0x7542ac, 0x36f9cc, 0xf4f4ff, 0xb2a3cf, 0xff517d, 0x6bffb0}, /* Dark Neon */
+    {0x100b00, 0x241900, 0x9a6500, 0xffb000, 0xffd580, 0xcba65a, 0xff6655, 0xb8df65}, /* Retro Amber */
+    {0x021006, 0x082510, 0x26703a, 0x39ff70, 0xc0ffd0, 0x7fc992, 0xff6767, 0x72ffa0}, /* Retro Green */
+    {0x03121a, 0x082b38, 0x167f95, 0x00e5ff, 0xd5fbff, 0x82c6d2, 0xff6b7d, 0x6df5ad}, /* Cyber Cyan */
+    {0x201020, 0x3d2038, 0xa8546a, 0xffb36b, 0xffe8db, 0xd8a7b4, 0xff7070, 0xa9ed9e}, /* Sunset */
+    {0x000000, 0x101010, 0xffffff, 0xffff00, 0xffffff, 0xcccccc, 0xff7575, 0x72ff72}, /* Yüksek Kontrast */
 };
 
 typedef enum {
@@ -152,7 +157,7 @@ static void copy_str(char *dst, size_t cap, const char *src) {
 
 static const palette_t *pal(void) {
     const uint8_t t = (uint8_t)s_app.shell.theme;
-    return &PALETTES[t < 3 ? t : 0];
+    return &PALETTES[t < OGUZ_THEME_COUNT ? t : 0];
 }
 
 static int64_t now_ms(void) {
@@ -314,7 +319,6 @@ static const char *TOOL_HINTS[OGUZ_SHELL_TOOLS_COUNT] = {
     "SD /oguz/notlar altında UTF-8 .txt düzenle.",
     "Enter: başlat/dur · Sağ: tur/sıfırla.",
     "İvme, jiroskop ve eğim baloncuğu (I2C 0x68).",
-    "GPIO44 üzerinden 38 kHz NEC TV komutları.",
     "Fn katmanı, Türkçe harfler ve kısayollar.",
 };
 
@@ -328,7 +332,6 @@ static uint8_t current_list_total(void) {
     const oguz_shell_state_t *s = &s_app.shell;
     if (s->view == OGUZ_VIEW_WIFI_LIST) return (uint8_t)(1u + s_app.ap_count);
     if (s->view == OGUZ_VIEW_NOTE_LIST) return (uint8_t)(1u + s_app.note_count);
-    if (s->view == OGUZ_VIEW_IR) return 5;
     switch (s->page) {
         case OGUZ_SHELL_MEDIA: return (uint8_t)(2u + s_app.audio_count);
         case OGUZ_SHELL_RADIO: return s_app.radio_from_m3u ? (uint8_t)(2u + s_app.radio_count) : 3;
@@ -357,10 +360,6 @@ static void list_row_text(uint8_t index, char *out, size_t cap) {
     if (s->view == OGUZ_VIEW_NOTE_LIST) {
         if (index == 0) copy_str(out, cap, "+ Yeni not");
         else if (index - 1u < s_app.note_count) copy_str(out, cap, s_app.notes[index - 1u].name);
-        return;
-    }
-    if (s->view == OGUZ_VIEW_IR) {
-        copy_str(out, cap, oguz_shell_ir_preset_label(index));
         return;
     }
     switch (s->page) {
@@ -428,10 +427,6 @@ static void list_detail_text(uint8_t index, char *out, size_t cap) {
             char sz[16]; fmt_size(s_app.notes[index - 1u].size_bytes, sz, sizeof(sz));
             snprintf(out, cap, "%s · Enter: aç ve düzenle", sz);
         }
-        return;
-    }
-    if (s->view == OGUZ_VIEW_IR) {
-        copy_str(out, cap, "Enter: NEC çerçevesini IR LED'den gönder.");
         return;
     }
     switch (s->page) {
@@ -728,7 +723,6 @@ static void run_diagnostics(void) {
     snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " TCA8418 (0x34): %s", oguz_input_keyboard_present() ? "OK (56 tuş)" : "YOK");
     snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " ES8311 (0x18): %s", oguz_audio_present() ? "OK (I2S hazır)" : "YOK");
     snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " BMI270 (0x68): %s", oguz_imu_available() ? "OK (100 Hz)" : "YOK");
-    snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " IR RMT (GPIO44): 38 kHz hazır");
 
     oguz_storage_info_t sd;
     oguz_storage_get_info(&sd);
@@ -809,9 +803,6 @@ static void rebuild_screen(void) {
             break;
         case OGUZ_VIEW_NOTE_LIST:
             build_list("Yuk/Aş: seç · Enter: aç · `: geri");
-            break;
-        case OGUZ_VIEW_IR:
-            build_list("Yuk/Aş: komut · Enter: IR gönder · `: geri");
             break;
         case OGUZ_VIEW_ROOT:
             if (s->page == OGUZ_SHELL_GAMES) {
@@ -1250,10 +1241,6 @@ static void execute_actions(void) {
                 break;
             case OGUZ_ACTION_NOTE_SAVE:
                 (void)save_current_note();
-                break;
-            case OGUZ_ACTION_IR_SEND:
-                if (oguz_ir_send_preset(s_app.shell.cursor) == ESP_OK) show_toast("NEC IR sinyali gönderildi");
-                else show_toast("IR gönderimi başarısız");
                 break;
             case OGUZ_ACTION_DIAG_RUN:
                 run_diagnostics();
