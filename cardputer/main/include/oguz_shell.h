@@ -105,11 +105,11 @@ typedef enum {
 } oguz_setting_id_t;
 
 typedef enum {
-    OGUZ_TOOL_NOTES = 0,
+    OGUZ_TOOL_CALC = 0,
+    OGUZ_TOOL_NOTES,
     OGUZ_TOOL_STOPWATCH,
     OGUZ_TOOL_IMU,
     OGUZ_TOOL_HELP,
-    OGUZ_TOOL_CALC,
 } oguz_tool_id_t;
 
 typedef struct {

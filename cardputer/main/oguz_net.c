@@ -30,6 +30,9 @@
 #define WIFI_STOPPED_BIT BIT2
 #define WIFI_STARTED_BIT BIT3
 #define WIFI_ASSOCIATED_BIT BIT4
+#define WIFI_DISCONNECT_ACK_BIT BIT5
+#define WIFI_FENCE_BIT BIT6
+ESP_EVENT_DEFINE_BASE(OGUZ_NET_CONTROL);
 #define WIFI_DONE_BITS (WIFI_CONNECTED_BIT | WIFI_FAILED_BIT)
 #define RSS_MAX_WIRE_BYTES (128 * 1024)
 #define RADIO_RING_BYTES (16 * 1024)
@@ -118,6 +121,7 @@ static void publish_ap_count(uint16_t count, const wifi_ap_record_t *records) {
 
 static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *data) {
     (void)arg;
+    if(base==OGUZ_NET_CONTROL){xEventGroupSetBits(s_wifi_events,WIFI_FENCE_BIT);return;}
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
         xEventGroupSetBits(s_wifi_events,WIFI_STARTED_BIT);
         taskENTER_CRITICAL(&s_lock);
@@ -135,6 +139,7 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
         const wifi_event_sta_disconnected_t *ev=data;
         uint16_t reason=ev?ev->reason:0;
         ESP_LOGW(TAG,"STA disconnected reason=%u",reason);
+        xEventGroupSetBits(s_wifi_events,WIFI_DISCONNECT_ACK_BIT);
         xEventGroupClearBits(s_wifi_events,WIFI_CONNECTED_BIT);
         taskENTER_CRITICAL(&s_lock);
         bool failed=oguz_wifi_flow_disconnected(&s_join,reason);
@@ -193,8 +198,8 @@ static bool ensure_wifi_started(void) {
     return s_wifi_started;
 }
 
-/* Bruce-style scan -> selected BSSID/channel -> STA join. Implemented in C
- * against IDF; the STOP event is an explicit FIFO barrier for stale disconnects. */
+/* Bruce-style persistent STA scan -> selected BSSID/channel -> bounded join.
+ * IDF event fence drains old events without cycling the Wi-Fi driver. */
 static bool wait_for_wifi(uint32_t timeout_ms) {
     taskENTER_CRITICAL(&s_lock);
     bool connected=s_status.wifi==OGUZ_WIFI_CONNECTED;
@@ -209,20 +214,23 @@ static bool wait_for_wifi(uint32_t timeout_ms) {
         s_status.ip[0]='\0';s_status.disconnect_reason=0;
         snprintf(s_status.message,sizeof(s_status.message),"Bağlanıyor %u/2 · 2.4 GHz",attempt);
         taskEXIT_CRITICAL(&s_lock);
+        /* Bruce WiFi.mode(STA), delay(10), WiFi.begin(...): keep the
+         * already-started STA from scanning. Do NOT stop/start the driver or
+         * tear down netif/DHCP after selecting an AP. */
         (void)esp_wifi_scan_stop();
-        xEventGroupClearBits(s_wifi_events,WIFI_DONE_BITS|WIFI_STOPPED_BIT|WIFI_STARTED_BIT|WIFI_ASSOCIATED_BIT);
-        esp_err_t stopped=esp_wifi_stop();
-        if(stopped==ESP_OK){
-            if(!(xEventGroupWaitBits(s_wifi_events,WIFI_STOPPED_BIT,pdFALSE,pdFALSE,pdMS_TO_TICKS(2000))&WIFI_STOPPED_BIT))break;
-        }else if(stopped!=ESP_ERR_WIFI_NOT_STARTED)break;
-        s_wifi_started=false;s_scanning=false;
-        taskENTER_CRITICAL(&s_lock);s_join.phase=OGUZ_JOIN_START;taskEXIT_CRITICAL(&s_lock);
-        (void)esp_wifi_set_mode(WIFI_MODE_STA);
-        if(esp_wifi_start()!=ESP_OK)break;
-        s_wifi_started=true;
+        xEventGroupClearBits(s_wifi_events,WIFI_DONE_BITS|WIFI_ASSOCIATED_BIT|WIFI_DISCONNECT_ACK_BIT|WIFI_FENCE_BIT);
+        wifi_ap_record_t prior;
+        bool was_associated=esp_wifi_sta_get_ap_info(&prior)==ESP_OK;
+        esp_err_t disc=esp_wifi_disconnect();
+        if(was_associated && disc==ESP_OK){
+            if(!(xEventGroupWaitBits(s_wifi_events,WIFI_DISCONNECT_ACK_BIT,pdFALSE,pdFALSE,pdMS_TO_TICKS(2000))&WIFI_DISCONNECT_ACK_BIT))break;
+        }
+        if(esp_event_post(OGUZ_NET_CONTROL,0,NULL,0,pdMS_TO_TICKS(500))!=ESP_OK)break;
+        if(!(xEventGroupWaitBits(s_wifi_events,WIFI_FENCE_BIT,pdFALSE,pdFALSE,pdMS_TO_TICKS(2000))&WIFI_FENCE_BIT))break;
+        s_scanning=false;
+        vTaskDelay(pdMS_TO_TICKS(10));
         (void)esp_wifi_set_ps(WIFI_PS_NONE);
         (void)esp_wifi_set_bandwidth(WIFI_IF_STA,WIFI_BW_HT20);
-        if(!(xEventGroupWaitBits(s_wifi_events,WIFI_STARTED_BIT,pdFALSE,pdFALSE,pdMS_TO_TICKS(2000))&WIFI_STARTED_BIT))break;
         wifi_config_t cfg={0};
         memcpy(cfg.sta.ssid,s_target_ssid,strnlen(s_target_ssid,sizeof(cfg.sta.ssid)));
         memcpy(cfg.sta.password,s_target_pass,strnlen(s_target_pass,sizeof(cfg.sta.password)));
@@ -733,6 +741,8 @@ esp_err_t oguz_net_init(oguz_net_news_cb_t news_cb, oguz_net_event_cb_t event_cb
     /* Allocate/start Wi-Fi only after an explicit scan/connect request. */
     err=esp_event_handler_instance_register(WIFI_EVENT,ESP_EVENT_ANY_ID,on_wifi_event,NULL,NULL);
     if (err!=ESP_OK) return err;
+    err=esp_event_handler_instance_register(OGUZ_NET_CONTROL,ESP_EVENT_ANY_ID,on_wifi_event,NULL,NULL);
+    if(err!=ESP_OK)return err;
     err=esp_event_handler_instance_register(IP_EVENT,IP_EVENT_STA_GOT_IP,on_wifi_event,NULL,NULL);
     if (err!=ESP_OK) return err;
     /* Deliberately do not esp_wifi_start(): zero RF and zero DHCP at boot. */

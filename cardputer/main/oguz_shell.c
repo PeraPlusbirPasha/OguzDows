@@ -11,7 +11,7 @@ static const char *const HOME_DETAILS[OGUZ_SHELL_HOME_ITEM_COUNT] = {
     "SD karttan MP3/WAV çal veya mikrofonla WAV kaydet.",
     "Paradise / SomaFM veya kendi AAC/HLS listen.",
     "Wi-Fi açıkken TRT Haber RSS son dakika başlıkları.",
-    "Notlar, kronometre ve BMI270 hareket.",
+    "Hesap makinesi, not defteri ve kronometre.",
     "Çay Molası: ROM gerektirmeyen yerleşik yılan oyunu.",
     "Tema, parlaklık, ses, Wi-Fi, saat ve donanım öz-testi.",
 };
@@ -37,11 +37,11 @@ static const char *const SETTING_LABELS[OGUZ_SHELL_SETTINGS_COUNT] = {
 };
 
 static const char *const TOOL_LABELS[OGUZ_SHELL_TOOLS_COUNT] = {
-    "Notlar (SD kart)",
+    "Hesap makinesi",
+    "Not defteri",
     "Kronometre",
     "Hareket / BMI270 IMU",
     "Klavye ve Türkçe kılavuzu",
-    "Hesap makinesi",
 };
 
 static bool valid_theme(oguz_shell_theme_t theme) {

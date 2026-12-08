@@ -587,6 +587,26 @@ static void test_shell(void) {
     CHECK(s.page == OGUZ_SHELL_HOME);
 }
 
+static void test_arrow_editor_calc(void){
+    oguz_keymap_state_t km;oguz_key_output_t out;oguz_keymap_init(&km);
+    const struct{uint8_t r,c;char ch;oguz_shell_key_t nav;} keys[]={
+        {2,11,';',OGUZ_SHELL_KEY_UP},{3,10,',',OGUZ_SHELL_KEY_LEFT},
+        {3,11,'.',OGUZ_SHELL_KEY_DOWN},{3,12,'/',OGUZ_SHELL_KEY_RIGHT}};
+    for(unsigned i=0;i<4;i++){
+        tap(&km,keys[i].r,keys[i].c,false,&out);CHECK(out.action==OGUZ_KEY_ACTION_NAV && out.nav==keys[i].nav);
+        tap(&km,keys[i].r,keys[i].c,true,&out);CHECK(out.action==OGUZ_KEY_ACTION_TEXT && out.text[0]==keys[i].ch);
+        hold(&km,3,0,true);tap(&km,keys[i].r,keys[i].c,true,&out);CHECK(out.action==OGUZ_KEY_ACTION_NAV && out.nav==keys[i].nav);hold(&km,3,0,false);
+    }
+    char storage[128];oguz_textbuf_t b;oguz_textbuf_init(&b,storage,sizeof(storage));
+    /* Plain WASD are letters in note/password mode, never navigation. */
+    const uint8_t rows[]={1,2,2,2},cols[]={2,2,3,4};
+    for(unsigned i=0;i<4;i++){tap(&km,rows[i],cols[i],true,&out);CHECK(out.action==OGUZ_KEY_ACTION_TEXT);CHECK(oguz_textbuf_insert(&b,out.text));}
+    CHECK(!strcmp(b.data,"wasd"));tap(&km,2,13,true,&out);CHECK(out.action==OGUZ_KEY_ACTION_SUBMIT);CHECK(oguz_textbuf_insert(&b,"\n"));CHECK(oguz_textbuf_insert(&b,"not "));CHECK(oguz_textbuf_insert(&b,"ç"));CHECK(oguz_textbuf_insert(&b,"ı"));CHECK(oguz_textbuf_insert(&b,"ğ"));CHECK(strstr(b.data,"\nnot çığ")!=NULL);
+    double result;CHECK(oguz_calc_eval("2+3*4",&result) && result==14);CHECK(oguz_calc_eval("(2+3)/4",&result) && result==1.25);
+    oguz_shell_state_t sh;oguz_shell_init(&sh,OGUZ_THEME_NIGHT);oguz_shell_enter_page(&sh,OGUZ_SHELL_TOOLS);sh.cursor=OGUZ_TOOL_CALC;oguz_shell_handle_key(&sh,OGUZ_SHELL_KEY_ENTER);CHECK(sh.view==OGUZ_VIEW_CALC);
+    oguz_shell_handle_key(&sh,OGUZ_SHELL_KEY_BACK);sh.cursor=OGUZ_TOOL_NOTES;oguz_shell_handle_key(&sh,OGUZ_SHELL_KEY_ENTER);CHECK(sh.view==OGUZ_VIEW_NOTE_LIST);oguz_shell_handle_key(&sh,OGUZ_SHELL_KEY_ENTER);CHECK(sh.view==OGUZ_VIEW_NOTE_EDIT && !sh.sd_mounted);
+}
+
 static void test_arcade(void) {
     for (unsigned kind = 0; kind < 3; ++kind) {
         oguz_arcade_t a, b;
@@ -645,6 +665,7 @@ int main(void) {
     CHECK(oguz_hls_parse("#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:42\n#EXTINF:6,\na.ts\n", "https://example.org/a.m3u8", &playlist));
     CHECK(playlist.sequence==42 && playlist.count==1);
     CHECK(!oguz_hls_parse("#EXTM3U\n#EXT-X-KEY:METHOD=AES-128\na.ts\n", "https://example.org/a", &playlist));
+    test_arrow_editor_calc();
     test_arcade();
     CHECK(OGUZ_BACKLIGHT_PWM_BITS==8 && OGUZ_BACKLIGHT_PWM_HZ==1000);
     CHECK(OGUZ_BACKLIGHT_PWM_HZ*(1u<<OGUZ_BACKLIGHT_PWM_BITS)<=40000000u);

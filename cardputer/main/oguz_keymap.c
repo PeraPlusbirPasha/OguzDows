@@ -129,6 +129,17 @@ static void decode(const oguz_keymap_state_t *state, uint8_t row, uint8_t col,
         return;
     }
 
+    /* Printed arrows: ; up, , left, . down, / right. In text fields,
+     * preserve literal punctuation unless Ctrl is held. Fn remains disabled. */
+    if((!text_mode || (mods&OGUZ_MOD_CTRL)) && !(mods&(OGUZ_MOD_ALT|OGUZ_MOD_OPT|OGUZ_MOD_SHIFT))){
+        oguz_shell_key_t arrow=OGUZ_SHELL_KEY_NONE;
+        if(entry->base==';')arrow=OGUZ_SHELL_KEY_UP;
+        else if(entry->base==',')arrow=OGUZ_SHELL_KEY_LEFT;
+        else if(entry->base=='.')arrow=OGUZ_SHELL_KEY_DOWN;
+        else if(entry->base=='/')arrow=OGUZ_SHELL_KEY_RIGHT;
+        if(arrow!=OGUZ_SHELL_KEY_NONE){out->action=OGUZ_KEY_ACTION_NAV;out->nav=arrow;out->repeatable=true;return;}
+    }
+
     /* Fn-free editor navigation: Ctrl+I/J/K/L and U/O/H/E. */
     if (mods & OGUZ_MOD_CTRL) {
         oguz_shell_key_t cursor=OGUZ_SHELL_KEY_NONE;
@@ -148,6 +159,7 @@ static void decode(const oguz_keymap_state_t *state, uint8_t row, uint8_t col,
 
     /* Ctrl shortcuts are semantic even in text fields (save/submit/cancel). */
     if ((mods & OGUZ_MOD_CTRL) != 0) {
+        if(entry->base==K_BACKSPACE){out->action=OGUZ_KEY_ACTION_BACKSPACE;out->repeatable=true;return;}
         if (entry->base == 's') { out->action = OGUZ_KEY_ACTION_SUBMIT; return; }
         if ((row == 0 && col == 0) || entry->base == 'q') {
             out->action = OGUZ_KEY_ACTION_NAV; out->nav = OGUZ_SHELL_KEY_BACK; return;

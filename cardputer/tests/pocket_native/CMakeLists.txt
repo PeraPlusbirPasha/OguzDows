@@ -8,6 +8,6 @@ set(OGUZ_TEST_LV_MEM_SIZE 65536 CACHE STRING "Bounded host LVGL allocator, not a
 add_compile_definitions(LV_MEM_SIZE=${OGUZ_TEST_LV_MEM_SIZE})
 get_filename_component(CARDPUTER_ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 add_subdirectory(${CARDPUTER_ROOT}/components/lvgl lvgl)
-add_executable(pocket_ui native.c ${CARDPUTER_ROOT}/main/oguz_font_tr.c ${CARDPUTER_ROOT}/main/oguz_font_small.c ${CARDPUTER_ROOT}/main/oguz_rss.c ${CARDPUTER_ROOT}/main/oguz_shell.c)
+add_executable(pocket_ui native.c ${CARDPUTER_ROOT}/main/oguz_font_tr.c ${CARDPUTER_ROOT}/main/oguz_font_small.c ${CARDPUTER_ROOT}/main/oguz_rss.c ${CARDPUTER_ROOT}/main/oguz_shell.c ${CARDPUTER_ROOT}/main/oguz_textbuf.c)
 target_include_directories(pocket_ui PRIVATE ${CARDPUTER_ROOT}/main/include)
 target_link_libraries(pocket_ui PRIVATE lvgl m)

@@ -402,7 +402,7 @@ static void list_row_text(uint8_t index, char *out, size_t cap) {
         return;
     }
     if (s->view == OGUZ_VIEW_NOTE_LIST) {
-        if (index == 0) copy_str(out, cap, "+ Yeni not");
+        if (index == 0) copy_str(out,cap,s_app.note_modified?"Taslağa devam et":"+ Yeni not / RAM taslak");
         else if (index - 1u < s_app.note_count) copy_str(out, cap, s_app.notes[index - 1u].name);
         return;
     }
@@ -467,7 +467,7 @@ static void list_detail_text(uint8_t index, char *out, size_t cap) {
         return;
     }
     if (s->view == OGUZ_VIEW_NOTE_LIST) {
-        if (index == 0) copy_str(out, cap, "Otomatik adlı yeni .txt · Çıkışta kaydedilir.");
+        if (index == 0) copy_str(out, cap, "Klavye: yaz · Enter: yeni satır · SD varsa kaydet.");
         else if (index - 1u < s_app.note_count) {
             char sz[16]; fmt_size(s_app.notes[index - 1u].size_bytes, sz, sizeof(sz));
             snprintf(out, cap, "%s · Enter: aç ve düzenle", sz);
@@ -587,7 +587,7 @@ static void build_home(void) {
         lv_obj_set_style_text_align(w.tile_lbl[i], LV_TEXT_ALIGN_CENTER, 0);
     }
     w.detail = label(w.body, 4, 81, 232, "", c->muted);
-    set_label(w.footer, "WASD: seç · Enter: aç");
+    set_label(w.footer, "Ok tuşları: seç · Enter: aç");
 }
 
 static void refresh_home(void) {
@@ -787,12 +787,12 @@ static void build_wifi_pass(void) {
 static void build_note_edit(void) {
     const palette_t *c = pal();
     char hdr[72];
-    snprintf(hdr, sizeof(hdr), "%.*s · Ctrl+S: kaydet", 36, s_app.note_name);
+    snprintf(hdr,sizeof(hdr),"%.*s · %s",24,s_app.note_name,s_app.shell.sd_mounted?"Ctrl+S: SD":"RAM taslak");
     w.heading = label(w.body, 4, 0, 232, hdr, c->accent);
     for (uint8_t i = 0; i < 5; ++i) {
         w.lines[i] = label(w.body, 4, 17 + i * 16, 232, "", c->text);
     }
-    set_label(w.footer, "Ctrl+IJKL: imleç · Ctrl+Q: kaydet/çık");
+    set_label(w.footer, "Ctrl+ok: imleç · Ctrl+S: SD · Ctrl+Q: çık");
 }
 
 static void build_stopwatch(void) {
@@ -947,9 +947,12 @@ static void rebuild_screen(void) {
             build_lines_view(6, "Yuk/Aş: kaydır · `: geri");
             return;
         case OGUZ_VIEW_CALC:
-            w.heading = label(w.body, 4, 4, 232, s_app.calc_text, pal()->text);
-            w.big = label(w.body, 4, 40, 232, s_app.calc_result, pal()->accent);
-            set_label(w.footer, "Enter: hesapla · Sol: temizle · `: geri");
+            small_label(w.body,8,3,224,"HESAP MAKİNESİ · + - * / ( )",pal()->accent);
+            box(w.body,6,18,228,61,pal()->panel,pal()->border,1,4);
+            w.heading=label(w.body,12,23,216,s_app.calc_text,pal()->text);
+            w.big=label(w.body,12,49,216,s_app.calc_result,pal()->accent);
+            small_label(w.body,8,83,224,"Klavye: işlem · Enter veya =: sonuç",pal()->muted);
+            set_label(w.footer,"Del: sil · Ctrl+Back: temizle · Ctrl+Q: çık");
             break;
         case OGUZ_VIEW_WIFI_LIST:
             build_list("Yuk/Aş: seç · Enter: bağlan · `: geri");
@@ -1405,15 +1408,13 @@ static void execute_actions(void) {
                 s_app.note_count = (uint8_t)oguz_storage_list_notes(s_app.notes, OGUZ_STORAGE_MAX_ITEMS - 1u);
                 break;
             case OGUZ_ACTION_NOTE_NEW:
-                if (!s_app.shell.sd_mounted) {
-                    show_toast("Notlar için microSD kart gerekli");
-                    s_app.shell.view = OGUZ_VIEW_NOTE_LIST;
-                } else {
-                    oguz_textbuf_init(&s_app.note_buf, s_note_storage, sizeof(s_note_storage));
-                    choose_new_note_name();
-                    s_app.note_modified = false;
-                    s_app.note_top_line = 0;
+                if(s_app.note_modified && s_app.note_buf.length){
+                    show_toast("Kaydedilmemiş taslak devam ediyor");
+                }else{
+                    oguz_textbuf_init(&s_app.note_buf,s_note_storage,sizeof(s_note_storage));
+                    choose_new_note_name();s_app.note_modified=false;s_app.note_top_line=0;
                 }
+                if(!s_app.shell.sd_mounted)show_toast("RAM taslak: yazabilirsiniz; kalıcı kayıt için SD gerekir");
                 break;
             case OGUZ_ACTION_NOTE_OPEN:
                 if (s_app.shell.cursor >= 1 && s_app.shell.cursor - 1u < s_app.note_count) {
@@ -1459,7 +1460,10 @@ static void navigate(oguz_shell_key_t key) {
     uint8_t prev_cursor = s_app.shell.cursor;
 
     if (s_app.shell.view == OGUZ_VIEW_NOTE_EDIT && key == OGUZ_SHELL_KEY_BACK) {
-        if (s_app.note_modified) (void)save_current_note();
+        if(s_app.note_modified){
+            if(s_app.shell.sd_mounted && save_current_note()!=ESP_OK)return;
+            if(!s_app.shell.sd_mounted)show_toast("Taslak RAM'de; güç kapanırsa silinir");
+        }
     }
     if (prev_page == OGUZ_SHELL_SETTINGS && s_app.prefs_dirty && key == OGUZ_SHELL_KEY_BACK) {
         flush_prefs_now();
@@ -1625,9 +1629,10 @@ static void process_key(const oguz_key_output_t *ev) {
         if ((ev->action == OGUZ_KEY_ACTION_NAV && ev->nav == OGUZ_SHELL_KEY_BACK)) {
             handle_nav_key(ev->nav); return;
         }
-        if (ev->action == OGUZ_KEY_ACTION_TEXT) {
+        if(ev->action==OGUZ_KEY_ACTION_BACKSPACE && (ev->modifiers&OGUZ_MOD_CTRL)){s_app.calc_text[0]=s_app.calc_result[0]=0;set_label(w.heading,"");set_label(w.big,"");return;}
+        if (ev->action == OGUZ_KEY_ACTION_TEXT && strcmp(ev->text,"=")) {
             for (size_t i = 0; ev->text[i] && len + 1 < sizeof(s_app.calc_text); ++i) {
-                char ch = ev->text[i];
+                char ch = ev->text[i]==','?'.':ev->text[i];
                 if ((ch >= '0' && ch <= '9') || strchr(".+-*/() ", ch)) s_app.calc_text[len++] = ch;
             }
             s_app.calc_text[len] = 0;
@@ -1635,7 +1640,7 @@ static void process_key(const oguz_key_output_t *ev) {
             if (len) s_app.calc_text[len-1] = 0;
         } else if (ev->action == OGUZ_KEY_ACTION_NAV && ev->nav == OGUZ_SHELL_KEY_LEFT) {
             s_app.calc_text[0] = s_app.calc_result[0] = 0;
-        } else if (ev->action == OGUZ_KEY_ACTION_SUBMIT
+        } else if ((ev->action==OGUZ_KEY_ACTION_TEXT && !strcmp(ev->text,"=")) || ev->action == OGUZ_KEY_ACTION_SUBMIT
             || (ev->action == OGUZ_KEY_ACTION_NAV && ev->nav == OGUZ_SHELL_KEY_ENTER)) {
             double result;
             if (oguz_calc_eval(s_app.calc_text, &result))
