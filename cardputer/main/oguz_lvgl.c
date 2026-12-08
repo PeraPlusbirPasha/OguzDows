@@ -558,22 +558,31 @@ static void draw_imu_cb(lv_event_t *e) {
 /* --------------------------------------------------------------------------
  * Screen builders
  * -------------------------------------------------------------------------- */
-static void build_home(void) {
-    const palette_t *c = pal();
-    for (uint8_t i = 0; i < OGUZ_SHELL_HOME_ITEM_COUNT; ++i) {
-        const int x = 3 + (i % 3u) * 79;
-        const int y = 2 + (i / 3u) * 39;
-        w.tiles[i] = box(w.body, x, y, 75, 36, c->panel, c->border, 1, 4);
-        /* Original 12px bitmap icons, no emoji/font dependency. */
-        static const uint16_t icons[6][12]={
+/* rc25: zero per-pixel objects. Draw directly into the existing tile layer. */
+static void draw_home_icon_cb(lv_event_t *e){
+    unsigned index=(unsigned)(uintptr_t)lv_event_get_user_data(e);
+    if(index>=OGUZ_SHELL_HOME_ITEM_COUNT)return;
+    lv_area_t o;lv_obj_get_coords(lv_event_get_current_target(e),&o);
+    lv_layer_t *layer=lv_event_get_param(e);
+    static const uint16_t icons[6][12]={
             {0x000,0x030,0x038,0x03c,0x03e,0x03f,0x03f,0x03e,0x03c,0x038,0x030,0x000},
             {0x080,0x040,0x020,0x7fe,0x402,0x5da,0x5da,0x402,0x5a2,0x402,0x7fe,0x000},
             {0x000,0x7fe,0x402,0x5fa,0x402,0x56a,0x56a,0x56a,0x402,0x5fa,0x7fe,0x000},
             {0x0c0,0x1e0,0x1e0,0x0c0,0x0c0,0x0f0,0x078,0x03c,0x01e,0x00f,0x006,0x000},
             {0x000,0x3fc,0x7fe,0x402,0x4c2,0x5e6,0x4ca,0x402,0x7fe,0x606,0x402,0x000},
             {0x060,0x366,0x3fe,0x1fc,0x1cc,0x3b6,0x3b6,0x1cc,0x1fc,0x3fe,0x366,0x060}};
-        for(int iy=0;iy<12;iy++)for(int ix=0;ix<12;ix++)if(icons[i][iy]&(1u<<ix))
-            box(w.tiles[i],31+ix,3+iy,1,1,c->accent,c->accent,0,0);
+    uint32_t color=pal()->accent;
+    for(int y=0;y<12;y++)for(int x=0;x<12;x++)if(icons[index][y]&(1u<<x))
+        fill_rect(layer,o.x1+31+x,o.y1+3+y,o.x1+31+x,o.y1+3+y,color,0);
+}
+
+static void build_home(void) {
+    const palette_t *c = pal();
+    for (uint8_t i = 0; i < OGUZ_SHELL_HOME_ITEM_COUNT; ++i) {
+        const int x = 3 + (i % 3u) * 79;
+        const int y = 2 + (i / 3u) * 39;
+        w.tiles[i] = box(w.body, x, y, 75, 36, c->panel, c->border, 1, 4);
+        lv_obj_add_event_cb(w.tiles[i],draw_home_icon_cb,LV_EVENT_DRAW_MAIN_END,(void *)(uintptr_t)i);
         w.tile_lbl[i] = label(w.tiles[i], 3, 18, 69, oguz_shell_home_item(i), c->text);
         lv_obj_set_style_text_align(w.tile_lbl[i], LV_TEXT_ALIGN_CENTER, 0);
     }
@@ -1754,8 +1763,10 @@ static void lvgl_task(void *arg) {
     vTaskDelay(pdMS_TO_TICKS(1800)); /* retain PC splash during codec init + startup melody */
     int64_t last_chrome = 0, last_imu = 0, last_live = 0;
     TickType_t last_snake = xTaskGetTickCount();
+    ESP_LOGI(TAG,"BOOT before home heap=%u largest=%u",(unsigned)esp_get_free_heap_size(),(unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
     full_repaint();
     lv_refr_now(s_disp);
+    ESP_LOGI(TAG,"BOOT after home heap=%u largest=%u",(unsigned)esp_get_free_heap_size(),(unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
     ESP_LOGI(TAG,"BOOT: first UI frame sent, stack margin=%u",(unsigned)uxTaskGetStackHighWaterMark(NULL));
     refresh_sd_lists();
     const esp_err_t net_err=net_init_hook();
