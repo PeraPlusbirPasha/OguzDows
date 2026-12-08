@@ -222,7 +222,7 @@ test(
             assert.equal(currentFull.mobile_acceptance.native_cases, 27);
             assert.equal(currentFull.mobile_acceptance.jvm_cases, 20);
             await page.goto(BASE + "indir/");
-            assert.equal(await page.locator(".download-card").count(), 5);
+            assert.equal(await page.locator(".download-card").count(), 6);
             for (const name of [
               "OguzDows-amd64.iso",
               "OguzDows-i386.iso",
