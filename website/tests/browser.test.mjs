@@ -147,46 +147,17 @@ test(
         },
       );
       await t.test(
-        "unpublished Cardputer page is visibly inert and makes no firmware request",
+        "integrated rc29 is preloaded but requires consent and explicit USB selection",
         async () => {
           await page.goto(BASE + "cardputer/", { waitUntil: "networkidle" });
-          const config = JSON.parse(
-            await page.locator("#cardputer-release-config").textContent(),
-          );
-          assert.deepEqual(config, { schema_version: 1, published: false });
-          assert.match(
-            await page.locator("main").innerText(),
-            /Resmî firmware yayınlanmadı/,
-          );
-          const official = page.locator("[data-cardputer-installer]");
-          for (const name of [
-            "1 · Yayını doğrula",
-            "2 · Cardputer portunu seç",
-            "3 · Doğrulanmış firmware’i yaz",
-          ]) {
-            assert.equal(
-              await official
-                .getByRole("button", { name, exact: true })
-                .isDisabled(),
-              true,
-            );
-          }
-          const local = page.locator("[data-local-flasher]");
-          assert.equal(await local.count(), 1);
-          assert.equal(
-            await local.locator("[data-local-file]").getAttribute("accept"),
-            ".bin,application/octet-stream",
-          );
-          assert.equal(await local.locator("[data-local-port]").isDisabled(), true);
-          assert.equal(await local.locator("[data-local-flash]").isDisabled(), true);
-          assert.equal(
-            await local.locator("[data-local-confirm]").isChecked(),
-            false,
-          );
-          assert.equal(
-            await page.locator('a[href*="cardputer-v"]').count(),
-            0,
-          );
+          assert.equal(await page.locator('#flashBtn').count(), 1);
+          assert.equal(await page.locator('#consent').isChecked(), false);
+          assert.equal(await page.locator('#flashBtn').isDisabled(), true);
+          assert.equal(await page.locator('input[type=file]').count(), 0);
+          assert.equal(await page.locator('[data-local-flasher]').count(), 0);
+          assert.equal(await page.locator('#fw-b64').count(), 1);
+          assert.match(await page.locator('main').innerText(), /Fiziksel cihaz testi yapılmadı/);
+          assert.equal(await page.locator('iframe').count(), 0);
           const csp = await page
             .locator('meta[http-equiv="Content-Security-Policy"]')
             .getAttribute("content");
@@ -251,7 +222,7 @@ test(
             assert.equal(currentFull.mobile_acceptance.native_cases, 27);
             assert.equal(currentFull.mobile_acceptance.jvm_cases, 20);
             await page.goto(BASE + "indir/");
-            assert.equal(await page.locator(".download-card").count(), 5);
+            assert.equal(await page.locator(".download-card").count(), 6);
             for (const name of [
               "OguzDows-amd64.iso",
               "OguzDows-i386.iso",

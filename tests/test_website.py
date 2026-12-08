@@ -87,7 +87,7 @@ class WebsiteTests(unittest.TestCase):
                   ROOT / 'docs/evidence/arm-appearance.json', ROOT / 'docs/evidence/arm-xfconf-locale.json']
         before = {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in frozen}
         outputs = site.outputs()
-        self.assertEqual(len(outputs), 25 if site.FULL_RELEASE else 20)
+        self.assertEqual(len(outputs), 28 if site.FULL_RELEASE and site.CARDPUTER_RELEASE is None else 25 if site.FULL_RELEASE else 20)
         for name, content in outputs.items():
             self.assertNotIn('..', Path(name).parts)
             self.assertFalse(Path(name).is_absolute())
@@ -304,7 +304,10 @@ class WebsiteTests(unittest.TestCase):
         self.assertLess((assets / 'site.js').stat().st_size, 3_000)
         self.assertLess((assets / 'oguzdows-akinci.jpg').stat().st_size, 120_000)
         for _, _, text, _ in self.documents():
-            self.assertLess(len(text.encode()), 32_000)
+            # Firmware/source payloads are intentional, hash-checked inert data.
+            visible=re.sub(r'<script[^>]*type="(?:application/octet-stream|text/plain)"[^>]*>.*?</script>', '', text, flags=re.S)
+            self.assertLess(len(visible.encode()), 128_000 if 'id="fw-b64"' in text else 32_000)
+            self.assertLess(len(text.encode()), 4_000_000)
         script = (assets / 'site.js').read_text()
         for unwanted in ('fetch(', 'XMLHttpRequest', 'document.cookie', 'localStorage', 'sendBeacon', 'eval(', 'https://'):
             self.assertNotIn(unwanted, script)

@@ -370,7 +370,7 @@ def document(path, title, description, body, *, not_found=False):
 
 def outputs():
     if FULL_RELEASE is not None:
-        return FULL_SITE['outputs'](ROOT, SOURCE, {**CONFIG, 'base_url': BASE, 'cardputer_release': CARDPUTER_RELEASE}, FULL_RELEASE, globals())
+        return runpy.run_path(str(SOURCE / 'rc29_integrated.py'))['integrate'](ROOT, FULL_SITE['outputs'](ROOT, SOURCE, {**CONFIG, 'base_url': BASE, 'cardputer_release': CARDPUTER_RELEASE}, FULL_RELEASE, globals())) if CARDPUTER_RELEASE is None else FULL_SITE['outputs'](ROOT, SOURCE, {**CONFIG, 'base_url': BASE, 'cardputer_release': CARDPUTER_RELEASE}, FULL_RELEASE, globals())
     parsed = urlsplit(BASE)
     if (parsed.scheme != 'https' or not parsed.hostname or not BASE.endswith('/')
             or parsed.query or parsed.fragment or parsed.username or parsed.password
