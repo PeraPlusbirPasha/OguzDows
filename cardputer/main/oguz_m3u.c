@@ -19,17 +19,10 @@ bool oguz_m3u_valid_https_url(const char *url) {
         const unsigned char c = (unsigned char)*p;
         if (c <= 0x20 || c == 0x7f || c == '\\' || c == '"' || c == '\'' || c == '<' || c == '>') return false;
     }
-    /* Reject HLS/DASH manifests and local file references: this build decodes MP3 only. */
-    for (const char *p = url; *p; ++p) {
-        if ((p[0] == '.' && tolower((unsigned char)p[1]) == 'm' && tolower((unsigned char)p[2]) == '3'
-             && tolower((unsigned char)p[3]) == 'u' && p[4] == '8')
-            || (p[0] == '.' && tolower((unsigned char)p[1]) == 'm' && tolower((unsigned char)p[2]) == 'p'
-                && tolower((unsigned char)p[3]) == 'd')
-            || (tolower((unsigned char)p[0]) == 'f' && tolower((unsigned char)p[1]) == 'i'
-                && tolower((unsigned char)p[2]) == 'l' && tolower((unsigned char)p[3]) == 'e' && p[4] == ':')) {
-            return false;
-        }
-    }
+    /* HLS/AAC is accepted. DASH remains unsupported. */
+    for (size_t i=0; i+4<=len; ++i)
+        if (url[i]=='.' && tolower((unsigned char)url[i+1])=='m'
+            && tolower((unsigned char)url[i+2])=='p' && tolower((unsigned char)url[i+3])=='d') return false;
     return true;
 }
 

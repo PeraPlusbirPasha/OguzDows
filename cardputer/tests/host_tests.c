@@ -17,6 +17,7 @@
 #include "oguz_snake.h"
 #include "oguz_arcade.h"
 #include "oguz_calc.h"
+#include "oguz_hls.h"
 #include "oguz_textbuf.h"
 #include "oguz_wav.h"
 
@@ -122,8 +123,8 @@ static void test_m3u(void) {
     CHECK(oguz_m3u_valid_https_url("https://stream.example.com:8443/live.mp3"));
     CHECK(!oguz_m3u_valid_https_url("http://stream.example.com/live.mp3"));
     CHECK(!oguz_m3u_valid_https_url("https://user:pass@stream.example.com/live.mp3"));
-    CHECK(!oguz_m3u_valid_https_url("https://radio-trtfm.live.trt.com.tr/master.m3u8"));
-    CHECK(!oguz_m3u_valid_https_url("https://example.com/MASTER.M3U8?token=1"));
+    CHECK(oguz_m3u_valid_https_url("https://radio-trtfm.live.trt.com.tr/master.m3u8"));
+    CHECK(oguz_m3u_valid_https_url("https://example.com/MASTER.M3U8?token=1"));
     CHECK(!oguz_m3u_valid_https_url("https://example.com/manifest.mpd"));
     CHECK(!oguz_m3u_valid_https_url("https://example.com/a b.mp3"));
     CHECK(!oguz_m3u_valid_https_url("https:///nohost"));
@@ -132,15 +133,15 @@ static void test_m3u(void) {
         "#EXTM3U\r\n"
         "#EXTINF:-1,TRT Test MP3\r\n"
         "https://stream.example.com/trt.mp3\r\n"
-        "#EXTINF:-1,HLS Olmaz\r\n"
+        "#EXTINF:-1,HLS AAC\r\n"
         "https://example.com/master.m3u8\r\n"
         "http://insecure.example.com/x.mp3\r\n"
         "#EXTINF:-1,İkinci İstasyon\n"
         "https://radio2.example.org:9000/stream\n";
     oguz_m3u_entry_t entries[OGUZ_M3U_MAX_ENTRIES];
-    CHECK(oguz_m3u_parse(m3u, strlen(m3u), entries, OGUZ_M3U_MAX_ENTRIES) == 2);
+    CHECK(oguz_m3u_parse(m3u, strlen(m3u), entries, OGUZ_M3U_MAX_ENTRIES) == 3);
     CHECK(strcmp(entries[0].name, "TRT Test MP3") == 0);
-    CHECK(strcmp(entries[1].name, "İkinci İstasyon") == 0);
+    CHECK(strcmp(entries[2].name, "İkinci İstasyon") == 0);
     CHECK(oguz_m3u_parse(m3u, strlen(m3u), entries, 1) == 1);
 }
 
@@ -634,6 +635,14 @@ int main(void) {
     CHECK(!oguz_calc_eval("", &result));
     CHECK(!oguz_calc_eval("2foo", &result));
     CHECK(!oguz_calc_eval("------------------------------1", &result));
+    char hls_url[OGUZ_HLS_URL]; oguz_hls_playlist_t playlist;
+    CHECK(oguz_hls_resolve("https://example.org/a/main.m3u8","../b.aac",hls_url,sizeof(hls_url)));
+    CHECK(!strcmp(hls_url,"https://example.org/b.aac"));
+    CHECK(!oguz_hls_resolve("https://example.org/a","https://user:pass@example.org/b",hls_url,sizeof(hls_url)));
+    CHECK(!oguz_hls_resolve("https://example.org/a","http://example.org/b",hls_url,sizeof(hls_url)));
+    CHECK(oguz_hls_parse("#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:42\n#EXTINF:6,\na.ts\n", "https://example.org/a.m3u8", &playlist));
+    CHECK(playlist.sequence==42 && playlist.count==1);
+    CHECK(!oguz_hls_parse("#EXTM3U\n#EXT-X-KEY:METHOD=AES-128\na.ts\n", "https://example.org/a", &playlist));
     test_arcade();
     test_path();
     test_battery();
@@ -645,6 +654,6 @@ int main(void) {
     test_keymap();
     test_snake();
     test_shell();
-    printf("PASS: %u assertions across 11 host-testable modules\n", g_checks);
+    printf("PASS: %u assertions across 12 host-testable modules\n", g_checks);
     return 0;
 }

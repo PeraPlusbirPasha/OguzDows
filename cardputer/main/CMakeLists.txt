@@ -2,6 +2,7 @@ idf_component_register(
     SRCS
         "app_main.c"
         "oguz_audio.c"
+        "oguz_hls.c"
         "oguz_arcade.c"
         "oguz_calc.c"
         "oguz_board.c"
@@ -26,6 +27,7 @@ idf_component_register(
     REQUIRES
         app_update
         bmi270
+        helix_aac
         minimp3
         driver
         esp_adc

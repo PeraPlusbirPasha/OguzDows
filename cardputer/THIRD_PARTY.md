@@ -46,3 +46,14 @@ Pin assignments, ES8311 register sequences (including the post-I2S-clock `0x0D` 
 - [m5stack/M5Cardputer-UserDemo (`CardputerADV` branch)](https://github.com/m5stack/M5Cardputer-UserDemo/tree/CardputerADV), MIT license.
 
 No code from M5Unified or M5Cardputer-UserDemo is copied into this repository; only hardware constants and register behavior were re-implemented for ESP-IDF v5.4.2.
+
+## Helix AAC-LC (rc20)
+
+`components/helix_aac`: RealNetworks Helix fixed-point AAC code, copied from
+pschatzmann/arduino-libhelix commit
+`1c98fa0739f846d08918a292d959003196ff400e`. Copyright notices and RPSL terms are
+included alongside complete source. Local additions are the C allocator, IDF
+build recipe and a minimal no-SBR configuration. See the component's
+`PROVENANCE.md` and `RPSL.txt`. No Helix MP3 implementation or Arduino wrapper is
+linked; existing minimp3 is unchanged. Distribution includes the corresponding
+source, modifications and build instructions, not only an opaque binary.

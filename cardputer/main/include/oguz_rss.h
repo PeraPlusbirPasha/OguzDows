@@ -16,6 +16,8 @@
 typedef struct {
     char title[OGUZ_RSS_TITLE_BYTES];
     char date[OGUZ_RSS_DATE_BYTES];
+    char summary[256];
+    char link[192];
 } oguz_rss_item_t;
 
 typedef enum {

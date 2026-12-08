@@ -33,6 +33,7 @@ typedef struct {
 /* Producer (oguz_net) owns allocation and deletion; audio marks consumer_done. */
 typedef struct {
     RingbufHandle_t ring;
+    atomic_int codec; /* 0 = auto/MP3, 2 = AAC ADTS */
     atomic_bool producer_done;
     atomic_bool consumer_done;
     atomic_bool abort;

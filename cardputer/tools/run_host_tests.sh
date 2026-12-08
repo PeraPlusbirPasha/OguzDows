@@ -8,7 +8,7 @@ TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 
 SOURCES=""
-for mod in arcade calc keymap m3u path rss shell snake textbuf wav; do
+for mod in arcade calc hls keymap m3u path rss shell snake textbuf wav; do
     SOURCES="$SOURCES $ROOT/cardputer/main/oguz_$mod.c"
 done
 

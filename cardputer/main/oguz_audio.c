@@ -18,6 +18,7 @@
 #define MINIMP3_NO_SIMD
 #define MINIMP3_IMPLEMENTATION
 #include "minimp3.h"
+#include "aacdec.h"
 
 #define ES8311_REG_RESET 0x00
 #define ES8311_REG_CLK1 0x01
@@ -275,6 +276,7 @@ static void play_wav(FILE *f, const char *name) {
 
 static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, FILE *file, size_t skip_bytes) {
     mp3dec_init(&s_mp3);
+    HAACDecoder aac = NULL;
     size_t avail = 0;
     bool configured = false;
     bool source_done = false;
@@ -311,11 +313,70 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
                 last_data = esp_timer_get_time();
             } else if (ring && esp_timer_get_time() - last_data > 15000000) {
                 publish_mode(OGUZ_AUDIO_IDLE, 0, 0, 0, "AKIS ZAMAN ASIMI");
-                return;
+                goto decoder_done;
             }
         }
 
         if (avail == 0 && source_done) break;
+        /* HLS demux outputs ADTS. Direct streams are detected from ADTS sync,
+         * whose layer bits differ from MPEG Layer III. One decoder is active. */
+        bool adts = session && session->codec == 2;
+        if (!adts && avail >= 2 && s_mp3_buf[0] == 0xff && (s_mp3_buf[1] & 0xf6u) == 0xf0u) adts = true;
+        if (adts) {
+            if (!aac) {
+                aac = AACInitDecoder();
+                if (!aac) { publish_mode(OGUZ_AUDIO_IDLE,0,0,0,"AAC BELLEK YETERSIZ"); break; }
+            }
+            int sync = AACFindSyncWord(s_mp3_buf, (int)avail);
+            if (sync < 0) {
+                if (avail > 1) { s_mp3_buf[0] = s_mp3_buf[avail-1]; avail = 1; }
+                if (source_done) break;
+                continue;
+            }
+            if (sync) { avail -= (size_t)sync; memmove(s_mp3_buf,s_mp3_buf+sync,avail); }
+            if (avail < 7) { if (source_done) break; continue; }
+            size_t frame_len = ((size_t)(s_mp3_buf[3]&3u)<<11) | ((size_t)s_mp3_buf[4]<<3) | (s_mp3_buf[5]>>5);
+            if (frame_len < 7 || frame_len > MP3_BUF_BYTES) {
+                --avail; memmove(s_mp3_buf,s_mp3_buf+1,avail); continue;
+            }
+            if (avail < frame_len) {
+                if (source_done) break;
+                /* Refill even when a large AAC frame is over the usual half-buffer threshold. */
+                size_t n=0; void *item=NULL;
+                if (ring) item=xRingbufferReceiveUpTo(ring,&n,pdMS_TO_TICKS(120),MP3_BUF_BYTES-avail);
+                else if (file) { n=fread(s_mp3_buf+avail,1,MP3_BUF_BYTES-avail,file); if (!n) source_done=true; }
+                if (item) { memcpy(s_mp3_buf+avail,item,n); vRingbufferReturnItem(ring,item); }
+                if (n) { avail+=n; last_data=esp_timer_get_time(); }
+                else if (session && session->producer_done) source_done=true;
+                else if (esp_timer_get_time()-last_data>15000000) break;
+                continue;
+            }
+            /* AAC-LC, one or two channels. Reject SBR/HE-AAC rather than overrun PCM. */
+            unsigned channels=((unsigned)(s_mp3_buf[2]&1u)<<2)|(s_mp3_buf[3]>>6);
+            if (channels < 1 || channels > 2 || (s_mp3_buf[6]&3u) != 0) break;
+            if ((s_mp3_buf[2]>>6) != 1) { publish_mode(OGUZ_AUDIO_IDLE,0,0,0,"YALNIZ AAC-LC"); break; }
+            unsigned char *input=s_mp3_buf; int left=(int)frame_len;
+            int rc=AACDecode(aac,&input,&left,s_pcm);
+            avail-=frame_len; memmove(s_mp3_buf,s_mp3_buf+frame_len,avail);
+            if (rc != 0) continue;
+            AACFrameInfo ai; AACGetLastFrameInfo(aac,&ai);
+            if (ai.nChans < 1 || ai.nChans > 2 || ai.sampRateOut < 8000 || ai.sampRateOut > 48000
+                || ai.outputSamps < 0 || ai.outputSamps > MINIMP3_MAX_SAMPLES_PER_FRAME) break;
+            if ((uint32_t)ai.sampRateOut != active_rate) {
+                if (set_i2s_rate((uint32_t)ai.sampRateOut,true,false) != ESP_OK) break;
+                active_rate=(uint32_t)ai.sampRateOut;
+            }
+            size_t frames=(size_t)ai.outputSamps/(size_t)ai.nChans;
+            if (ai.nChans == 1) {
+                static int16_t stereo_aac[2048];
+                for (size_t i=0; i<frames && i<1024; ++i) stereo_aac[2*i]=stereo_aac[2*i+1]=s_pcm[i];
+                write_stereo_frames(stereo_aac,0,frames);
+            } else write_stereo_frames(s_pcm,0,frames);
+            duration_ms+=(uint32_t)((frames*1000u)/active_rate);
+            publish_mode(OGUZ_AUDIO_STREAMING,active_rate,(uint16_t)ai.nChans,0,title);
+            publish_progress(duration_ms,0);
+            continue;
+        }
         mp3dec_frame_info_t info;
         memset(&info, 0, sizeof(info));
         const int samples = mp3dec_decode_frame(&s_mp3, s_mp3_buf, (int)avail, s_pcm, &info);
@@ -330,11 +391,11 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
         if (samples > 0 && info.channels > 0) {
             if (info.hz < 8000 || info.hz > 48000) continue;
             if (!configured || (uint32_t)info.hz != active_rate) {
-                if (set_i2s_rate((uint32_t)info.hz, true, false) != ESP_OK) return;
+                if (set_i2s_rate((uint32_t)info.hz, true, false) != ESP_OK) goto decoder_done;
                 configured = true;
                 active_rate = (uint32_t)info.hz;
             }
-            const size_t frames = (size_t)samples / (size_t)info.channels;
+            const size_t frames = (size_t)samples; /* minimp3 returns samples per channel */
             if (info.channels == 1) {
                 static int16_t stereo[1152 * 2];
                 const size_t n = frames > 1152 ? 1152 : frames;
@@ -353,6 +414,8 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
             taskEXIT_CRITICAL(&s_lock);
         }
     }
+decoder_done:
+    if (aac) AACFreeDecoder(aac);
 }
 
 static void record_wav(const char *path, uint32_t max_seconds) {
@@ -579,7 +642,7 @@ esp_err_t oguz_audio_play_stream(oguz_stream_session_t *session, const char *tit
 
 void oguz_audio_pause_toggle(void) {
     taskENTER_CRITICAL(&s_lock);
-    if (s_status.mode == OGUZ_AUDIO_PLAYING) s_status.mode = OGUZ_AUDIO_PAUSED;
+    if (s_status.mode == OGUZ_AUDIO_PLAYING || s_status.mode == OGUZ_AUDIO_STREAMING) s_status.mode = OGUZ_AUDIO_PAUSED;
     else if (s_status.mode == OGUZ_AUDIO_PAUSED) s_status.mode = OGUZ_AUDIO_PLAYING;
     taskEXIT_CRITICAL(&s_lock);
 }

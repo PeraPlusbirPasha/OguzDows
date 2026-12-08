@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { CAP_NONE = 0, CAP_CHANNEL = 1, CAP_ITEM_TITLE = 2, CAP_ITEM_DATE = 3 };
+enum { CAP_NONE = 0, CAP_CHANNEL = 1, CAP_ITEM_TITLE = 2, CAP_ITEM_DATE = 3, CAP_SUMMARY = 4, CAP_LINK = 5 };
 
 void oguz_rss_init(oguz_rss_parser_t *p) {
     if (p) memset(p, 0, sizeof(*p));
@@ -20,6 +20,10 @@ static void put_char(oguz_rss_parser_t *p, char c) {
         dst = p->items[p->count - 1].title; cap = OGUZ_RSS_TITLE_BYTES;
     } else if (p->_capture == CAP_ITEM_DATE && p->count > 0) {
         dst = p->items[p->count - 1].date; cap = OGUZ_RSS_DATE_BYTES;
+    } else if (p->_capture == CAP_SUMMARY && p->count > 0) {
+        dst=p->items[p->count-1].summary; cap=sizeof(p->items[0].summary);
+    } else if (p->_capture == CAP_LINK && p->count > 0) {
+        dst=p->items[p->count-1].link; cap=sizeof(p->items[0].link);
     } else {
         return;
     }
@@ -166,6 +170,11 @@ static void tag_open(oguz_rss_parser_t *p, const char *name) {
         } else if (p->count == 0 && !p->channel_title[0]) {
             p->_capture = CAP_CHANNEL;
         }
+    } else if (p->_in_item && (!strcmp(name,"description") || !strcmp(name,"summary"))
+        && p->count && !p->items[p->count-1].summary[0]) {
+        p->_capture=CAP_SUMMARY;
+    } else if (p->_in_item && !strcmp(name,"link") && p->count && !p->items[p->count-1].link[0]) {
+        p->_capture=CAP_LINK;
     } else if (p->_in_item && !p->_have_item_date
                && (strcmp(name, "pubdate") == 0 || strcmp(name, "updated") == 0
                    || strcmp(name, "published") == 0 || strcmp(name, "dc:date") == 0)) {
@@ -195,7 +204,9 @@ static void tag_close(oguz_rss_parser_t *p, const char *name) {
                    || strcmp(name, "published") == 0 || strcmp(name, "dc:date") == 0)) {
         p->_have_item_date = true;
     }
-    if ((p->_capture == CAP_ITEM_TITLE && strcmp(name, "title") == 0)
+    if ((p->_capture == CAP_SUMMARY && (!strcmp(name,"description") || !strcmp(name,"summary")))
+        || (p->_capture == CAP_LINK && !strcmp(name,"link"))
+        || (p->_capture == CAP_ITEM_TITLE && strcmp(name, "title") == 0)
         || (p->_capture == CAP_CHANNEL && strcmp(name, "title") == 0)
         || (p->_capture == CAP_ITEM_DATE
             && (strcmp(name, "pubdate") == 0 || strcmp(name, "updated") == 0
@@ -212,14 +223,17 @@ void oguz_rss_feed(oguz_rss_parser_t *p, const char *chunk, size_t length) {
         if (p->_in_entity) {
             if (c == ';') {
                 end_entity(p);
+                continue;
             } else if ((size_t)p->_entity_len + 1u < sizeof(p->_entity)
                        && (isalnum((unsigned char)c) || (c == '#' && p->_entity_len == 0))) {
                 p->_entity[p->_entity_len++] = c;
+                continue;
             } else {
+                put_char(p,'&');
+                for (uint8_t j=0;j<p->_entity_len;++j) put_char(p,p->_entity[j]);
                 p->_in_entity = false;
                 p->_entity_len = 0;
             }
-            continue;
         }
 
         switch (p->_state) {
@@ -357,7 +371,8 @@ void oguz_rss_feed(oguz_rss_parser_t *p, const char *chunk, size_t length) {
                 /* Strip accidental HTML markup inside CDATA titles. */
                 if (c == '<') { p->_cdata_html = true; break; }
                 if (p->_cdata_html) { if (c == '>') p->_cdata_html = false; break; }
-                if (p->_capture) put_char(p, c);
+                if (p->_capture && c=='&') { p->_in_entity=true; p->_entity_len=0; }
+                else if (p->_capture) put_char(p, c);
                 break;
         }
     }
@@ -370,5 +385,17 @@ void oguz_rss_finish(oguz_rss_parser_t *p) {
     for (uint8_t i = 0; i < p->count; ++i) {
         trim(p->items[i].title);
         format_date(p->items[i].date);
+        trim(p->items[i].summary);
+        /* Entities can reveal HTML after XML parsing; render text only. */
+        bool tag=false; size_t w=0;
+        for (size_t r=0; p->items[i].summary[r]; ++r) {
+            char ch=p->items[i].summary[r];
+            if (ch=='<') { tag=true; continue; }
+            if (ch=='>') { tag=false; continue; }
+            if (!tag) p->items[i].summary[w++]=ch;
+        }
+        p->items[i].summary[w]=0;
+        trim(p->items[i].link);
+        if (strncmp(p->items[i].link,"https://",8)) p->items[i].link[0]=0;
     }
 }

@@ -61,3 +61,7 @@ esp_err_t oguz_net_fetch_news(void);
 esp_err_t oguz_net_play_radio(const char *url, const char *title);
 void oguz_net_stop_radio(void);
 esp_err_t oguz_net_sync_time(void);
+
+#define OGUZ_NEWS_SOURCES 4
+const char *oguz_net_news_source_name(uint8_t source);
+esp_err_t oguz_net_fetch_news_source(uint8_t source);

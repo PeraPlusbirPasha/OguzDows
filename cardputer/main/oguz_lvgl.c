@@ -88,6 +88,7 @@ typedef struct {
     oguz_m3u_entry_t radios[OGUZ_M3U_MAX_ENTRIES];
     uint8_t radio_count;
     bool radio_from_m3u;
+    bool news_loading;
     oguz_ap_info_t aps[OGUZ_NET_MAX_APS];
     uint8_t ap_count;
     oguz_rss_parser_t news;
@@ -127,6 +128,8 @@ static lv_obj_t *s_idle_overlay;
 static lv_obj_t *s_idle_clock;
 static portMUX_TYPE s_news_lock = portMUX_INITIALIZER_UNLOCKED;
 static oguz_rss_parser_t s_pending_news;
+static bool s_news_ready;
+static esp_err_t s_news_result;
 
 static char s_pass_storage[OGUZ_PASS_BYTES];
 static char s_note_storage[OGUZ_NOTE_MAX_BYTES + 1];
@@ -392,7 +395,7 @@ static void list_row_text(uint8_t index, char *out, size_t cap) {
             else if (index - 2u < s_app.radio_count) copy_str(out, cap, s_app.radios[index - 2u].name);
             break;
         case OGUZ_SHELL_NEWS:
-            if (index == 0) copy_str(out, cap, "[TRT Haber RSS yenile]");
+            if (index == 0) snprintf(out, cap, "[%s · yenile]", oguz_net_news_source_name(s_app.prefs.last_news_feed));
             else if (index - 1u < s_app.news.count) copy_str(out, cap, s_app.news.items[index - 1u].title);
             break;
         case OGUZ_SHELL_TOOLS:
@@ -454,7 +457,7 @@ static void list_detail_text(uint8_t index, char *out, size_t cap) {
             break;
         case OGUZ_SHELL_RADIO:
             if (!s_app.radio_from_m3u && index == 1) {
-                copy_str(out, cap, "TRT HLS/AAC (m3u8); PSRAM'sız yapıda çalınamaz.");
+                copy_str(out, cap, "HLS: AAC-LC / MPEG-TS veya ADTS destekli.");
             } else if (!s_app.radio_from_m3u && index == 2) {
                 copy_str(out, cap, "/sdcard/oguz/radyo.m3u içine HTTPS MP3 ekleyin.");
             } else {
@@ -462,7 +465,7 @@ static void list_detail_text(uint8_t index, char *out, size_t cap) {
             }
             break;
         case OGUZ_SHELL_NEWS:
-            if (index == 0) copy_str(out, cap, s_app.news.channel_title[0] ? s_app.news.channel_title : "Yalnız başlık+tarih; kaynak: trthaber.com");
+            if (index == 0) copy_str(out, cap, s_app.news.channel_title[0] ? s_app.news.channel_title : "Başlık, tarih ve kısa özet · Sol/Sağ: kaynak");
             else if (index - 1u < s_app.news.count) {
                 snprintf(out, cap, "%s · Enter: özeti oku", s_app.news.items[index - 1u].date);
             }
@@ -653,11 +656,16 @@ static void build_news_item(void) {
     const uint8_t idx = s_app.shell.cursor ? (uint8_t)(s_app.shell.cursor - 1u) : 0;
     if (idx >= s_app.news.count) return;
     w.lines[0] = label(w.body, 4, 1, 232, s_app.news.items[idx].date, c->accent);
-    w.big = label(w.body, 4, 19, 232, s_app.news.items[idx].title, c->text);
+    char article[768];
+    snprintf(article,sizeof(article),"%s\n\n%s\n\n%s",
+        s_app.news.items[idx].title,s_app.news.items[idx].summary[0]?s_app.news.items[idx].summary:"Bu kaynak özet sağlamıyor.",s_app.news.items[idx].link);
+    w.big = label(w.body, 4, 19, 232, article, c->text);
+    lv_label_set_long_mode(w.big,LV_LABEL_LONG_WRAP);
+    lv_obj_set_height(w.big,LV_SIZE_CONTENT);
+    lv_obj_add_flag(w.body,LV_OBJ_FLAG_SCROLLABLE);
+    set_label(w.footer,"Yuk/Aş: haber kaydır · `: liste");
     lv_label_set_long_mode(w.big, LV_LABEL_LONG_WRAP);
-    lv_obj_set_size(w.big, 232, 52);
-    w.sub = label(w.body, 4, 76, 232, "Yalnız başlık+tarih alındı · trthaber.com", c->muted);
-    set_label(w.footer, "Enter/`: listeye dön");
+    w.sub = NULL;
 }
 
 static void build_wifi_pass(void) {
@@ -1101,7 +1109,16 @@ static void refresh_sd_lists(void) {
     } else {
         s_app.radio_count = 0;
     }
-    s_app.radio_from_m3u = s_app.radio_count > 0;
+    if (!s_app.radio_count) {
+        static const char *const urls[]={"https://radio-trtfm.live.trt.com.tr/master.m3u8","https://radio-trtradyo1.live.trt.com.tr/master.m3u8"};
+        static const char *const names[]={"TRT FM (HLS/AAC)","TRT Radyo 1 (HLS/AAC)"};
+        for (unsigned i=0;i<2;++i) {
+            copy_str(s_app.radios[i].url,sizeof(s_app.radios[i].url),urls[i]);
+            copy_str(s_app.radios[i].name,sizeof(s_app.radios[i].name),names[i]);
+        }
+        s_app.radio_count=2;
+    }
+    s_app.radio_from_m3u = true;
 
     oguz_net_status_t net;
     oguz_net_get_status(&net);
@@ -1165,7 +1182,7 @@ static void execute_actions(void) {
     while ((act = oguz_shell_take_action(&s_app.shell)) != OGUZ_ACTION_NONE) {
         switch (act) {
             case OGUZ_ACTION_SAVE_PREFS:
-                flush_prefs_now();
+                mark_prefs_dirty();
                 break;
             case OGUZ_ACTION_BACKLIGHT:
                 oguz_power_set_brightness(s_app.shell.brightness);
@@ -1186,7 +1203,7 @@ static void execute_actions(void) {
             case OGUZ_ACTION_MEDIA_PLAY:
                 if (s_app.shell.view == OGUZ_VIEW_PLAYER) {
                     oguz_audio_status_t au; oguz_audio_get_status(&au);
-                    if (au.mode == OGUZ_AUDIO_PLAYING || au.mode == OGUZ_AUDIO_PAUSED) oguz_audio_pause_toggle();
+                    if (au.mode == OGUZ_AUDIO_PLAYING || au.mode == OGUZ_AUDIO_STREAMING || au.mode == OGUZ_AUDIO_PAUSED) oguz_audio_pause_toggle();
                     else if (s_app.media_path[0]) (void)oguz_audio_play_file(s_app.media_path);
                 } else if (s_app.shell.cursor >= 2 && s_app.shell.cursor - 2u < s_app.audio_count) {
                     copy_str(s_app.media_path, sizeof(s_app.media_path), s_app.audio[s_app.shell.cursor - 2u].path);
@@ -1210,7 +1227,7 @@ static void execute_actions(void) {
                 break;
             case OGUZ_ACTION_RADIO_PLAY:
                 if (!s_app.radio_from_m3u) {
-                    show_toast("TRT HLS/AAC; radyo.m3u (HTTPS MP3) gerekli");
+                    show_toast("HTTPS MP3/AAC veya HLS listesi gerekli");
                 } else if (s_app.shell.cursor == 1) {
                     oguz_net_stop_radio();
                     show_toast("Radyo durduruldu");
@@ -1230,7 +1247,8 @@ static void execute_actions(void) {
                 oguz_net_stop_radio();
                 break;
             case OGUZ_ACTION_NEWS_FETCH:
-                if (oguz_net_fetch_news() != ESP_OK) show_toast("Ağ meşgul veya hazır değil");
+                if (oguz_net_fetch_news_source(s_app.prefs.last_news_feed) != ESP_OK) show_toast("Ağ meşgul veya hazır değil");
+                else { s_app.news_loading=true; show_toast("Seçili haber kaynağı yenileniyor..."); }
                 break;
             case OGUZ_ACTION_WIFI_SCAN:
                 s_app.ap_count = (uint8_t)oguz_net_get_aps(s_app.aps, OGUZ_NET_MAX_APS);
@@ -1347,6 +1365,14 @@ static void navigate(oguz_shell_key_t key) {
 
 static void handle_nav_key(oguz_shell_key_t key) {
     oguz_shell_state_t *s = &s_app.shell;
+    if (s->page == OGUZ_SHELL_NEWS && s->view == OGUZ_VIEW_ROOT && s->cursor == 0
+        && (key == OGUZ_SHELL_KEY_LEFT || key == OGUZ_SHELL_KEY_RIGHT)) {
+        oguz_net_status_t status; oguz_net_get_status(&status);
+        if (s_app.news_loading || status.job != OGUZ_NET_JOB_NONE) { show_toast("Önce ağ işleminin bitmesini bekleyin"); return; }
+        s_app.prefs.last_news_feed=(uint8_t)((s_app.prefs.last_news_feed + (key==OGUZ_SHELL_KEY_RIGHT?1:OGUZ_NEWS_SOURCES-1))%OGUZ_NEWS_SOURCES);
+        memset(&s_app.news,0,sizeof(s_app.news)); mark_prefs_dirty();
+        sync_list_count(); rebuild_screen(); show_toast("Enter: seçili haber kaynağını yenile"); return;
+    }
     if (s->page == OGUZ_SHELL_GAMES && s->view == OGUZ_VIEW_ROOT) {
         if (!s_app.game_active) {
             if (key == OGUZ_SHELL_KEY_UP || key == OGUZ_SHELL_KEY_LEFT)
@@ -1370,6 +1396,11 @@ static void handle_nav_key(oguz_shell_key_t key) {
         if (s_app.snake.high_score > s_app.prefs.snake_high_score) s->snake_dirty = true;
         lv_obj_invalidate(w.canvas);
         refresh_chrome();
+        return;
+    }
+    if (s->view == OGUZ_VIEW_NEWS_ITEM && key != OGUZ_SHELL_KEY_BACK) {
+        if (key==OGUZ_SHELL_KEY_DOWN || key==OGUZ_SHELL_KEY_UP)
+            lv_obj_scroll_by(w.body,0,key==OGUZ_SHELL_KEY_DOWN?-24:24,LV_ANIM_OFF);
         return;
     }
     if (s->view == OGUZ_VIEW_NOTE_EDIT && key != OGUZ_SHELL_KEY_BACK) {
@@ -1528,17 +1559,10 @@ static void process_key(const oguz_key_output_t *ev) {
  * -------------------------------------------------------------------------- */
 static void on_news_done(const oguz_rss_parser_t *feed, esp_err_t result, void *ctx) {
     (void)ctx;
-    if (!s_events) return;
-    if (feed && result == ESP_OK) {
-        taskENTER_CRITICAL(&s_news_lock);
-        s_pending_news = *feed;
-        taskEXIT_CRITICAL(&s_news_lock);
-    }
-    ui_event_t ev;
-    memset(&ev, 0, sizeof(ev));
-    ev.type = EV_NEWS_DONE;
-    ev.result = result;
-    (void)xQueueSend(s_events, &ev, 0);
+    taskENTER_CRITICAL(&s_news_lock);
+    if (feed && result==ESP_OK) s_pending_news=*feed;
+    s_news_result=result; s_news_ready=true;
+    taskEXIT_CRITICAL(&s_news_lock);
 }
 
 static void on_net_message(const char *message, void *ctx) {
@@ -1570,13 +1594,21 @@ static void process_event(const ui_event_t *ev) {
             break;
         }
         case EV_NEWS_DONE:
+            s_app.news_loading=false;
             if (ev->result == ESP_OK) {
                 taskENTER_CRITICAL(&s_news_lock);
                 s_app.news = s_pending_news;
                 taskEXIT_CRITICAL(&s_news_lock);
                 show_toast("TRT Haber başlıkları güncellendi");
             } else {
-                show_toast("RSS alınamadı (Wi-Fi/TLS kontrol edin)");
+                char failure[96];
+                snprintf(failure,sizeof(failure),"RSS alınamadı: %s",esp_err_to_name(ev->result));
+                show_toast(failure);
+            }
+            sync_list_count();
+            if (s_app.shell.page==OGUZ_SHELL_NEWS) {
+                s_app.shell.cursor=0; s_app.shell.scroll=0;
+                s_app.shell.view=OGUZ_VIEW_ROOT; rebuild_screen();
             }
             refresh_live();
             refresh_chrome();
@@ -1599,6 +1631,13 @@ static void lvgl_task(void *arg) {
     for (;;) {
         ui_event_t ev;
         bool structural = false;
+        taskENTER_CRITICAL(&s_news_lock);
+        bool ready=s_news_ready; esp_err_t news_result=s_news_result; s_news_ready=false;
+        taskEXIT_CRITICAL(&s_news_lock);
+        if (ready) {
+            memset(&ev,0,sizeof(ev)); ev.type=EV_NEWS_DONE; ev.result=news_result;
+            process_event(&ev); structural=true;
+        }
         for (unsigned i = 0; i < 8 && xQueueReceive(s_events, &ev, 0) == pdTRUE; ++i) {
             process_event(&ev);
             structural = true;
@@ -1696,6 +1735,7 @@ esp_err_t oguz_lvgl_init(const oguz_preferences_t *preferences) {
     memset(&s_app, 0, sizeof(s_app));
     oguz_preferences_defaults(&s_app.prefs);
     if (preferences) s_app.prefs = *preferences;
+    if (s_app.prefs.last_news_feed >= OGUZ_NEWS_SOURCES) s_app.prefs.last_news_feed=0;
     oguz_shell_init(&s_app.shell, s_app.prefs.theme);
     s_app.shell.idle_timeout_seconds = s_app.prefs.idle_timeout_seconds;
     oguz_power_set_idle_timeout(s_app.prefs.idle_timeout_seconds);

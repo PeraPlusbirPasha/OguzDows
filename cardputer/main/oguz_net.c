@@ -1,9 +1,11 @@
 #include "oguz_net.h"
 #include "oguz_audio.h"
+#include "oguz_hls.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 
 #include "esp_crt_bundle.h"
@@ -62,8 +64,9 @@ typedef enum {
 
 typedef struct {
     net_request_type_t type;
-    char url[200];
+    char url[OGUZ_HLS_URL];
     char title[64];
+    uint8_t source;
 } net_request_t;
 
 static void set_job(oguz_net_job_t job, const char *message) {
@@ -167,12 +170,23 @@ static bool wait_for_wifi(uint32_t timeout_ms) {
 }
 
 /* Follow at most REDIRECT_MAX HTTPS->HTTPS redirects; HTTPS->HTTP downgrade is refused. */
+static struct { char content_type[96]; int http_status, tls_code, tls_flags; } s_http_meta;
+static esp_err_t on_http_event(esp_http_client_event_t *ev) {
+    if (ev->event_id==HTTP_EVENT_ON_HEADER && ev->header_key && ev->header_value
+        && !strcasecmp(ev->header_key,"Content-Type"))
+        snprintf(s_http_meta.content_type,sizeof(s_http_meta.content_type),"%s",ev->header_value);
+    if (ev->event_id==HTTP_EVENT_ERROR)
+        (void)esp_http_client_get_and_clear_last_tls_error(ev->client,&s_http_meta.tls_code,&s_http_meta.tls_flags);
+    return ESP_OK;
+}
 static esp_err_t open_https(const char *url, esp_http_client_handle_t *out_client,
                             char *final_url, size_t final_cap, size_t max_body, int *out_status) {
     if (!url || strncmp(url, "https://", 8) != 0) return ESP_ERR_INVALID_ARG;
     snprintf(final_url, final_cap, "%s", url);
     for (int hop = 0; hop <= REDIRECT_MAX; ++hop) {
+        memset(&s_http_meta,0,sizeof(s_http_meta));
         const esp_http_client_config_t cfg = {
+            .event_handler = on_http_event,
             .url = final_url,
             .crt_bundle_attach = esp_crt_bundle_attach,
             .timeout_ms = 10000,
@@ -196,13 +210,14 @@ static esp_err_t open_https(const char *url, esp_http_client_handle_t *out_clien
         }
         const int64_t content_len = esp_http_client_fetch_headers(client);
         const int status = esp_http_client_get_status_code(client);
+        s_http_meta.http_status=status;
         if (status >= 301 && status <= 308 && status != 304) {
             esp_http_client_set_redirection(client);
             if (hop == REDIRECT_MAX) {
                 esp_http_client_cleanup(client);
                 return ESP_ERR_HTTP_MAX_REDIRECT;
             }
-            char next[256];
+            char next[OGUZ_HLS_URL];
             if (esp_http_client_get_url(client, next, sizeof(next)) != ESP_OK
                 || strncmp(next, "https://", 8) != 0 || strlen(next) >= final_cap) {
                 esp_http_client_cleanup(client);
@@ -228,7 +243,19 @@ static esp_err_t open_https(const char *url, esp_http_client_handle_t *out_clien
     return ESP_ERR_HTTP_MAX_REDIRECT;
 }
 
-static void run_news_job(void) {
+static const char *const NEWS_URLS[OGUZ_NEWS_SOURCES] = {
+    OGUZ_TRT_NEWS_URL, "https://www.trthaber.com/gundem_articles.rss",
+    "https://www.trthaber.com/ekonomi_articles.rss", "https://www.trthaber.com/spor_articles.rss"
+};
+const char *oguz_net_news_source_name(uint8_t source) {
+    static const char *const names[]={"TRT Son Dakika","TRT Gündem","TRT Ekonomi","TRT Spor"};
+    return names[source<OGUZ_NEWS_SOURCES?source:0];
+}
+/* Mutually exclusive network jobs share workspace on the no-PSRAM board. */
+static union { oguz_rss_parser_t rss; char manifest[16384]; } s_net_workspace;
+#define s_rss_parser s_net_workspace.rss
+#define s_hls_manifest s_net_workspace.manifest
+static void run_news_job(uint8_t source) {
     set_job(OGUZ_NET_JOB_NEWS, "RSS INDIRILIYOR");
     notify_user("TRT Haber RSS indiriliyor...");
     if (!wait_for_wifi(12000)) {
@@ -239,7 +266,7 @@ static void run_news_job(void) {
     esp_http_client_handle_t client = NULL;
     char final_url[256];
     int status = 0;
-    esp_err_t err = open_https(OGUZ_TRT_NEWS_URL, &client, final_url, sizeof(final_url), RSS_MAX_WIRE_BYTES, &status);
+    esp_err_t err = open_https(NEWS_URLS[source<OGUZ_NEWS_SOURCES?source:0], &client, final_url, sizeof(final_url), RSS_MAX_WIRE_BYTES, &status);
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "RSS HTTPS open failed: %s (HTTP %d)", esp_err_to_name(err), status);
         set_job(OGUZ_NET_JOB_NONE, "RSS BAGLANTI HATASI");
@@ -247,22 +274,26 @@ static void run_news_job(void) {
         return;
     }
 
-    oguz_rss_parser_t parser;
-    oguz_rss_init(&parser);
+    oguz_rss_parser_t *parser=&s_rss_parser;
+    oguz_rss_init(parser);
     char chunk[2048];
     size_t total = 0;
-    while (total < RSS_MAX_WIRE_BYTES && !(parser.count >= OGUZ_RSS_MAX_ITEMS && !parser._in_item)) {
+    while (total < RSS_MAX_WIRE_BYTES && !(parser->count >= OGUZ_RSS_MAX_ITEMS && !parser->_in_item)) {
         const int got = esp_http_client_read(client, chunk, sizeof(chunk));
         if (got < 0) { err = ESP_FAIL; break; }
-        if (got == 0) break;
-        oguz_rss_feed(&parser, chunk, (size_t)got);
+        if (got == 0) {
+            if (!esp_http_client_is_complete_data_received(client)) err=ESP_ERR_TIMEOUT;
+            break;
+        }
+        oguz_rss_feed(parser, chunk, (size_t)got);
         total += (size_t)got;
     }
-    oguz_rss_finish(&parser);
+    if (parser->_in_item && parser->count) { --parser->count; parser->_in_item=false; parser->truncated=true; }
+    oguz_rss_finish(parser);
     esp_http_client_cleanup(client);
-    set_job(OGUZ_NET_JOB_NONE, parser.count ? "HABERLER GUNCEL" : "HABER BULUNAMADI");
-    if (err == ESP_OK && parser.count == 0) err = ESP_ERR_NOT_FOUND;
-    if (s_news_cb) s_news_cb(&parser, err, s_cb_ctx);
+    set_job(OGUZ_NET_JOB_NONE, parser->count ? "HABERLER GUNCEL" : "HABER BULUNAMADI");
+    if (err == ESP_OK && parser->count == 0) err = ESP_ERR_NOT_FOUND;
+    if (s_news_cb) s_news_cb(parser, err, s_cb_ctx);
     notify_user(err == ESP_OK ? "Haberler güncellendi" : "Haber akışı okunamadı");
 }
 
@@ -297,6 +328,91 @@ static void run_ntp_job(void) {
     notify_user(ok ? "Saat Türkiye (UTC+3) eşitlendi" : "NTP eşitleme başarısız");
 }
 
+/* One network task owns these bounded workspaces; no per-segment heap copies. */
+static oguz_hls_playlist_t s_hls_list;
+static oguz_ts_t s_ts;
+static bool ring_emit(const uint8_t *data, size_t size, void *ctx) {
+    oguz_stream_session_t *session=ctx;
+    const int64_t deadline=esp_timer_get_time()+5000000;
+    while (!s_radio_abort && !session->abort && !session->consumer_done) {
+        if (xRingbufferSend(session->ring,data,size,pdMS_TO_TICKS(100))==pdTRUE) return true;
+        if (esp_timer_get_time()>deadline) return false;
+    }
+    return false;
+}
+static esp_err_t read_manifest(esp_http_client_handle_t client) {
+    size_t used=0;
+    while (used+1<sizeof(s_hls_manifest) && !s_radio_abort) {
+        int n=esp_http_client_read(client,s_hls_manifest+used,(int)(sizeof(s_hls_manifest)-used-1));
+        if (n<0) return ESP_FAIL;
+        if (!n) {
+            if (!esp_http_client_is_complete_data_received(client)) return ESP_ERR_TIMEOUT;
+            s_hls_manifest[used]=0; return ESP_OK;
+        }
+        used+=(size_t)n;
+    }
+    return ESP_ERR_INVALID_SIZE;
+}
+static esp_err_t run_hls(esp_http_client_handle_t initial, const char *initial_url, oguz_stream_session_t *session) {
+    char media_url[OGUZ_HLS_URL]; snprintf(media_url,sizeof(media_url),"%s",initial_url);
+    esp_http_client_handle_t client=initial;
+    uint64_t next_sequence=0; bool have_sequence=false;
+    unsigned master_hops=0, empty_polls=0;
+    oguz_ts_init(&s_ts); session->codec=2;
+    esp_err_t err=ESP_OK;
+    while (!s_radio_abort && !session->abort && !session->consumer_done) {
+        int status=0; char final_url[OGUZ_HLS_URL];
+        if (!client) {
+            err=open_https(media_url,&client,final_url,sizeof(final_url),sizeof(s_hls_manifest)-1,&status);
+            if (err!=ESP_OK) break;
+            snprintf(media_url,sizeof(media_url),"%s",final_url);
+        }
+        err=read_manifest(client); esp_http_client_cleanup(client); client=NULL;
+        if (err!=ESP_OK) break;
+        if (!oguz_hls_parse(s_hls_manifest,media_url,&s_hls_list)) { err=ESP_ERR_NOT_SUPPORTED; break; }
+        if (s_hls_list.master) {
+            if (++master_hops>3) { err=ESP_ERR_HTTP_MAX_REDIRECT; break; }
+            snprintf(media_url,sizeof(media_url),"%s",s_hls_list.urls[0]); continue;
+        }
+        bool downloaded=false;
+        if (!have_sequence) { /* begin close to live edge, not minutes behind */
+            next_sequence=s_hls_list.sequence+(s_hls_list.end?0:s_hls_list.count>2?s_hls_list.count-2:0);
+            have_sequence=true;
+        }
+        for (unsigned i=0;i<s_hls_list.count && !s_radio_abort;++i) {
+            uint64_t seq=s_hls_list.sequence+i;
+            if (seq<next_sequence) continue;
+            esp_http_client_handle_t segment=NULL;
+            err=open_https(s_hls_list.urls[i],&segment,final_url,sizeof(final_url),4u*1024u*1024u,&status);
+            if (err!=ESP_OK) break;
+            s_ts.used=0; s_ts.last_cc=-1; s_ts.pes_ready=false; s_ts.pes_len=0;
+            s_ts.pat_len=s_ts.pmt_len=0;
+            uint8_t buf[1536]; size_t total=0; bool first=true, transport_stream=false;
+            while (!s_radio_abort && !session->abort && !session->consumer_done) {
+                int n=esp_http_client_read(segment,(char *)buf,sizeof(buf));
+                if (n<0) { err=ESP_FAIL; break; }
+                if (!n) { if (!esp_http_client_is_complete_data_received(segment)) err=ESP_ERR_TIMEOUT; break; }
+                total+=(size_t)n;
+                if (total>4u*1024u*1024u) { err=ESP_ERR_INVALID_SIZE; break; }
+                if (first) { transport_stream=buf[0]==0x47; first=false; }
+                bool ok=transport_stream?oguz_ts_feed(&s_ts,buf,(size_t)n,ring_emit,session):ring_emit(buf,(size_t)n,session);
+                if (!ok) { err=ESP_ERR_TIMEOUT; break; }
+            }
+            esp_http_client_cleanup(segment);
+            if (err!=ESP_OK) break;
+            next_sequence=seq+1; downloaded=true;
+        }
+        if (err!=ESP_OK || s_hls_list.end) break;
+        empty_polls=downloaded?0:empty_polls+1;
+        if (empty_polls>12) { err=ESP_ERR_TIMEOUT; break; }
+        unsigned wait_ms=s_hls_list.target_seconds*500u;
+        for (unsigned elapsed=0; elapsed<wait_ms && !s_radio_abort && !session->consumer_done; elapsed+=100)
+            vTaskDelay(pdMS_TO_TICKS(100));
+    }
+    if (client) esp_http_client_cleanup(client);
+    return err;
+}
+
 static void run_radio_job(const net_request_t *req) {
     set_job(OGUZ_NET_JOB_RADIO, "RADYO BAGLANIYOR");
     notify_user("Radyo akışına bağlanılıyor...");
@@ -318,6 +434,7 @@ static void run_radio_job(const net_request_t *req) {
     }
     oguz_stream_session_t *session = calloc(1, sizeof(*session));
     if (!session) { set_job(OGUZ_NET_JOB_NONE, "BELLEK YOK"); notify_user("Radyo için yeterli bellek yok"); return; }
+    atomic_init(&session->codec, 0);
     atomic_init(&session->producer_done, false);
     atomic_init(&session->consumer_done, false);
     atomic_init(&session->abort, false);
@@ -344,33 +461,33 @@ static void run_radio_job(const net_request_t *req) {
     }
 
     esp_http_client_handle_t client = NULL;
-    char final_url[256];
+    char final_url[OGUZ_HLS_URL];
     int status = 0;
     esp_err_t err = open_https(req->url, &client, final_url, sizeof(final_url), 0, &status);
     if (err == ESP_OK) {
-        char *ctype = NULL;
-        if (esp_http_client_get_header(client, "Content-Type", &ctype) == ESP_OK && ctype) {
-            if (strstr(ctype, "mpegurl") || strstr(ctype, "mp2t")) {
-                err = ESP_ERR_NOT_SUPPORTED;
+        const char *ctype=s_http_meta.content_type;
+        bool hls=strstr(final_url,".m3u8") || (ctype && (strstr(ctype,"mpegurl") || strstr(ctype,"vnd.apple")));
+        if (hls) {
+            set_job(OGUZ_NET_JOB_RADIO,"HLS AAC AKISI"); notify_user("HLS/AAC-LC yayınına bağlanıldı");
+            err=run_hls(client,final_url,session);
+        } else {
+            if ((ctype && strstr(ctype,"aac")) || strstr(final_url,".aac")) session->codec=2;
+            set_job(OGUZ_NET_JOB_RADIO,"CANLI SES AKISI"); notify_user("Canlı ses akışı başladı");
+            uint8_t buf[1536];
+            while (!s_radio_abort && !session->abort && !session->consumer_done) {
+                (void)esp_http_client_set_timeout_ms(client,1000);
+                int got=esp_http_client_read(client,(char *)buf,sizeof(buf));
+                if (got<0) { err=ESP_FAIL; break; }
+                if (!got) { if (esp_http_client_is_complete_data_received(client)) break; continue; }
+                if (!ring_emit(buf,(size_t)got,session)) { err=ESP_ERR_TIMEOUT; break; }
             }
+            esp_http_client_cleanup(client);
         }
-        set_job(OGUZ_NET_JOB_RADIO, "CANLI MP3 AKISI");
-        notify_user("Canlı MP3 akışı başladı");
-        char buf[1536];
-        while (err == ESP_OK && !s_radio_abort && !session->abort && !session->consumer_done) {
-            (void)esp_http_client_set_timeout_ms(client, 1000);
-            const int got = esp_http_client_read(client, buf, sizeof(buf));
-            if (got < 0) { err = ESP_FAIL; break; }
-            if (got == 0) {
-                if (esp_http_client_is_complete_data_received(client)) break;
-                continue;
-            }
-            if (xRingbufferSend(session->ring, buf, (size_t)got, pdMS_TO_TICKS(200)) != pdTRUE) {
-                /* Consumer stalled or stopped; drop this block and re-check flags. */
-            }
-        }
-        esp_http_client_cleanup(client);
     }
+    /* Finite HLS/VOD: let queued PCM drain before stopping. */
+    session->producer_done = true;
+    if (err==ESP_OK && !s_radio_abort)
+        for (unsigned i=0;i<100 && !session->consumer_done;++i) vTaskDelay(pdMS_TO_TICKS(50));
 
     session->producer_done = true;
     session->abort = true;
@@ -389,8 +506,14 @@ static void run_radio_job(const net_request_t *req) {
         ESP_LOGE(TAG, "Audio stop acknowledgement timed out; retaining stream buffers");
     }
     set_job(OGUZ_NET_JOB_NONE, err == ESP_OK ? "RADYO DURDU" : "RADYO AKIS HATASI");
-    if (err == ESP_ERR_NOT_SUPPORTED) notify_user("HLS/AAC akışı bu yapıda desteklenmiyor");
-    else if (err != ESP_OK) notify_user("Radyo akışı kesildi veya reddedildi");
+    if (err == ESP_ERR_NOT_SUPPORTED) notify_user("HLS biçimi desteklenmiyor: AES/fMP4/HE-AAC yerine AAC-LC TS/ADTS gerekli");
+    else if (err != ESP_OK) {
+        char detail[100];
+        if (s_http_meta.http_status>=400) snprintf(detail,sizeof(detail),"Radyo sunucusu HTTP %d döndürdü",s_http_meta.http_status);
+        else if (err==ESP_ERR_NO_MEM) snprintf(detail,sizeof(detail),"AAC/TLS için yeterli bellek yok");
+        else snprintf(detail,sizeof(detail),"Akış durdu: %s",esp_err_to_name(err));
+        notify_user(detail);
+    }
     else notify_user("Radyo durduruldu");
 }
 
@@ -453,7 +576,7 @@ static void net_task(void *arg) {
                 notify_user("Wi-Fi kapatıldı");
                 break;
             case REQ_NEWS:
-                run_news_job();
+                run_news_job(req.source);
                 taskENTER_CRITICAL(&s_lock);
                 s_job_reserved = false;
                 taskEXIT_CRITICAL(&s_lock);
@@ -496,7 +619,7 @@ esp_err_t oguz_net_init(oguz_net_news_cb_t news_cb, oguz_net_event_cb_t event_cb
     /* Deliberately do not esp_wifi_start(): zero RF and zero DHCP at boot. */
     s_req_queue = xQueueCreate(4, sizeof(net_request_t));
     if (!s_req_queue) return ESP_ERR_NO_MEM;
-    if (xTaskCreatePinnedToCore(net_task, "oguz_net", 8192, s_req_queue, 4, &s_net_task, 0) != pdPASS) return ESP_ERR_NO_MEM;
+    if (xTaskCreatePinnedToCore(net_task, "oguz_net", 12288, s_req_queue, 4, &s_net_task, 0) != pdPASS) return ESP_ERR_NO_MEM;
     s_inited = true;
     return ESP_OK;
 }
@@ -559,17 +682,20 @@ esp_err_t oguz_net_wifi_connect(const char *ssid, const char *password) {
 }
 
 void oguz_net_wifi_disconnect(void) {
+    oguz_net_stop_radio();
     const net_request_t req = {.type = REQ_DISCONNECT};
     (void)enqueue(&req);
 }
 
-esp_err_t oguz_net_fetch_news(void) {
-    const net_request_t req = {.type = REQ_NEWS};
+esp_err_t oguz_net_fetch_news(void) { return oguz_net_fetch_news_source(0); }
+esp_err_t oguz_net_fetch_news_source(uint8_t source) {
+    if (source >= OGUZ_NEWS_SOURCES) return ESP_ERR_INVALID_ARG;
+    const net_request_t req = {.type = REQ_NEWS, .source=source};
     return enqueue_exclusive(&req);
 }
 
 esp_err_t oguz_net_play_radio(const char *url, const char *title) {
-    if (!url || strncmp(url, "https://", 8) != 0 || strlen(url) >= 200) return ESP_ERR_INVALID_ARG;
+    if (!url || strncmp(url, "https://", 8) != 0 || strlen(url) >= OGUZ_HLS_URL) return ESP_ERR_INVALID_ARG;
     net_request_t req;
     memset(&req, 0, sizeof(req));
     req.type = REQ_RADIO;
