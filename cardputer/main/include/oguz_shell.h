@@ -90,7 +90,7 @@ typedef enum {
 #define OGUZ_SHELL_HOME_ITEM_COUNT 6
 #define OGUZ_SHELL_SETTINGS_COUNT 8
 #define OGUZ_SHELL_TOOLS_COUNT 5
-#define OGUZ_SHELL_MAX_LIST 24
+#define OGUZ_SHELL_MAX_LIST 32
 #define OGUZ_SHELL_STATUS_BYTES 48
 
 typedef enum {

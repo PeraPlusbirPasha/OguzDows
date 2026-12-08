@@ -9,7 +9,7 @@ static const char *const HOME_ITEMS[OGUZ_SHELL_HOME_ITEM_COUNT] = {
 
 static const char *const HOME_DETAILS[OGUZ_SHELL_HOME_ITEM_COUNT] = {
     "SD karttan MP3/WAV çal veya mikrofonla WAV kaydet.",
-    "Paradise / SomaFM veya kendi AAC/HLS listen.",
+    "20 Türk radyosu: haber, pop, arabesk ve türkü.",
     "Wi-Fi açıkken TRT Haber RSS son dakika başlıkları.",
     "Hesap makinesi, not defteri ve kronometre.",
     "Çay Molası: ROM gerektirmeyen yerleşik yılan oyunu.",

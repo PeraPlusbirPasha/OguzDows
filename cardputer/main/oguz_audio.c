@@ -172,8 +172,15 @@ static void write_stereo_frames(const int16_t *frames, size_t start_frame, size_
         const size_t chunk = count > IO_FRAMES ? IO_FRAMES : count;
         const int16_t *src = frames + start_frame * 2;
         for (size_t i = 0; i < chunk * 2; ++i) s_out_stereo[i] = (int16_t)apply_gain(src[i]);
-        size_t written = 0;
-        (void)i2s_channel_write(s_tx, s_out_stereo, chunk * 4, &written, pdMS_TO_TICKS(250));
+        size_t offset=0;unsigned stalls=0;
+        while(offset<chunk*4 && !s_abort){
+            size_t written=0;
+            esp_err_t e=i2s_channel_write(s_tx,(uint8_t*)s_out_stereo+offset,chunk*4-offset,&written,pdMS_TO_TICKS(200));
+            offset+=written;
+            if(written)stalls=0;
+            else if(e!=ESP_OK && e!=ESP_ERR_TIMEOUT){s_abort=true;break;}
+            else if(++stalls>=5){s_abort=true;break;}
+        }
         start_frame += chunk;
         count -= chunk;
     }
@@ -302,6 +309,16 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
     int64_t last_data = esp_timer_get_time();
     RingbufHandle_t ring = session ? session->ring : NULL;
     publish_mode(ring ? OGUZ_AUDIO_STREAMING : OGUZ_AUDIO_PLAYING, 0, 0, 0, title);
+    if(ring){
+        const int64_t until=esp_timer_get_time()+1500000;
+        size_t cap=xRingbufferGetMaxItemSize(ring),target=cap/4;
+        if(target>4096)target=4096;
+        while(!s_abort && !session->abort && !session->producer_done && esp_timer_get_time()<until){
+            size_t free_bytes=xRingbufferGetCurFreeSize(ring);
+            if(cap>free_bytes && cap-free_bytes>=target)break;
+            vTaskDelay(pdMS_TO_TICKS(10));
+        }
+    }
 
     while (!s_abort && !(session && session->abort)) {
         wait_if_paused();

@@ -29,6 +29,7 @@
 #include "oguz_font_tr.h"
 #include "oguz_imu.h"
 #include "oguz_m3u.h"
+#include "oguz_radio_catalog.h"
 #include "oguz_net.h"
 #include "oguz_path.h"
 #include "oguz_power.h"
@@ -89,7 +90,7 @@ typedef struct {
     oguz_file_entry_t notes[OGUZ_STORAGE_MAX_ITEMS];
     uint8_t note_count;
     oguz_m3u_entry_t radios[OGUZ_M3U_MAX_ENTRIES];
-    uint8_t radio_count;
+    uint8_t radio_count,radio_custom_count;
     bool radio_from_m3u;
     bool news_loading;
     oguz_ap_info_t aps[OGUZ_NET_MAX_APS];
@@ -391,6 +392,13 @@ static void sync_list_count(void) {
     s_app.shell.list_count = current_list_total();
 }
 
+static const oguz_m3u_entry_t *radio_station_at(unsigned index){
+    const oguz_radio_preset_t *p=oguz_radio_preset(index);
+    if(p)return &p->stream;
+    index-=OGUZ_RADIO_PRESET_COUNT;
+    return index<s_app.radio_custom_count?&s_app.radios[index]:NULL;
+}
+
 static void list_row_text(uint8_t index, char *out, size_t cap) {
     const oguz_shell_state_t *s = &s_app.shell;
     out[0] = '\0';
@@ -415,12 +423,12 @@ static void list_row_text(uint8_t index, char *out, size_t cap) {
             break;
         case OGUZ_SHELL_RADIO:
             if (!s_app.radio_from_m3u) {
-                if (index == 0) copy_str(out, cap, "[radyo.m3u yenile]");
+                if (index == 0) copy_str(out, cap, "[SD radyo listesini yenile]");
                 else if (index == 1) copy_str(out, cap, "TRT FM / TRT Radyo 1 (bilgi)");
                 else copy_str(out, cap, "Kendi HTTPS MP3 akışınız");
-            } else if (index == 0) copy_str(out, cap, "[radyo.m3u yenile]");
+            } else if (index == 0) copy_str(out, cap, "[SD radyo listesini yenile]");
             else if (index == 1) copy_str(out, cap, "[Yayını durdur]");
-            else if (index - 2u < s_app.radio_count) copy_str(out, cap, s_app.radios[index - 2u].name);
+            else if (index - 2u < s_app.radio_count) copy_str(out, cap, radio_station_at(index-2u)->name);
             break;
         case OGUZ_SHELL_NEWS:
             if (index == 0) snprintf(out, cap, "[%s · yenile]", oguz_net_news_source_name(s_app.prefs.last_news_feed));
@@ -489,7 +497,9 @@ static void list_detail_text(uint8_t index, char *out, size_t cap) {
             } else if (!s_app.radio_from_m3u && index == 2) {
                 copy_str(out, cap, "/sdcard/oguz/radyo.m3u içine HTTPS MP3 ekleyin.");
             } else {
-                copy_str(out, cap, "Enter: çal · Sol/Sağ: ses · Geri: durdur.");
+                const oguz_radio_preset_t *preset=index>=2?oguz_radio_preset(index-2u):NULL;
+                if(preset)snprintf(out,cap,"%s · %u kbps · Enter: çal",preset->genre,preset->kbps);
+                else copy_str(out,cap,"20 hazır Türk radyosu + SD · Enter: seç");
             }
             break;
         case OGUZ_SHELL_NEWS:
@@ -1239,21 +1249,10 @@ static void refresh_sd_lists(void) {
     s_app.audio_count = (uint8_t)oguz_storage_list_audio(s_app.audio, OGUZ_STORAGE_MAX_ITEMS - 2u);
     s_app.note_count = (uint8_t)oguz_storage_list_notes(s_app.notes, OGUZ_STORAGE_MAX_ITEMS - 1u);
 
-    size_t m3u_len = 0;
-    if (s_app.shell.sd_mounted && oguz_storage_read_m3u(s_m3u_text, sizeof(s_m3u_text), &m3u_len) == ESP_OK) {
-        s_app.radio_count = (uint8_t)oguz_m3u_parse(s_m3u_text, m3u_len, s_app.radios, OGUZ_M3U_MAX_ENTRIES);
-    } else {
-        s_app.radio_count = 0;
-    }
-    if (!s_app.radio_count) {
-        static const char *const urls[]={"https://stream.radioparadise.com/aac-128","https://ice1.somafm.com/groovesalad-128-aac"};
-        static const char *const names[]={"Radio Paradise (AAC)","SomaFM Groove Salad (AAC)"};
-        for (unsigned i=0;i<sizeof(urls)/sizeof(urls[0]);++i) {
-            copy_str(s_app.radios[i].url,sizeof(s_app.radios[i].url),urls[i]);
-            copy_str(s_app.radios[i].name,sizeof(s_app.radios[i].name),names[i]);
-        }
-        s_app.radio_count=(uint8_t)(sizeof(urls)/sizeof(urls[0]));
-    }
+    size_t m3u_len=0;s_app.radio_custom_count=0;
+    if(s_app.shell.sd_mounted && oguz_storage_read_m3u(s_m3u_text,sizeof(s_m3u_text),&m3u_len)==ESP_OK)
+        s_app.radio_custom_count=(uint8_t)oguz_m3u_parse(s_m3u_text,m3u_len,s_app.radios,OGUZ_M3U_MAX_ENTRIES);
+    s_app.radio_count=OGUZ_RADIO_PRESET_COUNT+s_app.radio_custom_count;
     s_app.radio_from_m3u = true;
 
     oguz_net_status_t net;
@@ -1370,7 +1369,7 @@ static void execute_actions(void) {
                     show_toast("Radyo durduruldu");
                 } else if (s_app.shell.cursor >= 2 && s_app.shell.cursor - 2u < s_app.radio_count) {
                     s_pending_station=(int)(s_app.shell.cursor-2u);
-                    s_station_deadline=now_ms()+12000;
+                    s_station_deadline=now_ms()+20000;
                     oguz_net_stop_radio();
                     s_app.shell.view=OGUZ_VIEW_PLAYER;
                 }
@@ -1520,7 +1519,7 @@ static void handle_nav_key(oguz_shell_key_t key) {
         if((key==OGUZ_SHELL_KEY_LEFT || key==OGUZ_SHELL_KEY_RIGHT) && s_app.radio_count){
             int base=s_pending_station>=0?s_pending_station:s_app.prefs.last_radio_station;
             int index=(base+s_app.radio_count+(key==OGUZ_SHELL_KEY_RIGHT?1:-1))%s_app.radio_count;
-            s_pending_station=index;s_station_deadline=now_ms()+12000;
+            s_pending_station=index;s_station_deadline=now_ms()+20000;
             oguz_net_stop_radio();
             refresh_live();return;
         }
@@ -1815,7 +1814,7 @@ static void lvgl_task(void *arg) {
                 oguz_net_status_t net;oguz_net_get_status(&net);
                 if(net.job==OGUZ_NET_JOB_NONE){
                     const int index=s_pending_station;
-                    const oguz_m3u_entry_t *st=&s_app.radios[index];
+                    const oguz_m3u_entry_t *st=radio_station_at((unsigned)index);
                     esp_err_t result=oguz_net_play_radio(st->url,st->name);
                     if(result==ESP_OK){
                         s_pending_station=-1;s_app.shell.cursor=index+2;

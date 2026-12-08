@@ -15,6 +15,7 @@ idf_component_register(
         "oguz_lvgl.c"
         "oguz_lcd.c"
         "oguz_m3u.c"
+        "oguz_radio_catalog.c"
         "oguz_net.c"
         "oguz_wifi_flow.c"
         "oguz_scene.c"
