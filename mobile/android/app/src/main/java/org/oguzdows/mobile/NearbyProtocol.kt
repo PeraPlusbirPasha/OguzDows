@@ -96,7 +96,7 @@ data class NearbyIdentity(val id: String, val name: String, val os: String, val 
         fun parse(value: JSONObject): NearbyIdentity {
             NearbyRules.keys(value, setOf("id", "name", "os", "kind"))
             val id = value.getString("id"); val kind = value.getString("kind")
-            require(BridgeRules.id(id) && kind in setOf("pc", "pi", "android"))
+            require(BridgeRules.id(id) && kind in setOf("pc", "pi", "android", "cardputer"))
             return NearbyIdentity(id, NearbyRules.text(value.getString("name")), NearbyRules.text(value.getString("os"), 128), kind)
         }
         fun local(context: Context): NearbyIdentity {

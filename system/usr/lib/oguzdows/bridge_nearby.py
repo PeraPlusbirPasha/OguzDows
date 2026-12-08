@@ -123,7 +123,7 @@ def identity(root=Path('/'), name=None):
 def descriptor(value):
     if not isinstance(value, dict) or set(value) != {'id', 'name', 'os', 'kind'}:
         raise ValueError('Cihaz bilgisi gerekli')
-    if not re.fullmatch('[a-f0-9]{32}', str(value['id'])) or value['kind'] not in {'pc', 'pi', 'android'}:
+    if not re.fullmatch('[a-f0-9]{32}', str(value['id'])) or value['kind'] not in {'pc', 'pi', 'android', 'cardputer'}:
         raise ValueError('Cihaz türü / kimliği')
     return dict(id=value['id'], name=text(value['name']), os=text(value['os'], 128), kind=value['kind'])
 
