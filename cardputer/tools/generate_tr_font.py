@@ -43,13 +43,14 @@ REQUIRED_TURKISH = {0x00C7, 0x00E7, 0x011E, 0x011F, 0x0130, 0x0131, 0x00D6, 0x00
 
 
 def pack_4bpp(pixels: list[int], width: int, height: int) -> bytes:
-    stride = (width + 1) // 2
-    out = bytearray()
-    for y in range(height):
-        for x in range(0, stride * 2, 2):
-            hi = pixels[y * width + x] if x < width else 0
-            lo = pixels[y * width + x + 1] if x + 1 < width else 0
-            out.append(((hi & 0x0F) << 4) | (lo & 0x0F))
+    # LVGL fmt_txt advances a continuous nibble index across rows.
+    # Padding each odd-width row corrupts every following scanline.
+    assert len(pixels)==width*height
+    out=bytearray()
+    for i in range(0,len(pixels),2):
+        hi=pixels[i]&15
+        lo=(pixels[i+1]&15) if i+1<len(pixels) else 0
+        out.append((hi<<4)|lo)
     return bytes(out)
 
 

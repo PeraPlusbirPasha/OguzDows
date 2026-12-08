@@ -27,6 +27,9 @@ typedef struct {
     uint32_t elapsed_ms;
     uint32_t duration_ms;
     uint32_t recorded_bytes;
+    uint8_t stream_codec; /* 0 unknown, 1 MP3, 2 AAC-LC; decoder-confirmed */
+    uint8_t queue_percent;
+    bool queue_known;
     char detail[48];
 } oguz_audio_status_t;
 

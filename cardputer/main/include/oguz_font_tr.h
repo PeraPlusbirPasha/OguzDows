@@ -8,3 +8,5 @@
  * resolve through `.fallback = &lv_font_montserrat_14`.
  */
 LV_FONT_DECLARE(oguz_font_tr_14);
+
+extern const lv_font_t oguz_font_tr_10;

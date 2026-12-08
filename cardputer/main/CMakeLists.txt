@@ -7,6 +7,7 @@ idf_component_register(
         "oguz_calc.c"
         "oguz_board.c"
         "oguz_font_tr.c"
+        "oguz_font_small.c"
         "oguz_i2c.c"
         "oguz_imu.c"
         "oguz_input.c"

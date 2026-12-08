@@ -116,6 +116,7 @@ static void publish_mode(oguz_audio_mode_t mode, uint32_t rate, uint16_t channel
     s_status.duration_ms = duration_ms;
     s_status.elapsed_ms = 0;
     s_status.recorded_bytes = 0;
+    if(!rate){s_status.stream_codec=0;s_status.queue_known=false;s_status.queue_percent=0;}
     snprintf(s_status.detail, sizeof(s_status.detail), "%s", detail ? detail : "");
     taskEXIT_CRITICAL(&s_lock);
 }
@@ -274,6 +275,17 @@ static void play_wav(FILE *f, const char *name) {
     }
 }
 
+static void publish_stream_metrics(RingbufHandle_t ring,uint8_t codec) {
+    size_t capacity=ring?xRingbufferGetMaxItemSize(ring):0;
+    size_t free_bytes=ring?xRingbufferGetCurFreeSize(ring):0;
+    unsigned percent=capacity && free_bytes<capacity?(unsigned)((capacity-free_bytes)*100u/capacity):0;
+    taskENTER_CRITICAL(&s_lock);
+    s_status.stream_codec=codec;
+    s_status.queue_known=ring && capacity;
+    s_status.queue_percent=percent>100?100:percent;
+    taskEXIT_CRITICAL(&s_lock);
+}
+
 static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, FILE *file, size_t skip_bytes) {
     mp3dec_init(&s_mp3);
     HAACDecoder aac = NULL;
@@ -375,6 +387,7 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
             duration_ms+=(uint32_t)((frames*1000u)/active_rate);
             publish_mode(OGUZ_AUDIO_STREAMING,active_rate,(uint16_t)ai.nChans,0,title);
             publish_progress(duration_ms,0);
+            publish_stream_metrics(ring,2);
             continue;
         }
         mp3dec_frame_info_t info;
@@ -412,6 +425,7 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
             s_status.channels = (uint16_t)info.channels;
             s_status.elapsed_ms = duration_ms;
             taskEXIT_CRITICAL(&s_lock);
+            publish_stream_metrics(ring,1);
         }
     }
 decoder_done:

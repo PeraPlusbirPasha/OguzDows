@@ -54,7 +54,7 @@ typedef struct {
 } palette_t;
 
 static const palette_t PALETTES[OGUZ_THEME_COUNT] = {
-    {0x0e1c2b, 0x1b3047, 0xd8b45d, 0xffe5a2, 0xeef4f5, 0x93b8c9, 0xff6b5e, 0x7be495}, /* Gece */
+    {0x101d1b, 0x1c3029, 0x355044, 0xb7efb1, 0xe4eed8, 0x93af98, 0xed8674, 0x82c6c2}, /* Gece */
     {0xf3e9ce, 0xe4d3a8, 0x72522e, 0x613d1f, 0x233440, 0x536675, 0xb3261e, 0x2e6b3a}, /* Parşömen */
     {0x21120b, 0x3a2114, 0xe08a4c, 0xffb877, 0xfbe9d9, 0xcfa186, 0xff6f61, 0x8ce99a}, /* Bakır */
     {0x080912, 0x171329, 0x7542ac, 0x36f9cc, 0xf4f4ff, 0xb2a3cf, 0xff517d, 0x6bffb0}, /* Dark Neon */
@@ -125,6 +125,8 @@ static esp_err_t net_init_hook(void);
 static QueueHandle_t s_events;
 static app_t s_app;
 static int64_t s_last_input_ms;
+static int s_pending_station=-1;
+static int64_t s_station_deadline;
 static lv_obj_t *s_idle_overlay;
 static lv_obj_t *s_idle_clock;
 static portMUX_TYPE s_news_lock = portMUX_INITIALIZER_UNLOCKED;
@@ -161,6 +163,7 @@ static struct {
     lv_obj_t *bar_prog;
     lv_obj_t *lines[6];
     lv_obj_t *canvas;
+    lv_obj_t *article;
 } w;
 
 static void copy_str(char *dst, size_t cap, const char *src) {
@@ -223,6 +226,21 @@ static lv_obj_t *label(lv_obj_t *parent, int x, int y, int wdt, const char *txt,
     return l;
 }
 
+static bool pocket_page(void) {
+    return s_app.shell.page==OGUZ_SHELL_RADIO || s_app.shell.page==OGUZ_SHELL_NEWS;
+}
+static lv_obj_t *small_label(lv_obj_t *parent,int x,int y,int width,const char *txt,uint32_t color) {
+    lv_obj_t *o=label(parent,x,y,width,txt,color);
+    lv_obj_set_style_text_font(o,&oguz_font_tr_10,0);
+    lv_obj_set_height(o,12);
+    return o;
+}
+static void pocket_footer(const char *text) {
+    lv_label_set_text(w.footer,text);
+    lv_obj_set_style_text_font(w.footer,&oguz_font_tr_10,0);
+    lv_obj_set_pos(w.footer,7,122);
+    lv_obj_set_height(w.footer,12);
+}
 static void set_label(lv_obj_t *l, const char *txt) {
     if (l) lv_label_set_text(l, txt ? txt : "");
 }
@@ -268,6 +286,13 @@ static void build_chrome(void) {
     lv_obj_set_style_bg_opa(w.body, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(w.body, 0, 0);
     w.footer = label(scr, 4, 119, 232, "", c->muted);
+    if(pocket_page()) {
+        lv_obj_set_style_text_font(w.bar_left,&oguz_font_tr_10,0);
+        lv_obj_set_style_text_font(w.clock,&oguz_font_tr_10,0);
+        lv_obj_set_pos(w.bar_left,7,4);lv_obj_set_pos(w.clock,148,4);
+        box(scr,6,118,228,1,c->border,c->border,0,0);
+        pocket_footer("");
+    }
 }
 
 static void refresh_chrome(void) {
@@ -283,6 +308,7 @@ static void refresh_chrome(void) {
     } else {
         copy_str(left, sizeof(left), s_app.shell.status);
     }
+    if(pocket_page()) copy_str(left,sizeof(left),s_app.shell.page==OGUZ_SHELL_RADIO?"RADYO":"HABERLER / RSS");
     set_label(w.bar_left, left);
     set_label(w.caps, (oguz_input_modifiers() & OGUZ_MOD_CAPS) ? "CAPS" : "");
 
@@ -605,8 +631,8 @@ static void refresh_list(void) {
             list_row_text(idx, row, sizeof(row));
             const bool sel = idx == s->cursor;
             lv_obj_set_style_bg_opa(w.row_bg[i], sel ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
-            lv_obj_set_style_bg_color(w.row_bg[i], lv_color_hex(sel ? c->accent : c->panel), 0);
-            lv_obj_set_style_text_color(w.row_lbl[i], lv_color_hex(sel ? c->bg : c->text), 0);
+            lv_obj_set_style_bg_color(w.row_bg[i], lv_color_hex(sel ? (pocket_page()?0x355742:c->accent) : c->panel), 0);
+            lv_obj_set_style_text_color(w.row_lbl[i], lv_color_hex(sel ? (pocket_page()?c->accent:c->bg) : c->text), 0);
         } else {
             row[0] = '\0';
             lv_obj_set_style_bg_opa(w.row_bg[i], LV_OPA_TRANSP, 0);
@@ -616,6 +642,53 @@ static void refresh_list(void) {
     char det[160];
     list_detail_text(s->cursor, det, sizeof(det));
     set_label(w.detail, det);
+}
+
+static void build_pocket_list(void) {
+    const palette_t *c=pal();
+    w.heading=small_label(w.body,8,5,178,"İSTASYONLAR",c->accent);
+    w.count=small_label(w.body,190,5,42,"",c->muted);
+    for(int i=0;i<VISIBLE_ROWS;++i){
+        w.row_bg[i]=box(w.body,7,22+i*16,226,15,c->panel,c->border,0,3);
+        w.row_lbl[i]=small_label(w.row_bg[i],6,2,214,"",c->text);
+    }
+    w.detail=small_label(w.body,8,87,224,"",c->muted);
+    pocket_footer("W/S seç   ENTER çal   ` geri");
+}
+static void build_news_list(void) {
+    const palette_t *c=pal();
+    w.heading=small_label(w.body,13,6,185,"",c->accent);
+    w.count=small_label(w.body,199,6,33,"",c->muted);
+    for(int i=0;i<3;++i){
+        w.row_bg[i]=box(w.body,7,22+i*22,226,20,c->panel,c->border,0,3);
+        w.row_lbl[i]=small_label(w.row_bg[i],7,3,212,"",c->text);
+        lv_obj_set_height(w.row_lbl[i],12);
+    }
+    w.detail=small_label(w.body,8,89,224,"",c->muted);
+    pocket_footer("A/D kategori  W/S seç  ENTER aç");
+}
+static void refresh_news_list(void) {
+    const palette_t *c=pal();const oguz_shell_state_t *sh=&s_app.shell;
+    char text[180];
+    snprintf(text,sizeof(text),"%s %s",sh->cursor==0?"↔":"",oguz_net_news_source_name(s_app.prefs.last_news_feed));
+    set_label(w.heading,text);
+    lv_obj_set_style_text_color(w.heading,lv_color_hex(sh->cursor==0?c->accent:c->muted),0);
+    snprintf(text,sizeof(text),"%u/%u",sh->cursor,s_app.news.count);set_label(w.count,text);
+    unsigned start=sh->cursor>3?sh->cursor-2:1;
+    for(unsigned i=0;i<3;++i){
+        unsigned index=start+i;
+        if(index<=s_app.news.count){
+            snprintf(text,sizeof(text),"%02u  %s",index,s_app.news.items[index-1].title);
+            set_label(w.row_lbl[i],text);
+            lv_obj_set_style_bg_color(w.row_bg[i],lv_color_hex(index==sh->cursor?0x355742:c->panel),0);
+            lv_obj_set_style_text_color(w.row_lbl[i],lv_color_hex(index==sh->cursor?c->accent:c->text),0);
+        }else{set_label(w.row_lbl[i],"");lv_obj_set_style_bg_color(w.row_bg[i],lv_color_hex(c->bg),0);}
+    }
+    if(!s_app.news.count) {
+        set_label(w.row_lbl[0],s_app.news_loading?"Haberler yükleniyor...":"Henüz haber yok");
+        set_label(w.row_lbl[1],s_app.news_loading?"Lütfen bekleyin":"Üst satırda ENTER: yenile");
+    }
+    set_label(w.detail,s_app.toast[0] && now_ms()<s_app.toast_until_ms?s_app.toast:s_app.news_loading?"RSS alınıyor...":sh->cursor?"ENTER: kaynak, tarih ve özet":"ENTER: yenile · A/D: kategori");
 }
 
 static void build_lines_view(uint8_t count, const char *hint) {
@@ -628,6 +701,29 @@ static void build_lines_view(uint8_t count, const char *hint) {
 
 static void build_player(void) {
     const palette_t *c = pal();
+    if(s_app.shell.page==OGUZ_SHELL_RADIO){
+        lv_obj_t *art=box(w.body,8,7,36,36,c->panel,c->border,0,4);
+        box(art,7,12,23,16,c->muted,c->muted,0,2);
+        box(art,10,15,10,10,c->bg,c->bg,0,2);
+        box(art,24,16,3,3,c->bg,c->bg,0,1);
+        box(art,17,5,1,8,c->muted,c->muted,0,0);
+        w.heading=small_label(w.body,53,8,179,"CANLI RADYO",c->ok);
+        w.big=label(w.body,53,23,179,"",c->text);
+        lv_label_set_long_mode(w.big,LV_LABEL_LONG_SCROLL_CIRCULAR);
+        w.sub=small_label(w.body,8,51,224,"",c->muted);
+        box(w.body,8,68,224,1,c->border,c->border,0,0);
+        w.lines[0]=small_label(w.body,8,74,152,"",c->ok);
+        w.lines[1]=small_label(w.body,165,74,68,"",c->accent);
+        w.lines[2]=small_label(w.body,8,86,224,"",c->muted);
+        w.bar_prog=lv_bar_create(w.body);
+        lv_obj_set_pos(w.bar_prog,8,98);lv_obj_set_size(w.bar_prog,224,3);
+        lv_bar_set_range(w.bar_prog,0,100);
+        lv_obj_set_style_bg_color(w.bar_prog,lv_color_hex(c->panel),0);
+        lv_obj_set_style_bg_color(w.bar_prog,lv_color_hex(c->accent),LV_PART_INDICATOR);
+        pocket_footer("A/D istasyon  W/S ses  ENTER liste");
+        return;
+    }
+
     w.heading = label(w.body, 4, 3, 232, "", c->accent);
     w.big = label(w.body, 4, 25, 232, "", c->text);
     w.bar_prog = lv_bar_create(w.body);
@@ -652,20 +748,27 @@ static void build_recorder(void) {
 }
 
 static void build_news_item(void) {
-    const palette_t *c = pal();
-    const uint8_t idx = s_app.shell.cursor ? (uint8_t)(s_app.shell.cursor - 1u) : 0;
-    if (idx >= s_app.news.count) return;
-    w.lines[0] = label(w.body, 4, 1, 232, s_app.news.items[idx].date, c->accent);
-    char article[768];
-    snprintf(article,sizeof(article),"%s\n\n%s\n\n%s",
-        s_app.news.items[idx].title,s_app.news.items[idx].summary[0]?s_app.news.items[idx].summary:"Bu kaynak özet sağlamıyor.",s_app.news.items[idx].link);
-    w.big = label(w.body, 4, 19, 232, article, c->text);
-    lv_label_set_long_mode(w.big,LV_LABEL_LONG_WRAP);
-    lv_obj_set_height(w.big,LV_SIZE_CONTENT);
-    lv_obj_add_flag(w.body,LV_OBJ_FLAG_SCROLLABLE);
-    set_label(w.footer,"Yuk/Aş: haber kaydır · `: liste");
-    lv_label_set_long_mode(w.big, LV_LABEL_LONG_WRAP);
-    w.sub = NULL;
+    const palette_t *c=pal();
+    const uint8_t idx=s_app.shell.cursor?(uint8_t)(s_app.shell.cursor-1):0;
+    if(idx>=s_app.news.count)return;
+    const oguz_rss_item_t *item=&s_app.news.items[idx];
+    w.heading=small_label(w.body,8,3,224,oguz_net_news_source_name(s_app.prefs.last_news_feed),c->accent);
+    w.article=box(w.body,7,19,226,79,c->panel,c->border,0,3);
+    lv_obj_add_flag(w.article,LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scroll_dir(w.article,LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(w.article,LV_SCROLLBAR_MODE_AUTO);
+    lv_obj_t *title=label(w.article,6,4,210,item->title,c->text);
+    lv_label_set_long_mode(title,LV_LABEL_LONG_WRAP);lv_obj_set_height(title,LV_SIZE_CONTENT);
+    lv_obj_update_layout(title);
+    lv_obj_t *date=small_label(w.article,6,0,210,item->date[0]?item->date:"Tarih belirtilmedi",c->ok);
+    lv_obj_align_to(date,title,LV_ALIGN_OUT_BOTTOM_LEFT,0,5);
+    lv_obj_t *summary=small_label(w.article,6,0,210,item->summary[0]?item->summary:"Kaynak özet sağlamıyor.",c->text);
+    lv_label_set_long_mode(summary,LV_LABEL_LONG_WRAP);lv_obj_set_height(summary,LV_SIZE_CONTENT);
+    lv_obj_align_to(summary,date,LV_ALIGN_OUT_BOTTOM_LEFT,0,7);lv_obj_update_layout(summary);
+    lv_obj_t *link=small_label(w.article,6,0,210,item->link[0]?item->link:"Kaynak bağlantısı yok",c->muted);
+    lv_label_set_long_mode(link,LV_LABEL_LONG_WRAP);lv_obj_set_height(link,LV_SIZE_CONTENT);
+    lv_obj_align_to(link,summary,LV_ALIGN_OUT_BOTTOM_LEFT,0,8);
+    pocket_footer("W/S kaydır   ` haber listesi");
 }
 
 static void build_wifi_pass(void) {
@@ -796,9 +899,11 @@ static void run_diagnostics(void) {
 
 static void rebuild_screen(void) {
     const palette_t *c = pal();
+    lv_obj_scroll_to_y(w.body,0,LV_ANIM_OFF);
+    lv_obj_remove_flag(w.body,LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_clean(w.body);
     w.heading = NULL; w.count = NULL; w.detail = NULL; w.big = NULL; w.sub = NULL;
-    w.bar_prog = NULL; w.canvas = NULL;
+    w.bar_prog = NULL; w.canvas = NULL; w.article=NULL;
     memset(w.row_bg, 0, sizeof(w.row_bg));
     memset(w.row_lbl, 0, sizeof(w.row_lbl));
     memset(w.lines, 0, sizeof(w.lines));
@@ -855,6 +960,8 @@ static void rebuild_screen(void) {
             build_list("Yuk/Aş: seç · Enter: aç · `: geri");
             break;
         case OGUZ_VIEW_ROOT:
+            if(s->page==OGUZ_SHELL_NEWS){build_news_list();refresh_news_list();return;}
+            if(s->page==OGUZ_SHELL_RADIO){build_pocket_list();refresh_list();return;}
             if (s->page == OGUZ_SHELL_GAMES) {
                 build_game();
                 return;
@@ -887,6 +994,25 @@ static void fmt_mmss(uint32_t ms, char *out, size_t cap) {
 static void refresh_player(void) {
     oguz_audio_status_t au;
     oguz_audio_get_status(&au);
+    if(s_app.shell.page==OGUZ_SHELL_RADIO){
+        oguz_net_status_t net;oguz_net_get_status(&net);
+        char line[120],elapsed[16];fmt_mmss(au.elapsed_ms,elapsed,sizeof(elapsed));
+        bool playing=au.mode==OGUZ_AUDIO_STREAMING && au.sample_rate>0;
+        set_label(w.heading,s_pending_station>=0?"İSTASYON DEĞİŞİYOR":playing?"CANLI YAYIN":"BAĞLANTI / DURUM");
+        set_label(w.big,s_app.media_path[0]?s_app.media_path:"İstasyon seçin");
+        if(playing)snprintf(line,sizeof(line),"Çalıyor · %s · %s",elapsed,au.channels==1?"mono":"stereo");
+        else snprintf(line,sizeof(line),"%s",net.message[0]?net.message:au.detail);
+        set_label(w.sub,line);
+        if(au.sample_rate)snprintf(line,sizeof(line),"%s · %lu Hz",au.stream_codec==2?"AAC-LC":au.stream_codec==1?"MP3":"Ses",(unsigned long)au.sample_rate);
+        else snprintf(line,sizeof(line),"Codec bekleniyor");
+        set_label(w.lines[0],line);
+        snprintf(line,sizeof(line),"Ses %%%u",s_app.shell.volume);set_label(w.lines[1],line);
+        if(au.queue_known && playing)snprintf(line,sizeof(line),"Ses kuyruğu %%%u",au.queue_percent);
+        else snprintf(line,sizeof(line),"%s",s_app.toast[0] && now_ms()<s_app.toast_until_ms?s_app.toast:!oguz_audio_present()?"Ses donanımı hazır değil":"` geri: yayını durdur");
+        set_label(w.lines[2],line);
+        lv_bar_set_value(w.bar_prog,au.queue_known && playing?au.queue_percent:0,LV_ANIM_OFF);
+        return;
+    }
     char base[96], line[96], t1[16], t2[16];
     oguz_path_basename(s_app.media_path, base, sizeof(base));
     set_label(w.heading, base);
@@ -1067,6 +1193,7 @@ static void refresh_live(void) {
         case OGUZ_VIEW_HELP: refresh_scroll_text(); break;
         case OGUZ_VIEW_ROOT:
             if (s->page == OGUZ_SHELL_GAMES) { if (w.canvas) lv_obj_invalidate(w.canvas); }
+            else if(s->page==OGUZ_SHELL_NEWS)refresh_news_list();
             else refresh_list();
             break;
         default: refresh_list(); break;
@@ -1110,13 +1237,13 @@ static void refresh_sd_lists(void) {
         s_app.radio_count = 0;
     }
     if (!s_app.radio_count) {
-        static const char *const urls[]={"https://radio-trtfm.live.trt.com.tr/master.m3u8","https://radio-trtradyo1.live.trt.com.tr/master.m3u8"};
-        static const char *const names[]={"TRT FM (HLS/AAC)","TRT Radyo 1 (HLS/AAC)"};
-        for (unsigned i=0;i<2;++i) {
+        static const char *const urls[]={"https://stream.radioparadise.com/aac-128","https://radio-trtfm.live.trt.com.tr/master.m3u8","https://radio-trtradyo1.live.trt.com.tr/master.m3u8"};
+        static const char *const names[]={"Radio Paradise (AAC)","TRT FM (HLS/AAC)","TRT Radyo 1 (HLS/AAC)"};
+        for (unsigned i=0;i<3;++i) {
             copy_str(s_app.radios[i].url,sizeof(s_app.radios[i].url),urls[i]);
             copy_str(s_app.radios[i].name,sizeof(s_app.radios[i].name),names[i]);
         }
-        s_app.radio_count=2;
+        s_app.radio_count=3;
     }
     s_app.radio_from_m3u = true;
 
@@ -1226,24 +1353,21 @@ static void execute_actions(void) {
                 }
                 break;
             case OGUZ_ACTION_RADIO_PLAY:
+                s_pending_station=-1;
                 if (!s_app.radio_from_m3u) {
                     show_toast("HTTPS MP3/AAC veya HLS listesi gerekli");
                 } else if (s_app.shell.cursor == 1) {
                     oguz_net_stop_radio();
                     show_toast("Radyo durduruldu");
                 } else if (s_app.shell.cursor >= 2 && s_app.shell.cursor - 2u < s_app.radio_count) {
-                    const oguz_m3u_entry_t *st = &s_app.radios[s_app.shell.cursor - 2u];
-                    oguz_audio_stop();
-                    copy_str(s_app.media_path, sizeof(s_app.media_path), st->name);
-                    if (oguz_net_play_radio(st->url, st->name) != ESP_OK) show_toast("Akış kuyruğa alınamadı");
-                    else {
-                        s_app.prefs.last_radio_station = (uint8_t)(s_app.shell.cursor - 2u);
-                        mark_prefs_dirty();
-                        s_app.shell.view = OGUZ_VIEW_PLAYER;
-                    }
+                    s_pending_station=(int)(s_app.shell.cursor-2u);
+                    s_station_deadline=now_ms()+12000;
+                    oguz_net_stop_radio();
+                    s_app.shell.view=OGUZ_VIEW_PLAYER;
                 }
                 break;
             case OGUZ_ACTION_RADIO_STOP:
+                s_pending_station=-1;
                 oguz_net_stop_radio();
                 break;
             case OGUZ_ACTION_NEWS_FETCH:
@@ -1354,7 +1478,9 @@ static void navigate(oguz_shell_key_t key) {
 
     if (prev_theme != s_app.shell.theme) {
         full_repaint();
-    } else if (prev_page != s_app.shell.page || prev_view != s_app.shell.view) {
+    } else if (prev_page != s_app.shell.page) {
+        full_repaint();
+    } else if (prev_view != s_app.shell.view) {
         rebuild_screen();
     } else if (prev_cursor != s_app.shell.cursor || key == OGUZ_SHELL_KEY_LEFT || key == OGUZ_SHELL_KEY_RIGHT
                || key == OGUZ_SHELL_KEY_ENTER) {
@@ -1365,13 +1491,29 @@ static void navigate(oguz_shell_key_t key) {
 
 static void handle_nav_key(oguz_shell_key_t key) {
     oguz_shell_state_t *s = &s_app.shell;
-    if (s->page == OGUZ_SHELL_NEWS && s->view == OGUZ_VIEW_ROOT && s->cursor == 0
+    if(key==OGUZ_SHELL_KEY_BACK)s_pending_station=-1;
+    if (s->page == OGUZ_SHELL_NEWS && s->view == OGUZ_VIEW_ROOT
         && (key == OGUZ_SHELL_KEY_LEFT || key == OGUZ_SHELL_KEY_RIGHT)) {
         oguz_net_status_t status; oguz_net_get_status(&status);
         if (s_app.news_loading || status.job != OGUZ_NET_JOB_NONE) { show_toast("Önce ağ işleminin bitmesini bekleyin"); return; }
         s_app.prefs.last_news_feed=(uint8_t)((s_app.prefs.last_news_feed + (key==OGUZ_SHELL_KEY_RIGHT?1:OGUZ_NEWS_SOURCES-1))%OGUZ_NEWS_SOURCES);
-        memset(&s_app.news,0,sizeof(s_app.news)); mark_prefs_dirty();
+        memset(&s_app.news,0,sizeof(s_app.news)); s->cursor=0;s->scroll=0;mark_prefs_dirty();
         sync_list_count(); rebuild_screen(); show_toast("Enter: seçili haber kaynağını yenile"); return;
+    }
+    if(s->page==OGUZ_SHELL_RADIO && s->view==OGUZ_VIEW_PLAYER){
+        if(key==OGUZ_SHELL_KEY_ENTER){s->view=OGUZ_VIEW_ROOT;rebuild_screen();return;}
+        if(key==OGUZ_SHELL_KEY_UP || key==OGUZ_SHELL_KEY_DOWN){
+            int volume=s->volume+(key==OGUZ_SHELL_KEY_UP?5:-5);
+            s->volume=(uint8_t)(volume<0?0:volume>100?100:volume);
+            oguz_audio_set_volume(s->volume);s_app.prefs.volume=s->volume;mark_prefs_dirty();refresh_live();return;
+        }
+        if((key==OGUZ_SHELL_KEY_LEFT || key==OGUZ_SHELL_KEY_RIGHT) && s_app.radio_count){
+            int base=s_pending_station>=0?s_pending_station:s_app.prefs.last_radio_station;
+            int index=(base+s_app.radio_count+(key==OGUZ_SHELL_KEY_RIGHT?1:-1))%s_app.radio_count;
+            s_pending_station=index;s_station_deadline=now_ms()+12000;
+            oguz_net_stop_radio();
+            refresh_live();return;
+        }
     }
     if (s->page == OGUZ_SHELL_GAMES && s->view == OGUZ_VIEW_ROOT) {
         if (!s_app.game_active) {
@@ -1400,7 +1542,7 @@ static void handle_nav_key(oguz_shell_key_t key) {
     }
     if (s->view == OGUZ_VIEW_NEWS_ITEM && key != OGUZ_SHELL_KEY_BACK) {
         if (key==OGUZ_SHELL_KEY_DOWN || key==OGUZ_SHELL_KEY_UP)
-            lv_obj_scroll_by(w.body,0,key==OGUZ_SHELL_KEY_DOWN?-24:24,LV_ANIM_OFF);
+            lv_obj_scroll_by(w.article,0,key==OGUZ_SHELL_KEY_DOWN?-24:24,LV_ANIM_OFF);
         return;
     }
     if (s->view == OGUZ_VIEW_NOTE_EDIT && key != OGUZ_SHELL_KEY_BACK) {
@@ -1581,11 +1723,6 @@ static void process_event(const ui_event_t *ev) {
             process_key(&ev->key);
             break;
         case EV_STATUS: {
-            oguz_net_status_t state; oguz_net_get_status(&state);
-            if (s_app.shell.page == OGUZ_SHELL_RADIO && s_app.shell.view == OGUZ_VIEW_PLAYER
-                && state.job == OGUZ_NET_JOB_NONE) {
-                s_app.shell.view = OGUZ_VIEW_ROOT; rebuild_screen();
-            }
             show_toast(ev->status);
             s_app.ap_count = (uint8_t)oguz_net_get_aps(s_app.aps, OGUZ_NET_MAX_APS);
             sync_list_count();
@@ -1653,6 +1790,24 @@ static void lvgl_task(void *arg) {
         }
 
         const int64_t ms = now_ms();
+        if(s_pending_station>=0){
+            if(s_app.shell.page!=OGUZ_SHELL_RADIO || s_pending_station>=s_app.radio_count || ms>s_station_deadline){
+                s_pending_station=-1;show_toast("İstasyon geçişi iptal edildi");
+            }else{
+                oguz_net_status_t net;oguz_net_get_status(&net);
+                if(net.job==OGUZ_NET_JOB_NONE){
+                    const int index=s_pending_station;
+                    const oguz_m3u_entry_t *st=&s_app.radios[index];
+                    esp_err_t result=oguz_net_play_radio(st->url,st->name);
+                    if(result==ESP_OK){
+                        s_pending_station=-1;s_app.shell.cursor=index+2;
+                        copy_str(s_app.media_path,sizeof(s_app.media_path),st->name);
+                        s_app.prefs.last_radio_station=index;mark_prefs_dirty();
+                    }
+                }
+            }
+        }
+
         if (s_app.prefs_dirty && ms - s_app.prefs_dirty_since_ms >= PREF_FLUSH_MS) flush_prefs_now();
         oguz_power_idle_tick();
 
