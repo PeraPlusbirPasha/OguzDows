@@ -32,6 +32,7 @@ typedef struct {
     char ssid[OGUZ_SSID_BYTES];
     int8_t rssi;
     bool secure;
+    uint8_t channel, authmode, bssid[6];
 } oguz_ap_info_t;
 
 typedef struct {
@@ -42,6 +43,8 @@ typedef struct {
     char ip[16];
     char connected_ssid[OGUZ_SSID_BYTES];
     bool clock_synced;
+    uint16_t disconnect_reason;
+    uint8_t connect_attempt;
     char message[64];
 } oguz_net_status_t;
 
@@ -65,3 +68,5 @@ esp_err_t oguz_net_sync_time(void);
 #define OGUZ_NEWS_SOURCES 4
 const char *oguz_net_news_source_name(uint8_t source);
 esp_err_t oguz_net_fetch_news_source(uint8_t source);
+
+esp_err_t oguz_net_wifi_connect_ap(const oguz_ap_info_t *ap,const char *password);

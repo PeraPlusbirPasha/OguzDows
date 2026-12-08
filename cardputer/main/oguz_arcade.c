@@ -35,7 +35,7 @@ static void tetris_down(oguz_arcade_t *g) {
     if (fits(g)) return;
     --g->y;
     for (int y = 0; y < 4; ++y) for (int x = 0; x < 4; ++x)
-        if (block(g,x,y)) g->cells[g->y+y][g->x+x] = 1;
+        if (block(g,x,y)) g->cells[g->y+y][g->x+x] = (uint8_t)(g->piece+1);
     add_score(g, 1);
     for (int y = OGUZ_ARCADE_H-1; y >= 0; --y) {
         bool full = true;

@@ -39,6 +39,7 @@
 typedef enum {
     CMD_NONE = 0,
     CMD_TONE,
+    CMD_STARTUP,
     CMD_FILE,
     CMD_STREAM,
     CMD_RECORD,
@@ -507,6 +508,11 @@ static void audio_task(void *arg) {
         if (!s_codec_present) continue;
         s_abort = false;
         switch (cmd.type) {
+            case CMD_STARTUP: {
+                static const uint16_t notes[]={523,659,784,1047,988,1319,1568};
+                for(unsigned i=0;i<sizeof(notes)/sizeof(notes[0]) && !s_abort;i++)play_tone(notes[i],i==6?260:100);
+                break;
+            }
             case CMD_TONE:
                 play_tone(cmd.arg, cmd.arg2);
                 break;
@@ -684,3 +690,5 @@ void oguz_audio_get_status(oguz_audio_status_t *out) {
     *out = s_status;
     taskEXIT_CRITICAL(&s_lock);
 }
+
+esp_err_t oguz_audio_startup(void){const audio_cmd_t cmd={.type=CMD_STARTUP};return send_cmd(&cmd,false);}

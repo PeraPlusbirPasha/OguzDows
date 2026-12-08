@@ -1,6 +1,7 @@
 #include "oguz_net.h"
 #include "oguz_audio.h"
 #include "oguz_hls.h"
+#include "oguz_wifi_flow.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,6 +27,8 @@
 
 #define WIFI_CONNECTED_BIT BIT0
 #define WIFI_FAILED_BIT BIT1
+#define WIFI_STOPPED_BIT BIT2
+#define WIFI_STARTED_BIT BIT3
 #define WIFI_DONE_BITS (WIFI_CONNECTED_BIT | WIFI_FAILED_BIT)
 #define RSS_MAX_WIRE_BYTES (128 * 1024)
 #define RADIO_RING_BYTES (16 * 1024)
@@ -40,6 +43,10 @@ static bool s_inited;
 static bool s_wifi_initialized;
 static bool s_wifi_started;
 static bool s_scanning;
+static bool s_connect_pending;
+static oguz_wifi_flow_t s_join;
+static uint8_t s_target_channel,s_target_bssid[6];
+static bool s_target_pinned;
 static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
 static oguz_net_status_t s_status;
 static oguz_ap_info_t s_aps[OGUZ_NET_MAX_APS];
@@ -69,6 +76,9 @@ typedef struct {
     char url[OGUZ_HLS_URL];
     char title[64];
     uint8_t source;
+    char ssid[OGUZ_SSID_BYTES],password[OGUZ_PASS_BYTES];
+    uint8_t channel,bssid[6];
+    bool pinned;
 } net_request_t;
 
 static void set_job(oguz_net_job_t job, const char *message) {
@@ -84,12 +94,14 @@ static void notify_user(const char *message) {
 
 static void publish_ap_count(uint16_t count, const wifi_ap_record_t *records) {
     const uint8_t keep = count > OGUZ_NET_MAX_APS ? OGUZ_NET_MAX_APS : (uint8_t)count;
-    oguz_ap_info_t sorted[OGUZ_NET_MAX_APS];
+    oguz_ap_info_t sorted[OGUZ_NET_MAX_APS]={0};
     for (uint8_t i = 0; i < keep; ++i) {
         memset(&sorted[i], 0, sizeof(sorted[i]));
         snprintf(sorted[i].ssid, sizeof(sorted[i].ssid), "%s", (const char *)records[i].ssid);
         sorted[i].rssi = records[i].rssi;
         sorted[i].secure = records[i].authmode != WIFI_AUTH_OPEN;
+        sorted[i].channel=records[i].primary;sorted[i].authmode=records[i].authmode;
+        memcpy(sorted[i].bssid,records[i].bssid,6);
         for (uint8_t j = i; j > 0 && sorted[j].rssi > sorted[j - 1].rssi; --j) {
             oguz_ap_info_t tmp = sorted[j];
             sorted[j] = sorted[j - 1];
@@ -106,23 +118,31 @@ static void publish_ap_count(uint16_t count, const wifi_ap_record_t *records) {
 static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *data) {
     (void)arg;
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
+        xEventGroupSetBits(s_wifi_events,WIFI_STARTED_BIT);
         taskENTER_CRITICAL(&s_lock);
         if (s_status.wifi == OGUZ_WIFI_OFF) s_status.wifi = OGUZ_WIFI_IDLE;
         taskEXIT_CRITICAL(&s_lock);
+    } else if(base==WIFI_EVENT && id==WIFI_EVENT_STA_STOP){
+        xEventGroupSetBits(s_wifi_events,WIFI_STOPPED_BIT);
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
-        xEventGroupClearBits(s_wifi_events, WIFI_CONNECTED_BIT);
+        const wifi_event_sta_disconnected_t *ev=data;
+        uint16_t reason=ev?ev->reason:0;
+        xEventGroupClearBits(s_wifi_events,WIFI_CONNECTED_BIT);
         taskENTER_CRITICAL(&s_lock);
-        const bool wanted = s_status.wifi == OGUZ_WIFI_CONNECTING;
-        s_status.rssi = 0;
-        if (s_status.wifi != OGUZ_WIFI_OFF) s_status.wifi = wanted ? OGUZ_WIFI_FAILED : OGUZ_WIFI_IDLE;
+        bool failed=oguz_wifi_flow_disconnected(&s_join,reason);
+        s_status.rssi=0;s_status.ip[0]='\0';
+        if(failed){s_status.wifi=OGUZ_WIFI_FAILED;s_status.disconnect_reason=reason;
+            snprintf(s_status.message,sizeof(s_status.message),"%s (%u)",oguz_wifi_reason(reason),reason);}
         taskEXIT_CRITICAL(&s_lock);
-        if (wanted) xEventGroupSetBits(s_wifi_events, WIFI_FAILED_BIT);
+        if(failed)xEventGroupSetBits(s_wifi_events,WIFI_FAILED_BIT);
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         const ip_event_got_ip_t *ev = data;
         taskENTER_CRITICAL(&s_lock);
+        if(!oguz_wifi_flow_ip(&s_join)){taskEXIT_CRITICAL(&s_lock);return;}
         s_status.wifi = OGUZ_WIFI_CONNECTED;
+        s_status.disconnect_reason=0;
         snprintf(s_status.ip, sizeof(s_status.ip), IPSTR, IP2STR(&ev->ip_info.ip));
-        snprintf(s_status.message, sizeof(s_status.message), "WIFI BAGLANDI");
+        snprintf(s_status.message, sizeof(s_status.message), "Bağlandı · " IPSTR,IP2STR(&ev->ip_info.ip));
         taskEXIT_CRITICAL(&s_lock);
         xEventGroupClearBits(s_wifi_events, WIFI_FAILED_BIT);
         xEventGroupSetBits(s_wifi_events, WIFI_CONNECTED_BIT);
@@ -150,6 +170,8 @@ static bool ensure_wifi_started(void) {
             return false;
         }
         s_wifi_initialized=true;
+        (void)esp_wifi_set_storage(WIFI_STORAGE_RAM);
+        (void)esp_wifi_set_ps(WIFI_PS_NONE);
     }
     wifi_mode_t mode;
     if (esp_wifi_get_mode(&mode) == ESP_OK && (mode == WIFI_MODE_STA || mode == WIFI_MODE_APSTA) && s_wifi_started) return true;
@@ -159,27 +181,61 @@ static bool ensure_wifi_started(void) {
     return s_wifi_started;
 }
 
+/* Bruce-style scan -> selected BSSID/channel -> STA join. Implemented in C
+ * against IDF; the STOP event is an explicit FIFO barrier for stale disconnects. */
 static bool wait_for_wifi(uint32_t timeout_ms) {
-    if (s_status.wifi == OGUZ_WIFI_CONNECTED) return true;
-    if (!s_target_ssid[0]) return false;
-    if (!ensure_wifi_started()) return false;
-    /* Reconnect only to the SSID the user explicitly approved this session. */
-    wifi_config_t cfg;
-    memset(&cfg, 0, sizeof(cfg));
-    memcpy(cfg.sta.ssid, s_target_ssid, strnlen(s_target_ssid, sizeof(cfg.sta.ssid)));
-    memcpy(cfg.sta.password, s_target_pass, strnlen(s_target_pass, sizeof(cfg.sta.password)));
-    cfg.sta.threshold.authmode = s_target_pass[0] ? WIFI_AUTH_WPA_PSK : WIFI_AUTH_OPEN;
-    cfg.sta.pmf_cfg.capable = true;
-    cfg.sta.pmf_cfg.required = false;
-    (void)esp_wifi_disconnect();
-    if (esp_wifi_set_config(WIFI_IF_STA, &cfg) != ESP_OK) return false;
-    xEventGroupClearBits(s_wifi_events, WIFI_DONE_BITS);
     taskENTER_CRITICAL(&s_lock);
-    s_status.wifi = OGUZ_WIFI_CONNECTING;
+    bool connected=s_status.wifi==OGUZ_WIFI_CONNECTED;
     taskEXIT_CRITICAL(&s_lock);
-    if (esp_wifi_connect() != ESP_OK) return false;
-    const EventBits_t bits = xEventGroupWaitBits(s_wifi_events, WIFI_DONE_BITS, pdFALSE, pdFALSE, pdMS_TO_TICKS(timeout_ms));
-    return (bits & WIFI_CONNECTED_BIT) != 0;
+    if(connected)return true;
+    if(!s_target_ssid[0] || !ensure_wifi_started())return false;
+    if(timeout_ms<30000)timeout_ms=30000;
+    for(unsigned attempt=1;attempt<=2;++attempt){
+        taskENTER_CRITICAL(&s_lock);
+        oguz_wifi_flow_reset(&s_join,attempt);
+        s_status.wifi=OGUZ_WIFI_CONNECTING;s_status.connect_attempt=(uint8_t)attempt;
+        s_status.ip[0]='\0';s_status.disconnect_reason=0;
+        snprintf(s_status.message,sizeof(s_status.message),"Bağlanıyor %u/2 · 2.4 GHz",attempt);
+        taskEXIT_CRITICAL(&s_lock);
+        (void)esp_wifi_scan_stop();
+        xEventGroupClearBits(s_wifi_events,WIFI_DONE_BITS|WIFI_STOPPED_BIT|WIFI_STARTED_BIT);
+        esp_err_t stopped=esp_wifi_stop();
+        if(stopped==ESP_OK){
+            if(!(xEventGroupWaitBits(s_wifi_events,WIFI_STOPPED_BIT,pdFALSE,pdFALSE,pdMS_TO_TICKS(2000))&WIFI_STOPPED_BIT))break;
+        }else if(stopped!=ESP_ERR_WIFI_NOT_STARTED)break;
+        s_wifi_started=false;s_scanning=false;
+        taskENTER_CRITICAL(&s_lock);s_join.phase=OGUZ_JOIN_START;taskEXIT_CRITICAL(&s_lock);
+        (void)esp_wifi_set_mode(WIFI_MODE_STA);
+        if(esp_wifi_start()!=ESP_OK)break;
+        s_wifi_started=true;
+        if(!(xEventGroupWaitBits(s_wifi_events,WIFI_STARTED_BIT,pdFALSE,pdFALSE,pdMS_TO_TICKS(2000))&WIFI_STARTED_BIT))break;
+        wifi_config_t cfg={0};
+        memcpy(cfg.sta.ssid,s_target_ssid,strnlen(s_target_ssid,sizeof(cfg.sta.ssid)));
+        memcpy(cfg.sta.password,s_target_pass,strnlen(s_target_pass,sizeof(cfg.sta.password)));
+        cfg.sta.scan_method=WIFI_ALL_CHANNEL_SCAN;
+        cfg.sta.threshold.authmode=s_target_pass[0]?WIFI_AUTH_WPA_PSK:WIFI_AUTH_OPEN;
+        cfg.sta.pmf_cfg.capable=true;cfg.sta.pmf_cfg.required=false;
+        cfg.sta.sae_pwe_h2e=WPA3_SAE_PWE_BOTH;
+        if(attempt==1 && s_target_pinned){cfg.sta.channel=s_target_channel;cfg.sta.bssid_set=true;memcpy(cfg.sta.bssid,s_target_bssid,6);}
+        if(esp_wifi_set_config(WIFI_IF_STA,&cfg)!=ESP_OK)break;
+        memset(&cfg,0,sizeof(cfg)); /* no password copies linger on worker stack */
+        xEventGroupClearBits(s_wifi_events,WIFI_DONE_BITS);
+        taskENTER_CRITICAL(&s_lock);s_join.phase=OGUZ_JOIN_WAIT;taskEXIT_CRITICAL(&s_lock);
+        if(esp_wifi_connect()!=ESP_OK)break;
+        EventBits_t bits=xEventGroupWaitBits(s_wifi_events,WIFI_DONE_BITS,pdFALSE,pdFALSE,pdMS_TO_TICKS(timeout_ms/2));
+        if(bits&WIFI_CONNECTED_BIT)return true;
+        taskENTER_CRITICAL(&s_lock);
+        if(s_join.phase==OGUZ_JOIN_WAIT){s_join.reason=65535;s_join.phase=OGUZ_JOIN_FAILED;}
+        s_status.disconnect_reason=s_join.reason;
+        taskEXIT_CRITICAL(&s_lock);
+    }
+    taskENTER_CRITICAL(&s_lock);
+    s_status.wifi=OGUZ_WIFI_FAILED;
+    if(!s_join.reason)s_join.reason=65535;
+    s_join.phase=OGUZ_JOIN_FAILED;s_status.disconnect_reason=s_join.reason;
+    snprintf(s_status.message,sizeof(s_status.message),"%s (%u)",oguz_wifi_reason(s_join.reason),s_join.reason);
+    taskEXIT_CRITICAL(&s_lock);
+    return false;
 }
 
 /* Follow at most REDIRECT_MAX HTTPS->HTTPS redirects; HTTPS->HTTP downgrade is refused. */
@@ -192,9 +248,11 @@ static esp_err_t on_http_event(esp_http_client_event_t *ev) {
         (void)esp_http_client_get_and_clear_last_tls_error(ev->client,&s_http_meta.tls_code,&s_http_meta.tls_flags);
     return ESP_OK;
 }
+static bool sync_network_clock(void);
 static esp_err_t open_https(const char *url, esp_http_client_handle_t *out_client,
                             char *final_url, size_t final_cap, size_t max_body, int *out_status) {
     if (!url || strncmp(url, "https://", 8) != 0) return ESP_ERR_INVALID_ARG;
+    if(!sync_network_clock()){notify_user("TLS için saat eşitlenemedi; NTP / interneti kontrol edin");return ESP_ERR_TIMEOUT;}
     snprintf(final_url, final_cap, "%s", url);
     for (int hop = 0; hop <= REDIRECT_MAX; ++hop) {
         memset(&s_http_meta,0,sizeof(s_http_meta));
@@ -310,21 +368,16 @@ static void run_news_job(uint8_t source) {
     notify_user(err == ESP_OK ? "Haberler güncellendi" : "Haber akışı okunamadı");
 }
 
-static void run_ntp_job(void) {
-    set_job(OGUZ_NET_JOB_NTP, "SAAT ESITLENIYOR");
-    notify_user("Saat NTP ile eşitleniyor...");
-    if (!wait_for_wifi(12000)) {
-        set_job(OGUZ_NET_JOB_NONE, "WIFI YOK");
-        notify_user("NTP için Wi-Fi gerekli");
-        return;
-    }
-    setenv("TZ", "<-03>3", 1); /* Türkiye: sabit UTC+3 */
+static bool sync_network_clock(void) {
+    setenv("TZ", "<+03>-3", 1); /* Türkiye: sabit UTC+3 */
     tzset();
+    if(time(NULL)>1735689600)return true;
     if (!s_sntp_started) {
         esp_sntp_config_t cfg = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
         cfg.start = false;
         cfg.sync_cb = NULL;
-        cfg.wait_for_sync = false;
+        cfg.wait_for_sync = true;
+        cfg.num_of_servers=2;cfg.servers[1]="time.cloudflare.com";
         cfg.server_from_dhcp = false;
         if (esp_netif_sntp_init(&cfg) == ESP_OK) s_sntp_started = true;
     }
@@ -337,6 +390,18 @@ static void run_ntp_job(void) {
     taskENTER_CRITICAL(&s_lock);
     if (ok) s_status.clock_synced = true;
     taskEXIT_CRITICAL(&s_lock);
+    return ok;
+}
+
+static void run_ntp_job(void) {
+    set_job(OGUZ_NET_JOB_NTP, "SAAT ESITLENIYOR");
+    notify_user("Saat NTP ile eşitleniyor...");
+    if (!wait_for_wifi(12000)) {
+        set_job(OGUZ_NET_JOB_NONE, "WIFI YOK");
+        notify_user("NTP için Wi-Fi gerekli");
+        return;
+    }
+    const bool ok=sync_network_clock();
     set_job(OGUZ_NET_JOB_NONE, ok ? "SAAT ESITLENDI" : "NTP ZAMAN ASIMI");
     notify_user(ok ? "Saat Türkiye (UTC+3) eşitlendi" : "NTP eşitleme başarısız");
 }
@@ -568,10 +633,17 @@ static void net_task(void *arg) {
                 }
                 break;
             case REQ_CONNECT:
-                if (!wait_for_wifi(15000)) {
-                    notify_user("Wi-Fi bağlantısı kurulamadı");
-                    s_target_pass[0] = '\0';
-                }
+                snprintf(s_target_ssid,sizeof(s_target_ssid),"%s",req.ssid);
+                snprintf(s_target_pass,sizeof(s_target_pass),"%s",req.password);
+                memset(req.password,0,sizeof(req.password));
+                s_target_channel=req.channel;s_target_pinned=req.pinned;memcpy(s_target_bssid,req.bssid,6);
+                taskENTER_CRITICAL(&s_lock);
+                s_status.wifi=OGUZ_WIFI_CONNECTING;
+                snprintf(s_status.connected_ssid,sizeof(s_status.connected_ssid),"%s",s_target_ssid);
+                taskEXIT_CRITICAL(&s_lock);
+                if(wait_for_wifi(30000))run_ntp_job();
+                else {oguz_net_status_t status;oguz_net_get_status(&status);notify_user(status.message);}
+                taskENTER_CRITICAL(&s_lock);s_connect_pending=false;taskEXIT_CRITICAL(&s_lock);
                 break;
             case REQ_DISCONNECT:
                 s_radio_abort = true;
@@ -579,6 +651,7 @@ static void net_task(void *arg) {
                 memset(s_target_pass, 0, sizeof(s_target_pass));
                 xEventGroupClearBits(s_wifi_events, WIFI_DONE_BITS);
                 taskENTER_CRITICAL(&s_lock);
+                s_join.phase=OGUZ_JOIN_OFF;
                 s_status.wifi = OGUZ_WIFI_OFF;
                 s_status.rssi = 0;
                 s_status.ip[0] = '\0';
@@ -665,7 +738,7 @@ static esp_err_t enqueue(const net_request_t *req) {
  * session while the first request is still waiting in the network queue. */
 static esp_err_t enqueue_exclusive(const net_request_t *req) {
     taskENTER_CRITICAL(&s_lock);
-    const bool busy = s_job_reserved || s_status.job != OGUZ_NET_JOB_NONE;
+    const bool busy = s_connect_pending || s_job_reserved || s_status.job != OGUZ_NET_JOB_NONE;
     if (!busy) s_job_reserved = true;
     taskEXIT_CRITICAL(&s_lock);
     if (busy) return ESP_ERR_INVALID_STATE;
@@ -683,18 +756,31 @@ esp_err_t oguz_net_wifi_scan(void) {
     return enqueue(&req);
 }
 
-esp_err_t oguz_net_wifi_connect(const char *ssid, const char *password) {
-    if (!ssid || !ssid[0] || strlen(ssid) > 32u) return ESP_ERR_INVALID_ARG;
-    if (password && strlen(password) > 64u) return ESP_ERR_INVALID_ARG;
-    if (password && password[0] && strlen(password) < 8) return ESP_ERR_INVALID_SIZE;
-    snprintf(s_target_ssid, sizeof(s_target_ssid), "%s", ssid);
-    snprintf(s_target_pass, sizeof(s_target_pass), "%s", password ? password : "");
+esp_err_t oguz_net_wifi_connect_ap(const oguz_ap_info_t *ap,const char *password) {
+    if(!ap || !ap->ssid[0] || strnlen(ap->ssid,sizeof(ap->ssid))>32)return ESP_ERR_INVALID_ARG;
+    size_t n=password?strlen(password):0;
+    if(n>64)return ESP_ERR_INVALID_ARG;
+    if(ap->secure && n<8)return ESP_ERR_INVALID_SIZE;
+    if(ap->authmode==WIFI_AUTH_WPA2_ENTERPRISE || ap->authmode==WIFI_AUTH_WEP)return ESP_ERR_NOT_SUPPORTED;
     taskENTER_CRITICAL(&s_lock);
-    snprintf(s_status.connected_ssid, sizeof(s_status.connected_ssid), "%s", ssid);
-    s_status.wifi = OGUZ_WIFI_CONNECTING;
+    bool busy=s_connect_pending||s_job_reserved||s_status.job!=OGUZ_NET_JOB_NONE;
+    if(!busy)s_connect_pending=true;
     taskEXIT_CRITICAL(&s_lock);
-    const net_request_t req = {.type = REQ_CONNECT};
-    return enqueue(&req);
+    if(busy)return ESP_ERR_INVALID_STATE;
+    net_request_t req={.type=REQ_CONNECT,.channel=ap->channel,.pinned=ap->channel>0};
+    snprintf(req.ssid,sizeof(req.ssid),"%s",ap->ssid);
+    snprintf(req.password,sizeof(req.password),"%s",password?password:"");memcpy(req.bssid,ap->bssid,6);
+    esp_err_t err=enqueue(&req);memset(req.password,0,sizeof(req.password));
+    taskENTER_CRITICAL(&s_lock);
+    if(err!=ESP_OK)s_connect_pending=false;
+    else {s_status.wifi=OGUZ_WIFI_CONNECTING;snprintf(s_status.message,sizeof(s_status.message),"Bağlantı isteği sırada");}
+    taskEXIT_CRITICAL(&s_lock);
+    return err;
+}
+esp_err_t oguz_net_wifi_connect(const char *ssid,const char *password){
+    if(!ssid || strlen(ssid)>32)return ESP_ERR_INVALID_ARG;
+    oguz_ap_info_t ap={0};snprintf(ap.ssid,sizeof(ap.ssid),"%s",ssid);ap.secure=password && password[0];
+    return oguz_net_wifi_connect_ap(&ap,password);
 }
 
 void oguz_net_wifi_disconnect(void) {

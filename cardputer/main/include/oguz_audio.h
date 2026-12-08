@@ -56,3 +56,5 @@ esp_err_t oguz_audio_record_start(const char *path, uint16_t max_seconds);
 void oguz_audio_record_stop(void);
 
 void oguz_audio_get_status(oguz_audio_status_t *out);
+
+esp_err_t oguz_audio_startup(void);

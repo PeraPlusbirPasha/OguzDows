@@ -33,6 +33,7 @@
 #include "oguz_power.h"
 #include "oguz_snake.h"
 #include "oguz_arcade.h"
+#include "oguz_scene.h"
 #include "oguz_calc.h"
 #include "oguz_storage.h"
 #include "oguz_textbuf.h"
@@ -440,7 +441,7 @@ static void list_row_text(uint8_t index, char *out, size_t cap) {
                     if (s->wifi_connected) {
                         oguz_net_status_t n; oguz_net_get_status(&n);
                         snprintf(val, sizeof(val), "Bağlı: %.12s", n.connected_ssid);
-                    } else copy_str(val, sizeof(val), "Seç...");
+                    } else {oguz_net_status_t n;oguz_net_get_status(&n);copy_str(val,sizeof(val),n.wifi==OGUZ_WIFI_CONNECTING?"Bağlanıyor...":n.wifi==OGUZ_WIFI_FAILED?"Hata; tekrar seç":"Seç...");}
                     break;
                 case OGUZ_SETTING_NTP: copy_str(val, sizeof(val), "UTC+3"); break;
                 default: break;
@@ -461,7 +462,7 @@ static void list_detail_text(uint8_t index, char *out, size_t cap) {
         if (index == 0) copy_str(out, cap, "Enter: çevredeki ağları tara (yalnız istekle).");
         else if (index - 1u < s_app.ap_count) {
             const oguz_ap_info_t *ap = &s_app.aps[index - 1u];
-            snprintf(out, cap, "%d dBm · Parola yalnız bu oturumda RAM'de kalır.", ap->rssi);
+            snprintf(out, cap, "%d dBm · 2.4 GHz · Parola RAM'de kalır.", ap->rssi);
         }
         return;
     }
@@ -500,7 +501,7 @@ static void list_detail_text(uint8_t index, char *out, size_t cap) {
             if (index < OGUZ_SHELL_TOOLS_COUNT) copy_str(out, cap, TOOL_HINTS[index]);
             break;
         case OGUZ_SHELL_SETTINGS:
-            if (index == OGUZ_SETTING_WIFI && s->wifi_connected) copy_str(out, cap, "Enter: Wi-Fi bağlantısını kes ve RF'i kapat.");
+            if(index==OGUZ_SETTING_WIFI){oguz_net_status_t n;oguz_net_get_status(&n);snprintf(out,cap,"%s",n.message[0]?n.message:"Enter: 2.4 GHz ağ seç");}
             else if (index == OGUZ_SETTING_NTP) copy_str(out, cap, "Enter: pool.ntp.org ile saati eşitle.");
             else if (index == OGUZ_SETTING_DIAG) copy_str(out, cap, "Enter: donanım ve bellek öz-testini çalıştır.");
             else copy_str(out, cap, "Sol/Sağ: değiştir · NVS'ye otomatik kaydedilir.");
@@ -523,37 +524,15 @@ static void fill_rect(lv_layer_t *layer, int x1, int y1, int x2, int y2, uint32_
     lv_draw_rect(layer, &dsc, &a);
 }
 
-static void draw_snake_cb(lv_event_t *e) {
-    lv_layer_t *layer = lv_event_get_param(e);
-    lv_obj_t *obj = lv_event_get_current_target(e);
-    lv_area_t origin;
-    lv_obj_get_coords(obj, &origin);
-    const palette_t *c = pal();
-    if (s_app.game_selection) {
-        const oguz_arcade_t *a = &s_app.arcade[s_app.game_selection-1];
-        const int width = a->kind == OGUZ_GAME_TETRIS ? 10 : 20;
-        const int cell = 240 / width;
-        fill_rect(layer, origin.x1, origin.y1, origin.x2, origin.y2, c->panel, 0);
-        for (int y = 0; y < 14; ++y) for (int x = 0; x < width; ++x)
-            if (oguz_arcade_pixel(a,x,y))
-                fill_rect(layer, origin.x1+x*cell+1, origin.y1+y*7+1,
-                    origin.x1+(x+1)*cell-2, origin.y1+y*7+5, c->accent, 1);
-        return;
-    }
-    const oguz_snake_t *g = &s_app.snake;
-    fill_rect(layer, origin.x1, origin.y1, origin.x2, origin.y2, c->panel, 0);
-
-    for (uint16_t i = g->length; i > 0; --i) {
-        const uint16_t idx = i - 1u;
-        const int x = origin.x1 + (int)g->x[idx] * 8 + 1;
-        const int y = origin.y1 + (int)g->y[idx] * 7 + 1;
-        fill_rect(layer, x, y, x + 5, y + 4, idx == 0 ? c->accent : c->ok, 1);
-    }
-    /* Tea cup / çay: copper-amber square with a 1px lighter rim. */
-    const int fx = origin.x1 + (int)g->food_x * 8 + 1;
-    const int fy = origin.y1 + (int)g->food_y * 7 + 1;
-    fill_rect(layer, fx, fy, fx + 5, fy + 4, c->border, 2);
-    fill_rect(layer, fx + 1, fy + 1, fx + 4, fy + 3, c->accent, 1);
+typedef struct {lv_layer_t *layer;int x,y;} scene_context_t;
+static void scene_rect(void *ctx,int x,int y,int w,int h,uint32_t c){
+    scene_context_t *p=ctx;fill_rect(p->layer,p->x+x,p->y+y,p->x+x+w-1,p->y+y+h-1,c,0);
+}
+static void draw_snake_cb(lv_event_t *e){
+    lv_area_t o;lv_obj_get_coords(lv_event_get_current_target(e),&o);
+    scene_context_t p={lv_event_get_param(e),o.x1,o.y1};
+    if(s_app.game_selection)oguz_scene_arcade(&s_app.arcade[s_app.game_selection-1],true,scene_rect,&p);
+    else oguz_scene_snake(&s_app.snake,true,scene_rect,&p);
 }
 
 static void draw_imu_cb(lv_event_t *e) {
@@ -1237,13 +1216,13 @@ static void refresh_sd_lists(void) {
         s_app.radio_count = 0;
     }
     if (!s_app.radio_count) {
-        static const char *const urls[]={"https://stream.radioparadise.com/aac-128","https://radio-trtfm.live.trt.com.tr/master.m3u8","https://radio-trtradyo1.live.trt.com.tr/master.m3u8"};
-        static const char *const names[]={"Radio Paradise (AAC)","TRT FM (HLS/AAC)","TRT Radyo 1 (HLS/AAC)"};
-        for (unsigned i=0;i<3;++i) {
+        static const char *const urls[]={"https://stream.radioparadise.com/aac-128","https://ice1.somafm.com/groovesalad-128-aac"};
+        static const char *const names[]={"Radio Paradise (AAC)","SomaFM Groove Salad (AAC)"};
+        for (unsigned i=0;i<sizeof(urls)/sizeof(urls[0]);++i) {
             copy_str(s_app.radios[i].url,sizeof(s_app.radios[i].url),urls[i]);
             copy_str(s_app.radios[i].name,sizeof(s_app.radios[i].name),names[i]);
         }
-        s_app.radio_count=3;
+        s_app.radio_count=(uint8_t)(sizeof(urls)/sizeof(urls[0]));
     }
     s_app.radio_from_m3u = true;
 
@@ -1382,17 +1361,17 @@ static void execute_actions(void) {
                 if (s_app.shell.cursor >= 1 && s_app.shell.cursor - 1u < s_app.ap_count) {
                     const oguz_ap_info_t *ap = &s_app.aps[s_app.shell.cursor - 1u];
                     const char *pw = s_app.pass_buf.data;
-                    const esp_err_t err = oguz_net_wifi_connect(ap->ssid, ap->secure ? pw : "");
-                    memset(s_pass_storage, 0, sizeof(s_pass_storage));
-                    oguz_textbuf_init(&s_app.pass_buf, s_pass_storage, sizeof(s_pass_storage));
+                    const esp_err_t err = oguz_net_wifi_connect_ap(ap, ap->secure ? pw : "");
                     if (err == ESP_OK) {
+                        memset(s_pass_storage,0,sizeof(s_pass_storage));
+                        oguz_textbuf_init(&s_app.pass_buf,s_pass_storage,sizeof(s_pass_storage));
                         s_app.shell.view = OGUZ_VIEW_ROOT;
                         s_app.shell.page = OGUZ_SHELL_SETTINGS;
                         show_toast("Wi-Fi bağlantısı kuruluyor...");
                     } else if (err == ESP_ERR_INVALID_SIZE) {
                         show_toast("WPA parolası en az 8 karakter olmalı");
                     } else {
-                        show_toast("Wi-Fi bağlantı isteği reddedildi");
+                        show_toast(err==ESP_ERR_NOT_SUPPORTED?"WEP/Enterprise desteklenmiyor; WPA2 ağı seçin":"Ağ meşgul; bağlantıyı tekrar deneyin");
                     }
                 }
                 break;
@@ -1762,6 +1741,7 @@ static void process_event(const ui_event_t *ev) {
  * -------------------------------------------------------------------------- */
 static void lvgl_task(void *arg) {
     (void)arg;
+    vTaskDelay(pdMS_TO_TICKS(1800)); /* retain PC splash during codec init + startup melody */
     int64_t last_chrome = 0, last_imu = 0, last_live = 0;
     TickType_t last_snake = xTaskGetTickCount();
     full_repaint();
@@ -1932,13 +1912,14 @@ esp_err_t oguz_lvgl_init(const oguz_preferences_t *preferences) {
     /* Raw color bars prove LCD/backlight setup before any SD/network/audio work.
      * They are replaced by the first home frame once the UI task starts. */
     for (int y=0;y<OGUZ_LCD_HEIGHT;y+=DRAW_LINES) {
-        uint16_t color=y<45?0x00f8:y<90?0xe007:0x1f00;
+
         int lines=OGUZ_LCD_HEIGHT-y<DRAW_LINES?OGUZ_LCD_HEIGHT-y:DRAW_LINES;
-        for (int i=0;i<OGUZ_LCD_WIDTH*lines;++i) b1[i]=color;
+        for(int i=0;i<OGUZ_LCD_WIDTH*lines;++i){uint32_t c=oguz_boot_pixel(i%240,y+i/240);
+            uint16_t v=(uint16_t)(((c>>19)&31)<<11|((c>>10)&63)<<5|((c>>3)&31));b1[i]=(uint16_t)((v>>8)|(v<<8));}
         if ((err=lcd_draw_sync(0,y,OGUZ_LCD_WIDTH,y+lines,b1))!=ESP_OK) return err;
     }
     if ((err=oguz_lcd_enable())!=ESP_OK) return err;
-    ESP_LOGI(TAG,"BOOT: LCD color bars sent; SPI3 20MHz mode3 MADCTL 0x60 gap40/53");
+    ESP_LOGI(TAG,"BOOT: pixel-art PC branding sent; SPI3 20MHz mode3 MADCTL 0x60 gap40/53");
 
     const esp_timer_create_args_t timer_cfg = {.callback = tick_cb, .name = "oguz_lvgl_tick"};
     esp_timer_handle_t timer = NULL;
