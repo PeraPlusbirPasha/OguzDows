@@ -29,6 +29,7 @@
 #define WIFI_FAILED_BIT BIT1
 #define WIFI_STOPPED_BIT BIT2
 #define WIFI_STARTED_BIT BIT3
+#define WIFI_ASSOCIATED_BIT BIT4
 #define WIFI_DONE_BITS (WIFI_CONNECTED_BIT | WIFI_FAILED_BIT)
 #define RSS_MAX_WIRE_BYTES (128 * 1024)
 #define RADIO_RING_BYTES (16 * 1024)
@@ -122,11 +123,18 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
         taskENTER_CRITICAL(&s_lock);
         if (s_status.wifi == OGUZ_WIFI_OFF) s_status.wifi = OGUZ_WIFI_IDLE;
         taskEXIT_CRITICAL(&s_lock);
+    } else if(base==WIFI_EVENT && id==WIFI_EVENT_STA_CONNECTED){
+        taskENTER_CRITICAL(&s_lock);
+        bool accepted=oguz_wifi_flow_associated(&s_join);
+        if(accepted)snprintf(s_status.message,sizeof(s_status.message),"Modeme bağlı · IP bekleniyor (DHCP)");
+        taskEXIT_CRITICAL(&s_lock);
+        if(accepted){xEventGroupSetBits(s_wifi_events,WIFI_ASSOCIATED_BIT);ESP_LOGI(TAG,"STA associated; waiting DHCP");notify_user("Modeme bağlandı; IP alınıyor...");}
     } else if(base==WIFI_EVENT && id==WIFI_EVENT_STA_STOP){
         xEventGroupSetBits(s_wifi_events,WIFI_STOPPED_BIT);
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         const wifi_event_sta_disconnected_t *ev=data;
         uint16_t reason=ev?ev->reason:0;
+        ESP_LOGW(TAG,"STA disconnected reason=%u",reason);
         xEventGroupClearBits(s_wifi_events,WIFI_CONNECTED_BIT);
         taskENTER_CRITICAL(&s_lock);
         bool failed=oguz_wifi_flow_disconnected(&s_join,reason);
@@ -173,6 +181,10 @@ static bool ensure_wifi_started(void) {
         (void)esp_wifi_set_storage(WIFI_STORAGE_RAM);
         (void)esp_wifi_set_ps(WIFI_PS_NONE);
     }
+    /* 12/13 channels are legal in TR; world default can prevent joining an
+     * AP discovered on these channels. Keep 802.11d auto country policy. */
+    const wifi_country_t country={.cc="TR",.schan=1,.nchan=13,.max_tx_power=20,.policy=WIFI_COUNTRY_POLICY_AUTO};
+    (void)esp_wifi_set_country(&country);
     wifi_mode_t mode;
     if (esp_wifi_get_mode(&mode) == ESP_OK && (mode == WIFI_MODE_STA || mode == WIFI_MODE_APSTA) && s_wifi_started) return true;
     if (esp_wifi_set_mode(WIFI_MODE_STA)!=ESP_OK) return false;
@@ -189,7 +201,7 @@ static bool wait_for_wifi(uint32_t timeout_ms) {
     taskEXIT_CRITICAL(&s_lock);
     if(connected)return true;
     if(!s_target_ssid[0] || !ensure_wifi_started())return false;
-    if(timeout_ms<30000)timeout_ms=30000;
+    if(timeout_ms<70000)timeout_ms=70000;
     for(unsigned attempt=1;attempt<=2;++attempt){
         taskENTER_CRITICAL(&s_lock);
         oguz_wifi_flow_reset(&s_join,attempt);
@@ -198,7 +210,7 @@ static bool wait_for_wifi(uint32_t timeout_ms) {
         snprintf(s_status.message,sizeof(s_status.message),"Bağlanıyor %u/2 · 2.4 GHz",attempt);
         taskEXIT_CRITICAL(&s_lock);
         (void)esp_wifi_scan_stop();
-        xEventGroupClearBits(s_wifi_events,WIFI_DONE_BITS|WIFI_STOPPED_BIT|WIFI_STARTED_BIT);
+        xEventGroupClearBits(s_wifi_events,WIFI_DONE_BITS|WIFI_STOPPED_BIT|WIFI_STARTED_BIT|WIFI_ASSOCIATED_BIT);
         esp_err_t stopped=esp_wifi_stop();
         if(stopped==ESP_OK){
             if(!(xEventGroupWaitBits(s_wifi_events,WIFI_STOPPED_BIT,pdFALSE,pdFALSE,pdMS_TO_TICKS(2000))&WIFI_STOPPED_BIT))break;
@@ -208,11 +220,15 @@ static bool wait_for_wifi(uint32_t timeout_ms) {
         (void)esp_wifi_set_mode(WIFI_MODE_STA);
         if(esp_wifi_start()!=ESP_OK)break;
         s_wifi_started=true;
+        (void)esp_wifi_set_ps(WIFI_PS_NONE);
+        (void)esp_wifi_set_bandwidth(WIFI_IF_STA,WIFI_BW_HT20);
         if(!(xEventGroupWaitBits(s_wifi_events,WIFI_STARTED_BIT,pdFALSE,pdFALSE,pdMS_TO_TICKS(2000))&WIFI_STARTED_BIT))break;
         wifi_config_t cfg={0};
         memcpy(cfg.sta.ssid,s_target_ssid,strnlen(s_target_ssid,sizeof(cfg.sta.ssid)));
         memcpy(cfg.sta.password,s_target_pass,strnlen(s_target_pass,sizeof(cfg.sta.password)));
         cfg.sta.scan_method=WIFI_ALL_CHANNEL_SCAN;
+        cfg.sta.failure_retry_cnt=2;
+        cfg.sta.listen_interval=3;
         cfg.sta.threshold.authmode=s_target_pass[0]?WIFI_AUTH_WPA_PSK:WIFI_AUTH_OPEN;
         cfg.sta.pmf_cfg.capable=true;cfg.sta.pmf_cfg.required=false;
         cfg.sta.sae_pwe_h2e=WPA3_SAE_PWE_BOTH;
@@ -221,13 +237,27 @@ static bool wait_for_wifi(uint32_t timeout_ms) {
         memset(&cfg,0,sizeof(cfg)); /* no password copies linger on worker stack */
         xEventGroupClearBits(s_wifi_events,WIFI_DONE_BITS);
         taskENTER_CRITICAL(&s_lock);s_join.phase=OGUZ_JOIN_WAIT;taskEXIT_CRITICAL(&s_lock);
-        if(esp_wifi_connect()!=ESP_OK)break;
-        EventBits_t bits=xEventGroupWaitBits(s_wifi_events,WIFI_DONE_BITS,pdFALSE,pdFALSE,pdMS_TO_TICKS(timeout_ms/2));
+        esp_err_t connect_err=esp_wifi_connect();
+        ESP_LOGI(TAG,"Join attempt=%u channel=%u pinned=%d result=%s",attempt,
+            attempt==1?s_target_channel:0,attempt==1&&s_target_pinned,esp_err_to_name(connect_err));
+        if(connect_err!=ESP_OK){ESP_LOGE(TAG,"STA connect start failed: %s",esp_err_to_name(connect_err));break;}
+        /* Association and DHCP are independent deadlines. Do not report a
+         * password error for an AP that accepted us but did not lease an IP. */
+        EventBits_t bits=xEventGroupWaitBits(s_wifi_events,WIFI_DONE_BITS|WIFI_ASSOCIATED_BIT,pdFALSE,pdFALSE,pdMS_TO_TICKS(20000));
         if(bits&WIFI_CONNECTED_BIT)return true;
+        if((bits&WIFI_ASSOCIATED_BIT) && !(bits&WIFI_FAILED_BIT)){
+            esp_netif_dhcp_status_t dhcp;
+            if(esp_netif_dhcpc_get_status(s_netif,&dhcp)==ESP_OK && dhcp!=ESP_NETIF_DHCP_STARTED){
+                esp_err_t e=esp_netif_dhcpc_start(s_netif);ESP_LOGI(TAG,"DHCP start: %s",esp_err_to_name(e));
+            }
+            bits=xEventGroupWaitBits(s_wifi_events,WIFI_DONE_BITS,pdFALSE,pdFALSE,pdMS_TO_TICKS(30000));
+            if(bits&WIFI_CONNECTED_BIT)return true;
+        }
         taskENTER_CRITICAL(&s_lock);
-        if(s_join.phase==OGUZ_JOIN_WAIT){s_join.reason=65535;s_join.phase=OGUZ_JOIN_FAILED;}
+        if(s_join.phase==OGUZ_JOIN_WAIT || s_join.phase==OGUZ_JOIN_DHCP){s_join.reason=s_join.phase==OGUZ_JOIN_DHCP?65534:65535;s_join.phase=OGUZ_JOIN_FAILED;}
         s_status.disconnect_reason=s_join.reason;
         taskEXIT_CRITICAL(&s_lock);
+        ESP_LOGW(TAG,"Join attempt %u ended, reason=%u",attempt,s_join.reason);
     }
     taskENTER_CRITICAL(&s_lock);
     s_status.wifi=OGUZ_WIFI_FAILED;

@@ -512,6 +512,10 @@ static void test_shell(void) {
     CHECK(s.page == OGUZ_SHELL_HOME && !s.wifi_connected && !s.sd_mounted);
     CHECK(oguz_shell_take_action(&s) == OGUZ_ACTION_NONE);
 
+    CHECK(s.key_sound); /* rc24 boot default */
+    oguz_shell_handle_key(&s,OGUZ_SHELL_KEY_RIGHT);
+    CHECK(oguz_shell_take_action(&s)==OGUZ_ACTION_BEEP);
+    s.home_selection=0;s.key_sound=false; /* isolate action/navigation cases */
     /* Cycle all 6 home tiles. */
     for (unsigned i = 0; i < OGUZ_SHELL_HOME_ITEM_COUNT; ++i) {
         oguz_shell_handle_key(&s, OGUZ_SHELL_KEY_RIGHT);

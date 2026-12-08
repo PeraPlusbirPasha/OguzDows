@@ -564,7 +564,17 @@ static void build_home(void) {
         const int x = 3 + (i % 3u) * 79;
         const int y = 2 + (i / 3u) * 39;
         w.tiles[i] = box(w.body, x, y, 75, 36, c->panel, c->border, 1, 4);
-        w.tile_lbl[i] = label(w.tiles[i], 3, 10, 69, oguz_shell_home_item(i), c->text);
+        /* Original 12px bitmap icons, no emoji/font dependency. */
+        static const uint16_t icons[6][12]={
+            {0x000,0x030,0x038,0x03c,0x03e,0x03f,0x03f,0x03e,0x03c,0x038,0x030,0x000},
+            {0x080,0x040,0x020,0x7fe,0x402,0x5da,0x5da,0x402,0x5a2,0x402,0x7fe,0x000},
+            {0x000,0x7fe,0x402,0x5fa,0x402,0x56a,0x56a,0x56a,0x402,0x5fa,0x7fe,0x000},
+            {0x0c0,0x1e0,0x1e0,0x0c0,0x0c0,0x0f0,0x078,0x03c,0x01e,0x00f,0x006,0x000},
+            {0x000,0x3fc,0x7fe,0x402,0x4c2,0x5e6,0x4ca,0x402,0x7fe,0x606,0x402,0x000},
+            {0x060,0x366,0x3fe,0x1fc,0x1cc,0x3b6,0x3b6,0x1cc,0x1fc,0x3fe,0x366,0x060}};
+        for(int iy=0;iy<12;iy++)for(int ix=0;ix<12;ix++)if(icons[i][iy]&(1u<<ix))
+            box(w.tiles[i],31+ix,3+iy,1,1,c->accent,c->accent,0,0);
+        w.tile_lbl[i] = label(w.tiles[i], 3, 18, 69, oguz_shell_home_item(i), c->text);
         lv_obj_set_style_text_align(w.tile_lbl[i], LV_TEXT_ALIGN_CENTER, 0);
     }
     w.detail = label(w.body, 4, 81, 232, "", c->muted);
@@ -1886,7 +1896,8 @@ esp_err_t oguz_lvgl_init(const oguz_preferences_t *preferences) {
     s_last_input_ms = now_ms();
     s_app.shell.brightness = s_app.prefs.brightness;
     s_app.shell.volume = s_app.prefs.volume;
-    s_app.shell.key_sound = s_app.prefs.key_sound;
+    s_app.shell.key_sound = true;
+    s_app.prefs.key_sound = true;
     oguz_textbuf_init(&s_app.pass_buf, s_pass_storage, sizeof(s_pass_storage));
     oguz_textbuf_init(&s_app.note_buf, s_note_storage, sizeof(s_note_storage));
     oguz_snake_init(&s_app.snake, (uint32_t)(esp_timer_get_time() ^ 0x6f67757au), s_app.prefs.snake_high_score);

@@ -35,13 +35,14 @@ static void oguz_path_basename(const char*s,char*d,size_t n){snprintf(d,n,"%s",s
 '''
 a=s.index('typedef struct {\n    uint32_t bg');b=s.index('typedef enum {',a);top+=s[a:b]
 a=s.index('static struct {\n    lv_obj_t *bar;');b=s.index('} w;',a)+len('} w;');top+=s[a:b]+'\n'
-for f in ['copy_str','pal','box','label','pocket_page','small_label','pocket_footer','set_label','build_player','build_news_list','refresh_news_list','build_news_item','fmt_mmss','refresh_player']:top+=func(f)
+for f in ['copy_str','pal','box','label','pocket_page','small_label','pocket_footer','set_label','build_home','refresh_home','build_player','build_news_list','refresh_news_list','build_news_item','fmt_mmss','refresh_player']:top+=func(f)
 top+='''
 static unsigned char framebuffer[240*135*3],buf[240*135*3];
 static void flush(lv_display_t*d,const lv_area_t*a,uint8_t*p){for(int y=a->y1;y<=a->y2;y++)for(int x=a->x1;x<=a->x2;x++){int dst=(y*240+x)*3;framebuffer[dst]=p[2];framebuffer[dst+1]=p[1];framebuffer[dst+2]=p[0];p+=3;}lv_display_flush_ready(d);}
-static void reset(void){lv_obj_t*scr=lv_screen_active();lv_obj_clean(scr);memset(&w,0,sizeof(w));const palette_t*c=pal();lv_obj_set_style_bg_color(scr,lv_color_hex(c->bg),0);lv_obj_remove_flag(scr,LV_OBJ_FLAG_SCROLLABLE);small_label(scr,7,4,200,s_app.shell.page==OGUZ_SHELL_RADIO?"RADYO / NATIVE LVGL":"HABER / NATIVE LVGL",c->accent);w.body=box(scr,0,18,240,101,c->bg,c->bg,0,0);w.footer=small_label(scr,7,122,228,"",c->muted);}
+static void reset(void){lv_obj_t*scr=lv_screen_active();lv_obj_clean(scr);memset(&w,0,sizeof(w));const palette_t*c=pal();lv_obj_set_style_bg_color(scr,lv_color_hex(c->bg),0);lv_obj_remove_flag(scr,LV_OBJ_FLAG_SCROLLABLE);small_label(scr,7,4,200,s_app.shell.page==OGUZ_SHELL_HOME?"OGUZDOWS / ANA MENÜ":s_app.shell.page==OGUZ_SHELL_RADIO?"RADYO / NATIVE LVGL":"HABER / NATIVE LVGL",c->accent);w.body=box(scr,0,18,240,101,c->bg,c->bg,0,0);w.footer=small_label(scr,7,122,228,"",c->muted);}
 static void snapshot(lv_display_t*d,const char*file){lv_obj_update_layout(lv_screen_active());lv_refr_now(d);FILE*f=fopen(file,"wb");assert(f);fprintf(f,"P6\\n240 135\\n255\\n");fwrite(framebuffer,1,sizeof(framebuffer),f);fclose(f);}
 int main(int argc,char**argv){assert(argc==3);lv_init();lv_display_t*d=lv_display_create(240,135);lv_display_set_color_format(d,LV_COLOR_FORMAT_RGB888);lv_display_set_buffers(d,buf,NULL,sizeof(buf),LV_DISPLAY_RENDER_MODE_FULL);lv_display_set_flush_cb(d,flush);s_app.shell.volume=60;
+s_app.shell.page=OGUZ_SHELL_HOME;reset();build_home();refresh_home();snapshot(d,"home-icons-native.ppm");assert(w.tiles[5]);
 s_app.shell.page=OGUZ_SHELL_RADIO;strcpy(s_app.media_path,"Radio Paradise");reset();build_player();refresh_player();snapshot(d,"radio-native.ppm");assert(lv_bar_get_value(w.bar_prog)==63);
 FILE*f=fopen(argv[1],"rb");assert(f);char chunk[127];size_t n;oguz_rss_init(&s_app.news);while((n=fread(chunk,1,sizeof(chunk),f)))oguz_rss_feed(&s_app.news,chunk,n);fclose(f);oguz_rss_finish(&s_app.news);assert(s_app.news.count>0);
 s_app.shell.page=OGUZ_SHELL_NEWS;s_app.shell.cursor=1;reset();build_news_list();refresh_news_list();snapshot(d,"news-native.ppm");assert(!strncmp(lv_label_get_text(w.row_lbl[0]),"01  ",4));

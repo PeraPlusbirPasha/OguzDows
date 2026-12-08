@@ -9,7 +9,7 @@ static const char *const HOME_ITEMS[OGUZ_SHELL_HOME_ITEM_COUNT] = {
 
 static const char *const HOME_DETAILS[OGUZ_SHELL_HOME_ITEM_COUNT] = {
     "SD karttan MP3/WAV çal veya mikrofonla WAV kaydet.",
-    "Kendi radyo.m3u listen; TRT HLS/AAC durumu şeffaf.",
+    "Paradise / SomaFM veya kendi AAC/HLS listen.",
     "Wi-Fi açıkken TRT Haber RSS son dakika başlıkları.",
     "Notlar, kronometre ve BMI270 hareket.",
     "Çay Molası: ROM gerektirmeyen yerleşik yılan oyunu.",
@@ -113,7 +113,7 @@ void oguz_shell_init(oguz_shell_state_t *s, oguz_shell_theme_t theme) {
     s->theme = valid_theme(theme) ? theme : OGUZ_THEME_NIGHT;
     s->brightness = 60;
     s->volume = 50;
-    s->key_sound = false;
+    s->key_sound = true;
     oguz_shell_set_status(s, "YEREL KABUK");
 }
 

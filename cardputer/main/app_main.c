@@ -19,7 +19,7 @@ static void optional(const char *stage,esp_err_t err) {
     }
 }
 void app_main(void) {
-    ESP_LOGI(TAG,"BOOT: rc23 connection lifecycle + pixel arcade, reference LCD profile");
+    ESP_LOGI(TAG,"BOOT: rc24 connection lifecycle + pixel arcade, reference LCD profile");
     esp_err_t err=nvs_flash_init();
     if (err==ESP_ERR_NVS_NO_FREE_PAGES || err==ESP_ERR_NVS_NEW_VERSION_FOUND) {
         err=nvs_flash_erase();
@@ -50,6 +50,6 @@ void app_main(void) {
     optional("battery",oguz_power_init());
     oguz_power_set_brightness(preferences.brightness);
     oguz_board_confirm_ota();
-    oguz_lvgl_show_boot_status("Hazır · rc23");
+    oguz_lvgl_show_boot_status("Hazır · rc24");
     ESP_LOGI(TAG,"BOOT complete: AAC/HLS + RSS retained; no autoplay or RF at boot");
 }

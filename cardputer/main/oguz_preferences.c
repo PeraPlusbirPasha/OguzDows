@@ -16,7 +16,7 @@ void oguz_preferences_defaults(oguz_preferences_t *p) {
     p->theme = OGUZ_THEME_NIGHT;
     p->brightness = 60;
     p->volume = 50;
-    p->key_sound = false;
+    p->key_sound = true;
     p->snake_high_score = 0;
 }
 
