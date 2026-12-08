@@ -110,8 +110,8 @@ PAGES = {
                      'OğuzDows 2.0 Raspberry Pi imajları: ARMv6 armhf ve ARM64, model/RAM seçimi ve ilk hesap. Deneysel port ve açık Zero siyah ekran sınırları.'),
     'telefon/': ('Türkçe telefon launcher’ı — OğuzDows Mobile 2.0 Akıncı',
                  'OğuzDows Mobile 2.0: native HOME, uygulamalar, widget, rehber ve yerel Rıfkı. Debug launcher APK, boş emülatör kurulumu ve açık ROM/SIM sınırları.'),
-    'cardputer/': ('OğuzDows Cep rc29 — Cardputer ADV yükleyici ve tuş rehberi',
-                   'Cardputer ADV rc29 deneysel tek dosyalık yükleyici,20 Türk radyosu, adım adım kurulum ve tuş rehberi. Fiziksel cihaz testi yapılmadı.'),
+    'cardputer/': ('OğuzDows Cep rc30 — Cardputer ADV yükleyici ve tuş rehberi',
+                   'Cardputer ADV rc30 deneysel tek dosyalık yükleyici,20 Türk radyosu, adım adım kurulum ve tuş rehberi. Fiziksel cihaz testi yapılmadı.'),
     'oguzkopru/': ('OğuzKöprü — PC, telefon ve Raspberry Pi arasında yerel bağlantı',
                    'OğuzKöprü/1 ile seçili dosyaları ve izinli salt ekranı yerel ağda paylaş. TLS, iki ekranda kod doğrulama ve dosya bazında alıcı onayı.'),
     'sss/': ('OğuzDows hakkında sık sorulan sorular — Ücretsiz indirme ve kurulum',
@@ -370,7 +370,7 @@ def document(path, title, description, body, *, not_found=False):
 
 def outputs():
     if FULL_RELEASE is not None:
-        return runpy.run_path(str(SOURCE / 'rc29_integrated.py'))['integrate'](ROOT, FULL_SITE['outputs'](ROOT, SOURCE, {**CONFIG, 'base_url': BASE, 'cardputer_release': CARDPUTER_RELEASE}, FULL_RELEASE, globals())) if CARDPUTER_RELEASE is None else FULL_SITE['outputs'](ROOT, SOURCE, {**CONFIG, 'base_url': BASE, 'cardputer_release': CARDPUTER_RELEASE}, FULL_RELEASE, globals())
+        return runpy.run_path(str(SOURCE / 'cardputer_install.py'))['integrate'](ROOT, FULL_SITE['outputs'](ROOT, SOURCE, {**CONFIG, 'base_url': BASE, 'cardputer_release': CARDPUTER_RELEASE}, FULL_RELEASE, globals())) if CARDPUTER_RELEASE is None else FULL_SITE['outputs'](ROOT, SOURCE, {**CONFIG, 'base_url': BASE, 'cardputer_release': CARDPUTER_RELEASE}, FULL_RELEASE, globals())
     parsed = urlsplit(BASE)
     if (parsed.scheme != 'https' or not parsed.hostname or not BASE.endswith('/')
             or parsed.query or parsed.fragment or parsed.username or parsed.password

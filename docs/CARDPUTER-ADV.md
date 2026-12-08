@@ -1,5 +1,7 @@
 # OğuzDows Cep · M5Stack Cardputer ADV teknik ve güvenlik rehberi
 
+> **Güncel Cardputer ADV ön sürümü: rc30.** Açılış ay-yıldız hizası düzeltildi; rc29 radyo/stack ve düşük RAM düzeltmeleri korunur. **[Tek indirme ve kurulum alanı](https://peraplusbirpasha.github.io/OguzDows/cardputer/#kurulum)** · [rc30 Release](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/cardputer-v0.2.0-rc30) · [Tuşlar ve kurulum](https://peraplusbirpasha.github.io/OguzDows/cardputer/rc30/rehber.html). Fiziksel test yapılmadı. Tam flash/NVS silinir, SD korunur. Fn/Bluetooth/IR yoktur. Aşağıdaki eski kabul/geliştirme kayıtları tarihsel kapsamdır; rc30 özellik/kabul iddiası olarak okunmamalıdır.
+
 > **Durum özeti (2026-12-05):**
 > - **`0.1.0`** (`cardputer-v0.1.0`, kaynak `b316e93242f93e84830bf4ea6959dfabc4838ff4`): dar temel kabul (ekran, dar `Fn` gezinmesi, NVS teması, USB/Web Serial yazma, kurtarma) tamamlanmıştır. 0.1.0 yayın ve denetim iş akışları değiştirilmemiştir.
 > - **`0.2.0-dev`** (`arena/cardputer-complete` geliştirme dalı): tam Türkçe kabuk + ses + SD + Wi‑Fi/RSS/MP3 + IMU + IR + pil + A/B OTA kodu ESP-IDF 5.4.2 ile **sıfır uyarıyla** derlenmektedir. **Fiziksel 0.2.0 donanım kabulü henüz YAPILMAMIŞTIR.**

@@ -87,7 +87,7 @@ class WebsiteTests(unittest.TestCase):
                   ROOT / 'docs/evidence/arm-appearance.json', ROOT / 'docs/evidence/arm-xfconf-locale.json']
         before = {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in frozen}
         outputs = site.outputs()
-        self.assertEqual(len(outputs), 28 if site.FULL_RELEASE and site.CARDPUTER_RELEASE is None else 25 if site.FULL_RELEASE else 20)
+        self.assertEqual(len(outputs), 29 if site.FULL_RELEASE and site.CARDPUTER_RELEASE is None else 25 if site.FULL_RELEASE else 20)
         for name, content in outputs.items():
             self.assertNotIn('..', Path(name).parts)
             self.assertFalse(Path(name).is_absolute())

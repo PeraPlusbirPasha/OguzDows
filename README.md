@@ -1,5 +1,7 @@
 > **OğuzDows 2.1 “Akıncı” yayında.** İki PC ISO’su, iki Pi imajı ve native launcher APK’sı aynı kaynaktan yeniden derlendi. **[Web sitesi →](https://peraplusbirpasha.github.io/OguzDows/)** · **[Ücretsiz indir →](https://peraplusbirpasha.github.io/OguzDows/indir/)** · [26 dosyalı tam yayın](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v2.1) · [Bağımsız yayın makbuzu](docs/releases/v2.1-release.json).
 
+> **Güncel Cardputer ADV ön sürümü: rc30.** Açılış ay-yıldız hizası düzeltildi; rc29 radyo/stack ve düşük RAM düzeltmeleri korunur. **[Tek indirme ve kurulum alanı](https://peraplusbirpasha.github.io/OguzDows/cardputer/#kurulum)** · [rc30 Release](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/cardputer-v0.2.0-rc30) · [Tuşlar ve kurulum](https://peraplusbirpasha.github.io/OguzDows/cardputer/rc30/rehber.html). Fiziksel test yapılmadı. Tam flash/NVS silinir, SD korunur. Fn/Bluetooth/IR yoktur. Aşağıdaki eski kabul/geliştirme kayıtları tarihsel kapsamdır; rc30 özellik/kabul iddiası olarak okunmamalıdır.
+
 <p align="center">
   <img src="docs/assets/oguzdows-banner.svg" width="100%" alt="OğuzDows 2.1 · Akıncı — PC, Raspberry Pi ve native launcher. Cihazını seç, dosyanı gönder.">
 </p>

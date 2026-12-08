@@ -1,5 +1,7 @@
 # OğuzDows Cep · Cardputer ADV
 
+> **Güncel Cardputer ADV ön sürümü: rc30.** Açılış ay-yıldız hizası düzeltildi; rc29 radyo/stack ve düşük RAM düzeltmeleri korunur. **[Tek indirme ve kurulum alanı](https://peraplusbirpasha.github.io/OguzDows/cardputer/#kurulum)** · [rc30 Release](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/cardputer-v0.2.0-rc30) · [Tuşlar ve kurulum](https://peraplusbirpasha.github.io/OguzDows/cardputer/rc30/rehber.html). Fiziksel test yapılmadı. Tam flash/NVS silinir, SD korunur. Fn/Bluetooth/IR yoktur. Aşağıdaki eski kabul/geliştirme kayıtları tarihsel kapsamdır; rc30 özellik/kabul iddiası olarak okunmamalıdır.
+
 OğuzDows Cep, **M5Stack Cardputer ADV** (ESP32-S3FN8, 8 MiB flash, **PSRAM yok**) için ESP-IDF **5.4.2** ve LVGL **9.2.2** üzerinde çalışan, klavye öncelikli Türkçe bir cep kabuğudur. PC/Pi imajı değildir ve Cardputer üzerinde Linux çalıştırmaya çalışmaz.
 
 ## Yayın ve kabul durumu (önemli)
