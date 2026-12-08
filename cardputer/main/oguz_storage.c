@@ -9,6 +9,9 @@
 #include <string.h>
 #include <sys/stat.h>
 
+#include "driver/gpio.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "driver/sdmmc_host.h"
 #include "driver/sdspi_host.h"
 #include "driver/spi_master.h"
@@ -23,6 +26,9 @@ static const char *TAG = "oguz_storage";
 static sdmmc_card_t *s_card;
 static bool s_bus_ready;
 static bool s_mounted;
+static esp_err_t s_last_error = ESP_ERR_INVALID_STATE;
+static uint32_t s_clock_khz;
+static uint8_t s_mount_attempts;
 
 static int compare_entries(const void *a, const void *b) {
     const oguz_file_entry_t *fa = a, *fb = b;
@@ -47,7 +53,18 @@ bool oguz_storage_is_mounted(void) {
 
 esp_err_t oguz_storage_mount(void) {
     if (s_mounted) return ESP_OK;
+    s_mount_attempts = 0; s_clock_khz = 0;
     if (!s_bus_ready) {
+        /* ADV: CS12, MOSI14, MISO39, CLK40. Deassert CS before the first
+         * clocks; weak pullups improve idle stability, never replace hardware. */
+        const gpio_config_t cs = {.pin_bit_mask=1ULL<<OGUZ_SD_PIN_CS,
+            .mode=GPIO_MODE_OUTPUT,.pull_up_en=GPIO_PULLUP_ENABLE,
+            .pull_down_en=GPIO_PULLDOWN_DISABLE,.intr_type=GPIO_INTR_DISABLE};
+        esp_err_t setup=gpio_config(&cs);
+        if(setup==ESP_OK)setup=gpio_set_level(OGUZ_SD_PIN_CS,1);
+        if(setup==ESP_OK)setup=gpio_set_pull_mode(OGUZ_SD_PIN_MISO,GPIO_PULLUP_ONLY);
+        if(setup==ESP_OK)setup=gpio_set_pull_mode(OGUZ_SD_PIN_MOSI,GPIO_PULLUP_ONLY);
+        if(setup!=ESP_OK){s_last_error=setup;return setup;}
         const spi_bus_config_t bus_cfg = {
             .mosi_io_num = OGUZ_SD_PIN_MOSI,
             .miso_io_num = OGUZ_SD_PIN_MISO,
@@ -57,16 +74,16 @@ esp_err_t oguz_storage_mount(void) {
             .max_transfer_sz = 4096,
         };
         esp_err_t err = spi_bus_initialize(OGUZ_SD_SPI_HOST, &bus_cfg, SDSPI_DEFAULT_DMA);
-        if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
+        if (err != ESP_OK) {
             ESP_LOGW(TAG, "SD SPI bus init failed: %s", esp_err_to_name(err));
-            return err;
+            s_last_error=err;return err;
         }
         s_bus_ready = true;
     }
 
     sdmmc_host_t host = SDSPI_HOST_DEFAULT();
     host.slot = OGUZ_SD_SPI_HOST;
-    host.max_freq_khz = SDMMC_FREQ_HIGHSPEED;
+    host.max_freq_khz = 20000; /* conservative ceiling, not 40 MHz */
     sdspi_device_config_t slot_cfg = SDSPI_DEVICE_CONFIG_DEFAULT();
     slot_cfg.gpio_cs = OGUZ_SD_PIN_CS;
     slot_cfg.host_id = OGUZ_SD_SPI_HOST;
@@ -78,7 +95,21 @@ esp_err_t oguz_storage_mount(void) {
         .disk_status_check_enable = false,
         .use_one_fat = false,
     };
-    esp_err_t err = esp_vfs_fat_sdspi_mount(OGUZ_SD_MOUNT_POINT, &host, &slot_cfg, &mount_cfg, &s_card);
+    static const uint32_t speeds[] = {20000, 10000, 4000};
+    esp_err_t err=ESP_FAIL;
+    for(size_t attempt=0;attempt<sizeof(speeds)/sizeof(speeds[0]);attempt++) {
+        host.max_freq_khz=speeds[attempt];s_mount_attempts++;
+        err=esp_vfs_fat_sdspi_mount(OGUZ_SD_MOUNT_POINT,&host,&slot_cfg,&mount_cfg,&s_card);
+        if(err==ESP_OK){s_clock_khz=speeds[attempt];break;}
+        /* IDF mount failure detaches the sdspi device and frees its card;
+         * the application still owns SPI2. Do not double-free or format. */
+        s_card=NULL;
+        ESP_LOGW(TAG,"SD mount attempt %u at %lu kHz: %s",s_mount_attempts,
+                 (unsigned long)speeds[attempt],esp_err_to_name(err));
+        if(err==ESP_ERR_NO_MEM || err==ESP_ERR_INVALID_STATE || err==ESP_ERR_INVALID_ARG)break;
+        if(attempt+1<sizeof(speeds)/sizeof(speeds[0]))vTaskDelay(pdMS_TO_TICKS(80));
+    }
+    s_last_error=err;
     if (err != ESP_OK) {
         s_mounted = false;
         s_card = NULL;
@@ -95,22 +126,30 @@ esp_err_t oguz_storage_mount(void) {
 
 void oguz_storage_unmount(void) {
     if (!s_mounted) return;
-    (void)esp_vfs_fat_sdcard_unmount(OGUZ_SD_MOUNT_POINT, s_card);
+    esp_err_t err=esp_vfs_fat_sdcard_unmount(OGUZ_SD_MOUNT_POINT,s_card);
+    if(err!=ESP_OK){s_last_error=err;return;}
     s_card = NULL;
     s_mounted = false;
+    s_clock_khz=0;
+}
+
+esp_err_t oguz_storage_remount(void) {
+    oguz_storage_unmount();
+    if(s_mounted)return s_last_error;
+    return oguz_storage_mount();
 }
 
 void oguz_storage_get_info(oguz_storage_info_t *out) {
     if (!out) return;
     memset(out, 0, sizeof(*out));
     out->mounted = s_mounted;
+    out->last_error=s_last_error;out->clock_khz=s_clock_khz;out->mount_attempts=s_mount_attempts;
     if (!s_mounted || !s_card) return;
     snprintf(out->label, sizeof(out->label), "%s", s_card->cid.name);
     out->total_bytes = (uint64_t)s_card->csd.capacity * (uint64_t)s_card->csd.sector_size;
-    FATFS *fs = NULL;
-    DWORD free_clusters = 0;
-    if (f_getfree("0:", &free_clusters, &fs) == FR_OK && fs) {
-        out->free_bytes = (uint64_t)free_clusters * fs->csize * (uint64_t)s_card->csd.sector_size;
+    uint64_t total=0,free_bytes=0;
+    if(esp_vfs_fat_info(OGUZ_SD_MOUNT_POINT,&total,&free_bytes)==ESP_OK) {
+        out->total_bytes=total;out->free_bytes=free_bytes;
     }
 }
 
@@ -119,7 +158,7 @@ static size_t scan_dir(const char *dir, int kind, oguz_file_entry_t *out, size_t
     if (!d) return count;
     struct dirent *ent;
     while (count < max_items && (ent = readdir(d)) != NULL) {
-        if (ent->d_type != DT_REG || !oguz_path_is_safe_name(ent->d_name)) continue;
+        if (!oguz_path_is_safe_name(ent->d_name)) continue;
         if (strlen(ent->d_name) >= OGUZ_STORAGE_NAME_BYTES) continue;
         bool match = false;
         if (kind == 0) match = oguz_path_has_ext(ent->d_name, ".wav") || oguz_path_has_ext(ent->d_name, ".mp3");
@@ -129,7 +168,7 @@ static size_t scan_dir(const char *dir, int kind, oguz_file_entry_t *out, size_t
         char full[OGUZ_STORAGE_PATH_BYTES];
         if (!oguz_path_join(full, sizeof(full), dir, ent->d_name)) continue;
         struct stat st;
-        if (stat(full, &st) != 0 || st.st_size <= 0) continue;
+        if (stat(full, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < 0 || (uint64_t)st.st_size > UINT32_MAX) continue;
         oguz_file_entry_t *slot = &out[count];
         memset(slot, 0, sizeof(*slot));
         memcpy(slot->name, ent->d_name, strlen(ent->d_name) + 1u);

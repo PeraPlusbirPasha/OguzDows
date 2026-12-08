@@ -887,10 +887,10 @@ static void run_diagnostics(void) {
     oguz_storage_info_t sd;
     oguz_storage_get_info(&sd);
     if (sd.mounted) {
-        snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " microSD: %.10s boş %lu MB", sd.label,
+        snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " SD %.6s %luM boş%luMB", sd.label, (unsigned long)(sd.clock_khz/1000),
                  (unsigned long)(sd.free_bytes >> 20));
     } else {
-        snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " microSD: takılı/bağlı değil");
+        snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " SD: %.26s", esp_err_to_name(sd.last_error));
     }
     oguz_power_status_t pwr;
     if (oguz_power_read(&pwr) == ESP_OK) {
@@ -1332,8 +1332,19 @@ static void execute_actions(void) {
                 break;
             case OGUZ_ACTION_SD_REFRESH:
                 oguz_net_stop_radio();
+                oguz_audio_status_t sd_audio;oguz_audio_get_status(&sd_audio);
+                if(sd_audio.mode==OGUZ_AUDIO_RECORDING){show_toast("Önce mikrofon kaydını durdurun");break;}
+                if(sd_audio.mode==OGUZ_AUDIO_PLAYING || sd_audio.mode==OGUZ_AUDIO_PAUSED || sd_audio.mode==OGUZ_AUDIO_STREAMING) {
+                    oguz_audio_stop();show_toast("Ses durduruluyor; SD yenileyi tekrar seçin");break;
+                }
+                (void)oguz_storage_remount();
                 refresh_sd_lists();
-                show_toast(s_app.shell.sd_mounted ? "SD kart listelendi" : "microSD kart takılı değil");
+                if(s_app.shell.sd_mounted)show_toast("SD kart bağlandı ve listelendi");
+                else {
+                    oguz_storage_info_t sd;oguz_storage_get_info(&sd);char failure[96];
+                    snprintf(failure,sizeof(failure),"SD: %s · FAT32 / temas kontrolü",esp_err_to_name(sd.last_error));
+                    show_toast(failure);
+                }
                 break;
             case OGUZ_ACTION_MEDIA_PLAY:
                 if (s_app.shell.view == OGUZ_VIEW_PLAYER) {

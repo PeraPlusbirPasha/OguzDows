@@ -6,6 +6,9 @@ on:
       - 'cardputer/main/oguz_bridge*'
       - 'cardputer/main/include/oguz_bridge*'
       - 'tests/test_cardputer_bridge_core.py'
+      - 'tests/test_cardputer_storage.py'
+      - 'cardputer/main/oguz_storage.c'
+      - 'cardputer/main/include/oguz_storage.h'
       - 'tests/test_bridge_cardputer.py'
       - 'system/usr/lib/oguzdows/bridge*.py'
       - '.github/workflows/bridge-cardputer-core.yml'
@@ -22,6 +25,8 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y gcc libcjson-dev libssl-dev openssl
       - name: Gerçek firmware C kaynağı · host keşif ve disk/hash testleri
         run: python3 -W error::ResourceWarning -m unittest discover -s tests -p 'test_cardputer_bridge_core.py' -v
+      - name: SD mount / dosya listeleme sahte donanım testleri
+        run: python3 -m unittest discover -s tests -p 'test_cardputer_storage.py' -v
       - name: C model ASan / UBSan · 50000 bozuk paket
         run: |
           cc -std=c11 -Wall -Wextra -Werror -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer -Icardputer/main/include -I/usr/include/cjson cardputer/tests/bridge_sanitize.c cardputer/main/oguz_bridge.c -lcjson -lm -o /tmp/bridge-sanitize

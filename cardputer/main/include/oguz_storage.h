@@ -19,6 +19,9 @@ typedef struct {
 
 typedef struct {
     bool mounted;
+    esp_err_t last_error;
+    uint32_t clock_khz;
+    uint8_t mount_attempts;
     char label[24];
     uint64_t total_bytes;
     uint64_t free_bytes;
@@ -28,6 +31,8 @@ typedef struct {
 esp_err_t oguz_storage_mount(void);
 void oguz_storage_unmount(void);
 bool oguz_storage_is_mounted(void);
+/* Explicit refresh only, after stopping audio/recording. Never formats media. */
+esp_err_t oguz_storage_remount(void);
 void oguz_storage_get_info(oguz_storage_info_t *out);
 
 size_t oguz_storage_list_audio(oguz_file_entry_t *out, size_t max_items);
