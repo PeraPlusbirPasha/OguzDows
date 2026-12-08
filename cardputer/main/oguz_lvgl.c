@@ -16,6 +16,7 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "lvgl.h"
 #include "portmacro.h"
@@ -121,6 +122,8 @@ typedef struct {
 
 static lv_display_t *s_disp;
 static esp_lcd_panel_handle_t s_panel;
+static SemaphoreHandle_t s_lcd_done;
+static esp_err_t net_init_hook(void);
 static QueueHandle_t s_events;
 static app_t s_app;
 static int64_t s_last_input_ms;
@@ -181,15 +184,23 @@ static int64_t now_ms(void) {
  * Display plumbing
  * -------------------------------------------------------------------------- */
 static bool on_color_done(esp_lcd_panel_io_handle_t io, esp_lcd_panel_io_event_data_t *edata, void *ctx) {
-    (void)io; (void)edata;
-    lv_display_flush_ready((lv_display_t *)ctx);
-    return false;
+    (void)io; (void)edata; (void)ctx;
+    BaseType_t wake=pdFALSE;
+    if (s_lcd_done) xSemaphoreGiveFromISR(s_lcd_done,&wake);
+    return wake==pdTRUE;
 }
-
+static esp_err_t lcd_draw_sync(int x1,int y1,int x2,int y2,const void *pixels) {
+    (void)xSemaphoreTake(s_lcd_done,0);
+    esp_err_t err=esp_lcd_panel_draw_bitmap(s_panel,x1,y1,x2,y2,pixels);
+    if (err==ESP_OK && xSemaphoreTake(s_lcd_done,pdMS_TO_TICKS(1000))!=pdTRUE) err=ESP_ERR_TIMEOUT;
+    return err;
+}
 static void flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *pixels) {
-    if (esp_lcd_panel_draw_bitmap(s_panel, area->x1, area->y1, area->x2 + 1, area->y2 + 1, pixels) != ESP_OK) {
-        lv_display_flush_ready(disp);
-    }
+    /* ST7789 consumes big-endian RGB565; LVGL's native buffer is little-endian. */
+    lv_draw_sw_rgb565_swap(pixels,(uint32_t)lv_area_get_size(area));
+    esp_err_t err=lcd_draw_sync(area->x1,area->y1,area->x2+1,area->y2+1,pixels);
+    if (err!=ESP_OK) ESP_LOGE(TAG,"LCD flush: %s",esp_err_to_name(err));
+    lv_display_flush_ready(disp); /* only UI task touches LVGL, never SPI ISR */
 }
 
 static void tick_cb(void *arg) {
@@ -1627,6 +1638,15 @@ static void lvgl_task(void *arg) {
     (void)arg;
     int64_t last_chrome = 0, last_imu = 0, last_live = 0;
     TickType_t last_snake = xTaskGetTickCount();
+    full_repaint();
+    lv_refr_now(s_disp);
+    ESP_LOGI(TAG,"BOOT: first UI frame sent, stack margin=%u",(unsigned)uxTaskGetStackHighWaterMark(NULL));
+    refresh_sd_lists();
+    const esp_err_t net_err=net_init_hook();
+    if (net_err!=ESP_OK) {
+        ESP_LOGE(TAG,"Network init failed without killing display: %s",esp_err_to_name(net_err));
+        show_toast("Ağ hazırlanamadı; yerel menü açık");
+    }
 
     for (;;) {
         ui_event_t ev;
@@ -1774,14 +1794,16 @@ esp_err_t oguz_lvgl_init(const oguz_preferences_t *preferences) {
     const esp_lcd_panel_io_spi_config_t io_cfg = {
         .dc_gpio_num = OGUZ_LCD_PIN_DC,
         .cs_gpio_num = OGUZ_LCD_PIN_CS,
-        .pclk_hz = 40 * 1000 * 1000,
+        .pclk_hz = 20 * 1000 * 1000,
         .lcd_cmd_bits = 8,
         .lcd_param_bits = 8,
-        .spi_mode = 0,
-        .trans_queue_depth = 10,
+        .spi_mode = 3,
+        .trans_queue_depth = 1,
         .on_color_trans_done = on_color_done,
         .user_ctx = s_disp,
     };
+    s_lcd_done=xSemaphoreCreateBinary();
+    if (!s_lcd_done) return ESP_ERR_NO_MEM;
     esp_lcd_panel_io_handle_t io = NULL;
     if ((err = esp_lcd_new_panel_io_spi((esp_lcd_spi_bus_handle_t)OGUZ_LCD_SPI_HOST, &io_cfg, &io)) != ESP_OK) return err;
     const esp_lcd_panel_dev_config_t panel_cfg = {
@@ -1800,10 +1822,15 @@ esp_err_t oguz_lvgl_init(const oguz_preferences_t *preferences) {
 
     s_events = xQueueCreate(UI_QUEUE_LEN, sizeof(ui_event_t));
     if (!s_events) return ESP_ERR_NO_MEM;
-    refresh_sd_lists();
-    full_repaint();
-    const esp_err_t net_err = net_init_hook();
-    if (net_err != ESP_OK) return net_err;
+    /* Raw color bars prove LCD/backlight setup before any SD/network/audio work.
+     * They are replaced by the first home frame once the UI task starts. */
+    for (int y=0;y<OGUZ_LCD_HEIGHT;y+=DRAW_LINES) {
+        uint16_t color=y<45?0x00f8:y<90?0xe007:0x1f00;
+        int lines=OGUZ_LCD_HEIGHT-y<DRAW_LINES?OGUZ_LCD_HEIGHT-y:DRAW_LINES;
+        for (int i=0;i<OGUZ_LCD_WIDTH*lines;++i) b1[i]=color;
+        if ((err=lcd_draw_sync(0,y,OGUZ_LCD_WIDTH,y+lines,b1))!=ESP_OK) return err;
+    }
+    ESP_LOGI(TAG,"BOOT: LCD color bars sent; SPI3 20MHz mode3 MADCTL 0x60 gap40/53");
 
     const esp_timer_create_args_t timer_cfg = {.callback = tick_cb, .name = "oguz_lvgl_tick"};
     esp_timer_handle_t timer = NULL;
@@ -1811,8 +1838,8 @@ esp_err_t oguz_lvgl_init(const oguz_preferences_t *preferences) {
         || (err = esp_timer_start_periodic(timer, 2000)) != ESP_OK) return err;
     oguz_power_set_brightness(s_app.prefs.brightness);
 
-    if (xTaskCreatePinnedToCore(lvgl_task, "oguz_lvgl", 6144, NULL, 5, NULL, 1) != pdPASS) return ESP_ERR_NO_MEM;
-    ESP_LOGI(TAG, "LVGL 9.2 full Turkish shell started (20-line DMA buffers, oguz_font_tr_14)");
+    if (xTaskCreatePinnedToCore(lvgl_task, "oguz_lvgl", 12288, NULL, 5, NULL, 1) != pdPASS) return ESP_ERR_NO_MEM;
+    ESP_LOGI(TAG, "LVGL shell: reference rc19 LCD profile, sync flush, 12KiB UI stack");
     return ESP_OK;
 }
 

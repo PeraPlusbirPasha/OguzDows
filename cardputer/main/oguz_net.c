@@ -37,6 +37,8 @@ static esp_netif_t *s_netif;
 static TaskHandle_t s_net_task;
 static QueueHandle_t s_req_queue;
 static bool s_inited;
+static bool s_wifi_initialized;
+static bool s_wifi_started;
 static bool s_scanning;
 static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
 static oguz_net_status_t s_status;
@@ -139,11 +141,22 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
 }
 
 static bool ensure_wifi_started(void) {
+    if (!s_wifi_initialized) {
+        const wifi_init_config_t cfg=WIFI_INIT_CONFIG_DEFAULT();
+        esp_err_t err=esp_wifi_init(&cfg);
+        if (err!=ESP_OK) {
+            ESP_LOGE(TAG,"Wi-Fi init deferred request failed: %s",esp_err_to_name(err));
+            notify_user("Wi-Fi için yeterli bellek yok veya sürücü açılamadı");
+            return false;
+        }
+        s_wifi_initialized=true;
+    }
     wifi_mode_t mode;
-    if (esp_wifi_get_mode(&mode) == ESP_OK && (mode == WIFI_MODE_STA || mode == WIFI_MODE_APSTA)) return true;
-    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
+    if (esp_wifi_get_mode(&mode) == ESP_OK && (mode == WIFI_MODE_STA || mode == WIFI_MODE_APSTA) && s_wifi_started) return true;
+    if (esp_wifi_set_mode(WIFI_MODE_STA)!=ESP_OK) return false;
     esp_err_t err = esp_wifi_start();
-    return err == ESP_OK;
+    s_wifi_started=err==ESP_OK;
+    return s_wifi_started;
 }
 
 static bool wait_for_wifi(uint32_t timeout_ms) {
@@ -573,6 +586,7 @@ static void net_task(void *arg) {
                 taskEXIT_CRITICAL(&s_lock);
                 (void)esp_wifi_disconnect();
                 (void)esp_wifi_stop();
+                s_wifi_started=false;
                 notify_user("Wi-Fi kapatıldı");
                 break;
             case REQ_NEWS:
@@ -607,15 +621,17 @@ esp_err_t oguz_net_init(oguz_net_news_cb_t news_cb, oguz_net_event_cb_t event_cb
     s_cb_ctx = ctx;
     s_wifi_events = xEventGroupCreate();
     if (!s_wifi_events) return ESP_ERR_NO_MEM;
-    ESP_ERROR_CHECK(esp_netif_init());
+    esp_err_t init_err=esp_netif_init();
+    if (init_err!=ESP_OK && init_err!=ESP_ERR_INVALID_STATE) return init_err;
     esp_err_t err = esp_event_loop_create_default();
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) return err;
     s_netif = esp_netif_create_default_wifi_sta();
     if (!s_netif) return ESP_ERR_NO_MEM;
-    const wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
-    ESP_ERROR_CHECK(esp_wifi_init(&cfg));
-    ESP_ERROR_CHECK(esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_wifi_event, NULL, NULL));
-    ESP_ERROR_CHECK(esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_wifi_event, NULL, NULL));
+    /* Allocate/start Wi-Fi only after an explicit scan/connect request. */
+    err=esp_event_handler_instance_register(WIFI_EVENT,ESP_EVENT_ANY_ID,on_wifi_event,NULL,NULL);
+    if (err!=ESP_OK) return err;
+    err=esp_event_handler_instance_register(IP_EVENT,IP_EVENT_STA_GOT_IP,on_wifi_event,NULL,NULL);
+    if (err!=ESP_OK) return err;
     /* Deliberately do not esp_wifi_start(): zero RF and zero DHCP at boot. */
     s_req_queue = xQueueCreate(4, sizeof(net_request_t));
     if (!s_req_queue) return ESP_ERR_NO_MEM;

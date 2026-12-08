@@ -9,6 +9,17 @@
 
 static const char *TAG = "oguz_board";
 static bool backlight_ready;
+static bool backlight_gpio_fallback;
+_Static_assert(OGUZ_BACKLIGHT_PWM_HZ * (1u << OGUZ_BACKLIGHT_PWM_BITS) <= 40000000u,
+               "Backlight PWM divider must be achievable from the 40 MHz clock");
+static esp_err_t backlight_fallback(esp_err_t cause) {
+    gpio_reset_pin(OGUZ_LCD_PIN_BACKLIGHT);
+    esp_err_t err=gpio_set_direction(OGUZ_LCD_PIN_BACKLIGHT,GPIO_MODE_OUTPUT);
+    if (err==ESP_OK) err=gpio_set_level(OGUZ_LCD_PIN_BACKLIGHT,1);
+    backlight_gpio_fallback=err==ESP_OK;
+    ESP_LOGW(TAG,"PWM unavailable (%s), GPIO38 HIGH fallback: %s",esp_err_to_name(cause),esp_err_to_name(err));
+    return err;
+}
 static oguz_board_profile_t s_profile = {
     .name = OGUZ_BOARD_NAME,
     .id = OGUZ_BOARD_ID,
@@ -23,9 +34,11 @@ const oguz_board_profile_t *oguz_board_profile(void) {
 }
 
 esp_err_t oguz_board_set_backlight(unsigned int percent) {
-    if (percent > 100 || !backlight_ready) return ESP_ERR_INVALID_STATE;
+    if (percent > 100) return ESP_ERR_INVALID_ARG;
+    if (backlight_gpio_fallback) return gpio_set_level(OGUZ_LCD_PIN_BACKLIGHT,percent?1:0);
+    if (!backlight_ready) return ESP_ERR_INVALID_STATE;
     /* GPIO38 also powers the Stamp-S3A RGB rail; 0 turns both off cleanly. */
-    const uint32_t duty = percent ? 128u + ((8191u - 128u) * percent) / 100u : 0u;
+    const uint32_t duty = percent ? 16u + ((1023u - 16u) * percent) / 100u : 0u;
     esp_err_t result = ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_7, duty);
     if (result == ESP_OK) {
         result = ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_7);
@@ -66,12 +79,12 @@ esp_err_t oguz_board_init(void) {
 
     const ledc_timer_config_t timer = {
         .speed_mode = LEDC_LOW_SPEED_MODE,
-        .duty_resolution = LEDC_TIMER_13_BIT,
+        .duty_resolution = LEDC_TIMER_10_BIT,
         .timer_num = LEDC_TIMER_0,
-        .freq_hz = 20000, /* above audible range so ES8311 output stays clean */
+        .freq_hz = OGUZ_BACKLIGHT_PWM_HZ, /* above audible range so ES8311 output stays clean */
         .clk_cfg = LEDC_AUTO_CLK,
     };
-    if ((result = ledc_timer_config(&timer)) != ESP_OK) return result;
+    if ((result = ledc_timer_config(&timer)) != ESP_OK) return backlight_fallback(result);
     const ledc_channel_config_t channel = {
         .gpio_num = OGUZ_LCD_PIN_BACKLIGHT,
         .speed_mode = LEDC_LOW_SPEED_MODE,
@@ -81,7 +94,7 @@ esp_err_t oguz_board_init(void) {
         .duty = 0,
         .hpoint = 0,
     };
-    if ((result = ledc_channel_config(&channel)) != ESP_OK) return result;
+    if ((result = ledc_channel_config(&channel)) != ESP_OK) return backlight_fallback(result);
     backlight_ready = true;
     (void)oguz_board_set_backlight(40);
     ESP_LOGI(TAG, "%s profile: %dx%d, flash=%lu bytes, PSRAM: no",

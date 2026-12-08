@@ -20,8 +20,8 @@
 #define OGUZ_LCD_SPI_HOST SPI3_HOST
 #define OGUZ_LCD_NATIVE_WIDTH 135
 #define OGUZ_LCD_NATIVE_HEIGHT 240
-#define OGUZ_LCD_OFFSET_X 52
-#define OGUZ_LCD_OFFSET_Y 40
+#define OGUZ_LCD_OFFSET_X 40
+#define OGUZ_LCD_OFFSET_Y 53
 #define OGUZ_LCD_PIN_SCLK 36
 #define OGUZ_LCD_PIN_MOSI 35
 #define OGUZ_LCD_PIN_DC 34
@@ -29,6 +29,8 @@
 #define OGUZ_LCD_PIN_RESET 33
 /* GPIO38 drives LCD backlight AND the Stamp-S3A RGB LED power switch. */
 #define OGUZ_LCD_PIN_BACKLIGHT 38
+#define OGUZ_BACKLIGHT_PWM_HZ 20000
+#define OGUZ_BACKLIGHT_PWM_BITS 10
 #define OGUZ_RGB_POWER_PIN 38
 
 /* Internal I2C bus shared by TCA8418 (0x34), ES8311 (0x18) and BMI270 (0x68). */
