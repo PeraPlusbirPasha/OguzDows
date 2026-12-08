@@ -12,6 +12,7 @@ idf_component_register(
         "oguz_input.c"
         "oguz_keymap.c"
         "oguz_lvgl.c"
+        "oguz_lcd.c"
         "oguz_m3u.c"
         "oguz_net.c"
         "oguz_path.c"

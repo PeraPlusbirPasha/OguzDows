@@ -7,7 +7,7 @@
 
 #include "driver/spi_master.h"
 #include "esp_heap_caps.h"
-#include "esp_lcd_io_spi.h"
+#include "oguz_lcd.h"
 #include "esp_lcd_panel_io.h"
 #include "esp_lcd_panel_ops.h"
 #include "esp_lcd_panel_vendor.h"
@@ -121,8 +121,6 @@ typedef struct {
 } app_t;
 
 static lv_display_t *s_disp;
-static esp_lcd_panel_handle_t s_panel;
-static SemaphoreHandle_t s_lcd_done;
 static esp_err_t net_init_hook(void);
 static QueueHandle_t s_events;
 static app_t s_app;
@@ -183,17 +181,8 @@ static int64_t now_ms(void) {
 /* --------------------------------------------------------------------------
  * Display plumbing
  * -------------------------------------------------------------------------- */
-static bool on_color_done(esp_lcd_panel_io_handle_t io, esp_lcd_panel_io_event_data_t *edata, void *ctx) {
-    (void)io; (void)edata; (void)ctx;
-    BaseType_t wake=pdFALSE;
-    if (s_lcd_done) xSemaphoreGiveFromISR(s_lcd_done,&wake);
-    return wake==pdTRUE;
-}
 static esp_err_t lcd_draw_sync(int x1,int y1,int x2,int y2,const void *pixels) {
-    (void)xSemaphoreTake(s_lcd_done,0);
-    esp_err_t err=esp_lcd_panel_draw_bitmap(s_panel,x1,y1,x2,y2,pixels);
-    if (err==ESP_OK && xSemaphoreTake(s_lcd_done,pdMS_TO_TICKS(1000))!=pdTRUE) err=ESP_ERR_TIMEOUT;
-    return err;
+    return oguz_lcd_draw(x1,y1,x2,y2,pixels);
 }
 static void flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *pixels) {
     /* ST7789 consumes big-endian RGB565; LVGL's native buffer is little-endian. */
@@ -1770,16 +1759,8 @@ esp_err_t oguz_lvgl_init(const oguz_preferences_t *preferences) {
     oguz_arcade_init(&s_app.arcade[1], OGUZ_GAME_TETRIS, 67890, s_app.prefs.tetris_high_score);
     oguz_arcade_init(&s_app.arcade[2], OGUZ_GAME_RACE, 54321, s_app.prefs.race_high_score);
 
-    const spi_bus_config_t bus_cfg = {
-        .sclk_io_num = OGUZ_LCD_PIN_SCLK,
-        .mosi_io_num = OGUZ_LCD_PIN_MOSI,
-        .miso_io_num = -1,
-        .quadwp_io_num = -1,
-        .quadhd_io_num = -1,
-        .max_transfer_sz = DRAW_PIXELS * sizeof(uint16_t),
-    };
-    esp_err_t err = spi_bus_initialize(OGUZ_LCD_SPI_HOST, &bus_cfg, SPI_DMA_CH_AUTO);
-    if (err != ESP_OK) return err;
+    esp_err_t err=oguz_lcd_init();
+    if(err!=ESP_OK)return err;
 
     lv_init();
     s_disp = lv_display_create(OGUZ_LCD_WIDTH, OGUZ_LCD_HEIGHT);
@@ -1791,35 +1772,6 @@ esp_err_t oguz_lvgl_init(const oguz_preferences_t *preferences) {
     lv_display_set_buffers(s_disp, b1, b2, DRAW_PIXELS * sizeof(uint16_t), LV_DISPLAY_RENDER_MODE_PARTIAL);
     lv_display_set_flush_cb(s_disp, flush_cb);
 
-    const esp_lcd_panel_io_spi_config_t io_cfg = {
-        .dc_gpio_num = OGUZ_LCD_PIN_DC,
-        .cs_gpio_num = OGUZ_LCD_PIN_CS,
-        .pclk_hz = 20 * 1000 * 1000,
-        .lcd_cmd_bits = 8,
-        .lcd_param_bits = 8,
-        .spi_mode = 3,
-        .trans_queue_depth = 1,
-        .on_color_trans_done = on_color_done,
-        .user_ctx = s_disp,
-    };
-    s_lcd_done=xSemaphoreCreateBinary();
-    if (!s_lcd_done) return ESP_ERR_NO_MEM;
-    esp_lcd_panel_io_handle_t io = NULL;
-    if ((err = esp_lcd_new_panel_io_spi((esp_lcd_spi_bus_handle_t)OGUZ_LCD_SPI_HOST, &io_cfg, &io)) != ESP_OK) return err;
-    const esp_lcd_panel_dev_config_t panel_cfg = {
-        .reset_gpio_num = OGUZ_LCD_PIN_RESET,
-        .color_space = ESP_LCD_COLOR_SPACE_RGB,
-        .bits_per_pixel = 16,
-    };
-    if ((err = esp_lcd_new_panel_st7789(io, &panel_cfg, &s_panel)) != ESP_OK) return err;
-    if ((err = esp_lcd_panel_reset(s_panel)) != ESP_OK
-        || (err = esp_lcd_panel_init(s_panel)) != ESP_OK
-        || (err = esp_lcd_panel_set_gap(s_panel, OGUZ_LCD_OFFSET_X, OGUZ_LCD_OFFSET_Y)) != ESP_OK
-        || (err = esp_lcd_panel_invert_color(s_panel, true)) != ESP_OK
-        || (err = esp_lcd_panel_swap_xy(s_panel, true)) != ESP_OK
-        || (err = esp_lcd_panel_mirror(s_panel, true, false)) != ESP_OK
-        || (err = esp_lcd_panel_disp_on_off(s_panel, true)) != ESP_OK) return err;
-
     s_events = xQueueCreate(UI_QUEUE_LEN, sizeof(ui_event_t));
     if (!s_events) return ESP_ERR_NO_MEM;
     /* Raw color bars prove LCD/backlight setup before any SD/network/audio work.
@@ -1830,6 +1782,7 @@ esp_err_t oguz_lvgl_init(const oguz_preferences_t *preferences) {
         for (int i=0;i<OGUZ_LCD_WIDTH*lines;++i) b1[i]=color;
         if ((err=lcd_draw_sync(0,y,OGUZ_LCD_WIDTH,y+lines,b1))!=ESP_OK) return err;
     }
+    if ((err=oguz_lcd_enable())!=ESP_OK) return err;
     ESP_LOGI(TAG,"BOOT: LCD color bars sent; SPI3 20MHz mode3 MADCTL 0x60 gap40/53");
 
     const esp_timer_create_args_t timer_cfg = {.callback = tick_cb, .name = "oguz_lvgl_tick"};
@@ -1839,7 +1792,7 @@ esp_err_t oguz_lvgl_init(const oguz_preferences_t *preferences) {
     oguz_power_set_brightness(s_app.prefs.brightness);
 
     if (xTaskCreatePinnedToCore(lvgl_task, "oguz_lvgl", 12288, NULL, 5, NULL, 1) != pdPASS) return ESP_ERR_NO_MEM;
-    ESP_LOGI(TAG, "LVGL shell: reference rc19 LCD profile, sync flush, 12KiB UI stack");
+    ESP_LOGI(TAG, "LVGL shell: reconstructed rc19 Bruce SPI HAL, polling flush, 12KiB UI stack");
     return ESP_OK;
 }
 

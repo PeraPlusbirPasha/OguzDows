@@ -1,6 +1,7 @@
 #include "oguz_board.h"
 #include "oguz_cardputer_adv.h"
 
+#include <math.h>
 #include "driver/gpio.h"
 #include "driver/ledc.h"
 #include "esp_flash.h"
@@ -38,7 +39,7 @@ esp_err_t oguz_board_set_backlight(unsigned int percent) {
     if (backlight_gpio_fallback) return gpio_set_level(OGUZ_LCD_PIN_BACKLIGHT,percent?1:0);
     if (!backlight_ready) return ESP_ERR_INVALID_STATE;
     /* GPIO38 also powers the Stamp-S3A RGB rail; 0 turns both off cleanly. */
-    const uint32_t duty = percent ? 16u + ((1023u - 16u) * percent) / 100u : 0u;
+    const uint32_t duty = percent ? (uint32_t)(powf(percent/100.0f,2.2f)*255.0f+0.5f) : 0u;
     esp_err_t result = ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_7, duty);
     if (result == ESP_OK) {
         result = ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_7);
@@ -79,7 +80,7 @@ esp_err_t oguz_board_init(void) {
 
     const ledc_timer_config_t timer = {
         .speed_mode = LEDC_LOW_SPEED_MODE,
-        .duty_resolution = LEDC_TIMER_10_BIT,
+        .duty_resolution = LEDC_TIMER_8_BIT,
         .timer_num = LEDC_TIMER_0,
         .freq_hz = OGUZ_BACKLIGHT_PWM_HZ, /* above audible range so ES8311 output stays clean */
         .clk_cfg = LEDC_AUTO_CLK,
@@ -96,7 +97,7 @@ esp_err_t oguz_board_init(void) {
     };
     if ((result = ledc_channel_config(&channel)) != ESP_OK) return backlight_fallback(result);
     backlight_ready = true;
-    (void)oguz_board_set_backlight(40);
+    (void)oguz_board_set_backlight(0);
     ESP_LOGI(TAG, "%s profile: %dx%d, flash=%lu bytes, PSRAM: no",
              s_profile.name, s_profile.screen_width, s_profile.screen_height,
              (unsigned long)s_profile.flash_size_bytes);

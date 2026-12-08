@@ -645,7 +645,7 @@ int main(void) {
     CHECK(playlist.sequence==42 && playlist.count==1);
     CHECK(!oguz_hls_parse("#EXTM3U\n#EXT-X-KEY:METHOD=AES-128\na.ts\n", "https://example.org/a", &playlist));
     test_arcade();
-    CHECK(OGUZ_BACKLIGHT_PWM_BITS==10 && OGUZ_BACKLIGHT_PWM_HZ==20000);
+    CHECK(OGUZ_BACKLIGHT_PWM_BITS==8 && OGUZ_BACKLIGHT_PWM_HZ==1000);
     CHECK(OGUZ_BACKLIGHT_PWM_HZ*(1u<<OGUZ_BACKLIGHT_PWM_BITS)<=40000000u);
     CHECK(OGUZ_LCD_OFFSET_X==40 && OGUZ_LCD_OFFSET_Y==53);
     test_path();

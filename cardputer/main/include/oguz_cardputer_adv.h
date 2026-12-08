@@ -29,8 +29,8 @@
 #define OGUZ_LCD_PIN_RESET 33
 /* GPIO38 drives LCD backlight AND the Stamp-S3A RGB LED power switch. */
 #define OGUZ_LCD_PIN_BACKLIGHT 38
-#define OGUZ_BACKLIGHT_PWM_HZ 20000
-#define OGUZ_BACKLIGHT_PWM_BITS 10
+#define OGUZ_BACKLIGHT_PWM_HZ 1000
+#define OGUZ_BACKLIGHT_PWM_BITS 8
 #define OGUZ_RGB_POWER_PIN 38
 
 /* Internal I2C bus shared by TCA8418 (0x34), ES8311 (0x18) and BMI270 (0x68). */
