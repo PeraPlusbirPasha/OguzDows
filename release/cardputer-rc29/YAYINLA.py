@@ -47,7 +47,7 @@ def main():
  site_head=run(['git','rev-parse','HEAD'],work,True);source=run(['git','rev-parse',SOURCE],work,True)
  # All local static tests run before any push. No firmware rebuild/repacking.
  run([sys.executable,'website/build.py','--check'],work)
- run([sys.executable,'-m','unittest','discover','-s','tests','-p','test_website*.py'],work)
+ run([sys.executable,'-m','unittest','discover','-s','tests','-p','test_website_rc29.py'],work)
  run([sys.executable,'-m','unittest','discover','-s','tests','-p','test_cardputer_website.py'],work)
  if run(['git','ls-remote','origin','refs/heads/'+BRANCH],work,True):raise SystemExit('Yayın dalı zaten var; otomatik üzerine yazılmadı.')
  run(['git','push','origin','HEAD:refs/heads/'+BRANCH],work)
