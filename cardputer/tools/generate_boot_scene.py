@@ -27,6 +27,8 @@ lo=min(x for x,y in mask);hi=max(x for x,y in mask)
 assert abs((lo+hi+1)/2-60)<=0.5,(lo,hi)
 
 # Palette indexed pixels, intentionally nearest-neighbor doubled on LCD.
-im=im.quantize(palette=template,dither=Image.Dither.NONE);assert max(im.getdata())<32;pal=im.getpalette();rgb=[(pal[i*3]<<16)|(pal[i*3+1]<<8)|pal[i*3+2] for i in range(32)]
+palette=template.getpalette();lookup={tuple(palette[i*3:i*3+3]):i for i in range(32)}
+indexed=template.copy();indexed.putdata([lookup[tuple(c)] for c in im.getdata()]);im=indexed
+pal=im.getpalette();rgb=[(pal[i*3]<<16)|(pal[i*3+1]<<8)|pal[i*3+2] for i in range(32)]
 (r/'oguz_boot_art.h').write_text('/* Original PC OguzDows branding, pixel-art adaptation. */\nstatic const uint32_t boot_palette[32]={'+','.join(hex(c) for c in rgb)+'};\nstatic const unsigned char boot_pixels[8040]={'+','.join(map(str,im.getdata()))+'};\n')
 im.convert('RGB').resize((240,134),Image.Resampling.NEAREST).save(str(r.parent/'boot-preview.png'))
