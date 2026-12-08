@@ -256,6 +256,8 @@ class ReleasePipelineTests(unittest.TestCase):
         self.assertIn('gh release create', publish_job)
         self.assertNotIn('gh release', build_job)
         self.assertNotIn('container:', publish_job)
+        self.assertNotIn('actions/checkout', publish_job)
+        self.assertIn('GH_REPO: ${{ github.repository }}', publish_job)
         self.assertIn('actions/upload-artifact@v4', build_job)
         self.assertIn('actions/download-artifact@v4', publish_job)
 

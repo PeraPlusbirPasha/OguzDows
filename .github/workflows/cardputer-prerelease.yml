@@ -107,6 +107,8 @@ jobs:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
+      # This job intentionally skips checkout; gh needs explicit repo context.
+      GH_REPO: ${{ github.repository }}
       RC_TAG: ${{ inputs.tag }}
       REVISION: ${{ needs.build.outputs.revision }}
       VERSION: ${{ needs.build.outputs.version }}
