@@ -37,3 +37,15 @@ class CardputerReceiverHostFixture(NearbyTlsTests):
         super().setUp()
         self.receiver['kind']='cardputer';self.receiver['name']='Cardputer ADV host fixture'
         self.target.update(kind='cardputer',name=self.receiver['name'])
+
+    def test_large_file_limit_is_streamed_not_the_legacy_128_mib_gate(self):
+        # This host fixture cannot assert ESP32 RAM. Only target-aware client
+        # preflight; desktop/Pi still retain their original 4 GiB limit.
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        client=near.NearbyClient(self.target)
+        self.assertEqual(client.max_file,16*1024**2)
+        staged=SimpleNamespace(metadata={'bytes':16*1024**2+1})
+        with patch.object(client,'request') as request:
+            with self.assertRaises(ValueError):client.send(device(),staged)
+            request.assert_not_called()

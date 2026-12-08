@@ -17,6 +17,9 @@ class NearbyClient(private val peer: NearbyPeer) : AutoCloseable {
     fun send(sender: NearbyIdentity, item: BridgeItem, file: File,
              update: (String, Long, Long) -> Unit = { _, _, _ -> }, cancelled: () -> Boolean = { false }): JSONObject {
         NearbyRules.file(NearbyRules.fileJson(item)); require(file.length() == item.bytes)
+        require(peer.device.kind != "cardputer" || item.bytes <= NearbyRules.CARDPUTER_MAX_FILE) {
+            "Cardputer ADV için dosya sınırı 16 MiB."
+        }
         if (cancelled()) throw InterruptedIOException("İptal edildi")
         tls.cancelled = cancelled; tls.progress = { current, total -> update("Gönderiliyor", current, total) }
         fun json(method: String, path: String, value: JSONObject? = null, source: File? = null) = NearbyRules.decode(tls.request(method, path, value, source))

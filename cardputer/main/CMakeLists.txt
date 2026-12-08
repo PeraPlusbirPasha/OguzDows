@@ -2,6 +2,8 @@ idf_component_register(
     SRCS
         "app_main.c"
         "oguz_audio.c"
+        "oguz_bridge.c"
+        "oguz_bridge_sink.c"
         "oguz_hls.c"
         "oguz_arcade.c"
         "oguz_calc.c"
@@ -46,6 +48,7 @@ idf_component_register(
         fatfs
         lvgl
         mbedtls
+        json
         nvs_flash
         sdmmc
         spi_flash

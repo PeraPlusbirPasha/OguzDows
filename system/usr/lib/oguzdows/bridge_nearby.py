@@ -36,6 +36,7 @@ MAX_BEACON = 1200
 MAX_DEVICES = 64
 STALE = 12
 HEARTBEAT = 3
+CARDPUTER_MAX_FILE = 16 * 1024**2
 MAX_FILE = 4 * 1024**3
 BUDGET = 8 * 1024**3
 MAX_ITEMS = 8
@@ -568,6 +569,7 @@ class NearbyClient(core.Client):
         if not core.local_address(device['host']):
             raise ValueError('Yalnız yerel ağ')
         advertisement({key: device[key] for key in ('id', 'name', 'os', 'kind')}, device['port'], device['pin'])
+        self.max_file = CARDPUTER_MAX_FILE if device['kind'] == 'cardputer' else MAX_FILE
         self.invite = {key: device[key] for key in ('host', 'port', 'pin')}
         self.bearer = None
         self.pending = None
@@ -585,6 +587,8 @@ class NearbyClient(core.Client):
     def send(self, sender, staged, update=lambda status, current, total: None, cancelled=lambda: False):
         if cancelled():
             raise InterruptedError('Gönderim iptal edildi')
+        if staged.metadata['bytes'] > self.max_file:
+            raise ValueError('Alıcı dosya sınırı: Cardputer ADV için 16 MiB')
         self.cancelled = cancelled
         self.progress = lambda current, total: update('Gönderiliyor', current, total)
         value = self.request('POST', '/v2/transfers', dict(sender=descriptor(sender), file=staged.metadata))

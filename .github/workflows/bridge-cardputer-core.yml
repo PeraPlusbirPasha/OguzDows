@@ -1,0 +1,30 @@
+name: OğuzKöprü · Cardputer C çekirdek ve protokol
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'cardputer/main/oguz_bridge*'
+      - 'cardputer/main/include/oguz_bridge*'
+      - 'tests/test_cardputer_bridge_core.py'
+      - 'tests/test_bridge_cardputer.py'
+      - 'system/usr/lib/oguzdows/bridge*.py'
+      - '.github/workflows/bridge-cardputer-core.yml'
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y gcc libcjson-dev libssl-dev openssl
+      - name: Gerçek firmware C kaynağı · host keşif ve disk/hash testleri
+        run: python3 -W error::ResourceWarning -m unittest discover -s tests -p 'test_cardputer_bridge_core.py' -v
+      - name: C model ASan / UBSan · 50000 bozuk paket
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer -Icardputer/main/include -I/usr/include/cjson cardputer/tests/bridge_sanitize.c cardputer/main/oguz_bridge.c -lcjson -lm -o /tmp/bridge-sanitize
+          ASAN_OPTIONS=detect_leaks=1 /tmp/bridge-sanitize
+      - name: UDP/TLS host uyumluluk ve regresyon
+        run: python3 -W error::ResourceWarning -m unittest discover -s tests -p 'test_bridge*.py' -v

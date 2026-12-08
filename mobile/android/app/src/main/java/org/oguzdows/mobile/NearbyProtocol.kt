@@ -16,6 +16,7 @@ object NearbyRules {
     const val GROUP = "239.255.79.71"
     const val PORT = 49771
     const val MAX_BEACON = 1200
+    const val CARDPUTER_MAX_FILE = 16L * 1024 * 1024
     const val MAX_FILE = 4L * 1024 * 1024 * 1024
     const val BUDGET = 8L * 1024 * 1024 * 1024
     const val MAX_ITEMS = 8
