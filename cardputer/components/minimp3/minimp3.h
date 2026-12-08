@@ -1804,7 +1804,15 @@ int mp3dec_decode_frame(mp3dec_t *dec, const uint8_t *mp3, int mp3_bytes, mp3d_s
     int i = 0, igr, frame_size = 0, success = 1;
     const uint8_t *hdr;
     bs_t bs_frame[1];
+#ifdef MINIMP3_EXTERNAL_SCRATCH
+    /* OguzDows: caller-owned workspace, never a16KiB automatic stack object.
+     * Caller must provide sizeof(mp3dec_scratch_t), one decoder at a time. */
+    mp3dec_scratch_t *workspace=(mp3dec_scratch_t *)(MINIMP3_EXTERNAL_SCRATCH);
+    if(!workspace){memset(info,0,sizeof(*info));return 0;}
+#define scratch (*workspace)
+#else
     mp3dec_scratch_t scratch;
+#endif
     memset(scratch.ist_pos, 0, sizeof(scratch.ist_pos)); /* avoid use-of-uninitialized-value (scfsi reuse) */
 
     if (mp3_bytes > 4 && dec->header[0] == 0xff && hdr_compare(dec->header, mp3))
@@ -1894,6 +1902,9 @@ int mp3dec_decode_frame(mp3dec_t *dec, const uint8_t *mp3, int mp3_bytes, mp3d_s
     }
     return success*hdr_frame_samples(dec->header);
 }
+#ifdef MINIMP3_EXTERNAL_SCRATCH
+#undef scratch
+#endif
 
 #ifdef MINIMP3_FLOAT_OUTPUT
 void mp3dec_f32_to_s16(const float *in, int16_t *out, int num_samples)

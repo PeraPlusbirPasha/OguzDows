@@ -5,6 +5,7 @@
 #include "oguz_wav.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "driver/i2s_std.h"
@@ -14,6 +15,8 @@
 #include "freertos/task.h"
 #include "portmacro.h"
 
+static void *s_mp3_workspace; /* Only audio_task owns this on-demand allocation. */
+#define MINIMP3_EXTERNAL_SCRATCH s_mp3_workspace
 #define MINIMP3_ONLY_MP3
 #define MINIMP3_NO_SIMD
 #define MINIMP3_IMPLEMENTATION
@@ -320,8 +323,13 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
         }
     }
 
+    int64_t last_pcm=esp_timer_get_time();
     while (!s_abort && !(session && session->abort)) {
         wait_if_paused();
+        if(ring && esp_timer_get_time()-last_pcm>12000000){
+            publish_mode(OGUZ_AUDIO_IDLE,0,0,0,"YAYIN COZULEMEDI");goto decoder_done;
+        }
+        if(!active_rate)vTaskDelay(pdMS_TO_TICKS(1));
         if (avail < MP3_BUF_BYTES / 2 && !source_done) {
             size_t got = 0;
             if (file) {
@@ -402,6 +410,7 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
                 for (size_t i=0; i<frames && i<1024; ++i) stereo_aac[2*i]=stereo_aac[2*i+1]=s_pcm[i];
                 write_stereo_frames(stereo_aac,0,frames);
             } else write_stereo_frames(s_pcm,0,frames);
+            last_pcm=esp_timer_get_time();
             duration_ms+=(uint32_t)((frames*1000u)/active_rate);
             publish_mode(OGUZ_AUDIO_STREAMING,active_rate,(uint16_t)ai.nChans,0,title);
             publish_progress(duration_ms,0);
@@ -410,11 +419,22 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
         }
         mp3dec_frame_info_t info;
         memset(&info, 0, sizeof(info));
+        if(!s_mp3_workspace){
+            s_mp3_workspace=malloc(sizeof(mp3dec_scratch_t));
+            if(!s_mp3_workspace){publish_mode(OGUZ_AUDIO_IDLE,0,0,0,"MP3 BELLEK YETERSIZ");goto decoder_done;}
+        }
         const int samples = mp3dec_decode_frame(&s_mp3, s_mp3_buf, (int)avail, s_pcm, &info);
         if (info.frame_bytes > 0) {
             memmove(s_mp3_buf, s_mp3_buf + info.frame_bytes, avail - (size_t)info.frame_bytes);
             avail -= (size_t)info.frame_bytes;
         } else if (!source_done) {
+            /* Malformed/incomplete payload must never spin on the same bytes.
+             * Keep a bounded suffix for the next frame and yield to idle/WDT. */
+            if(avail>=MP3_BUF_BYTES/2){
+                const size_t keep=avail>4?4:avail;
+                memmove(s_mp3_buf,s_mp3_buf+avail-keep,keep);avail=keep;
+            }
+            vTaskDelay(pdMS_TO_TICKS(1));
             continue;
         } else {
             break;
@@ -435,6 +455,7 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
             } else {
                 write_stereo_frames(s_pcm, 0, frames);
             }
+            last_pcm=esp_timer_get_time();
             duration_ms += (uint32_t)((frames * 1000u) / (uint32_t)info.hz);
             if (active_rate != (uint32_t)info.hz) active_rate = (uint32_t)info.hz;
             taskENTER_CRITICAL(&s_lock);
@@ -447,6 +468,7 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
         }
     }
 decoder_done:
+    free(s_mp3_workspace);s_mp3_workspace=NULL;
     if (aac) AACFreeDecoder(aac);
 }
 

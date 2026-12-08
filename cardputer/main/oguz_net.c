@@ -50,6 +50,7 @@ static bool s_inited;
 static bool s_wifi_initialized;
 static bool s_wifi_started;
 static bool s_scanning;
+static bool s_scan_pending;
 static bool s_connect_pending;
 static oguz_wifi_flow_t s_join;
 static uint8_t s_target_channel,s_target_bssid[6];
@@ -402,6 +403,8 @@ static bool sync_network_clock(void) {
         err = esp_netif_sntp_sync_wait(pdMS_TO_TICKS(8000));
     }
     const bool ok = err == ESP_OK;
+    if(s_sntp_started){esp_netif_sntp_deinit();s_sntp_started=false;}
+    s_sntp_pending=false;
     taskENTER_CRITICAL(&s_lock);
     if (ok) s_status.clock_synced = true;
     taskEXIT_CRITICAL(&s_lock);
@@ -531,7 +534,7 @@ static void run_radio_job(const net_request_t *req) {
     atomic_init(&session->producer_done, false);
     atomic_init(&session->consumer_done, true);
     atomic_init(&session->abort, false);
-    const size_t sizes[] = {RADIO_RING_BYTES, 12u * 1024u, 8u * 1024u};
+    const size_t sizes[] = {12u*1024u,8u*1024u};
     for (size_t i = 0; i < sizeof(sizes)/sizeof(sizes[0]) && !session->ring; ++i) {
         session->ring = xRingbufferCreateWithCaps(sizes[i], RINGBUF_TYPE_BYTEBUF, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
         if (!session->ring) session->ring = xRingbufferCreateWithCaps(sizes[i], RINGBUF_TYPE_BYTEBUF, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
@@ -548,6 +551,9 @@ static void run_radio_job(const net_request_t *req) {
     esp_err_t err = open_https(req->url, &client, final_url, sizeof(final_url), 0, &status);
     /* Start decoder only once TLS has opened, not while waiting on NTP/TLS.
      * No decoder is holding memory or timing out before the first byte. */
+    if(err==ESP_OK && (strstr(s_http_meta.content_type,"text/html") || strstr(s_http_meta.content_type,"application/json"))){
+        esp_http_client_cleanup(client);client=NULL;err=ESP_ERR_NOT_SUPPORTED;
+    }
     if(err==ESP_OK && !s_radio_abort){
         session->consumer_done=false;
         esp_err_t ae=oguz_audio_play_stream(session,req->title);
@@ -606,7 +612,7 @@ static void run_radio_job(const net_request_t *req) {
         ESP_LOGE(TAG, "Audio stop acknowledgement timed out; retaining stream buffers");
     }
     set_job(OGUZ_NET_JOB_NONE, err == ESP_OK ? "RADYO DURDU" : "RADYO AKIS HATASI");
-    if (err == ESP_ERR_NOT_SUPPORTED) notify_user("HLS biçimi desteklenmiyor: AES/fMP4/HE-AAC yerine AAC-LC TS/ADTS gerekli");
+    if (err == ESP_ERR_NOT_SUPPORTED) notify_user("Yayın biçimi desteklenmiyor; başka kanal seçin");
     else if (err != ESP_OK) {
         char detail[100];
         if (s_http_meta.http_status>=400) snprintf(detail,sizeof(detail),"Radyo sunucusu HTTP %d döndürdü",s_http_meta.http_status);
@@ -667,6 +673,7 @@ static void net_task(void *arg) {
         }
         switch (req.type) {
             case REQ_SCAN:
+                taskENTER_CRITICAL(&s_lock);s_scan_pending=false;taskEXIT_CRITICAL(&s_lock);
                 if (ensure_wifi_started() && !s_scanning && s_status.wifi != OGUZ_WIFI_CONNECTING) {
                     set_job(OGUZ_NET_JOB_NONE, "WIFI TARANIYOR");
                     taskENTER_CRITICAL(&s_lock);
@@ -789,7 +796,7 @@ static esp_err_t enqueue(const net_request_t *req) {
  * session while the first request is still waiting in the network queue. */
 static esp_err_t enqueue_exclusive(const net_request_t *req) {
     taskENTER_CRITICAL(&s_lock);
-    const bool busy = s_connect_pending || s_job_reserved || s_status.job != OGUZ_NET_JOB_NONE;
+    const bool busy = s_connect_pending || s_scanning || s_scan_pending || s_job_reserved || s_status.job != OGUZ_NET_JOB_NONE;
     if (!busy) s_job_reserved = true;
     taskEXIT_CRITICAL(&s_lock);
     if (busy) return ESP_ERR_INVALID_STATE;
@@ -803,8 +810,15 @@ static esp_err_t enqueue_exclusive(const net_request_t *req) {
 }
 
 esp_err_t oguz_net_wifi_scan(void) {
+    taskENTER_CRITICAL(&s_lock);
+    bool busy=s_connect_pending||s_scanning||s_scan_pending||s_job_reserved||s_status.job!=OGUZ_NET_JOB_NONE;
+    if(!busy)s_scan_pending=true;
+    taskEXIT_CRITICAL(&s_lock);
+    if(busy)return ESP_ERR_INVALID_STATE;
     const net_request_t req = {.type = REQ_SCAN};
-    return enqueue(&req);
+    esp_err_t err=enqueue(&req);
+    if(err!=ESP_OK){taskENTER_CRITICAL(&s_lock);s_scan_pending=false;taskEXIT_CRITICAL(&s_lock);}
+    return err;
 }
 
 esp_err_t oguz_net_wifi_connect_ap(const oguz_ap_info_t *ap,const char *password) {
@@ -814,7 +828,7 @@ esp_err_t oguz_net_wifi_connect_ap(const oguz_ap_info_t *ap,const char *password
     if(ap->secure && n<8)return ESP_ERR_INVALID_SIZE;
     if(ap->authmode==WIFI_AUTH_WPA2_ENTERPRISE || ap->authmode==WIFI_AUTH_WEP)return ESP_ERR_NOT_SUPPORTED;
     taskENTER_CRITICAL(&s_lock);
-    bool busy=s_connect_pending||s_job_reserved||s_status.job!=OGUZ_NET_JOB_NONE;
+    bool busy=s_connect_pending||s_scanning||s_scan_pending||s_job_reserved||s_status.job!=OGUZ_NET_JOB_NONE;
     if(!busy)s_connect_pending=true;
     taskEXIT_CRITICAL(&s_lock);
     if(busy)return ESP_ERR_INVALID_STATE;
