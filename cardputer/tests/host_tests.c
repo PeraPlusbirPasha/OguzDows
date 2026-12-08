@@ -15,6 +15,8 @@
 #include "oguz_rss.h"
 #include "oguz_shell.h"
 #include "oguz_snake.h"
+#include "oguz_arcade.h"
+#include "oguz_calc.h"
 #include "oguz_textbuf.h"
 #include "oguz_wav.h"
 
@@ -582,7 +584,57 @@ static void test_shell(void) {
     CHECK(s.page == OGUZ_SHELL_HOME);
 }
 
+static void test_arcade(void) {
+    for (unsigned kind = 0; kind < 3; ++kind) {
+        oguz_arcade_t a, b;
+        oguz_arcade_init(&a, (oguz_game_kind_t)kind, 42, 9);
+        b = a;
+        oguz_arcade_step(&a);
+        CHECK(memcmp(&a, &b, sizeof(a)) == 0);
+        CHECK(!oguz_arcade_pixel(&a, -1, 0));
+        CHECK(!oguz_arcade_pixel(&a, 20, 14));
+        for (unsigned tick = 0; tick < 10000; ++tick) {
+            oguz_shell_key_t key = (oguz_shell_key_t)(1u + tick % 5u);
+            if (!a.running || tick % 17u == 0) key = OGUZ_SHELL_KEY_ENTER;
+            oguz_arcade_key(&a,key); oguz_arcade_key(&b,key);
+            oguz_arcade_step(&a); oguz_arcade_step(&b);
+            CHECK(memcmp(&a,&b,sizeof(a)) == 0);
+            CHECK(a.high_score >= a.score);
+            CHECK(oguz_arcade_tick_ms(&a) >= 60);
+            for (int y = 0; y < 14; ++y) for (int x = 0; x < 20; ++x)
+                (void)oguz_arcade_pixel(&a,x,y);
+        }
+    }
+    oguz_arcade_t g;
+    oguz_arcade_init(&g,OGUZ_GAME_RACE,1,0);
+    g.running = true; g.cells[10][g.x] = 1;
+    oguz_arcade_step(&g); CHECK(g.over && !g.running);
+    oguz_arcade_key(&g,OGUZ_SHELL_KEY_ENTER); CHECK(g.running && !g.over);
+    oguz_arcade_init(&g,OGUZ_GAME_TETRIS,1,0);
+    /* Fill bottom row except four cells and lock a horizontal I piece. */
+    memset(g.cells[13],1,10); memset(g.cells[13]+3,0,4);
+    g.piece = 0; g.rotation = 0; g.x = 3; g.y = 12; g.running = true;
+    oguz_arcade_step(&g); CHECK(g.score == 101 && !g.over);
+    oguz_arcade_init(&g,OGUZ_GAME_PLATFORM,1,0);
+    g.running = true; g.y = 12;
+    oguz_arcade_key(&g,OGUZ_SHELL_KEY_UP);
+    oguz_arcade_step(&g); CHECK(g.y < 12);
+}
+
 int main(void) {
+    double result = 0;
+    CHECK(oguz_calc_eval("2+3*4", &result) && result == 14);
+    CHECK(oguz_calc_eval("-(2+3)/2", &result) && result == -2.5);
+    CHECK(oguz_calc_eval(".5 + 1.25", &result) && result == 1.75);
+    CHECK(!oguz_calc_eval("1/0", &result));
+    CHECK(!oguz_calc_eval("1+", &result));
+    CHECK(!oguz_calc_eval("(2*3", &result));
+    CHECK(!oguz_calc_eval("nan", &result));
+    CHECK(!oguz_calc_eval("1e999", &result));
+    CHECK(!oguz_calc_eval("", &result));
+    CHECK(!oguz_calc_eval("2foo", &result));
+    CHECK(!oguz_calc_eval("------------------------------1", &result));
+    test_arcade();
     test_path();
     test_battery();
     test_wav();
@@ -593,6 +645,6 @@ int main(void) {
     test_keymap();
     test_snake();
     test_shell();
-    printf("PASS: %u assertions across 9 host-testable modules\n", g_checks);
+    printf("PASS: %u assertions across 11 host-testable modules\n", g_checks);
     return 0;
 }

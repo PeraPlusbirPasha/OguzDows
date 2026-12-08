@@ -61,7 +61,7 @@ static oguz_audio_status_t s_status;
 static bool s_codec_present;
 static bool s_i2s_ready;
 static uint8_t s_volume = 50;
-static volatile bool s_abort;
+static atomic_bool s_abort;
 
 /* Large working buffers live in internal BSS, never on task stacks. */
 static mp3dec_t s_mp3;
@@ -527,11 +527,22 @@ esp_err_t oguz_audio_set_volume(uint8_t percent) {
     return ESP_OK;
 }
 
+/* Dropped queued streams must acknowledge ownership just like consumed ones. */
+static void discard_pending_commands(void) {
+    audio_cmd_t pending;
+    while (xQueueReceive(s_cmds, &pending, 0) == pdTRUE) {
+        if (pending.type == CMD_STREAM && pending.session) {
+            pending.session->abort = true;
+            pending.session->consumer_done = true;
+        }
+    }
+}
+
 static esp_err_t send_cmd(const audio_cmd_t *cmd, bool replace_active) {
     if (!s_cmds || !cmd) return ESP_ERR_INVALID_STATE;
     if (replace_active) {
         audio_cmd_t stop = {.type = CMD_STOP};
-        xQueueReset(s_cmds);
+        discard_pending_commands();
         s_abort = true;
         (void)xQueueSend(s_cmds, &stop, 0);
     }
@@ -575,7 +586,7 @@ void oguz_audio_pause_toggle(void) {
 
 void oguz_audio_stop(void) {
     if (!s_cmds) return;
-    xQueueReset(s_cmds);
+    discard_pending_commands();
     s_abort = true;
 }
 

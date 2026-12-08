@@ -20,7 +20,10 @@ static uint8_t s_brightness = 60;
 static bool s_dimmed;
 static int64_t s_last_activity_us;
 
-#define IDLE_DIM_US (90LL * 1000LL * 1000LL)
+static int64_t s_idle_timeout_us = 90LL * 1000000LL;
+void oguz_power_set_idle_timeout(uint16_t seconds) {
+    if (seconds >= 15 && seconds <= 3600) s_idle_timeout_us = (int64_t)seconds * 1000000LL;
+}
 
 esp_err_t oguz_power_init(void) {
     const adc_oneshot_unit_init_cfg_t unit_cfg = {.unit_id = OGUZ_BATTERY_ADC_UNIT};
@@ -104,7 +107,7 @@ void oguz_power_notify_activity(void) {
 }
 
 void oguz_power_idle_tick(void) {
-    if (!s_dimmed && esp_timer_get_time() - s_last_activity_us > IDLE_DIM_US) {
+    if (!s_dimmed && esp_timer_get_time() - s_last_activity_us > s_idle_timeout_us) {
         s_dimmed = true;
         (void)oguz_board_set_backlight(10);
     }

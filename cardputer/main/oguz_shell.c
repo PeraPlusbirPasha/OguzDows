@@ -33,6 +33,7 @@ static const char *const SETTING_LABELS[OGUZ_SHELL_SETTINGS_COUNT] = {
     "Wi-Fi ağı",
     "Saati eşitle (NTP)",
     "Donanım öz-testi",
+    "Boşta saat süresi",
 };
 
 static const char *const TOOL_LABELS[OGUZ_SHELL_TOOLS_COUNT] = {
@@ -40,6 +41,7 @@ static const char *const TOOL_LABELS[OGUZ_SHELL_TOOLS_COUNT] = {
     "Kronometre",
     "Hareket / BMI270 IMU",
     "Klavye ve Türkçe kılavuzu",
+    "Hesap makinesi",
 };
 
 static bool valid_theme(oguz_shell_theme_t theme) {
@@ -107,6 +109,7 @@ void oguz_shell_init(oguz_shell_state_t *s, oguz_shell_theme_t theme) {
     memset(s, 0, sizeof(*s));
     s->page = OGUZ_SHELL_HOME;
     s->view = OGUZ_VIEW_ROOT;
+    s->idle_timeout_seconds = 90;
     s->theme = valid_theme(theme) ? theme : OGUZ_THEME_NIGHT;
     s->brightness = 60;
     s->volume = 50;
@@ -154,6 +157,12 @@ void oguz_shell_enter_page(oguz_shell_state_t *s, oguz_shell_page_t page) {
 
 static void adjust_setting(oguz_shell_state_t *s, int dir) {
     switch (s->cursor) {
+        case OGUZ_SETTING_IDLE: {
+            int value = (int)s->idle_timeout_seconds + dir * 30;
+            s->idle_timeout_seconds = (uint16_t)(value < 30 ? 30 : value > 600 ? 600 : value);
+            queue(s, OGUZ_ACTION_SAVE_PREFS);
+            break;
+        }
         case OGUZ_SETTING_THEME:
             s->theme = (oguz_shell_theme_t)(((int)s->theme + (dir > 0 ? 1 : OGUZ_THEME_COUNT - 1)) % OGUZ_THEME_COUNT);
             queue(s, OGUZ_ACTION_SAVE_PREFS);
@@ -199,6 +208,7 @@ static void activate_root(oguz_shell_state_t *s) {
                 case OGUZ_TOOL_NOTES: s->view = OGUZ_VIEW_NOTE_LIST; s->cursor = 0; queue(s, OGUZ_ACTION_NOTE_LIST); break;
                 case OGUZ_TOOL_STOPWATCH: s->view = OGUZ_VIEW_STOPWATCH; break;
                 case OGUZ_TOOL_IMU: s->view = OGUZ_VIEW_IMU; break;
+                case OGUZ_TOOL_CALC: s->view = OGUZ_VIEW_CALC; break;
                 case OGUZ_TOOL_HELP: s->view = OGUZ_VIEW_HELP; break;
                 default: break;
             }
@@ -243,7 +253,7 @@ bool oguz_shell_handle_key(oguz_shell_state_t *s, oguz_shell_key_t key) {
         if (s->page == OGUZ_SHELL_RADIO) queue(s, OGUZ_ACTION_RADIO_STOP);
         if (s->view != OGUZ_VIEW_ROOT) {
             if (s->view == OGUZ_VIEW_NOTE_LIST || s->view == OGUZ_VIEW_STOPWATCH || s->view == OGUZ_VIEW_IMU
-                || s->view == OGUZ_VIEW_HELP) {
+                || s->view == OGUZ_VIEW_HELP || s->view == OGUZ_VIEW_CALC) {
                 s->page = OGUZ_SHELL_TOOLS;
                 s->cursor = 0;
             } else if (s->view == OGUZ_VIEW_WIFI_LIST || s->view == OGUZ_VIEW_DIAG) {
@@ -324,7 +334,7 @@ bool oguz_shell_handle_key(oguz_shell_state_t *s, oguz_shell_key_t key) {
         return true;
     }
     if (s->view == OGUZ_VIEW_STOPWATCH || s->view == OGUZ_VIEW_IMU || s->view == OGUZ_VIEW_DIAG
-        || s->view == OGUZ_VIEW_HELP) {
+        || s->view == OGUZ_VIEW_HELP || s->view == OGUZ_VIEW_CALC) {
         if (s->view == OGUZ_VIEW_DIAG && key == OGUZ_SHELL_KEY_ENTER) queue(s, OGUZ_ACTION_DIAG_RUN);
         return s->view == OGUZ_VIEW_DIAG && key == OGUZ_SHELL_KEY_ENTER;
     }
@@ -391,6 +401,7 @@ const char *oguz_shell_page_title(const oguz_shell_state_t *s) {
     if (s->view == OGUZ_VIEW_IMU) return "BMI270 Hareket";
     if (s->view == OGUZ_VIEW_STOPWATCH) return "Kronometre";
     if (s->view == OGUZ_VIEW_DIAG) return "Donanım Öz-Testi";
+    if (s->view == OGUZ_VIEW_CALC) return "Hesap Makinesi";
     if (s->view == OGUZ_VIEW_HELP) return "Klavye Kılavuzu";
     if (s->view == OGUZ_VIEW_NEWS_ITEM) return "Haber Özeti";
     switch (s->page) {
@@ -399,7 +410,7 @@ const char *oguz_shell_page_title(const oguz_shell_state_t *s) {
         case OGUZ_SHELL_RADIO: return "Radyo";
         case OGUZ_SHELL_NEWS: return "Haber";
         case OGUZ_SHELL_TOOLS: return "Araçlar";
-        case OGUZ_SHELL_GAMES: return "Çay Molası";
+        case OGUZ_SHELL_GAMES: return "Oyunlar";
         case OGUZ_SHELL_SETTINGS: return "Ayarlar";
     }
     return "OğuzDows Cep";

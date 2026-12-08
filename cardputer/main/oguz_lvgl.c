@@ -31,6 +31,8 @@
 #include "oguz_path.h"
 #include "oguz_power.h"
 #include "oguz_snake.h"
+#include "oguz_arcade.h"
+#include "oguz_calc.h"
 #include "oguz_storage.h"
 #include "oguz_textbuf.h"
 
@@ -96,6 +98,11 @@ typedef struct {
     uint8_t note_top_line;
     char media_path[OGUZ_STORAGE_PATH_BYTES];
     oguz_snake_t snake;
+    oguz_arcade_t arcade[3];
+    uint8_t game_selection;
+    bool game_active;
+    char calc_text[96];
+    char calc_result[64];
     int64_t sw_accum_us;
     int64_t sw_start_us;
     bool sw_running;
@@ -115,6 +122,9 @@ static lv_display_t *s_disp;
 static esp_lcd_panel_handle_t s_panel;
 static QueueHandle_t s_events;
 static app_t s_app;
+static int64_t s_last_input_ms;
+static lv_obj_t *s_idle_overlay;
+static lv_obj_t *s_idle_clock;
 static portMUX_TYPE s_news_lock = portMUX_INITIALIZER_UNLOCKED;
 static oguz_rss_parser_t s_pending_news;
 
@@ -261,7 +271,10 @@ static void refresh_chrome(void) {
     const palette_t *c = pal();
     char left[OGUZ_SHELL_STATUS_BYTES + 16];
     if (s_app.shell.page == OGUZ_SHELL_GAMES && s_app.shell.view == OGUZ_VIEW_ROOT) {
-        snprintf(left, sizeof(left), "Skor %u · Rekor %u", s_app.snake.score, s_app.snake.high_score);
+        if (!s_app.game_active) copy_str(left, sizeof(left), "OYUN SEÇİMİ");
+        else snprintf(left, sizeof(left), "Skor %u · Rekor %u",
+            s_app.game_selection ? s_app.arcade[s_app.game_selection-1].score : s_app.snake.score,
+            s_app.game_selection ? s_app.arcade[s_app.game_selection-1].high_score : s_app.snake.high_score);
     } else if (s_app.toast[0] && now_ms() < s_app.toast_until_ms) {
         copy_str(left, sizeof(left), s_app.toast);
     } else {
@@ -320,6 +333,7 @@ static const char *TOOL_HINTS[OGUZ_SHELL_TOOLS_COUNT] = {
     "Enter: başlat/dur · Sağ: tur/sıfırla.",
     "İvme, jiroskop ve eğim baloncuğu (I2C 0x68).",
     "Fn katmanı, Türkçe harfler ve kısayollar.",
+    "İşlem yaz · Enter: hesapla · Sol: temizle.",
 };
 
 static void fmt_size(uint32_t bytes, char *out, size_t cap) {
@@ -388,6 +402,7 @@ static void list_row_text(uint8_t index, char *out, size_t cap) {
             const char *name = oguz_shell_setting_label(index);
             char val[28] = "";
             switch (index) {
+                case OGUZ_SETTING_IDLE: snprintf(val, sizeof(val), "%u sn", s->idle_timeout_seconds); break;
                 case OGUZ_SETTING_THEME: copy_str(val, sizeof(val), oguz_shell_theme_name(s->theme)); break;
                 case OGUZ_SETTING_BRIGHTNESS: snprintf(val, sizeof(val), "%u%%", s->brightness); break;
                 case OGUZ_SETTING_VOLUME: snprintf(val, sizeof(val), "%u%%", s->volume); break;
@@ -485,6 +500,17 @@ static void draw_snake_cb(lv_event_t *e) {
     lv_area_t origin;
     lv_obj_get_coords(obj, &origin);
     const palette_t *c = pal();
+    if (s_app.game_selection) {
+        const oguz_arcade_t *a = &s_app.arcade[s_app.game_selection-1];
+        const int width = a->kind == OGUZ_GAME_TETRIS ? 10 : 20;
+        const int cell = 240 / width;
+        fill_rect(layer, origin.x1, origin.y1, origin.x2, origin.y2, c->panel, 0);
+        for (int y = 0; y < 14; ++y) for (int x = 0; x < width; ++x)
+            if (oguz_arcade_pixel(a,x,y))
+                fill_rect(layer, origin.x1+x*cell+1, origin.y1+y*7+1,
+                    origin.x1+(x+1)*cell-2, origin.y1+y*7+5, c->accent, 1);
+        return;
+    }
     const oguz_snake_t *g = &s_app.snake;
     fill_rect(layer, origin.x1, origin.y1, origin.x2, origin.y2, c->panel, 0);
 
@@ -681,11 +707,22 @@ static void build_imu(void) {
     set_label(w.footer, "BMI270 100 Hz · `: geri");
 }
 
+static const char *const GAME_NAMES[] = {"Çay Molası / Yılan", "Platform", "Tetris", "Araba Yarışı"};
 static void build_game(void) {
+    if (!s_app.game_active) {
+        for (uint8_t i = 0; i < 4; ++i) {
+            char text[64];
+            snprintf(text, sizeof(text), "%s %s", i == s_app.game_selection ? ">" : " ", GAME_NAMES[i]);
+            w.lines[i] = label(w.body, 6, 4 + i*22, 228, text,
+                i == s_app.game_selection ? pal()->accent : pal()->text);
+        }
+        set_label(w.footer, "Yuk/Aş: seç · Enter: aç · `: geri");
+        return;
+    }
     const palette_t *c = pal();
     w.canvas = box(w.body, 0, 0, 240, 98, c->panel, c->border, 1, 0);
     lv_obj_add_event_cb(w.canvas, draw_snake_cb, LV_EVENT_DRAW_MAIN, NULL);
-    set_label(w.footer, "Fn+ok: yön · Enter: başlat/dur · `: çık");
+    set_label(w.footer, "Ok: yön · Yuk: dön/zıpla · Enter: dur · `: çık");
 }
 
 /* Help / Diagnostics line tables */
@@ -798,6 +835,11 @@ static void rebuild_screen(void) {
             s_app.text_scroll = 0;
             build_lines_view(6, "Yuk/Aş: kaydır · `: geri");
             return;
+        case OGUZ_VIEW_CALC:
+            w.heading = label(w.body, 4, 4, 232, s_app.calc_text, pal()->text);
+            w.big = label(w.body, 4, 40, 232, s_app.calc_result, pal()->accent);
+            set_label(w.footer, "Enter: hesapla · Sol: temizle · `: geri");
+            break;
         case OGUZ_VIEW_WIFI_LIST:
             build_list("Yuk/Aş: seç · Enter: bağlan · `: geri");
             break;
@@ -1005,6 +1047,8 @@ static void refresh_live(void) {
     const oguz_shell_state_t *s = &s_app.shell;
     if (s->page == OGUZ_SHELL_HOME && s->view == OGUZ_VIEW_ROOT) { refresh_home(); return; }
     switch (s->view) {
+        case OGUZ_VIEW_CALC:
+            set_label(w.heading, s_app.calc_text); set_label(w.big, s_app.calc_result); break;
         case OGUZ_VIEW_PLAYER: refresh_player(); break;
         case OGUZ_VIEW_RECORDER: refresh_recorder(); break;
         case OGUZ_VIEW_WIFI_PASS: refresh_pass(); break;
@@ -1014,7 +1058,7 @@ static void refresh_live(void) {
         case OGUZ_VIEW_DIAG:
         case OGUZ_VIEW_HELP: refresh_scroll_text(); break;
         case OGUZ_VIEW_ROOT:
-            if (s->page == OGUZ_SHELL_GAMES) lv_obj_invalidate(w.canvas);
+            if (s->page == OGUZ_SHELL_GAMES) { if (w.canvas) lv_obj_invalidate(w.canvas); }
             else refresh_list();
             break;
         default: refresh_list(); break;
@@ -1026,10 +1070,15 @@ static void refresh_live(void) {
  * -------------------------------------------------------------------------- */
 static void mark_prefs_dirty(void) {
     s_app.prefs.theme = s_app.shell.theme;
+    s_app.prefs.idle_timeout_seconds = s_app.shell.idle_timeout_seconds;
+    oguz_power_set_idle_timeout(s_app.shell.idle_timeout_seconds);
     s_app.prefs.brightness = s_app.shell.brightness;
     s_app.prefs.volume = s_app.shell.volume;
     s_app.prefs.key_sound = s_app.shell.key_sound;
     s_app.prefs.snake_high_score = s_app.snake.high_score;
+    s_app.prefs.platform_high_score = s_app.arcade[0].high_score;
+    s_app.prefs.tetris_high_score = s_app.arcade[1].high_score;
+    s_app.prefs.race_high_score = s_app.arcade[2].high_score;
     s_app.prefs_dirty = true;
     s_app.prefs_dirty_since_ms = now_ms();
 }
@@ -1170,7 +1219,11 @@ static void execute_actions(void) {
                     oguz_audio_stop();
                     copy_str(s_app.media_path, sizeof(s_app.media_path), st->name);
                     if (oguz_net_play_radio(st->url, st->name) != ESP_OK) show_toast("Akış kuyruğa alınamadı");
-                    else s_app.shell.view = OGUZ_VIEW_PLAYER;
+                    else {
+                        s_app.prefs.last_radio_station = (uint8_t)(s_app.shell.cursor - 2u);
+                        mark_prefs_dirty();
+                        s_app.shell.view = OGUZ_VIEW_PLAYER;
+                    }
                 }
                 break;
             case OGUZ_ACTION_RADIO_STOP:
@@ -1274,6 +1327,12 @@ static void navigate(oguz_shell_key_t key) {
     (void)oguz_shell_handle_key(&s_app.shell, key);
     execute_actions();
     sync_list_count();
+    if (prev_page != OGUZ_SHELL_RADIO && s_app.shell.page == OGUZ_SHELL_RADIO
+        && s_app.radio_from_m3u && s_app.prefs.last_radio_station < s_app.radio_count) {
+        s_app.shell.cursor = (uint8_t)(s_app.prefs.last_radio_station + 2u);
+        s_app.shell.scroll = s_app.shell.cursor >= VISIBLE_ROWS
+            ? (uint8_t)(s_app.shell.cursor - VISIBLE_ROWS + 1u) : 0;
+    }
 
     if (prev_theme != s_app.shell.theme) {
         full_repaint();
@@ -1288,7 +1347,25 @@ static void navigate(oguz_shell_key_t key) {
 
 static void handle_nav_key(oguz_shell_key_t key) {
     oguz_shell_state_t *s = &s_app.shell;
-    if (s->page == OGUZ_SHELL_GAMES && s->view == OGUZ_VIEW_ROOT && key != OGUZ_SHELL_KEY_BACK) {
+    if (s->page == OGUZ_SHELL_GAMES && s->view == OGUZ_VIEW_ROOT) {
+        if (!s_app.game_active) {
+            if (key == OGUZ_SHELL_KEY_UP || key == OGUZ_SHELL_KEY_LEFT)
+                s_app.game_selection = (uint8_t)((s_app.game_selection + 3u) % 4u);
+            else if (key == OGUZ_SHELL_KEY_DOWN || key == OGUZ_SHELL_KEY_RIGHT)
+                s_app.game_selection = (uint8_t)((s_app.game_selection + 1u) % 4u);
+            else if (key == OGUZ_SHELL_KEY_ENTER) s_app.game_active = true;
+            if (key != OGUZ_SHELL_KEY_BACK) { rebuild_screen(); refresh_chrome(); return; }
+        } else if (key == OGUZ_SHELL_KEY_BACK) {
+            s_app.game_active = false;
+            s_app.snake.status = OGUZ_SNAKE_PAUSED;
+            for (unsigned i = 0; i < 3; ++i) s_app.arcade[i].running = false;
+            mark_prefs_dirty(); flush_prefs_now(); rebuild_screen(); refresh_chrome(); return;
+        } else if (s_app.game_selection) {
+            oguz_arcade_key(&s_app.arcade[s_app.game_selection-1], key);
+            mark_prefs_dirty(); lv_obj_invalidate(w.canvas); refresh_chrome(); return;
+        }
+    }
+    if (s->page == OGUZ_SHELL_GAMES && s->view == OGUZ_VIEW_ROOT && s_app.game_active && key != OGUZ_SHELL_KEY_BACK) {
         oguz_snake_key(&s_app.snake, key);
         if (s_app.snake.high_score > s_app.prefs.snake_high_score) s->snake_dirty = true;
         lv_obj_invalidate(w.canvas);
@@ -1364,7 +1441,38 @@ static void handle_nav_key(oguz_shell_key_t key) {
 }
 
 static void process_key(const oguz_key_output_t *ev) {
+    if (ev->action != OGUZ_KEY_ACTION_NONE && ev->action != OGUZ_KEY_ACTION_MODIFIER) {
+        s_last_input_ms = now_ms();
+        if (s_idle_overlay) {
+            lv_obj_delete(s_idle_overlay); s_idle_overlay = NULL; s_idle_clock = NULL;
+            oguz_power_notify_activity(); return; /* first key wakes, never activates */
+        }
+    }
     oguz_shell_state_t *s = &s_app.shell;
+    if (s->view == OGUZ_VIEW_CALC) {
+        size_t len = strlen(s_app.calc_text);
+        if ((ev->action == OGUZ_KEY_ACTION_NAV && ev->nav == OGUZ_SHELL_KEY_BACK)) {
+            handle_nav_key(ev->nav); return;
+        }
+        if (ev->action == OGUZ_KEY_ACTION_TEXT) {
+            for (size_t i = 0; ev->text[i] && len + 1 < sizeof(s_app.calc_text); ++i) {
+                char ch = ev->text[i];
+                if ((ch >= '0' && ch <= '9') || strchr(".+-*/() ", ch)) s_app.calc_text[len++] = ch;
+            }
+            s_app.calc_text[len] = 0;
+        } else if (ev->action == OGUZ_KEY_ACTION_BACKSPACE || ev->action == OGUZ_KEY_ACTION_DELETE) {
+            if (len) s_app.calc_text[len-1] = 0;
+        } else if (ev->action == OGUZ_KEY_ACTION_NAV && ev->nav == OGUZ_SHELL_KEY_LEFT) {
+            s_app.calc_text[0] = s_app.calc_result[0] = 0;
+        } else if (ev->action == OGUZ_KEY_ACTION_SUBMIT
+            || (ev->action == OGUZ_KEY_ACTION_NAV && ev->nav == OGUZ_SHELL_KEY_ENTER)) {
+            double result;
+            if (oguz_calc_eval(s_app.calc_text, &result))
+                snprintf(s_app.calc_result, sizeof(s_app.calc_result), "= %.10g", result);
+            else copy_str(s_app.calc_result, sizeof(s_app.calc_result), "Geçersiz işlem / sıfıra bölme");
+        }
+        set_label(w.heading, s_app.calc_text); set_label(w.big, s_app.calc_result); return;
+    }
     const bool editing_note = s->view == OGUZ_VIEW_NOTE_EDIT;
     const bool editing_pass = s->view == OGUZ_VIEW_WIFI_PASS;
 
@@ -1448,13 +1556,19 @@ static void process_event(const ui_event_t *ev) {
         case EV_KEY:
             process_key(&ev->key);
             break;
-        case EV_STATUS:
+        case EV_STATUS: {
+            oguz_net_status_t state; oguz_net_get_status(&state);
+            if (s_app.shell.page == OGUZ_SHELL_RADIO && s_app.shell.view == OGUZ_VIEW_PLAYER
+                && state.job == OGUZ_NET_JOB_NONE) {
+                s_app.shell.view = OGUZ_VIEW_ROOT; rebuild_screen();
+            }
             show_toast(ev->status);
             s_app.ap_count = (uint8_t)oguz_net_get_aps(s_app.aps, OGUZ_NET_MAX_APS);
             sync_list_count();
             refresh_chrome();
             refresh_live();
             break;
+        }
         case EV_NEWS_DONE:
             if (ev->result == ESP_OK) {
                 taskENTER_CRITICAL(&s_news_lock);
@@ -1511,7 +1625,7 @@ static void lvgl_task(void *arg) {
         }
 
         if (s_app.shell.page == OGUZ_SHELL_GAMES && s_app.shell.view == OGUZ_VIEW_ROOT
-            && s_app.snake.status == OGUZ_SNAKE_RUNNING) {
+            && s_app.game_active && !s_app.game_selection && s_app.snake.status == OGUZ_SNAKE_RUNNING) {
             const TickType_t now = xTaskGetTickCount();
             if (now - last_snake >= pdMS_TO_TICKS(oguz_snake_tick_ms(&s_app.snake))) {
                 last_snake = now;
@@ -1531,6 +1645,32 @@ static void lvgl_task(void *arg) {
             last_snake = xTaskGetTickCount();
         }
 
+        if (s_app.shell.page == OGUZ_SHELL_GAMES && s_app.game_active && s_app.game_selection) {
+            static int64_t last_arcade;
+            oguz_arcade_t *g = &s_app.arcade[s_app.game_selection-1];
+            if (ms - last_arcade >= oguz_arcade_tick_ms(g)) {
+                last_arcade = ms;
+                uint16_t high = g->high_score;
+                bool was_running = g->running;
+                oguz_arcade_step(g);
+                if (g->high_score != high) mark_prefs_dirty();
+                if (was_running && g->over) { flush_prefs_now(); show_toast("Oyun bitti! Enter: yeniden"); }
+                lv_obj_invalidate(w.canvas); refresh_chrome();
+            }
+        }
+        if (s_app.shell.page == OGUZ_SHELL_HOME
+            && ms - s_last_input_ms >= (int64_t)s_app.prefs.idle_timeout_seconds * 1000) {
+            if (!s_idle_overlay) {
+                s_idle_overlay = box(lv_layer_top(), 0, 0, 240, 135, pal()->bg, pal()->bg, 0, 0);
+                s_idle_clock = label(s_idle_overlay, 15, 42, 210, "", pal()->accent);
+                label(s_idle_overlay, 15, 90, 210, "Devam etmek için bir tuş", pal()->muted);
+            }
+            time_t t = time(NULL); struct tm tmv; localtime_r(&t, &tmv);
+            char clock_text[48];
+            if (tmv.tm_year >= 124) strftime(clock_text, sizeof(clock_text), "%d.%m.%Y   %H:%M:%S", &tmv);
+            else copy_str(clock_text, sizeof(clock_text), "Saat için NTP ile eşitleyin");
+            set_label(s_idle_clock, clock_text);
+        }
         if (ms - last_chrome >= 1000 || structural) {
             last_chrome = ms;
             if (s_app.shell.view == OGUZ_VIEW_WIFI_LIST || s_app.shell.page == OGUZ_SHELL_SETTINGS) {
@@ -1557,12 +1697,18 @@ esp_err_t oguz_lvgl_init(const oguz_preferences_t *preferences) {
     oguz_preferences_defaults(&s_app.prefs);
     if (preferences) s_app.prefs = *preferences;
     oguz_shell_init(&s_app.shell, s_app.prefs.theme);
+    s_app.shell.idle_timeout_seconds = s_app.prefs.idle_timeout_seconds;
+    oguz_power_set_idle_timeout(s_app.prefs.idle_timeout_seconds);
+    s_last_input_ms = now_ms();
     s_app.shell.brightness = s_app.prefs.brightness;
     s_app.shell.volume = s_app.prefs.volume;
     s_app.shell.key_sound = s_app.prefs.key_sound;
     oguz_textbuf_init(&s_app.pass_buf, s_pass_storage, sizeof(s_pass_storage));
     oguz_textbuf_init(&s_app.note_buf, s_note_storage, sizeof(s_note_storage));
     oguz_snake_init(&s_app.snake, (uint32_t)(esp_timer_get_time() ^ 0x6f67757au), s_app.prefs.snake_high_score);
+    oguz_arcade_init(&s_app.arcade[0], OGUZ_GAME_PLATFORM, 12345, s_app.prefs.platform_high_score);
+    oguz_arcade_init(&s_app.arcade[1], OGUZ_GAME_TETRIS, 67890, s_app.prefs.tetris_high_score);
+    oguz_arcade_init(&s_app.arcade[2], OGUZ_GAME_RACE, 54321, s_app.prefs.race_high_score);
 
     const spi_bus_config_t bus_cfg = {
         .sclk_io_num = OGUZ_LCD_PIN_SCLK,
@@ -1653,5 +1799,5 @@ void oguz_lvgl_handle_input(const oguz_key_output_t *event, void *context) {
 
 bool oguz_lvgl_text_mode_query(void *context) {
     (void)context;
-    return s_app.shell.view == OGUZ_VIEW_WIFI_PASS || s_app.shell.view == OGUZ_VIEW_NOTE_EDIT;
+    return s_app.shell.view == OGUZ_VIEW_CALC || s_app.shell.view == OGUZ_VIEW_WIFI_PASS || s_app.shell.view == OGUZ_VIEW_NOTE_EDIT;
 }

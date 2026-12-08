@@ -20,3 +20,5 @@ esp_err_t oguz_power_read(oguz_power_status_t *out);
 void oguz_power_set_brightness(uint8_t percent);
 void oguz_power_notify_activity(void);
 void oguz_power_idle_tick(void);
+
+void oguz_power_set_idle_timeout(uint16_t seconds);

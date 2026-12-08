@@ -2,6 +2,8 @@ idf_component_register(
     SRCS
         "app_main.c"
         "oguz_audio.c"
+        "oguz_arcade.c"
+        "oguz_calc.c"
         "oguz_board.c"
         "oguz_font_tr.c"
         "oguz_i2c.c"

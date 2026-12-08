@@ -33,3 +33,28 @@ Still required before rc20 release:
 - Physical Cardputer validation (not possible from this workspace alone).
 
 No public upload, signing, release activation or device flashing has occurred.
+
+## Second implementation checkpoint
+
+Now implemented (supersedes corresponding pending items above):
+- Original heap-free Platform, Tetris and Car Race models, four-game selector,
+  pause/restart controls, themed rendering and per-game persisted high scores.
+- Bounded calculator supporting parentheses, precedence, unary signs and
+  decimals; invalid expressions/non-finite results/division by zero rejected.
+- Home-only idle clock, first-key wake consumption, adjustable 30–600s timeout
+  wired to power management and versioned preferences.
+- Last station selection persisted and restored without autoplay.
+- Ring allocation tries PSRAM then internal memory at 16/12/8 KiB.
+- TLS error/verification details logged before client cleanup.
+- Dropped audio commands acknowledge pending streams; teardown only frees a
+  stream after consumer acknowledgement, retaining/reaping safely on timeout.
+- Stream ownership flags and audio abort use C11 atomics.
+- Radio terminal messages return the UI to the list rather than rebooting.
+
+Host validation: 91,571 assertions across 11 pure-C modules plus NVS stub tests.
+Combined development firmware build succeeded before final atomic-flag changes
+(app 0x1454b0 bytes, 36% app partition free). Clean gate still required.
+
+Scope caveat: approved base only has one TRT RSS source; the reserved news-feed
+preference does not imply a multi-feed catalog/selector. Physical behavior and
+radio heap stress still need actual Cardputer hardware validation.

@@ -58,6 +58,7 @@ typedef enum {
     OGUZ_VIEW_STOPWATCH,
     OGUZ_VIEW_DIAG,
     OGUZ_VIEW_HELP,
+    OGUZ_VIEW_CALC,
     OGUZ_VIEW_NEWS_ITEM,
 } oguz_shell_view_t;
 
@@ -87,8 +88,8 @@ typedef enum {
 } oguz_shell_action_t;
 
 #define OGUZ_SHELL_HOME_ITEM_COUNT 6
-#define OGUZ_SHELL_SETTINGS_COUNT 7
-#define OGUZ_SHELL_TOOLS_COUNT 4
+#define OGUZ_SHELL_SETTINGS_COUNT 8
+#define OGUZ_SHELL_TOOLS_COUNT 5
 #define OGUZ_SHELL_MAX_LIST 24
 #define OGUZ_SHELL_STATUS_BYTES 48
 
@@ -100,6 +101,7 @@ typedef enum {
     OGUZ_SETTING_WIFI,
     OGUZ_SETTING_NTP,
     OGUZ_SETTING_DIAG,
+    OGUZ_SETTING_IDLE,
 } oguz_setting_id_t;
 
 typedef enum {
@@ -107,6 +109,7 @@ typedef enum {
     OGUZ_TOOL_STOPWATCH,
     OGUZ_TOOL_IMU,
     OGUZ_TOOL_HELP,
+    OGUZ_TOOL_CALC,
 } oguz_tool_id_t;
 
 typedef struct {
@@ -118,6 +121,7 @@ typedef struct {
     uint8_t scroll;          /* first visible row */
     uint8_t list_count;      /* items available in the current list */
     uint8_t brightness;      /* 10..100 */
+    uint16_t idle_timeout_seconds;
     uint8_t volume;          /* 0..100 */
     bool key_sound;
     bool wifi_connected;

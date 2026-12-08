@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stdatomic.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -32,9 +33,9 @@ typedef struct {
 /* Producer (oguz_net) owns allocation and deletion; audio marks consumer_done. */
 typedef struct {
     RingbufHandle_t ring;
-    volatile bool producer_done;
-    volatile bool consumer_done;
-    volatile bool abort;
+    atomic_bool producer_done;
+    atomic_bool consumer_done;
+    atomic_bool abort;
 } oguz_stream_session_t;
 
 esp_err_t oguz_audio_init(void);
