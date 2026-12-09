@@ -16,7 +16,9 @@
  */
 
 #define OGUZ_KOPRU_MAX_PEERS 6
-#define OGUZ_KOPRU_NAME_BYTES 40
+/* 64 bytes fit every OğuzDows "os" label in UTF-8 (Pi and Android labels are
+ * 43-47 bytes); 40 silently dropped those announcements from the peer list. */
+#define OGUZ_KOPRU_NAME_BYTES 64
 #define OGUZ_KOPRU_FILE_BYTES 96
 
 typedef enum {

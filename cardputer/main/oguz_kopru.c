@@ -8,6 +8,7 @@
 #include <unistd.h>
 
 #include "cJSON.h"
+#include "esp_app_desc.h"
 #include "esp_https_server.h"
 #include "esp_log.h"
 #include "esp_mac.h"
@@ -55,6 +56,9 @@ static oguz_kopru_status_t s_status;
 static bool s_started;
 static char s_id[33];
 static char s_pin[65];
+/* Exactly what other OğuzKöprü devices show in their list. Built once from the
+ * flashed firmware version, so it can never drift from the running build. */
+static char s_os[OGUZ_KOPRU_NAME_BYTES];
 static uint16_t s_port;
 static int s_sock = -1;
 static TaskHandle_t s_listen_task;
@@ -151,9 +155,9 @@ static size_t build_beacon(char *out, size_t cap, const char *event) {
     return (size_t)snprintf(out, cap,
                             "{\"service\":\"oguzkopru\",\"protocol\":2,\"kind\":\"%s\","
                             "\"device\":{\"id\":\"%s\",\"name\":\"OğuzDows Cep\","
-                            "\"os\":\"OğuzDows Cep 0.2.3 · Cardputer ADV\",\"kind\":\"cardputer\"},"
+                            "\"os\":\"%s\",\"kind\":\"cardputer\"},"
                             "\"port\":%u,\"pin\":\"%s\"}",
-                            event, s_id, (unsigned)s_port, s_pin);
+                            event, s_id, s_os, (unsigned)s_port, s_pin);
 }
 
 static int find_peer(const char *id) {
@@ -814,9 +818,9 @@ static void send_task(void *arg) {
         char body[512];
         const int body_length = snprintf(body, sizeof(body),
                                          "{\"sender\":{\"id\":\"%s\",\"name\":\"OğuzDows Cep\","
-                                         "\"os\":\"OğuzDows Cep 0.2.3 · Cardputer ADV\",\"kind\":\"cardputer\"},"
+                                         "\"os\":\"%s\",\"kind\":\"cardputer\"},"
                                          "\"file\":{\"name\":\"%s\",\"bytes\":%lu,\"sha256\":\"%s\"}}",
-                                         s_id, name, (unsigned long)info.st_size, sha);
+                                         s_id, s_os, name, (unsigned long)info.st_size, sha);
         const int request_length = snprintf(request, sizeof(request),
                                             "POST /v2/transfers HTTP/1.1\r\nHost: %s:%u\r\n"
                                             "Content-Length: %d\r\nConnection: close\r\n\r\n",
@@ -916,6 +920,7 @@ esp_err_t oguz_kopru_start(void) {
     s_rand_state = esp_random();
     s_port = 0;
     s_pin[0] = 0;
+    snprintf(s_os, sizeof(s_os), "OğuzDows Cep %s · Cardputer ADV", esp_app_get_description()->version);
     compute_pin();
     if (!s_pin[0]) {
         ESP_LOGE(TAG, "session certificate could not be parsed");
