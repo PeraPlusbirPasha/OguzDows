@@ -577,7 +577,7 @@ static esp_err_t start_server(void) {
     httpd_ssl_config_t config = HTTPD_SSL_CONFIG_DEFAULT();
     config.servercert = (const uint8_t *)OGUZ_KOPRU_CERT_PEM;
     config.servercert_len = sizeof(OGUZ_KOPRU_CERT_PEM);
-    config.prvtkey = (const uint8_t *)OGUZ_KOPRU_KEY_PEM;
+    )config.prvtkey_pem = (const uint8_t *)OGUZ_KOPRU_KEY_PEM;
     config.prvtkey_len = sizeof(OGUZ_KOPRU_KEY_PEM);
     config.httpd.max_uri_handlers = 8;
     config.httpd.max_open_sockets = 3;
