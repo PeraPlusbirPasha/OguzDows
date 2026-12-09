@@ -20,6 +20,12 @@ class Rc29Site(unittest.TestCase):
   data=base64.b64decode(re.search('id="fw-b64">(.*?)</script>',s,re.S)[1])
   self.assertEqual(hashlib.sha256(data).hexdigest(),'4a990adaf21429e7ecbb68151e56bdf58e1093178a9085a89ca2b929ddcd891d')
   self.assertIn('Cardputer ADV’ye rc32 yükle',s)
+  # The flasher script's integrity constant must equal the blob the page
+  # embeds, otherwise the browser refuses the image before it can flash it.
+  js=(ROOT/'docs/web/rc32-integrated.js').read_text(encoding='utf-8')
+  fw_sha=re.search(r'const FW_SHA = "([0-9a-f]{64})"',js)[1]
+  self.assertEqual(fw_sha,hashlib.sha256(data).hexdigest())
+  self.assertNotIn('fwBytes.length !== ',js)
  def test_guide_and_limits(self):
   md=(ROOT/'release/cardputer-rc29/KURULUM-VE-TUSLAR.md').read_text();self.assertEqual(md,(ROOT/'docs/cardputer/rc29/KURULUM-VE-TUSLAR.md').read_text())
   for key in ['Ctrl+S','Ctrl+Q','Ctrl+Backspace','Alt','Opt','G0','0x0','NVS','6144','352','16.256']:self.assertIn(key,md)

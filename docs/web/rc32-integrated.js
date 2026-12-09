@@ -2,7 +2,7 @@
 (() => {
   "use strict";
   const FW_NAME = "oguzdows-cep-cardputer-adv-rc32-bridge_0x0.bin";
-  const FW_SHA = "d85b95871d0c71d7acae2def710522c6059cd97a39f645ca24ccb696d4d15928";
+  const FW_SHA = "4a990adaf21429e7ecbb68151e56bdf58e1093178a9085a89ca2b929ddcd891d";
   const MAX_BYTES = 8 * 1024 * 1024;
   const $ = (id) => document.getElementById(id);
   const statusEl = $("status"), logEl = $("log"), prog = $("prog"), pct = $("pct");
@@ -217,7 +217,10 @@
     if (!fwBytes.length || fwBytes.length > MAX_BYTES || fwBytes[0] !== 0xe9) throw new Error("Gömülü imaj başlığı geçersiz.");
     $("savebin").href = URL.createObjectURL(new Blob([fwBytes], { type: "application/octet-stream" }));
     const view = new DataView(fwBytes.buffer,fwBytes.byteOffset,fwBytes.byteLength);
-    if (fwBytes.length !== 1476224 || view.getUint16(12,true) !== 9 || fwBytes[0x10000] !== 0xe9)
+    /* Boyut sabit değil: her yeni sürüm birkaç bayt büyür/küçülür. Yapı
+       kontrolü aşağıdaki adreslerde yapılır, bayt sayısı yalnız sınırlanır. */
+    if (fwBytes.length < 0x30000 || fwBytes.length > MAX_BYTES || view.getUint16(12,true) !== 9
+        || fwBytes[0x10000] !== 0xe9)
       throw new Error("Gömülü ESP32-S3 imajı veya bölüm düzeni uyuşmuyor.");
     let factoryOK=false;
     for (let off=0x8000; off<0x8c00 && view.getUint16(off,true)===0x50aa; off+=32)
