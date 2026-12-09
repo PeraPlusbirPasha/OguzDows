@@ -41,3 +41,12 @@ esp_err_t oguz_storage_read_m3u(char *out, size_t cap, size_t *out_len);
 esp_err_t oguz_storage_read_note(const char *path, char *out, size_t cap, size_t *out_len);
 esp_err_t oguz_storage_save_note(const char *name, const char *text, size_t len,
                                  char *saved_path, size_t saved_path_cap);
+
+/* Read-only, paginated SD browser. Never exposes paths outside the mount. */
+typedef struct {
+    oguz_file_entry_t file;
+    bool directory;
+} oguz_browser_entry_t;
+bool oguz_storage_browser_path(const char *path);
+size_t oguz_storage_browse(const char *path, uint32_t offset,
+                            oguz_browser_entry_t *out, size_t cap, bool *more);

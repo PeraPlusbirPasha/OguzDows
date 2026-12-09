@@ -60,6 +60,7 @@ typedef enum {
     OGUZ_VIEW_HELP,
     OGUZ_VIEW_CALC,
     OGUZ_VIEW_NEWS_ITEM,
+    OGUZ_VIEW_FILES,
 } oguz_shell_view_t;
 
 typedef enum {
@@ -85,11 +86,14 @@ typedef enum {
     OGUZ_ACTION_NOTE_SAVE,
     OGUZ_ACTION_DIAG_RUN,
     OGUZ_ACTION_SNAKE_SAVE,
+    OGUZ_ACTION_MEDIA_OPEN,
+    OGUZ_ACTION_FILES_LIST,
+    OGUZ_ACTION_FILES_OPEN,
 } oguz_shell_action_t;
 
 #define OGUZ_SHELL_HOME_ITEM_COUNT 6
 #define OGUZ_SHELL_SETTINGS_COUNT 8
-#define OGUZ_SHELL_TOOLS_COUNT 5
+#define OGUZ_SHELL_TOOLS_COUNT 6
 #define OGUZ_SHELL_MAX_LIST 32
 #define OGUZ_SHELL_STATUS_BYTES 48
 
@@ -110,6 +114,7 @@ typedef enum {
     OGUZ_TOOL_STOPWATCH,
     OGUZ_TOOL_IMU,
     OGUZ_TOOL_HELP,
+    OGUZ_TOOL_FILES,
 } oguz_tool_id_t;
 
 typedef struct {

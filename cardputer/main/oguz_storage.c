@@ -251,3 +251,44 @@ esp_err_t oguz_storage_save_note(const char *name, const char *text, size_t len,
     if (saved_path && saved_path_cap) snprintf(saved_path, saved_path_cap, "%s", final_path);
     return ESP_OK;
 }
+
+bool oguz_storage_browser_path(const char *path) {
+    if(!path||strlen(path)>=OGUZ_STORAGE_PATH_BYTES)return false;
+    const size_t root=strlen(OGUZ_SD_MOUNT_POINT);
+    if(strncmp(path,OGUZ_SD_MOUNT_POINT,root)||(path[root]&&path[root]!='/'))return false;
+    const char *part=path+root;
+    while(*part) {
+        if(*part++!='/')return false;
+        const char *end=strchr(part,'/');size_t n=end?(size_t)(end-part):strlen(part);
+        if(!n||n>=OGUZ_STORAGE_NAME_BYTES)return false;
+        char name[OGUZ_STORAGE_NAME_BYTES];memcpy(name,part,n);name[n]=0;
+        if(!oguz_path_is_safe_name(name))return false;
+        part+=n;
+    }
+    return true;
+}
+size_t oguz_storage_browse(const char *path,uint32_t offset,oguz_browser_entry_t *out,size_t cap,bool *more) {
+    if(more)*more=false;
+    if(!s_mounted||!out||!cap||!oguz_storage_browser_path(path))return 0;
+    if(cap>OGUZ_STORAGE_MAX_ITEMS)cap=OGUZ_STORAGE_MAX_ITEMS;
+    DIR *dir=opendir(path);if(!dir)return 0;
+    size_t count=0;uint32_t skipped=0;struct dirent *entry;
+    while((entry=readdir(dir))) {
+        if(!oguz_path_is_safe_name(entry->d_name)||strlen(entry->d_name)>=OGUZ_STORAGE_NAME_BYTES)continue;
+        char full[OGUZ_STORAGE_PATH_BYTES];struct stat st;
+        if(!oguz_path_join(full,sizeof(full),path,entry->d_name))continue;
+#ifdef ESP_PLATFORM
+        if(stat(full,&st))continue; /* FAT has no symlinks. */
+#else
+        if(lstat(full,&st))continue;
+#endif
+        if(!S_ISDIR(st.st_mode)&&!S_ISREG(st.st_mode))continue;
+        if(skipped<offset){skipped++;continue;}
+        if(count==cap){if(more)*more=true;break;}
+        oguz_browser_entry_t *item=&out[count++];memset(item,0,sizeof(*item));
+        strcpy(item->file.name,entry->d_name);strcpy(item->file.path,full);
+        item->directory=S_ISDIR(st.st_mode);
+        item->file.size_bytes=st.st_size>UINT32_MAX?UINT32_MAX:(st.st_size<0?0:(uint32_t)st.st_size);
+    }
+    closedir(dir);return count;
+}

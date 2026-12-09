@@ -86,6 +86,17 @@ int main(int argc,char **argv){assert(argc==2);scenario=atoi(argv[1]);int err=og
    assert(oguz_storage_remount()==ESP_OK&&calls==2&&unmounts==1);
    oguz_file_entry_t notes[4];size_t count=oguz_storage_list_notes(notes,4);assert(count==2);
    assert(strstr(notes[0].path,"/oguz/notlar/"));
+   assert(oguz_storage_browser_path(TEST_SD_ROOT));
+   assert(!oguz_storage_browser_path(TEST_SD_ROOT "/../outside"));
+   assert(!oguz_storage_browser_path(TEST_SD_ROOT "-other"));
+   assert(!oguz_storage_browser_path(TEST_SD_ROOT "/oguz//notlar"));
+   oguz_browser_entry_t files[12];bool more=false;
+   size_t first=oguz_storage_browse(TEST_SD_ROOT,0,files,12,&more);
+   assert(first==12&&more);
+   size_t second=oguz_storage_browse(TEST_SD_ROOT,12,files,12,&more);
+   assert(second==3&&!more);
+   assert(oguz_storage_browse(TEST_SD_ROOT "/../outside",0,files,12,&more)==0);
+
  }
  printf("storage fake scenario %d passed\n",scenario);return 0;
 }
@@ -105,6 +116,8 @@ class StorageRecoveryTests(unittest.TestCase):
         (cls.sd/'oguz/notlar/Uzun Türkçe not.txt').write_text('merhaba')
         (cls.sd/'oguz/notlar/bos.txt').write_bytes(b'')
         (cls.sd/'oguz/notlar/folder.txt').mkdir()
+        for i in range(14):(cls.sd/f'file-{i:02d}.bin').write_bytes(b'x')
+        (cls.sd/'outside-link').symlink_to(cls.root,target_is_directory=True)
         cls.binary=cls.root/'test'
         subprocess.run(['cc','-std=c11','-Wall','-Wextra','-Werror','-Wno-unused-variable','-I'+str(stubs),'-I'+str(ROOT/'cardputer/main/include'),'-DTEST_SD_ROOT="'+str(cls.sd)+'"',str(cls.root/'source.c'),str(ROOT/'cardputer/main/oguz_path.c'),str(cls.root/'harness.c'),'-o',str(cls.binary)],check=True)
     def test_gpio_bus_mount_retry_errors_and_files(self):

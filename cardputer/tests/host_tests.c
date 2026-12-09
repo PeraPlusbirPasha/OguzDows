@@ -644,7 +644,29 @@ static void test_arcade(void) {
     oguz_arcade_step(&g); CHECK(g.y < 12);
 }
 
+static void test_media_open_and_file_browser(void) {
+    oguz_shell_state_t shell;oguz_shell_init(&shell,OGUZ_THEME_NIGHT);
+    oguz_shell_enter_page(&shell,OGUZ_SHELL_MEDIA);shell.list_count=6;shell.cursor=3;
+    CHECK(oguz_shell_handle_key(&shell,OGUZ_SHELL_KEY_ENTER));
+    CHECK(shell.view==OGUZ_VIEW_PLAYER);CHECK(shell.cursor==3);
+    CHECK(oguz_shell_take_action(&shell)==OGUZ_ACTION_MEDIA_OPEN);
+    CHECK(oguz_shell_handle_key(&shell,OGUZ_SHELL_KEY_ENTER));
+    CHECK(oguz_shell_take_action(&shell)==OGUZ_ACTION_MEDIA_PLAY);
+    oguz_shell_handle_key(&shell,OGUZ_SHELL_KEY_BACK);
+    oguz_shell_enter_page(&shell,OGUZ_SHELL_TOOLS);shell.cursor=OGUZ_TOOL_FILES;
+    CHECK(oguz_shell_handle_key(&shell,OGUZ_SHELL_KEY_ENTER));
+    CHECK(shell.view==OGUZ_VIEW_FILES);CHECK(shell.cursor==0);
+    CHECK(oguz_shell_take_action(&shell)==OGUZ_ACTION_FILES_LIST);
+    shell.list_count=5;oguz_shell_handle_key(&shell,OGUZ_SHELL_KEY_DOWN);
+    CHECK(shell.cursor==1);
+    oguz_shell_handle_key(&shell,OGUZ_SHELL_KEY_ENTER);
+    CHECK(oguz_shell_take_action(&shell)==OGUZ_ACTION_FILES_OPEN);
+    oguz_shell_handle_key(&shell,OGUZ_SHELL_KEY_BACK);
+    CHECK(shell.view==OGUZ_VIEW_ROOT && shell.page==OGUZ_SHELL_TOOLS);
+}
+
 int main(void) {
+    test_media_open_and_file_browser();
     double result = 0;
     CHECK(oguz_calc_eval("2+3*4", &result) && result == 14);
     CHECK(oguz_calc_eval("-(2+3)/2", &result) && result == -2.5);

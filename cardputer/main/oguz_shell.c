@@ -42,6 +42,7 @@ static const char *const TOOL_LABELS[OGUZ_SHELL_TOOLS_COUNT] = {
     "Kronometre",
     "Hareket / BMI270 IMU",
     "Klavye ve Türkçe kılavuzu",
+    "SD dosya yöneticisi",
 };
 
 static bool valid_theme(oguz_shell_theme_t theme) {
@@ -193,7 +194,7 @@ static void activate_root(oguz_shell_state_t *s) {
         case OGUZ_SHELL_MEDIA:
             if (s->cursor == 0) queue(s, OGUZ_ACTION_SD_REFRESH);
             else if (s->cursor == 1) { s->view = OGUZ_VIEW_RECORDER; oguz_shell_set_status(s, "KAYIT HAZIR"); }
-            else { s->view = OGUZ_VIEW_PLAYER; queue(s, OGUZ_ACTION_MEDIA_PLAY); }
+            else { s->view = OGUZ_VIEW_PLAYER; queue(s, OGUZ_ACTION_MEDIA_OPEN); }
             break;
         case OGUZ_SHELL_RADIO:
             if (s->cursor == 0) { queue(s, OGUZ_ACTION_SD_REFRESH); oguz_shell_set_status(s, "M3U OKUNUYOR"); }
@@ -209,6 +210,7 @@ static void activate_root(oguz_shell_state_t *s) {
                 case OGUZ_TOOL_STOPWATCH: s->view = OGUZ_VIEW_STOPWATCH; break;
                 case OGUZ_TOOL_IMU: s->view = OGUZ_VIEW_IMU; break;
                 case OGUZ_TOOL_CALC: s->view = OGUZ_VIEW_CALC; break;
+                case OGUZ_TOOL_FILES: s->view=OGUZ_VIEW_FILES;s->cursor=0;queue(s,OGUZ_ACTION_FILES_LIST);break;
                 case OGUZ_TOOL_HELP: s->view = OGUZ_VIEW_HELP; break;
                 default: break;
             }
@@ -253,7 +255,7 @@ bool oguz_shell_handle_key(oguz_shell_state_t *s, oguz_shell_key_t key) {
         if (s->page == OGUZ_SHELL_RADIO) queue(s, OGUZ_ACTION_RADIO_STOP);
         if (s->view != OGUZ_VIEW_ROOT) {
             if (s->view == OGUZ_VIEW_NOTE_LIST || s->view == OGUZ_VIEW_STOPWATCH || s->view == OGUZ_VIEW_IMU
-                || s->view == OGUZ_VIEW_HELP || s->view == OGUZ_VIEW_CALC) {
+                || s->view == OGUZ_VIEW_HELP || s->view == OGUZ_VIEW_CALC || s->view == OGUZ_VIEW_FILES) {
                 s->page = OGUZ_SHELL_TOOLS;
                 s->cursor = 0;
             } else if (s->view == OGUZ_VIEW_WIFI_LIST || s->view == OGUZ_VIEW_DIAG) {
@@ -301,6 +303,8 @@ bool oguz_shell_handle_key(oguz_shell_state_t *s, oguz_shell_key_t key) {
                 return false;
         }
     }
+
+    if(s->view==OGUZ_VIEW_FILES && key==OGUZ_SHELL_KEY_ENTER){queue(s,OGUZ_ACTION_FILES_OPEN);return true;}
 
     /* Sub-views */
     if (s->view == OGUZ_VIEW_PLAYER) {
@@ -396,6 +400,7 @@ const char *oguz_shell_page_title(const oguz_shell_state_t *s) {
     if (s->view == OGUZ_VIEW_RECORDER) return "Ses Kaydı";
     if (s->view == OGUZ_VIEW_WIFI_LIST) return "Wi-Fi Ağları";
     if (s->view == OGUZ_VIEW_WIFI_PASS) return "Wi-Fi Parolası";
+    if (s->view == OGUZ_VIEW_FILES) return "SD Dosyaları";
     if (s->view == OGUZ_VIEW_NOTE_LIST) return "Notlar";
     if (s->view == OGUZ_VIEW_NOTE_EDIT) return "Not Düzenle";
     if (s->view == OGUZ_VIEW_IMU) return "BMI270 Hareket";
