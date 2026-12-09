@@ -7,3 +7,7 @@ firmware-nvidia-graphics
 polkitd
 pkexec
 qt6-gtk-platformtheme
+# Cardputer ADV için normal-kullanıcı ESP32 seri yükleyicisi. Yalnız trixie'de
+# paket vardır; bookworm (i386 / Pi) esptool paketlemez, o yüzden common.list'te değildir.
+esptool
+

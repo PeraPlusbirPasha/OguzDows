@@ -32,7 +32,7 @@ Eski protokol-1 ekran aracı **Gelişmiş · ayrı izinli ekran paylaşımı** a
 
 ## Doğru paket
 
-[2.2 Akıncı sürüm dosyaları](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v2.2): PC için amd64/i386 **ISO**, Raspberry Pi için armhf/arm64 **`.img.xz`**, telefon için `OguzDows-Mobile-2.2-Akinci-debug.apk`. Android minAPI29+ normal **launcher uygulamasıdır, ROM/OTA/GSI değildir**. Önce boş emülatörde dene; günlük telefonunun Telefon/SMS rollerini deneysel paketle değiştirme. Debug imzası koşular arasında değişebilir; eski kişisel veriyi silerek güncellemeyi zorlama.
+[2.3 Akıncı sürüm dosyaları](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v2.3): PC için amd64/i386 **ISO**, Raspberry Pi için armhf/arm64 **`.img.xz`**, telefon için `OguzDows-Mobile-2.3-Akinci-debug.apk`. Android minAPI29+ normal **launcher uygulamasıdır, ROM/OTA/GSI değildir**. Önce boş emülatörde dene; günlük telefonunun Telefon/SMS rollerini deneysel paketle değiştirme. Debug imzası koşular arasında değişebilir; eski kişisel veriyi silerek güncellemeyi zorlama.
 
 Eski 2.0/protokol-1 ve 1.x kurulumlar otomatik yükselmez. Aynı ağdaki eski bir cihaz yeni listede uyumlu protokol-2 eş gibi gösterilmez. Yeni sürümde dört imaj ve APK ayrı ayrı gerçekten derlenip doğrulanmalıdır; eski dosyanın adını değiştirmek güncelleme değildir. Fiziksel PC/Pi/telefon, gerçek Wi-Fi donanımı, Pi Zero siyah ekranı ve çok-GiB/pil/performans kabulü ayrıca yapılmalıdır.
 

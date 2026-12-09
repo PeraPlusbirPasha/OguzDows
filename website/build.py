@@ -84,6 +84,7 @@ FILES = validated_files(RELEASE, ARM_RELEASE)
 FULL_RELEASES = {
     '2.1': ('release21.py', ROOT / 'docs/releases/v2.1-release.json'),
     '2.2': ('release22.py', ROOT / 'docs/releases/v2.2-release.json'),
+    '2.3': ('release23.py', ROOT / 'docs/releases/v2.3-release.json'),
 }
 try:
     _renderer, FULL_RELEASE_PATH = FULL_RELEASES[CONFIG['release']]

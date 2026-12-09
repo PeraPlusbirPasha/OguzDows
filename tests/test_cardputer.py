@@ -153,7 +153,10 @@ class CardputerSourceTests(unittest.TestCase):
         self.assertNotIn('pkexec', source)
         self.assertNotIn('oguzdows-image-helper', source)
         self.assertIn('cardputer_flasher.py', launcher)
-        self.assertIn('esptool', (ROOT / 'packages/common.list').read_text())
+        # esptool is a trixie-only Debian package; bookworm (i386 / Pi) images
+        # must not list it or their chroot install fails.
+        self.assertIn('esptool', (ROOT / 'packages/trixie.list').read_text())
+        self.assertNotIn('esptool', (ROOT / 'packages/common.list').read_text())
 
 
 class ReleasePipelineTests(unittest.TestCase):
