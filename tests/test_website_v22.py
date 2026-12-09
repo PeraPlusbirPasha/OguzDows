@@ -7,7 +7,7 @@ from support import ROOT, load
 
 site = load('website_v22_activation_tests', 'website/build.py')
 renderer = site.FULL_SITE
-RECEIPT = json.loads((ROOT / 'docs/releases/v2.2-release.json').read_text())
+RECEIPT = json.loads((ROOT / 'docs/releases/v2.3-release.json').read_text())
 
 
 class FullReleaseV22WebsiteTests(unittest.TestCase):
@@ -15,21 +15,21 @@ class FullReleaseV22WebsiteTests(unittest.TestCase):
         return renderer['outputs'](ROOT, site.SOURCE, site.CONFIG, receipt, vars(site))
 
     def test_active_receipt_is_public_same_source_and_exposes_only_v22_urls(self):
-        self.assertEqual(site.CONFIG['release'], '2.2')
-        self.assertEqual(site.FULL_RELEASE_PATH, ROOT / 'docs/releases/v2.2-release.json')
+        self.assertEqual(site.CONFIG['release'], '2.3')
+        self.assertEqual(site.FULL_RELEASE_PATH, ROOT / 'docs/releases/v2.3-release.json')
         renderer['validate_receipt'](RECEIPT, site.REPO, historical=site.FILES)
         outputs = self.render(RECEIPT)
         self.assertEqual(len(outputs), 25)
         downloads = outputs['indir/index.html'].decode()
-        self.assertIn('/releases/download/v2.2/OguzDows-amd64.iso', downloads)
-        self.assertIn('/releases/download/v2.2/OguzDows-rpi-arm64.img.xz', downloads)
-        self.assertIn('/releases/download/v2.2/OguzDows-Mobile-2.2-Akinci-debug.apk', downloads)
+        self.assertIn('/releases/download/v2.3/OguzDows-amd64.iso', downloads)
+        self.assertIn('/releases/download/v2.3/OguzDows-rpi-arm64.img.xz', downloads)
+        self.assertIn('/releases/download/v2.3/OguzDows-Mobile-2.3-Akinci-debug.apk', downloads)
         self.assertNotIn('/releases/download/v2.1/', downloads)
-        self.assertIn('versionCode 22', outputs['telefon/index.html'].decode())
+        self.assertIn('versionCode 23', outputs['telefon/index.html'].decode())
         # UI captures are historical context and must not be presented as 2.2 byte evidence.
         home = outputs['index.html'].decode()
         self.assertIn('2.1’den arşivli gerçek uygulama ekranları', home)
-        self.assertIn('2.2 ürün baytlarının kabul kanıtı değildir', home)
+        self.assertIn('2.3 ürün baytlarının kabul kanıtı değildir', home)
 
     def test_draft_incomplete_or_changed_independent_audit_cannot_activate_v22(self):
         for changes in (
@@ -57,7 +57,7 @@ class FullReleaseV22WebsiteTests(unittest.TestCase):
                 self.render(receipt)
 
     def test_reusable_pi_dispatch_path_is_explicit_but_unknown_run_or_asset_is_rejected(self):
-        # v2.2 was dispatched from main.yml, which invokes the two-architecture
+        # v2.3 was dispatched from main.yml, which invokes the two-architecture
         # Pi workflow. Do not accept arbitrary source workflow paths.
         renderer['validate_receipt'](RECEIPT, site.REPO, historical=site.FILES)
         receipt = copy.deepcopy(RECEIPT)
