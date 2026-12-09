@@ -20,18 +20,18 @@ from xml.sax.saxutils import escape as xml_escape
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = Path(__file__).resolve().parent
-CONFIG = json.loads((SOURCE / 'site.json').read_text())
+CONFIG = json.loads((SOURCE / 'site.json').read_text(encoding='utf-8'))
 BASE = CONFIG['base_url']
 REPO = CONFIG['repository']
-RELEASE = json.loads((ROOT / 'docs/releases/v2.0-release.json').read_text())
+RELEASE = json.loads((ROOT / 'docs/releases/v2.0-release.json').read_text(encoding='utf-8'))
 TAG = 'v2.0'
 RELEASE_URL = REPO + '/releases/tag/' + TAG
 # Historical v2.0 proof stays immutable. Only Pi image/checksum/inventory
 # links may come from the separately accepted ARM refresh publication.
 ARM_TAG = 'v2.0-arm2'
-ARM_PREVIOUS_RELEASE = json.loads((ROOT / 'docs/releases/v2.0-arm1-release.json').read_text())
+ARM_PREVIOUS_RELEASE = json.loads((ROOT / 'docs/releases/v2.0-arm1-release.json').read_text(encoding='utf-8'))
 ARM_RELEASE_PATH = ROOT / 'docs/releases/v2.0-arm2-release.json'
-ARM_RELEASE = json.loads(ARM_RELEASE_PATH.read_text()) if ARM_RELEASE_PATH.is_file() else None
+ARM_RELEASE = json.loads(ARM_RELEASE_PATH.read_text(encoding='utf-8')) if ARM_RELEASE_PATH.is_file() else None
 ARM_RELEASE_URL = REPO + '/releases/tag/' + ARM_TAG
 ARM_NAMES = {f'OguzDows-rpi-{arch}.{suffix}' for arch in ('armhf', 'arm64')
              for suffix in ('img.xz', 'img.xz.sha256', 'packages.txt')}
@@ -91,11 +91,11 @@ try:
 except KeyError as error:
     raise ValueError('Only an explicit, audited public release renderer may activate site downloads.') from error
 FULL_SITE = runpy.run_path(str(SOURCE / _renderer))
-FULL_RELEASE = (FULL_SITE['validate_receipt'](json.loads(FULL_RELEASE_PATH.read_text()), REPO, historical=FILES)
+FULL_RELEASE = (FULL_SITE['validate_receipt'](json.loads(FULL_RELEASE_PATH.read_text(encoding='utf-8')), REPO, historical=FILES)
                 if FULL_RELEASE_PATH.is_file() else None)
 CARDPUTER_SITE = runpy.run_path(str(SOURCE / 'cardputer.py'))
 CARDPUTER_RELEASE_PATH = ROOT / 'docs/releases/cardputer-adv-release.json'
-CARDPUTER_RELEASE = (CARDPUTER_SITE['validate_release'](json.loads(CARDPUTER_RELEASE_PATH.read_text()), REPO)
+CARDPUTER_RELEASE = (CARDPUTER_SITE['validate_release'](json.loads(CARDPUTER_RELEASE_PATH.read_text(encoding='utf-8')), REPO)
                      if CARDPUTER_RELEASE_PATH.is_file() else None)
 GUIDE = REPO + '/blob/' + CONFIG['source_branch'] + '/'
 APK = 'OguzDows-Mobile-2.0-Akinci-debug.apk'

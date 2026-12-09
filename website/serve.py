@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
-PREFIX = urlsplit(json.loads((ROOT / 'website/site.json').read_text())['base_url']).path
+PREFIX = urlsplit(json.loads((ROOT / 'website/site.json').read_text(encoding='utf-8'))['base_url']).path
 
 
 class Handler(SimpleHTTPRequestHandler):
