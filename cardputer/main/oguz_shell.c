@@ -194,7 +194,10 @@ static void activate_root(oguz_shell_state_t *s) {
         case OGUZ_SHELL_MEDIA:
             if (s->cursor == 0) queue(s, OGUZ_ACTION_SD_REFRESH);
             else if (s->cursor == 1) { s->view = OGUZ_VIEW_RECORDER; oguz_shell_set_status(s, "KAYIT HAZIR"); }
-            else { s->view = OGUZ_VIEW_PLAYER; queue(s, OGUZ_ACTION_MEDIA_PLAY); }
+            /* The player view opens only after the HAL has copied the selected
+             * path and started playback; switching here made the handler
+             * treat the same Enter as pause/resume and nothing ever played. */
+            else queue(s, OGUZ_ACTION_MEDIA_PLAY);
             break;
         case OGUZ_SHELL_RADIO:
             if (s->cursor == 0) { queue(s, OGUZ_ACTION_SD_REFRESH); oguz_shell_set_status(s, "M3U OKUNUYOR"); }

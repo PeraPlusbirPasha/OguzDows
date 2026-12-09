@@ -150,12 +150,10 @@ static esp_err_t set_i2s_rate(uint32_t sample_rate, bool enable_tx, bool enable_
     return err;
 }
 
+/* Linear volume. The old square-law curve gave 2.5x gain at 50 %, so every
+ * track clipped into distortion and sounded like it was not playing. */
 static inline int32_t apply_gain(int32_t sample) {
-    const int32_t g = ((int32_t)s_volume * (int32_t)s_volume * 256) / 10000;
-    int32_t scaled = (sample * g) >> 8;
-    if (scaled > 32767) scaled = 32767;
-    if (scaled < -32768) scaled = -32768;
-    return scaled;
+    return (sample * (int32_t)s_volume) / 100;
 }
 
 static void init_sine_lut(void) {

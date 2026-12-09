@@ -1390,14 +1390,21 @@ static void execute_actions(void) {
                 show_toast(s_app.shell.sd_mounted ? "SD kart listelendi" : "microSD kart takılı değil");
                 break;
             case OGUZ_ACTION_MEDIA_PLAY:
-                if (s_app.shell.view == OGUZ_VIEW_PLAYER) {
+                /* A row in the SD list always wins: Enter there selects the file
+                 * and starts it. Enter inside the player pauses or resumes. */
+                if (s_app.shell.page == OGUZ_SHELL_MEDIA && s_app.shell.view != OGUZ_VIEW_PLAYER
+                    && s_app.shell.cursor >= 2 && s_app.shell.cursor - 2u < s_app.audio_count) {
+                    copy_str(s_app.media_path, sizeof(s_app.media_path), s_app.audio[s_app.shell.cursor - 2u].path);
+                    oguz_net_stop_radio();
+                    if (oguz_audio_play_file(s_app.media_path) == ESP_OK) {
+                        s_app.shell.view = OGUZ_VIEW_PLAYER;
+                    } else {
+                        show_toast("Oynatma başlatılamadı");
+                    }
+                } else if (s_app.shell.view == OGUZ_VIEW_PLAYER) {
                     oguz_audio_status_t au; oguz_audio_get_status(&au);
                     if (au.mode == OGUZ_AUDIO_PLAYING || au.mode == OGUZ_AUDIO_STREAMING || au.mode == OGUZ_AUDIO_PAUSED) oguz_audio_pause_toggle();
                     else if (s_app.media_path[0]) (void)oguz_audio_play_file(s_app.media_path);
-                } else if (s_app.shell.cursor >= 2 && s_app.shell.cursor - 2u < s_app.audio_count) {
-                    copy_str(s_app.media_path, sizeof(s_app.media_path), s_app.audio[s_app.shell.cursor - 2u].path);
-                    oguz_net_stop_radio();
-                    if (oguz_audio_play_file(s_app.media_path) != ESP_OK) show_toast("Oynatma başlatılamadı");
                 }
                 break;
             case OGUZ_ACTION_MEDIA_STOP:

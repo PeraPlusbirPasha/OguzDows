@@ -494,10 +494,13 @@ class NearbySession:
         shutil.rmtree(self.root, ignore_errors=True)
 
 
+OPEN_RO = os.O_RDONLY | getattr(os, 'O_NONBLOCK', 0) | getattr(os, 'O_NOFOLLOW', 0)
+
+
 def selected_size(source):
     source = Path(source)
     file_metadata(dict(name=source.name, bytes=0, sha256='0'*64))
-    fd = os.open(source, os.O_RDONLY | os.O_NONBLOCK | getattr(os, 'O_NOFOLLOW', 0))
+    fd = os.open(source, OPEN_RO)
     try:
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode) or not 0 <= info.st_size <= MAX_FILE:
@@ -517,7 +520,7 @@ class StagedFile:
         self.path = self.root / 'selected'
         fd = -1
         try:
-            fd = os.open(source, os.O_RDONLY | os.O_NONBLOCK | getattr(os, 'O_NOFOLLOW', 0))
+            fd = os.open(source, OPEN_RO)
             info = os.fstat(fd)
             if not stat.S_ISREG(info.st_mode) or not 0 <= info.st_size <= MAX_FILE:
                 raise ValueError('Yalnız seçilmiş normal dosya; en çok 4 GiB')

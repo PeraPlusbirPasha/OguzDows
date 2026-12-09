@@ -54,6 +54,6 @@ void app_main(void) {
     optional("battery",oguz_power_init());
     oguz_power_set_brightness(preferences.brightness);
     oguz_board_confirm_ota();
-    oguz_lvgl_show_boot_status("Hazır · rc32");
+    oguz_lvgl_show_boot_status("Hazır · rc33");
     ESP_LOGI(TAG,"BOOT complete: AAC/HLS + RSS retained; no autoplay or RF at boot");
 }
