@@ -20,12 +20,14 @@
 #include "lwip/sockets.h"
 #include "mbedtls/ctr_drbg.h"
 #include "mbedtls/entropy.h"
+#include "mbedtls/net_sockets.h"
 #include "mbedtls/sha256.h"
 #include "mbedtls/ssl.h"
 #include "mbedtls/x509_crt.h"
 #include "oguz_cardputer_adv.h"
 #include "oguz_kopru_cert.h"
 #include "oguz_path.h"
+#include "oguz_storage.h"
 
 static const char *TAG = "oguz_kopru";
 
@@ -129,15 +131,6 @@ static void compute_pin(void) {
         s_pin[0] = 0;
     }
     mbedtls_x509_crt_free(&crt);
-}
-
-static const char *kind_name(oguz_kopru_kind_t kind) {
-    switch (kind) {
-        case OGUZ_KOPRU_KIND_PI: return "pi";
-        case OGUZ_KOPRU_KIND_ANDROID: return "android";
-        case OGUZ_KOPRU_KIND_CARDPUTER: return "cardputer";
-        default: return "pc";
-    }
 }
 
 static bool kind_parse(const char *text, oguz_kopru_kind_t *out) {
@@ -584,8 +577,8 @@ static esp_err_t start_server(void) {
     httpd_ssl_config_t config = HTTPD_SSL_CONFIG_DEFAULT();
     config.servercert = (const uint8_t *)OGUZ_KOPRU_CERT_PEM;
     config.servercert_len = sizeof(OGUZ_KOPRU_CERT_PEM);
-    config.privekey = (const uint8_t *)OGUZ_KOPRU_KEY_PEM;
-    config.privekey_len = sizeof(OGUZ_KOPRU_KEY_PEM);
+    config.prvtkey = (const uint8_t *)OGUZ_KOPRU_KEY_PEM;
+    config.prvtkey_len = sizeof(OGUZ_KOPRU_KEY_PEM);
     config.httpd.max_uri_handlers = 8;
     config.httpd.max_open_sockets = 3;
     config.httpd.stack_size = 8192;
