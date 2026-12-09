@@ -1,4 +1,4 @@
-<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>rc32 — Kurulum ve tüm tuşlar | OğuzDows Cep</title><style>body{font:17px/1.7 system-ui,sans-serif;color:#202d35;background:#faf8f3;margin:0}main{max-width:920px;margin:auto;padding:32px 22px}h1,h2,h3{line-height:1.25;scroll-margin-top:24px}h2{margin-top:2.6em;border-top:1px solid #d5d1c7;padding-top:1em}a{color:#804322}code,pre{font-family:ui-monospace,monospace;background:#ece8df;overflow-wrap:anywhere}pre{padding:18px;white-space:pre-wrap}table{border-collapse:collapse;width:100%;font-size:.93em}th,td{padding:10px;border:1px solid #cdc7bb;text-align:left;vertical-align:top}blockquote{margin:20px 0;border-left:5px solid #ad673c;padding:1px 20px;background:#f1e5d6}nav{display:flex;gap:24px;flex-wrap:wrap}button,.button{display:inline-block;background:#754129;color:white;padding:12px 20px;border-radius:8px;text-decoration:none}@media(max-width:600px){main{padding:20px 14px}table{font-size:.8em}th,td{padding:5px}}</style></head><body><main><nav><a href="../">← Cardputer</a><a href="kur.html" class="button">rc32 yükleyicisini aç</a><a href="KURULUM-VE-TUSLAR.md" download>Markdown indir</a></nav><aside><strong>rc32:</strong> Açılış ay-yıldız hizası düzeltildi. rc29 radyo düzeltmeleri korunur.</aside><h1 id="oguzdows-cep-rc32-cardputer-adv-kurulum-ve-tus-rehberi">OğuzDows Cep rc32 — Cardputer ADV kurulum ve tuş rehberi</h1>
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>rc33 — Kurulum ve tüm tuşlar | OğuzDows Cep</title><style>body{font:17px/1.7 system-ui,sans-serif;color:#202d35;background:#faf8f3;margin:0}main{max-width:920px;margin:auto;padding:32px 22px}h1,h2,h3{line-height:1.25;scroll-margin-top:24px}h2{margin-top:2.6em;border-top:1px solid #d5d1c7;padding-top:1em}a{color:#804322}code,pre{font-family:ui-monospace,monospace;background:#ece8df;overflow-wrap:anywhere}pre{padding:18px;white-space:pre-wrap}table{border-collapse:collapse;width:100%;font-size:.93em}th,td{padding:10px;border:1px solid #cdc7bb;text-align:left;vertical-align:top}blockquote{margin:20px 0;border-left:5px solid #ad673c;padding:1px 20px;background:#f1e5d6}nav{display:flex;gap:24px;flex-wrap:wrap}button,.button{display:inline-block;background:#754129;color:white;padding:12px 20px;border-radius:8px;text-decoration:none}@media(max-width:600px){main{padding:20px 14px}table{font-size:.8em}th,td{padding:5px}}</style></head><body><main><nav><a href="../">← Cardputer</a><a href="kur.html" class="button">rc33 yükleyicisini aç</a><a href="KURULUM-VE-TUSLAR.md" download>Markdown indir</a></nav><aside><strong>rc33:</strong> Açılış ay-yıldız hizası düzeltildi. rc29 radyo düzeltmeleri korunur.</aside><h1 id="oguzdows-cep-rc33-cardputer-adv-kurulum-ve-tus-rehberi">OğuzDows Cep rc33 — Cardputer ADV kurulum ve tuş rehberi</h1>
 <blockquote>
 <p><strong>Yalnız M5Stack Cardputer ADV / ESP32-S3 / 8 MiB flash.</strong> Bu, Debian ISO’su
 veya PC kurulumu değildir. Normal Cardputer ve başka kartlar için onay değildir.
@@ -7,11 +7,11 @@ hiçbir reset olmayacağı garantisi vermez. Çalışan düzenini değiştirmede
 </blockquote>
 <h2 id="1-hangi-dosya-ne-ise-yarar">1. Hangi dosya ne işe yarar?</h2>
 <ul>
-<li><code>OguzDows-Cardputer-ADV-rc32-Kopru-Gorunurluk-Duzeltme.html</code>: Önerilen <strong>tek dosyalık
+<li><code>OguzDows-Cardputer-ADV-rc33-Kopru-Gorunurluk-Duzeltme.html</code>: Önerilen <strong>tek dosyalık
   yükleyici</strong>. Firmware, esptool ve kaynak ZIP’i içinde; ek CDN indirmesi yok.</li>
-<li><code>oguzdows-cep-cardputer-adv-rc32_0x0.bin</code>: Geliştiriciler için birleşik flash
+<li><code>oguzdows-cep-cardputer-adv-rc33_0x0.bin</code>: Geliştiriciler için birleşik flash
   imajı; yazma başlangıcı <strong>0x0</strong>, uygulama bölümü içeride <strong>0x10000</strong>.</li>
-<li><code>cardputer-rc32-kaynak.zip</code>: Firmware kaynak arşivi; üçüncü taraf lisansları dahil.
+<li><code>cardputer-rc33-kaynak.zip</code>: Firmware kaynak arşivi; üçüncü taraf lisansları dahil.
   LVGL git alt modülü ayrıca alınır. Günlük kullanımda derleme gerekmez.</li>
 <li><code>build-evidence.json</code>: Test sınırları, kaynak commit’i ve firmware SHA-256.</li>
 <li><code>SHA256SUMS</code>: Release dosyalarının SHA-256 listesi. İmza/kimlik belgesi değildir.</li>
@@ -29,7 +29,7 @@ hiçbir reset olmayacağı garantisi vermez. Çalışan düzenini değiştirmede
 <h2 id="3-siteden-veya-tek-htmlden-kurulum">3. Siteden veya tek HTML’den kurulum</h2>
 <ol>
 <li><a href="https://peraplusbirpasha.github.io/OguzDows/cardputer/">Cardputer sayfasına</a> git.</li>
-<li><strong>rc32 yükleyicisini aç</strong> düğmesine bas. Alternatif: Release’ten HTML’yi indir
+<li><strong>rc33 yükleyicisini aç</strong> düğmesine bas. Alternatif: Release’ten HTML’yi indir
    ve dosyayı Chrome/Edge’de aç. Yerel <code>file://</code> ile açılışta güvenli bağlam/Web Serial
    yoksa HTTPS sitedeki yükleyiciyi kullan. Uygulama içi önizleme/iframe kullanma.</li>
 <li>Sayfadaki SHA-256 bütünlük kontrolünün geçmesini bekle.</li>
@@ -48,7 +48,7 @@ hiçbir reset olmayacağı garantisi vermez. Çalışan düzenini değiştirmede
 <p><strong>İleri seviye esptool örneği:</strong> Doğru portu kendin belirle. Aşağıdaki komutların
 ikisi de mevcut kurulumu etkiler; ilk komut <strong>tüm flash’ı siler</strong>.</p>
 <pre><code class="language-sh">python -m esptool --chip esp32s3 --port PORT erase_flash
-python -m esptool --chip esp32s3 --port PORT write_flash --flash_mode dio --flash_freq 80m --flash_size 8MB 0x0 oguzdows-cep-cardputer-adv-rc32_0x0.bin
+python -m esptool --chip esp32s3 --port PORT write_flash --flash_mode dio --flash_freq 80m --flash_size 8MB 0x0 oguzdows-cep-cardputer-adv-rc33_0x0.bin
 </code></pre>
 <p>Bu örnek HTML yükleyicinin yaptığı tam geri-okuma hash karşılaştırmasının yerine
 geçmez. Günlük kullanım için HTML yolu tercih edilir.</p>
@@ -231,10 +231,10 @@ ve HTTP’ye düşen yönlendirmeler desteklenmez.</p>
 <li><a href="https://github.com/PeraPlusbirPasha/OguzDows/issues">GitHub Issues</a> üzerinden
    raporla. Log olmadan belirli bir fiziksel resetin nedeninin çözüldüğü iddia edilmez.</li>
 </ol>
-<h2 id="rc32-teknik-ozeti-ve-durust-snrlar">rc32 teknik özeti ve dürüst sınırlar</h2>
+<h2 id="rc33-teknik-ozeti-ve-durust-snrlar">rc33 teknik özeti ve dürüst sınırlar</h2>
 <ul>
 <li>rc28’de MP3 fonksiyonu16.592bayt stack, toplam ses görevi6144bayt: gerçek
-  derleyici ölçümüyle taşma riski. rc32’da aynı fonksiyon352bayt;16.256bayt
+  derleyici ölçümüyle taşma riski. rc33’da aynı fonksiyon352bayt;16.256bayt
   çalışma alanı yalnız MP3 sırasında heap’ten ayrılır ve çıkışta bırakılır.
 -20 yayın iki sıralı turda kontrol edildi,40 gerçek örnek decoder testinden geçti.
 -2.000 bozuk/kesik/rastgele MP3 girdisi ve boş çalışma alanı güvenli test edildi.</li>
