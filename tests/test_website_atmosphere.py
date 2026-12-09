@@ -43,7 +43,7 @@ class AtmosphereTests(unittest.TestCase):
         self.assertEqual(record['source_job'], 141140135383)
         self.assertEqual(record['preview_sha256'], hashlib.sha256(screenshot.read_bytes()).hexdigest())
         self.assertEqual(record['preview_bytes'], screenshot.stat().st_size)
-        # These are archived 2.1 captures; v2.2 links them only as labelled UI context,
+        # These are archived 2.1 captures; v2.3 links them only as labelled UI context,
         # never as current product-byte or physical-device proof.
         v21 = json.loads((ROOT / 'docs/releases/v2.1-release.json').read_text())
         self.assertEqual(record['runtime_matches_release_source'], v21['source_revision'])
@@ -57,7 +57,7 @@ class AtmosphereTests(unittest.TestCase):
             url = '/OguzDows/assets/' + file
             self.assertEqual(sum(tag == 'a' and attrs.get('href') == url for tag, attrs in parsed.elements), 1)
             self.assertEqual(sum(tag == 'img' and attrs.get('src') == url for tag, attrs in parsed.elements), 1)
-        for fact in ('arşivli gerçek uygulama ekranları', 'GTK/Xvfb', 'API35 emülatörü', 'cihaz çerçeveleri temsilidir', '2.2 ürün baytlarının kabul kanıtı değildir'):
+        for fact in ('arşivli gerçek uygulama ekranları', 'GTK/Xvfb', 'API35 emülatörü', 'cihaz çerçeveleri temsilidir', '2.3 ürün baytlarının kabul kanıtı değildir'):
             self.assertIn(fact, text)
         note = text.split('<p class="release-note">', 1)[1].split('</p>', 1)[0]
         self.assertIn('Yayın ve doğrulama ayrıntıları', note)

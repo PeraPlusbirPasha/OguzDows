@@ -692,7 +692,7 @@ test(
               for (const width of [320, 390, 768, 1568]) {
                 await tab.setViewportSize({ width, height: 844 });
                 await tab.goto(BASE + "indir/", { waitUntil: "networkidle" });
-                assert.equal(await tab.locator(".download-card").count(), 5);
+                assert.equal(await tab.locator(".download-card").count(), 6);
                 assert.equal(
                   await tab
                     .locator("[data-tea]")
