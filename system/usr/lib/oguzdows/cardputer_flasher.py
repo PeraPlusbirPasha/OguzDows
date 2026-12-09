@@ -112,7 +112,7 @@ class CardputerFlasher(Gtk.Application):
             has_esptool = installed_esptool() is not None
             self.flash_button.set_sensitive(has_esptool)
             if not has_esptool:
-                # Debian bookworm (i386 / Pi images) has no esptool package.
+                # bookworm tabanlı i386 / Pi imajlarında esptool paketi yok.
                 self._append('Bu imajda esptool yok; yazma kapalı. Web Serial yükleyicisini kullan.')
 
         except FirmwareManifestError as error:
