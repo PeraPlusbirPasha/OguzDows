@@ -406,10 +406,14 @@ static bool set_build_time(void) {
         if (strncmp(d, months + 3 * i, 3) == 0) { month = i + 1; break; }
     const int year = atoi(d + 7);
     if (year < 2024 || month < 1 || day < 1) return false;
-    struct tm tmv;
-    memset(&tmv, 0, sizeof(tmv));
-    tmv.tm_year = year - 1900; tmv.tm_mon = month - 1; tmv.tm_mday = day; tmv.tm_hour = 12;
-    const time_t t = timegm(&tmv);
+    /* newlib here does not declare timegm; UTC epoch by hand. */
+    static const int mdays[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    const bool leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    long days = 0;
+    for (int y = 1970; y < year; ++y) days += 365 + ((y % 4 == 0 && y % 100 != 0) || y % 400 == 0);
+    for (int m = 1; m < month; ++m) days += mdays[m - 1] + (m == 2 && leap ? 1 : 0);
+    days += day - 1;
+    const time_t t = (time_t)(days * 86400L + 12 * 3600L);
     if (t < 1735689600) return false;
     const struct timeval tv = {.tv_sec = t, .tv_usec = 0};
     return settimeofday(&tv, NULL) == 0;
