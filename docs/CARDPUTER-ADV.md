@@ -94,7 +94,7 @@ Gerçek M5Stack Cardputer ADV üzerinde aşağıdaki maddeler tek tek sınanmada
 4. **Wi‑Fi & Ağ:** Açılışta RF kapalı; tarama, WPA2 bağlantısı, yanlış parola hatası, parolanın NVS dump'ta bulunmaması; TRT RSS indirme (TLS) ve başlık/tarih görünümü; kullanıcı HTTPS MP3 radyo akışı + durdurma + HTTP/HLS reddi; NTP saat eşitleme.
 5. **IMU & IR:** BMI270 kabarcığının cihazı eğince doğru yöne akması; NEC IR ön ayarının IR alıcı/kamera ile doğrulanması.
 6. **Güç & OTA:** Pil yüzdesinin şarj/pil değişiminde makul kalması; 60 sn karartma / 180 sn kapama ve tuşla uyanma; A/B bölüm geçişi ve bozuk imajda geri dönüş.
-7. **Yazma & Kurtarma:** USB seri `esptool` yazma, masaüstü yükleyici ve Web Serial doğrula → seç → yaz → geri-oku; BOOT indirme modundan kurtarma.
+7. **Yazma & Kurtarma:** USB seri `esptool` yazma, masaüstü yükleyici ve Web Serial doğrula → seç → yaz → geri-oku; BOOT indirme modundan kurtarma. Masaüstü yükleyicinin yazma düğmesi `esptool` kuruluysa açılır; 64 bit trixie ISO `esptool` paketini taşır, i386 ve Pi imajları taşımaz (Debian bookworm bu paketi vermez), orada Web Serial yükleyicisini kullan.
 
 Kabul tamamlanınca `docs/releases/cardputer-adv-0.2.0-hardware-acceptance.template.json` kopyalanıp `docs/releases/cardputer-adv-0.2.0-hardware-acceptance.json` olarak gerçek commit SHA'sı ve yalnız doğrulanan `true` alanlarıyla kaydedilir.
 

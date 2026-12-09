@@ -109,7 +109,12 @@ class CardputerFlasher(Gtk.Application):
             total = sum(row['size'] for row in self.plan['artifacts'])
             self.summary.set_text('İmza + SHA-256 doğrulandı: %s · %s · %d kesim · %d bayt. Kaynak: %s' % (self.plan['board'], self.plan['version'], len(self.plan['artifacts']), total, self.plan['source_revision']))
             self._append('Yayın imzası ve tüm yerel SHA-256 değerleri doğrulandı; kesimler özel hazırlık alanına kopyalandı.')
-            self.flash_button.set_sensitive(installed_esptool() is not None)
+            has_esptool = installed_esptool() is not None
+            self.flash_button.set_sensitive(has_esptool)
+            if not has_esptool:
+                # Debian bookworm (i386 / Pi images) has no esptool package.
+                self._append('Bu imajda esptool yok; yazma kapalı. Web Serial yükleyicisini kullan.')
+
         except FirmwareManifestError as error:
             self._discard_plan()
             self.summary.set_text('Manifest reddedildi: ' + str(error)); self._append('RED: ' + str(error))
