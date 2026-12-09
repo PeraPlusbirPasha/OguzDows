@@ -35,3 +35,13 @@ Eski protokol-1 ekran aracı **Gelişmiş · ayrı izinli ekran paylaşımı** a
 [2.2 Akıncı sürüm dosyaları](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v2.2): PC için amd64/i386 **ISO**, Raspberry Pi için armhf/arm64 **`.img.xz`**, telefon için `OguzDows-Mobile-2.2-Akinci-debug.apk`. Android minAPI29+ normal **launcher uygulamasıdır, ROM/OTA/GSI değildir**. Önce boş emülatörde dene; günlük telefonunun Telefon/SMS rollerini deneysel paketle değiştirme. Debug imzası koşular arasında değişebilir; eski kişisel veriyi silerek güncellemeyi zorlama.
 
 Eski 2.0/protokol-1 ve 1.x kurulumlar otomatik yükselmez. Aynı ağdaki eski bir cihaz yeni listede uyumlu protokol-2 eş gibi gösterilmez. Yeni sürümde dört imaj ve APK ayrı ayrı gerçekten derlenip doğrulanmalıdır; eski dosyanın adını değiştirmek güncelleme değildir. Fiziksel PC/Pi/telefon, gerçek Wi-Fi donanımı, Pi Zero siyah ekranı ve çok-GiB/pil/performans kabulü ayrıca yapılmalıdır.
+
+## Cardputer ADV de OğuzKöprü eşi
+
+Cardputer ADV firmware'i aynı OğuzKöprü 2 keşif paketini `cardputer` türüyle duyurur. PC, Pi ve telefon onu aynı **Yakındaki cihazlar** listesinde görür. **Araçlar > Köprü** ekranı yakındaki cihazları, bekleyen isteği ve gönderim durumunu gösterir.
+
+- **Almak:** PC/Pi/telefon Cardputer'ı seçip dosya gönderir. Cardputer ekranında **Enter: kabul et** ile onaylanır; dosya `/sdcard/oguz/kopru` altına yalnız SHA-256 doğrulandıktan sonra kaydedilir.
+- **Göndermek:** Medya listesinde bir şarkı seç, **Araçlar > Köprü**'de cihazı seç, Enter'a bas.
+- Köprü yalnız Wi-Fi bağlıyken açılır. Kapanınca UDP 49771 soketi ve TLS uç noktası birlikte kapanır.
+- Sertifika firmware'e gömülüdür; pin tek bir fiziksel cihazı değil **bu firmware derlemesini** adlandırır. Keşif paketi kendini duyurur, doğrulanmış kimlik değildir; yalnız güvendiğin yerel ağda kullan.
+- Sınır: dosya başına 64 MiB (PSRAM yok). Fiziksel Cardputer'da henüz denenmedi.
