@@ -41,6 +41,9 @@ esp_err_t oguz_storage_read_m3u(char *out, size_t cap, size_t *out_len);
 esp_err_t oguz_storage_read_note(const char *path, char *out, size_t cap, size_t *out_len);
 esp_err_t oguz_storage_save_note(const char *name, const char *text, size_t len,
                                  char *saved_path, size_t saved_path_cap);
+/* Open/save an existing TXT selected by the browser; confined to the SD mount. */
+esp_err_t oguz_storage_read_text(const char *path, char *out, size_t cap, size_t *out_len);
+esp_err_t oguz_storage_save_text(const char *path, const char *text, size_t len);
 
 /* Read-only, paginated SD browser. Never exposes paths outside the mount. */
 typedef struct {

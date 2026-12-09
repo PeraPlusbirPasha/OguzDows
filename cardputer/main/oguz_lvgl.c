@@ -99,6 +99,8 @@ typedef struct {
     oguz_textbuf_t pass_buf;
     oguz_textbuf_t note_buf;
     char note_name[48];
+    char note_path[OGUZ_STORAGE_PATH_BYTES];
+    bool note_browser_return;
     bool note_modified;
     uint8_t note_top_line;
     char media_path[OGUZ_STORAGE_PATH_BYTES];
@@ -1000,7 +1002,7 @@ static void rebuild_screen(void) {
             build_calculator();
             return;
         case OGUZ_VIEW_FILES:
-            build_list("Enter: aç · `: üst/çık · Salt okunur");
+            build_list("Enter: aç · `: üst/çık · TXT: not editörü");
             break;
         case OGUZ_VIEW_WIFI_LIST:
             build_list("Yuk/Aş: seç · Enter: bağlan · `: geri");
@@ -1316,6 +1318,36 @@ static void request_local_audio(const char *path,bool browser) {
     show_toast("SD parçası hazırlanıyor...");
 }
 
+static esp_err_t save_current_note(void);
+
+static bool open_browser_text(const char *path) {
+    if (!path) return false;
+    size_t got = 0;
+    oguz_textbuf_init(&s_app.note_buf, s_note_storage, sizeof(s_note_storage));
+    if (oguz_storage_read_text(path, s_note_storage, sizeof(s_note_storage), &got) != ESP_OK) {
+        show_toast("TXT/not açılamadı");
+        return false;
+    }
+    s_app.note_buf.length = got;
+    s_app.note_buf.cursor = 0; /* Notes open at the beginning, not at EOF. */
+    oguz_path_basename(path, s_app.note_name, sizeof(s_app.note_name));
+    copy_str(s_app.note_path, sizeof(s_app.note_path), path);
+    s_app.note_modified = false;
+    s_app.note_browser_return = true;
+    s_app.note_top_line = 0;
+    s_app.shell.view = OGUZ_VIEW_NOTE_EDIT;
+    return true;
+}
+
+static void leave_browser_note(void) {
+    if (s_app.note_modified && save_current_note() != ESP_OK) return;
+    s_app.note_browser_return = false;
+    s_app.note_path[0] = '\0';
+    s_app.shell.view = OGUZ_VIEW_FILES;
+    refresh_browser();
+    rebuild_screen();
+}
+
 static void choose_new_note_name(void) {
     for (unsigned i = 1; i <= 999; ++i) {
         char candidate[24];
@@ -1335,8 +1367,13 @@ static esp_err_t save_current_note(void) {
         return ESP_ERR_INVALID_STATE;
     }
     char saved[OGUZ_STORAGE_PATH_BYTES];
-    const esp_err_t err = oguz_storage_save_note(s_app.note_name, s_app.note_buf.data, s_app.note_buf.length,
-                                                 saved, sizeof(saved));
+    esp_err_t err;
+    if (s_app.note_browser_return) {
+        err = oguz_storage_save_text(s_app.note_path, s_app.note_buf.data, s_app.note_buf.length);
+    } else {
+        err = oguz_storage_save_note(s_app.note_name, s_app.note_buf.data, s_app.note_buf.length,
+                                     saved, sizeof(saved));
+    }
     if (err == ESP_OK) {
         s_app.note_modified = false;
         show_toast("Not SD karta kaydedildi");
@@ -1421,6 +1458,7 @@ static void execute_actions(void) {
                     const oguz_browser_entry_t *item=&s_app.browser[s_app.shell.cursor-2u];
                     if(item->directory){copy_str(s_app.browser_path,sizeof(s_app.browser_path),item->file.path);s_app.browser_offset=0;refresh_browser();}
                     else if(oguz_path_has_ext(item->file.path,".mp3")||oguz_path_has_ext(item->file.path,".wav"))request_local_audio(item->file.path,true);
+                    else if(oguz_path_has_ext(item->file.path,".txt"))(void)open_browser_text(item->file.path);
                     else show_toast("Dosya listelendi; bu tür için açıcı yok");
                 }
                 break;
@@ -1498,6 +1536,7 @@ static void execute_actions(void) {
                     show_toast("Kaydedilmemiş taslak devam ediyor");
                 }else{
                     oguz_textbuf_init(&s_app.note_buf,s_note_storage,sizeof(s_note_storage));
+                    s_app.note_browser_return=false;s_app.note_path[0]=0;
                     choose_new_note_name();s_app.note_modified=false;s_app.note_top_line=0;
                 }
                 if(!s_app.shell.sd_mounted)show_toast("RAM taslak: yazabilirsiniz; kalıcı kayıt için SD gerekir");
@@ -1509,7 +1548,9 @@ static void execute_actions(void) {
                     oguz_textbuf_init(&s_app.note_buf, s_note_storage, sizeof(s_note_storage));
                     if (oguz_storage_read_note(nf->path, s_note_storage, sizeof(s_note_storage), &got) == ESP_OK) {
                         s_app.note_buf.length = got;
-                        s_app.note_buf.cursor = got;
+                        s_app.note_buf.cursor = 0;
+                        s_app.note_browser_return = false;
+                        s_app.note_path[0] = 0;
                         copy_str(s_app.note_name, sizeof(s_app.note_name), nf->name);
                         s_app.note_modified = false;
                         s_app.note_top_line = 0;
@@ -1551,6 +1592,9 @@ static void navigate(oguz_shell_key_t key) {
     if(key==OGUZ_SHELL_KEY_BACK && prev_view==OGUZ_VIEW_PLAYER && s_app.file_player) {
         s_pending_file=false;oguz_audio_stop();s_app.file_player=false;
         s_app.shell.view=OGUZ_VIEW_FILES;refresh_browser();rebuild_screen();return;
+    }
+    if(key==OGUZ_SHELL_KEY_BACK && prev_view==OGUZ_VIEW_NOTE_EDIT && s_app.note_browser_return) {
+        leave_browser_note();return;
     }
     if (s_app.shell.view == OGUZ_VIEW_NOTE_EDIT && key == OGUZ_SHELL_KEY_BACK) {
         if(s_app.note_modified){

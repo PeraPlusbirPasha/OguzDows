@@ -95,7 +95,7 @@ class PiConfigurationTests(unittest.TestCase):
     def test_configure_only_never_downloads_or_overwrites_previous_work(self):
         with tempfile.TemporaryDirectory() as directory:
             repo = Path(directory) / "repo"
-            shutil.copytree(ROOT, repo, ignore=shutil.ignore_patterns(".git", ".cache", "__pycache__", "build-amd64", "build-i386", "build-rpi-armhf", "build-rpi-arm64", "preview", "test-results"))
+            shutil.copytree(ROOT, repo, ignore=shutil.ignore_patterns(".git", ".cache", "__pycache__", "build-amd64", "build-i386", "build-rpi-armhf", "build-rpi-arm64", "preview", "test-results", "lvgl"))
             tools = Path(directory) / "bin"
             tools.mkdir()
             for name in ("curl", "debootstrap", "mount", "sudo"):

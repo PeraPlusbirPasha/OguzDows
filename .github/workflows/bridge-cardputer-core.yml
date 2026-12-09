@@ -8,6 +8,9 @@ on:
       - 'tests/test_cardputer_bridge_core.py'
       - 'tests/test_cardputer_storage.py'
       - 'tests/test_cardputer_media_dispatch.py'
+      - 'tests/test_cardputer_audio_pause.py'
+      - 'tests/test_cardputer_note_browser.py'
+      - 'cardputer/main/oguz_audio.c'
       - 'cardputer/main/oguz_lvgl.c'
       - 'cardputer/main/oguz_shell.c'
       - 'cardputer/main/oguz_storage.c'
@@ -32,6 +35,10 @@ jobs:
         run: python3 -m unittest discover -s tests -p 'test_cardputer_storage.py' -v
       - name: Gerçek medya seçim / oynatma dispatch regresyonu
         run: python3 -m unittest discover -s tests -p 'test_cardputer_media_dispatch.py' -v
+      - name: Gerçek MP3/AAC duraklatma durumu regresyonu
+        run: python3 -m unittest discover -s tests -p 'test_cardputer_audio_pause.py' -v
+      - name: Gerçek TXT/not açma ve aynı dosyaya kayıt regresyonu
+        run: python3 -m unittest discover -s tests -p 'test_cardputer_note_browser.py' -v
       - name: C model ASan / UBSan · 50000 bozuk paket
         run: |
           cc -std=c11 -Wall -Wextra -Werror -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer -Icardputer/main/include -I/usr/include/cjson cardputer/tests/bridge_sanitize.c cardputer/main/oguz_bridge.c -lcjson -lm -o /tmp/bridge-sanitize

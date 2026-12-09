@@ -46,12 +46,14 @@ class CardputerSourceTests(unittest.TestCase):
         self.assertIn('LV_COLOR_DEPTH 16', lv_conf)
         self.assertIn('LV_USE_OS LV_OS_FREERTOS', lv_conf)
         pins = (root / 'main/include/oguz_cardputer_adv.h').read_text()
-        for item in ('OGUZ_LCD_SPI_HOST SPI3_HOST', 'OGUZ_LCD_OFFSET_X 52', 'OGUZ_KEYBOARD_I2C_ADDRESS 0x34',
-                     'OGUZ_AUDIO_I2S_MIC_IN 46', 'OGUZ_IMU_I2C_ADDRESS 0x68', 'OGUZ_IR_PIN_TX 44',
+        for item in ('OGUZ_LCD_SPI_HOST SPI3_HOST', 'OGUZ_LCD_OFFSET_X 40', 'OGUZ_LCD_OFFSET_Y 53',
+                     'OGUZ_KEYBOARD_I2C_ADDRESS 0x34',
+                     'OGUZ_AUDIO_I2S_MIC_IN 46', 'OGUZ_IMU_I2C_ADDRESS 0x68', 'OGUZ_BUTTON_PIN_G0 0',
                      'OGUZ_BATTERY_PIN 10', 'OGUZ_BATTERY_ADC_CHANNEL ADC_CHANNEL_9'):
             self.assertIn(item, pins)
         main = (root / 'main/app_main.c').read_text()
-        self.assertIn('No radio, feed, media, recording, emulator or Bluetooth session starts at boot.', main)
+        self.assertIn('user-initiated media/radio; startup sounds retained; no RF at boot', main)
+        self.assertIn('oguz_audio_startup()', main)
         self.assertIn('oguz_board_confirm_ota()', main)
         self.assertNotIn('TEMEL KABUL TAMAM', main)
 
@@ -101,7 +103,7 @@ class CardputerSourceTests(unittest.TestCase):
         expected = {
             'cardputer/tools/fonts/Montserrat-Medium.ttf': 'dae47428bb041f9716604e0e07b5b0c8585b3bdd8183362f75c69fe7bb3cfaf4',
             'cardputer/tools/fonts/OFL.txt': None,
-            'cardputer/components/minimp3/minimp3.h': 'eb4b44812cfe77a358aa1820462cc877473a8d97206009ebecd18b60a123875a',
+            'cardputer/components/minimp3/minimp3.h': '7e9fb173e6091307e2738e7dc782e8262e4fa1cdda24ad34f54d61ef71f37ccf',
             'cardputer/components/bmi270/bmi2.c': '046dfcead51507071ab9e97333ec67caa0bd9e5433ff4de0d293e4862b4e024d',
             'cardputer/components/bmi270/bmi270.c': '69ef54827569de27ac76ca2f0cf532ee658f4da3d91eaa9546a96c233da330d8',
             'cardputer/components/bmi270/LICENSE': '56df116398e0b72a12ae353d93002d29175583590283ced2c2510e3d8075546f',

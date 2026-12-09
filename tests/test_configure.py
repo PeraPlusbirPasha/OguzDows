@@ -88,7 +88,7 @@ class ConfigurationTests(unittest.TestCase):
         for arch in ("amd64", "i386"):
             with self.subTest(arch=arch), tempfile.TemporaryDirectory() as directory:
                 repo = Path(directory) / "repo"
-                shutil.copytree(ROOT, repo, ignore=shutil.ignore_patterns(".git", ".cache", "__pycache__", "build-amd64", "build-i386", "preview", "build", "node_modules", ".venv", "__pycache__"))
+                shutil.copytree(ROOT, repo, ignore=shutil.ignore_patterns(".git", ".cache", "__pycache__", "build-amd64", "build-i386", "preview", "build", "node_modules", ".venv", "lvgl"))
                 bin_dir = Path(directory) / "bin"
                 bin_dir.mkdir()
                 lb = bin_dir / "lb"

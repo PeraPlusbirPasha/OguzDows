@@ -1,5 +1,7 @@
 # rc32 · SD müzik seçimi ve Araçlar / dosya yöneticisi
 
+> **rc33 ile güncellendi:** Duraklatmanın kod çözücü tarafından ezilmesi düzeltildi; TXT dosyaları artık not editöründe açılır. Güncel davranış ve testler için [RC33_MEDIA_FIXES.md](RC33_MEDIA_FIXES.md) dosyasına bakın.
+
 ## Kök neden / düzeltme
 Shell SD listesinde Enter'da PLAYER görünümüne geçiyor; HAL aynı MEDIA_PLAY
 eylemini PLAYER'da pause/resume sanıyordu. Böylece yeni seçimin dosya yolu

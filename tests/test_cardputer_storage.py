@@ -94,9 +94,17 @@ int main(int argc,char **argv){assert(argc==2);scenario=atoi(argv[1]);int err=og
    size_t first=oguz_storage_browse(TEST_SD_ROOT,0,files,12,&more);
    assert(first==12&&more);
    size_t second=oguz_storage_browse(TEST_SD_ROOT,12,files,12,&more);
-   assert(second==3&&!more);
+   assert(second==4&&!more);
    assert(oguz_storage_browse(TEST_SD_ROOT "/../outside",0,files,12,&more)==0);
-
+   char text[OGUZ_NOTE_MAX_BYTES+1];size_t got=0;
+   assert(oguz_storage_read_text(TEST_SD_ROOT "/browser.txt",text,sizeof(text),&got)==ESP_OK);
+   assert(got==11&&!strcmp(text,"ilk sürüm"));
+   assert(oguz_storage_save_text(TEST_SD_ROOT "/browser.txt","yeni Türkçe not",17)==ESP_OK);
+   assert(oguz_storage_read_text(TEST_SD_ROOT "/browser.txt",text,sizeof(text),&got)==ESP_OK);
+   assert(got==17&&!strcmp(text,"yeni Türkçe not"));
+   assert(oguz_storage_save_text(TEST_SD_ROOT "/oguz/notlar/folder.txt","x",1)==ESP_ERR_INVALID_ARG);
+   assert(oguz_storage_save_text(TEST_SD_ROOT "/../outside.txt","x",1)==ESP_ERR_INVALID_ARG);
+   assert(oguz_storage_read_text(TEST_SD_ROOT "/../outside.txt",text,sizeof(text),&got)==ESP_ERR_INVALID_ARG);
  }
  printf("storage fake scenario %d passed\n",scenario);return 0;
 }
@@ -116,6 +124,7 @@ class StorageRecoveryTests(unittest.TestCase):
         (cls.sd/'oguz/notlar/Uzun Türkçe not.txt').write_text('merhaba')
         (cls.sd/'oguz/notlar/bos.txt').write_bytes(b'')
         (cls.sd/'oguz/notlar/folder.txt').mkdir()
+        (cls.sd/'browser.txt').write_text('ilk sürüm',encoding='utf-8')
         for i in range(14):(cls.sd/f'file-{i:02d}.bin').write_bytes(b'x')
         (cls.sd/'outside-link').symlink_to(cls.root,target_is_directory=True)
         cls.binary=cls.root/'test'

@@ -132,6 +132,17 @@ static void publish_progress(uint32_t elapsed_ms, uint32_t recorded_bytes) {
     taskEXIT_CRITICAL(&s_lock);
 }
 
+/* Decoded frames update progress, never a user's pause request. */
+static void publish_playback_progress(oguz_audio_mode_t mode, uint32_t rate, uint16_t channels,
+                                      uint32_t elapsed_ms) {
+    taskENTER_CRITICAL(&s_lock);
+    if (s_status.mode != OGUZ_AUDIO_PAUSED) s_status.mode = mode;
+    s_status.sample_rate = rate;
+    s_status.channels = channels;
+    s_status.elapsed_ms = elapsed_ms;
+    taskEXIT_CRITICAL(&s_lock);
+}
+
 static esp_err_t set_i2s_rate(uint32_t sample_rate, bool enable_tx, bool enable_rx) {
     if (!s_i2s_ready) return ESP_ERR_INVALID_STATE;
     (void)i2s_channel_disable(s_tx);
@@ -170,8 +181,13 @@ static inline int16_t sine_sample(uint32_t phase) {
     return (int16_t)s_sine_lut[(phase >> 24) & 0xffu];
 }
 
+static void wait_if_paused(void);
+
 static void write_stereo_frames(const int16_t *frames, size_t start_frame, size_t count) {
     while (count > 0 && !s_abort) {
+        /* A pause can arrive while the decoder is between two PCM frames. */
+        wait_if_paused();
+        if (s_abort) break;
         const size_t chunk = count > IO_FRAMES ? IO_FRAMES : count;
         const int16_t *src = frames + start_frame * 2;
         for (size_t i = 0; i < chunk * 2; ++i) s_out_stereo[i] = (int16_t)apply_gain(src[i]);
@@ -412,7 +428,7 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
             } else write_stereo_frames(s_pcm,0,frames);
             last_pcm=esp_timer_get_time();
             duration_ms+=(uint32_t)((frames*1000u)/active_rate);
-            publish_mode(OGUZ_AUDIO_STREAMING,active_rate,(uint16_t)ai.nChans,0,title);
+            publish_playback_progress(OGUZ_AUDIO_STREAMING,active_rate,(uint16_t)ai.nChans,duration_ms);
             publish_progress(duration_ms,0);
             publish_stream_metrics(ring,2);
             continue;
@@ -458,12 +474,8 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
             last_pcm=esp_timer_get_time();
             duration_ms += (uint32_t)((frames * 1000u) / (uint32_t)info.hz);
             if (active_rate != (uint32_t)info.hz) active_rate = (uint32_t)info.hz;
-            taskENTER_CRITICAL(&s_lock);
-            s_status.mode = ring ? OGUZ_AUDIO_STREAMING : OGUZ_AUDIO_PLAYING;
-            s_status.sample_rate = (uint32_t)info.hz;
-            s_status.channels = (uint16_t)info.channels;
-            s_status.elapsed_ms = duration_ms;
-            taskEXIT_CRITICAL(&s_lock);
+            publish_playback_progress(ring ? OGUZ_AUDIO_STREAMING : OGUZ_AUDIO_PLAYING,
+                                      (uint32_t)info.hz, (uint16_t)info.channels, duration_ms);
             publish_stream_metrics(ring,1);
         }
     }

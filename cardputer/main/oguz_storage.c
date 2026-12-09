@@ -252,6 +252,40 @@ esp_err_t oguz_storage_save_note(const char *name, const char *text, size_t len,
     return ESP_OK;
 }
 
+static bool browser_text_file(const char *path) {
+    struct stat st;
+    return oguz_storage_browser_path(path) && oguz_path_has_ext(path, ".txt")
+        && stat(path, &st) == 0 && S_ISREG(st.st_mode);
+}
+
+esp_err_t oguz_storage_read_text(const char *path, char *out, size_t cap, size_t *out_len) {
+    if (!browser_text_file(path)) return ESP_ERR_INVALID_ARG;
+    if (cap > OGUZ_NOTE_MAX_BYTES + 1) cap = OGUZ_NOTE_MAX_BYTES + 1;
+    return read_bounded(path, out, cap, out_len);
+}
+
+esp_err_t oguz_storage_save_text(const char *path, const char *text, size_t len) {
+    if (!s_mounted || !text || !browser_text_file(path)) return ESP_ERR_INVALID_ARG;
+    if (len > OGUZ_NOTE_MAX_BYTES) return ESP_ERR_INVALID_SIZE;
+    char temp_path[OGUZ_STORAGE_PATH_BYTES];
+    if (snprintf(temp_path, sizeof(temp_path), "%s.tmp", path) >= (int)sizeof(temp_path)) {
+        return ESP_ERR_INVALID_SIZE;
+    }
+    FILE *f = fopen(temp_path, "wb");
+    if (!f) return ESP_FAIL;
+    const size_t written = len ? fwrite(text, 1, len, f) : 0;
+    const int close_rc = fclose(f);
+    if (written != len || close_rc != 0) {
+        remove(temp_path);
+        return ESP_FAIL;
+    }
+    if (rename(temp_path, path) != 0) {
+        remove(temp_path);
+        return ESP_FAIL;
+    }
+    return ESP_OK;
+}
+
 bool oguz_storage_browser_path(const char *path) {
     if(!path||strlen(path)>=OGUZ_STORAGE_PATH_BYTES)return false;
     const size_t root=strlen(OGUZ_SD_MOUNT_POINT);
