@@ -19,6 +19,8 @@ static void optional(const char *stage,esp_err_t err) {
         oguz_lvgl_show_boot_status("Çevre birimi hatası; menü çalışıyor");
     }
 }
+/* No radio, feed, media, recording, emulator or Bluetooth session starts at boot.
+ * Every RF, playback and capture path needs an explicit user key. */
 void app_main(void) {
     ESP_LOGI(TAG,"BOOT: rc30 connection lifecycle + pixel arcade, reference LCD profile");
     ESP_LOGI(TAG,"BOOT reset_reason=%d heap=%u",(int)esp_reset_reason(),(unsigned)esp_get_free_heap_size());

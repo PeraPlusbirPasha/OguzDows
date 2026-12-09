@@ -382,7 +382,8 @@ def application():
             for device in devices:
                 content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7, margin=10)
                 selected = self.selected and self.selected['id'] == device['id']
-                glyph = {'pc': 'computer-symbolic', 'pi': 'network-server-symbolic', 'android': 'phone-symbolic'}[device['kind']]
+                glyph = {'pc': 'computer-symbolic', 'pi': 'network-server-symbolic', 'android': 'phone-symbolic',
+                         'cardputer': 'input-keyboard-symbolic'}[device['kind']]
                 content.pack_start(Gtk.Image.new_from_icon_name(glyph, Gtk.IconSize.DIALOG), False, False, 0)
                 content.pack_start(self.label(('✓ ' if selected else '') + device['name'], 'nearby-section'), False, False, 0)
                 content.pack_start(self.label(device['os'], 'nearby-muted'), False, False, 0)

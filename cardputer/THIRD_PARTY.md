@@ -25,7 +25,9 @@ The submodule is pinned rather than copied or silently updated. Updating it requ
 - Component: [lieff/minimp3](https://github.com/lieff/minimp3)
 - Pinned upstream commit: `48e3a085f0e1a99446b34614e1e7f17f09dc2e82`
 - Vendored file: `components/minimp3/minimp3.h`
-- Local SHA-256: `eb4b44812cfe77a358aa1820462cc877473a8d97206009ebecd18b60a123875a`
+- Local SHA-256: `7e9fb173e6091307e2738e7dc782e8262e4fa1cdda24ad34f54d61ef71f37ccf`
+- Local patch: `MINIMP3_EXTERNAL_SCRATCH` keeps the whole decoder scratch space in the
+  audio task's on-demand heap block instead of static BSS. Upstream CC0 text is unmodified.
 - License: CC0-1.0 (public-domain dedication by Timur Lieff / lieff).
 - Use: header-only MP3 frame decoder (`MINIMP3_ONLY_MP3`, `MINIMP3_NO_SIMD`) in `oguz_audio.c` for SD files and user-supplied HTTPS MP3 streams. It does **not** decode AAC-LC or HLS playlists.
 

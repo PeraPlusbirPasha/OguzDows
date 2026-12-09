@@ -8,6 +8,7 @@
 
 #include "driver/spi_master.h"
 #include "esp_heap_caps.h"
+#include "oguz_kopru.h"
 #include "oguz_lcd.h"
 #include "esp_lcd_panel_io.h"
 #include "esp_lcd_panel_ops.h"
@@ -318,6 +319,10 @@ static void refresh_chrome(void) {
     oguz_net_status_t net;
     oguz_net_get_status(&net);
     s_app.shell.wifi_connected = net.wifi == OGUZ_WIFI_CONNECTED;
+    /* Köprü lives only while the station is associated; stopping it drops the
+     * datagram socket and the pinned TLS endpoint together. */
+    if (s_app.shell.wifi_connected) (void)oguz_kopru_start();
+    else oguz_kopru_stop();
     if (net.clock_synced) {
         time_t t = time(NULL);
         struct tm tmv;
@@ -909,6 +914,50 @@ static void run_diagnostics(void) {
     s_app.diag_count = n;
 }
 
+static void build_kopru(void) {
+    build_lines_view(6, "Enter: kabul et / gönder · `: geri");
+}
+
+static void refresh_kopru(void) {
+    const palette_t *c = pal();
+    oguz_kopru_status_t k;
+    oguz_kopru_get_status(&k);
+    s_app.shell.list_count = (uint8_t)(1u + k.peer_count);
+    if (s_app.shell.cursor > s_app.shell.list_count) s_app.shell.cursor = s_app.shell.list_count;
+    char line[112];
+    /* Row 0 is the consent gate; peers start at row 1. */
+    if (k.request_pending) {
+        snprintf(line, sizeof(line), "KABUL ET? %s · %.32s", k.request_from, k.request_file);
+    } else if (k.sending) {
+        snprintf(line, sizeof(line), "Gönderiliyor %%%u · %.24s", (unsigned)k.progress, k.status);
+    } else {
+        snprintf(line, sizeof(line), "Boşta · %.32s", k.status);
+    }
+    set_label(w.lines[0], line);
+    lv_obj_set_style_text_color(w.lines[0], lv_color_hex(k.request_pending ? c->danger : c->accent), 0);
+    for (uint8_t i = 0; i < 5; ++i) {
+        if (i < k.peer_count) {
+            const oguz_kopru_peer_t *peer = &k.peers[i];
+            const char *kind = peer->kind == OGUZ_KOPRU_KIND_PI ? "Pi"
+                               : peer->kind == OGUZ_KOPRU_KIND_ANDROID ? "Cep"
+                               : peer->kind == OGUZ_KOPRU_KIND_CARDPUTER ? "Kart" : "PC";
+            snprintf(line, sizeof(line), "%s %s · %s", s_app.shell.cursor == i + 1u ? ">" : " ", peer->name, kind);
+        } else if (i == 0 && !k.peer_count) {
+            snprintf(line, sizeof(line), "Yakında cihaz yok; aynı Wi-Fi ve Köprü açık olsun");
+        } else {
+            line[0] = 0;
+        }
+        set_label(w.lines[i + 1], line);
+    }
+    if (k.request_pending) {
+        set_label(w.footer, "Enter: kabul · `: reddet");
+    } else if (s_app.media_path[0]) {
+        set_label(w.footer, "Enter: seçili şarkıyı gönder · `: geri");
+    } else {
+        set_label(w.footer, "Enter: gönder (önce Medya'da şarkı seç) · `: geri");
+    }
+}
+
 static void build_calculator(void){
             small_label(w.body,8,3,224,"HESAP MAKİNESİ · + - * / ( )",pal()->accent);
             box(w.body,6,18,228,61,pal()->panel,pal()->border,1,4);
@@ -971,6 +1020,10 @@ static void rebuild_screen(void) {
             return;
         case OGUZ_VIEW_CALC:
             build_calculator();
+            return;
+        case OGUZ_VIEW_KOPRU:
+            build_kopru();
+            refresh_kopru();
             return;
         case OGUZ_VIEW_WIFI_LIST:
             build_list("Yuk/Aş: seç · Enter: bağlan · `: geri");
@@ -1208,6 +1261,7 @@ static void refresh_live(void) {
         case OGUZ_VIEW_NOTE_EDIT: refresh_editor(); break;
         case OGUZ_VIEW_STOPWATCH: refresh_stopwatch(); break;
         case OGUZ_VIEW_IMU: refresh_imu(); break;
+        case OGUZ_VIEW_KOPRU: refresh_kopru(); break;
         case OGUZ_VIEW_DIAG:
         case OGUZ_VIEW_HELP: refresh_scroll_text(); break;
         case OGUZ_VIEW_ROOT:
@@ -1349,6 +1403,19 @@ static void execute_actions(void) {
             case OGUZ_ACTION_MEDIA_STOP:
                 oguz_audio_stop();
                 break;
+            case OGUZ_ACTION_KOPRU_ACCEPT:
+                show_toast(oguz_kopru_accept() == ESP_OK ? "Aktarım kabul edildi" : "Bekleyen istek yok");
+                break;
+            case OGUZ_ACTION_KOPRU_REJECT:
+                oguz_kopru_reject();
+                break;
+            case OGUZ_ACTION_KOPRU_SEND: {
+                const uint8_t peer = s_app.shell.cursor ? (uint8_t)(s_app.shell.cursor - 1u) : 0u;
+                if (!s_app.media_path[0]) show_toast("Önce Medya'da bir şarkı seç");
+                else show_toast(oguz_kopru_send(peer, s_app.media_path) == ESP_OK ? "Gönderim başladı"
+                                                                                  : "Gönderim başlatılamadı");
+                break;
+            }
             case OGUZ_ACTION_RECORD_TOGGLE:
                 {
                     oguz_audio_status_t au; oguz_audio_get_status(&au);

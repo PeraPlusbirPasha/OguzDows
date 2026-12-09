@@ -70,4 +70,5 @@
 #define OGUZ_SD_MOUNT_POINT "/sdcard"
 
 /* Infrared emitter (active-high through transistor) and front G0 button. */
+#define OGUZ_IR_PIN_TX 44
 #define OGUZ_BUTTON_PIN_G0 0

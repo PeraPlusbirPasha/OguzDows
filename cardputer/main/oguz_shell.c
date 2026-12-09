@@ -42,6 +42,7 @@ static const char *const TOOL_LABELS[OGUZ_SHELL_TOOLS_COUNT] = {
     "Kronometre",
     "Hareket / BMI270 IMU",
     "Klavye ve Türkçe kılavuzu",
+    "Köprü · yakındaki cihaz",
 };
 
 static bool valid_theme(oguz_shell_theme_t theme) {
@@ -210,6 +211,7 @@ static void activate_root(oguz_shell_state_t *s) {
                 case OGUZ_TOOL_IMU: s->view = OGUZ_VIEW_IMU; break;
                 case OGUZ_TOOL_CALC: s->view = OGUZ_VIEW_CALC; break;
                 case OGUZ_TOOL_HELP: s->view = OGUZ_VIEW_HELP; break;
+                case OGUZ_TOOL_KOPRU: s->view = OGUZ_VIEW_KOPRU; s->cursor = 0; s->list_count = 1; break;
                 default: break;
             }
             break;
@@ -251,9 +253,10 @@ bool oguz_shell_handle_key(oguz_shell_state_t *s, oguz_shell_key_t key) {
         if (s->page == OGUZ_SHELL_MEDIA && s->view == OGUZ_VIEW_PLAYER) queue(s, OGUZ_ACTION_MEDIA_STOP);
         if (s->page == OGUZ_SHELL_MEDIA && s->view == OGUZ_VIEW_RECORDER) queue(s, OGUZ_ACTION_RECORD_TOGGLE);
         if (s->page == OGUZ_SHELL_RADIO) queue(s, OGUZ_ACTION_RADIO_STOP);
+        if (s->view == OGUZ_VIEW_KOPRU) queue(s, OGUZ_ACTION_KOPRU_REJECT);
         if (s->view != OGUZ_VIEW_ROOT) {
             if (s->view == OGUZ_VIEW_NOTE_LIST || s->view == OGUZ_VIEW_STOPWATCH || s->view == OGUZ_VIEW_IMU
-                || s->view == OGUZ_VIEW_HELP || s->view == OGUZ_VIEW_CALC) {
+                || s->view == OGUZ_VIEW_HELP || s->view == OGUZ_VIEW_CALC || s->view == OGUZ_VIEW_KOPRU) {
                 s->page = OGUZ_SHELL_TOOLS;
                 s->cursor = 0;
             } else if (s->view == OGUZ_VIEW_WIFI_LIST || s->view == OGUZ_VIEW_DIAG) {
@@ -333,6 +336,16 @@ bool oguz_shell_handle_key(oguz_shell_state_t *s, oguz_shell_key_t key) {
         }
         return true;
     }
+    if (s->view == OGUZ_VIEW_KOPRU) {
+        if (key == OGUZ_SHELL_KEY_UP) move_cursor(s, -1);
+        else if (key == OGUZ_SHELL_KEY_DOWN) move_cursor(s, 1);
+        else if (key == OGUZ_SHELL_KEY_ENTER) {
+            queue(s, s->cursor == 0 ? OGUZ_ACTION_KOPRU_ACCEPT : OGUZ_ACTION_KOPRU_SEND);
+        } else if (key == OGUZ_SHELL_KEY_LEFT || key == OGUZ_SHELL_KEY_RIGHT) {
+            oguz_shell_handle_key(s, OGUZ_SHELL_KEY_BACK);
+        }
+        return true;
+    }
     if (s->view == OGUZ_VIEW_STOPWATCH || s->view == OGUZ_VIEW_IMU || s->view == OGUZ_VIEW_DIAG
         || s->view == OGUZ_VIEW_HELP || s->view == OGUZ_VIEW_CALC) {
         if (s->view == OGUZ_VIEW_DIAG && key == OGUZ_SHELL_KEY_ENTER) queue(s, OGUZ_ACTION_DIAG_RUN);
@@ -404,6 +417,7 @@ const char *oguz_shell_page_title(const oguz_shell_state_t *s) {
     if (s->view == OGUZ_VIEW_CALC) return "Hesap Makinesi";
     if (s->view == OGUZ_VIEW_HELP) return "Klavye Kılavuzu";
     if (s->view == OGUZ_VIEW_NEWS_ITEM) return "Haber Özeti";
+    if (s->view == OGUZ_VIEW_KOPRU) return "OğuzKöprü";
     switch (s->page) {
         case OGUZ_SHELL_HOME: return "OğuzDows Cep";
         case OGUZ_SHELL_MEDIA: return "Medya";
