@@ -123,7 +123,7 @@ class NearbyActivity : ComponentActivity() {
                         shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer)) {
                         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                             Box(Modifier.size(48.dp).background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
-                                Text(when (peer.device.kind) { "pi" -> "Pi"; "android" -> "CEP"; else -> "PC" }, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                Text(when (peer.device.kind) { "pi" -> "Pi"; "android" -> "CEP"; "cardputer" -> "KART"; else -> "PC" }, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                             }
                             Column(Modifier.weight(1f)) {
                                 Text(peer.device.name, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)

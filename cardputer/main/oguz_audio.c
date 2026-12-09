@@ -37,6 +37,8 @@ static void *s_mp3_workspace; /* Only audio_task owns this on-demand allocation.
 
 #define MP3_BUF_BYTES 8192
 #define IO_FRAMES 512
+/* 6 ms at 48 kHz: the ramp that removes the stop click. */
+#define QUIET_RAMP_FRAMES 288
 #define RECORD_DIR OGUZ_SD_MOUNT_POINT "/oguz/kayit"
 
 typedef enum {
@@ -67,6 +69,10 @@ static bool s_codec_present;
 static bool s_i2s_ready;
 static uint8_t s_volume = 50;
 static atomic_bool s_abort;
+/* Last PCM level that reached the DAC; a hard I2S stop leaves it in the
+ * amplifier and the user hears a click. */
+static int32_t s_last_l;
+static int32_t s_last_r;
 
 /* Large working buffers live in internal BSS, never on task stacks. */
 static mp3dec_t s_mp3;
@@ -170,23 +176,59 @@ static inline int16_t sine_sample(uint32_t phase) {
     return (int16_t)s_sine_lut[(phase >> 24) & 0xffu];
 }
 
+static bool i2s_write_all(const int16_t *frames, size_t count) {
+    size_t offset = 0;
+    unsigned stalls = 0;
+    const size_t bytes = count * 4;
+    while (offset < bytes && !s_abort) {
+        size_t written = 0;
+        const esp_err_t e = i2s_channel_write(s_tx, (uint8_t *)frames + offset, bytes - offset, &written,
+                                              pdMS_TO_TICKS(200));
+        offset += written;
+        if (written) stalls = 0;
+        else if (e != ESP_OK && e != ESP_ERR_TIMEOUT) return false;
+        else if (++stalls >= 5) return false;
+    }
+    if (offset == bytes && count) {
+        s_last_l = frames[(count - 1) * 2];
+        s_last_r = frames[(count - 1) * 2 + 1];
+        return true;
+    }
+    return false;
+}
+
 static void write_stereo_frames(const int16_t *frames, size_t start_frame, size_t count) {
     while (count > 0 && !s_abort) {
         const size_t chunk = count > IO_FRAMES ? IO_FRAMES : count;
         const int16_t *src = frames + start_frame * 2;
         for (size_t i = 0; i < chunk * 2; ++i) s_out_stereo[i] = (int16_t)apply_gain(src[i]);
-        size_t offset=0;unsigned stalls=0;
-        while(offset<chunk*4 && !s_abort){
-            size_t written=0;
-            esp_err_t e=i2s_channel_write(s_tx,(uint8_t*)s_out_stereo+offset,chunk*4-offset,&written,pdMS_TO_TICKS(200));
-            offset+=written;
-            if(written)stalls=0;
-            else if(e!=ESP_OK && e!=ESP_ERR_TIMEOUT){s_abort=true;break;}
-            else if(++stalls>=5){s_abort=true;break;}
-        }
+        if (!i2s_write_all(s_out_stereo, chunk)) s_abort = true;
         start_frame += chunk;
         count -= chunk;
     }
+}
+
+/* Ramp the last written level to zero and mute the codec DAC before the I2S
+ * clock stops. Without this the DAC keeps the last DC level and the user hears
+ * a click when a song or stream is stopped. */
+static void audio_quiet_path(void) {
+    if (!s_i2s_ready || !s_codec_present) return;
+    const int32_t l = s_last_l, r = s_last_r;
+    for (size_t i = 0; i < QUIET_RAMP_FRAMES; ++i) {
+        const int32_t step = (int32_t)(QUIET_RAMP_FRAMES - i);
+        s_out_stereo[i * 2] = (int16_t)((l * step) / (int32_t)QUIET_RAMP_FRAMES);
+        s_out_stereo[i * 2 + 1] = (int16_t)((r * step) / (int32_t)QUIET_RAMP_FRAMES);
+    }
+    const bool saved_abort = s_abort;
+    s_abort = false;
+    (void)i2s_write_all(s_out_stereo, QUIET_RAMP_FRAMES);
+    memset(s_out_stereo, 0, IO_FRAMES * 4);
+    (void)i2s_write_all(s_out_stereo, IO_FRAMES);
+    s_abort = saved_abort;
+    oguz_i2c_lock();
+    (void)codec_write(ES8311_REG_DAC_VOL, 0x00); /* muted until the next playback re-arms */
+    oguz_i2c_unlock();
+    s_last_l = s_last_r = 0;
 }
 
 static oguz_audio_mode_t current_mode(void) {
@@ -225,8 +267,7 @@ static void play_tone(uint32_t freq_hz, uint32_t duration_ms) {
             s_out_stereo[i * 2 + 1] = s_out_stereo[i * 2];
             phase += phase_step;
         }
-        size_t written = 0;
-        (void)i2s_channel_write(s_tx, s_out_stereo, n * 4, &written, pdMS_TO_TICKS(150));
+        (void)i2s_write_all(s_out_stereo, n);
         pos += n;
     }
 }
@@ -277,8 +318,7 @@ static void play_wav(FILE *f, const char *name) {
             s_out_stereo[i * 2] = (int16_t)apply_gain(l);
             s_out_stereo[i * 2 + 1] = (int16_t)apply_gain(r);
         }
-        size_t written = 0;
-        (void)i2s_channel_write(s_tx, s_out_stereo, frames * 4, &written, pdMS_TO_TICKS(250));
+        (void)i2s_write_all(s_out_stereo, frames);
         frames_done += frames;
         remaining -= (uint32_t)n;
         const uint32_t media_ms = (uint32_t)((frames_done * 1000ull) / info.sample_rate);
@@ -585,6 +625,7 @@ static void audio_task(void *arg) {
             default:
                 break;
         }
+        audio_quiet_path();
         (void)i2s_channel_disable(s_tx);
         (void)i2s_channel_disable(s_rx);
         oguz_audio_mode_t last = s_status.mode;
