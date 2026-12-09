@@ -55,7 +55,7 @@ class MobilePackagingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp); output = self.fixture(root); self.run_package(root)
             receipt = json.loads((output / 'release-package.json').read_text())
-            self.assertEqual(receipt['version_code'], 22)
+            self.assertEqual(receipt['version_code'], 23)
             self.assertEqual(len(receipt['certificate_sha256']), 3)
             self.assertFalse(receipt['production_signing'])
             self.assertTrue((output / 'OguzDows-Web-2.3-Akinci.tar.gz').is_file())
