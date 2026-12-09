@@ -708,6 +708,13 @@ static esp_err_t send_cmd(const audio_cmd_t *cmd, bool replace_active) {
         discard_pending_commands();
         s_abort = true;
         (void)xQueueSend(s_cmds, &stop, 0);
+        /* Silence the previous track at once; the new command re-arms the DAC. */
+        if (s_codec_present) {
+            oguz_i2c_lock();
+            (void)codec_write(ES8311_REG_DAC_VOL, 0x00);
+            oguz_i2c_unlock();
+        }
+        s_last_l = s_last_r = 0;
     }
     if (xQueueSend(s_cmds, cmd, pdMS_TO_TICKS(20)) != pdTRUE) return ESP_ERR_TIMEOUT;
     return ESP_OK;
@@ -751,6 +758,29 @@ void oguz_audio_stop(void) {
     if (!s_cmds) return;
     discard_pending_commands();
     s_abort = true;
+    /* Someone pressed Stop. Mute the amplifier and stop the I2S clock here and
+     * now: a decoder that is blocked on a slow SD read or a full DMA buffer
+     * must not keep the speaker alive for another second. */
+    if (s_codec_present) {
+        oguz_i2c_lock();
+        (void)codec_write(ES8311_REG_DAC_VOL, 0x00);
+        oguz_i2c_unlock();
+    }
+    if (s_i2s_ready) {
+        (void)i2s_channel_disable(s_tx);
+        (void)i2s_channel_disable(s_rx);
+    }
+    s_last_l = s_last_r = 0;
+    taskENTER_CRITICAL(&s_lock);
+    if (s_status.mode != OGUZ_AUDIO_IDLE) {
+        s_status.mode = OGUZ_AUDIO_IDLE;
+        s_status.elapsed_ms = 0;
+        s_status.stream_codec = 0;
+        s_status.queue_known = false;
+        s_status.queue_percent = 0;
+        snprintf(s_status.detail, sizeof(s_status.detail), "%s", "DURDURULDU");
+    }
+    taskEXIT_CRITICAL(&s_lock);
 }
 
 esp_err_t oguz_audio_record_start(const char *path, uint16_t max_seconds) {

@@ -14,7 +14,12 @@
 #include "driver/spi_master.h"
 #include "esp_log.h"
 #include "esp_vfs_fat.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "sdmmc_cmd.h"
+
+/* Root plus two folder levels are listed; deeper nesting stays untouched. */
+#define OGUZ_STORAGE_SCAN_DEPTH 2u
 
 #define NOTES_DIR OGUZ_SD_MOUNT_POINT "/oguz/notlar"
 #define M3U_PATH OGUZ_SD_MOUNT_POINT "/oguz/radyo.m3u"
@@ -45,6 +50,26 @@ bool oguz_storage_is_mounted(void) {
     return s_mounted;
 }
 
+/* One mount attempt at one clock. The driver runs card init at 400 kHz and
+ * then raises the bus to freq_khz, so a slow first try never fights the card. */
+static esp_err_t mount_at_freq(uint32_t freq_khz) {
+    sdmmc_host_t host = SDSPI_HOST_DEFAULT();
+    host.slot = OGUZ_SD_SPI_HOST;
+    host.max_freq_khz = freq_khz;
+    sdspi_device_config_t slot_cfg = SDSPI_DEVICE_CONFIG_DEFAULT();
+    slot_cfg.gpio_cs = OGUZ_SD_PIN_CS;
+    slot_cfg.host_id = OGUZ_SD_SPI_HOST;
+
+    const esp_vfs_fat_sdmmc_mount_config_t mount_cfg = {
+        .format_if_mount_failed = false, /* never erase user media */
+        .max_files = 6,
+        .allocation_unit_size = 16 * 1024,
+        .disk_status_check_enable = false,
+        .use_one_fat = false,
+    };
+    return esp_vfs_fat_sdspi_mount(OGUZ_SD_MOUNT_POINT, &host, &slot_cfg, &mount_cfg, &s_card);
+}
+
 esp_err_t oguz_storage_mount(void) {
     if (s_mounted) return ESP_OK;
     if (!s_bus_ready) {
@@ -64,21 +89,20 @@ esp_err_t oguz_storage_mount(void) {
         s_bus_ready = true;
     }
 
-    sdmmc_host_t host = SDSPI_HOST_DEFAULT();
-    host.slot = OGUZ_SD_SPI_HOST;
-    host.max_freq_khz = SDMMC_FREQ_HIGHSPEED;
-    sdspi_device_config_t slot_cfg = SDSPI_DEVICE_CONFIG_DEFAULT();
-    slot_cfg.gpio_cs = OGUZ_SD_PIN_CS;
-    slot_cfg.host_id = OGUZ_SD_SPI_HOST;
-
-    const esp_vfs_fat_sdmmc_mount_config_t mount_cfg = {
-        .format_if_mount_failed = false, /* never erase user media */
-        .max_files = 4,
-        .allocation_unit_size = 16 * 1024,
-        .disk_status_check_enable = false,
-        .use_one_fat = false,
-    };
-    esp_err_t err = esp_vfs_fat_sdspi_mount(OGUZ_SD_MOUNT_POINT, &host, &slot_cfg, &mount_cfg, &s_card);
+    /* 20 MHz is the fastest clock every microSD card accepts over SDSPI.
+     * 40 MHz rejected a large share of cards, so the slot stays at 20 MHz and
+     * steps down for worn or long-wired cards instead of failing the boot. */
+    static const uint32_t freqs[] = {SDMMC_FREQ_DEFAULT, 10000, SDMMC_FREQ_PROBING};
+    esp_err_t err = ESP_FAIL;
+    for (size_t i = 0; i < sizeof(freqs) / sizeof(freqs[0]); ++i) {
+        s_card = NULL;
+        err = mount_at_freq(freqs[i]);
+        if (err == ESP_OK) break;
+        /* A failed attempt can leave the VFS path bound; free it before retry. */
+        (void)esp_vfs_fat_unregister_path(OGUZ_SD_MOUNT_POINT);
+        ESP_LOGW(TAG, "microSD mount at %u kHz failed: %s", (unsigned)freqs[i], esp_err_to_name(err));
+        if (i + 1u < sizeof(freqs) / sizeof(freqs[0])) vTaskDelay(pdMS_TO_TICKS(120));
+    }
     if (err != ESP_OK) {
         s_mounted = false;
         s_card = NULL;
@@ -114,22 +138,43 @@ void oguz_storage_get_info(oguz_storage_info_t *out) {
     }
 }
 
-static size_t scan_dir(const char *dir, int kind, oguz_file_entry_t *out, size_t count, size_t max_items) {
+/* FATFS does not always fill d_type, so DIR entries are classified with stat.
+ * Folders are walked two levels deep: people copy music into subfolders. */
+static bool already_listed(const oguz_file_entry_t *out, size_t count, const char *path) {
+    for (size_t i = 0; i < count; ++i) {
+        if (strcmp(out[i].path, path) == 0) return true;
+    }
+    return false;
+}
+
+static size_t scan_dir(const char *dir, int kind, oguz_file_entry_t *out, size_t count, size_t max_items,
+                       unsigned depth) {
     DIR *d = opendir(dir);
     if (!d) return count;
     struct dirent *ent;
     while (count < max_items && (ent = readdir(d)) != NULL) {
-        if (ent->d_type != DT_REG || !oguz_path_is_safe_name(ent->d_name)) continue;
+        if (!ent->d_name[0] || ent->d_name[0] == '.') continue;
+        if (!oguz_path_is_safe_name(ent->d_name)) continue;
         if (strlen(ent->d_name) >= OGUZ_STORAGE_NAME_BYTES) continue;
-        bool match = false;
-        if (kind == 0) match = oguz_path_has_ext(ent->d_name, ".wav") || oguz_path_has_ext(ent->d_name, ".mp3");
-        else match = oguz_path_has_ext(ent->d_name, ".txt");
-        if (!match) continue;
 
         char full[OGUZ_STORAGE_PATH_BYTES];
         if (!oguz_path_join(full, sizeof(full), dir, ent->d_name)) continue;
         struct stat st;
-        if (stat(full, &st) != 0 || st.st_size <= 0) continue;
+        if (stat(full, &st) != 0) continue;
+        if (S_ISDIR(st.st_mode)) {
+            if (depth < OGUZ_STORAGE_SCAN_DEPTH) {
+                count = scan_dir(full, kind, out, count, max_items, depth + 1u);
+            }
+            continue;
+        }
+        if (!S_ISREG(st.st_mode) || st.st_size <= 0) continue;
+
+        bool match = false;
+        if (kind == 0) match = oguz_path_has_ext(ent->d_name, ".wav") || oguz_path_has_ext(ent->d_name, ".mp3");
+        else match = oguz_path_has_ext(ent->d_name, ".txt");
+        if (!match) continue;
+        if (already_listed(out, count, full)) continue;
+
         oguz_file_entry_t *slot = &out[count];
         memset(slot, 0, sizeof(*slot));
         memcpy(slot->name, ent->d_name, strlen(ent->d_name) + 1u);
@@ -143,16 +188,14 @@ static size_t scan_dir(const char *dir, int kind, oguz_file_entry_t *out, size_t
 
 size_t oguz_storage_list_audio(oguz_file_entry_t *out, size_t max_items) {
     if (!out || max_items == 0 || !s_mounted) return 0;
-    size_t count = scan_dir(OGUZ_SD_MOUNT_POINT, 0, out, 0, max_items);
-    if (count < max_items) count = scan_dir(OGUZ_SD_MOUNT_POINT "/music", 0, out, count, max_items);
-    if (count < max_items) count = scan_dir(OGUZ_SD_MOUNT_POINT "/oguz/medya", 0, out, count, max_items);
+    size_t count = scan_dir(OGUZ_SD_MOUNT_POINT, 0, out, 0, max_items, 0);
     qsort(out, count, sizeof(out[0]), compare_entries);
     return count;
 }
 
 size_t oguz_storage_list_notes(oguz_file_entry_t *out, size_t max_items) {
     if (!out || max_items == 0 || !s_mounted) return 0;
-    size_t count = scan_dir(NOTES_DIR, 1, out, 0, max_items);
+    size_t count = scan_dir(NOTES_DIR, 1, out, 0, max_items, 0);
     qsort(out, count, sizeof(out[0]), compare_entries);
     return count;
 }
