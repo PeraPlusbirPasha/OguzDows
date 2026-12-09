@@ -486,7 +486,7 @@ static void list_detail_text(uint8_t index, char *out, size_t cap) {
     const oguz_shell_state_t *s = &s_app.shell;
     out[0] = '\0';
     if(s->view==OGUZ_VIEW_FILES) {
-        if(index<2)snprintf(out,cap,"%s · %lu",s_app.browser_path,(unsigned long)s_app.browser_offset);
+        if(index<2)snprintf(out,cap,"%.*s · %lu",cap>20?(int)cap-20:0,s_app.browser_path,(unsigned long)s_app.browser_offset);
         else if(index-2u<s_app.browser_count) {
             const oguz_browser_entry_t *item=&s_app.browser[index-2u];
             if(item->directory)copy_str(out,cap,"Klasör · Enter: aç");
