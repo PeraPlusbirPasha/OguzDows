@@ -35,7 +35,7 @@ DESKTOP = {'xfce4-session', 'xfwm4', 'xfce4-panel', 'xfdesktop'}
 TAG = re.compile(r'v[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?')
 # The sole release identity carried by the candidate images. Historical public
 # releases remain immutable and are never re-audited against current source bytes.
-CURRENT_RELEASE_TAG = 'v2.2'
+CURRENT_RELEASE_TAG = 'v2.3'
 
 
 def sha256(path):
@@ -369,7 +369,7 @@ def mobile_product(tag):
     product = read_json(ROOT / 'system/usr/share/oguzdows/product.json')
     if (tag != CURRENT_RELEASE_TAG or tag != product.get('release_tag') or product.get('version') != tag[1:]
             or product.get('bridge_protocol') != 2 or product.get('codename') != 'Akıncı'
-            or product.get('mobile_version_code') != 22 or product.get('mobile_version_name') != '2.2.0-akinci'):
+            or product.get('mobile_version_code') != 23 or product.get('mobile_version_name') != '2.3.0-akinci'):
         raise ValueError('Mobil yayın güncel ortak Akıncı ürün kimliğiyle eşleşmeli.')
     for key in ('mobile_apk', 'mobile_tests_apk', 'web_bundle'):
         if not re.fullmatch(r'[A-Za-z0-9_.-]+', product.get(key, '')):

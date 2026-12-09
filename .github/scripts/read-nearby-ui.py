@@ -36,8 +36,8 @@ def validate_acceptance(receipt, package, revision):
             or receipt.get('interop_files') != 4 or receipt.get('nearby_interop_files') != 2
             or receipt.get('nearby_protocol') != 2 or receipt.get('nearby_native_and_background_accepted') is not True
             or receipt.get('physical_devices_tested') is not False
-            or package.get('source_sha') != revision or package.get('version_code') != 22
-            or package.get('version') != '2.2.0-akinci' or package.get('bridge_protocol') != 2
+            or package.get('source_sha') != revision or package.get('version_code') != 23
+            or package.get('version') != '2.3.0-akinci' or package.get('bridge_protocol') != 2
             or package.get('apksigner_verified') is not True or package.get('production_signing') is not False):
         raise ValueError('Complete native 2.2 emulator acceptance must precede its UI preview.')
 

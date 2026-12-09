@@ -16,10 +16,10 @@ config = load('akinci_pc_overlay_test', 'scripts/configure.py')
 class AkinciProductTests(unittest.TestCase):
     def test_shared_actual_product_android_and_installer_identity(self):
         product = product_info.product_info()
-        self.assertEqual((product['version'], product['codename'], product['release_tag']), ('2.2', 'Akıncı', 'v2.2'))
-        self.assertEqual((product['mobile_version_name'], product['mobile_version_code']), ('2.2.0-akinci', 22))
+        self.assertEqual((product['version'], product['codename'], product['release_tag']), ('2.3', 'Akıncı', 'v2.3'))
+        self.assertEqual((product['mobile_version_name'], product['mobile_version_code']), ('2.3.0-akinci', 23))
         self.assertEqual(product['bridge_protocol'], 2)
-        self.assertIn('/download/v2.2/' + product['mobile_apk'], product['apk_url'])
+        self.assertIn('/download/v2.3/' + product['mobile_apk'], product['apk_url'])
         installer = yaml.safe_load((ROOT / 'installer/branding/branding.desc').read_text())
         self.assertEqual(installer['strings']['version'], product['version'])
         gradle = (ROOT / 'mobile/android/app/build.gradle.kts').read_text()
@@ -29,10 +29,10 @@ class AkinciProductTests(unittest.TestCase):
         platform = (ROOT / 'mobile/android/app/src/main/java/org/oguzdows/mobile/PlatformState.java').read_text()
         self.assertIn('state.put("version", BuildConfig.VERSION_NAME)', platform)
         for name in ('package.json', 'package-lock.json'):
-            self.assertEqual(json.loads((ROOT / 'mobile/preview' / name).read_text())['version'], '2.2.0')
+            self.assertEqual(json.loads((ROOT / 'mobile/preview' / name).read_text())['version'], '2.3.0')
         cli = subprocess.run(['python3', str(ROOT / 'system/usr/lib/oguzdows/bridge.py'), '--version'],
                              capture_output=True, text=True, timeout=5, check=True)
-        self.assertIn('2.2 · Akıncı · protocol 2', cli.stdout)
+        self.assertIn('2.3 · Akıncı · protocol 2', cli.stdout)
 
     def test_pc_overlay_contains_real_bridge_identity_help_and_exact_guide(self):
         with tempfile.TemporaryDirectory() as tmp:
