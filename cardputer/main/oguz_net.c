@@ -8,6 +8,7 @@
 #include <string.h>
 #include <strings.h>
 #include <time.h>
+#include <sys/time.h>
 #include <errno.h>
 
 #include "esp_crt_bundle.h"
@@ -337,9 +338,12 @@ const char *oguz_net_news_source_name(uint8_t source) {
     static const char *const names[]={"TRT Son Dakika","TRT Gündem","TRT Ekonomi","TRT Spor"};
     return names[source<OGUZ_NEWS_SOURCES?source:0];
 }
-/* Mutually exclusive network jobs share workspace on the no-PSRAM board. */
+/* Mutually exclusive network jobs share workspace on the no-PSRAM board.
+ * Static, because a malloc failure here silently disabled RSS and HLS while
+ * TLS had already taken most of the internal heap. */
 typedef union {oguz_rss_parser_t rss;char manifest[8192];} net_workspace_t;
-static net_workspace_t *s_net_workspace;
+static net_workspace_t s_workspace_pool;
+static net_workspace_t *s_net_workspace = &s_workspace_pool;
 #define s_rss_parser s_net_workspace->rss
 #define s_hls_manifest s_net_workspace->manifest
 static void run_news_job(uint8_t source) {
@@ -355,8 +359,14 @@ static void run_news_job(uint8_t source) {
     int status = 0;
     esp_err_t err = open_https(NEWS_URLS[source<OGUZ_NEWS_SOURCES?source:0], &client, final_url, sizeof(final_url), RSS_MAX_WIRE_BYTES, &status);
     if (err != ESP_OK) {
-        ESP_LOGW(TAG, "RSS HTTPS open failed: %s (HTTP %d)", esp_err_to_name(err), status);
-        set_job(OGUZ_NET_JOB_NONE, "RSS BAGLANTI HATASI");
+        ESP_LOGW(TAG, "RSS HTTPS open failed: %s (HTTP %d, TLS 0x%x, heap %u)", esp_err_to_name(err),
+                 status, s_http_meta.tls_code, (unsigned)esp_get_free_heap_size());
+        char detail[96];
+        if (status >= 400) snprintf(detail, sizeof(detail), "RSS: HTTP %d", status);
+        else if (s_http_meta.tls_code) snprintf(detail, sizeof(detail), "RSS: TLS 0x%x", s_http_meta.tls_code);
+        else snprintf(detail, sizeof(detail), "RSS: %s", esp_err_to_name(err));
+        set_job(OGUZ_NET_JOB_NONE, detail);
+        notify_user(detail);
         if (s_news_cb) s_news_cb(NULL, err, s_cb_ctx);
         return;
     }
@@ -384,31 +394,66 @@ static void run_news_job(uint8_t source) {
     notify_user(err == ESP_OK ? "Haberler güncellendi" : "Haber akışı okunamadı");
 }
 
+/* Last resort when every NTP server is unreachable: a build-date clock keeps
+ * certificate date checks meaningful for images published near this build.
+ * It never marks the clock as synced, so the UI keeps the time hidden. */
+static bool set_build_time(void) {
+    static const char months[] = "JanFebMarAprMayJunJulAugSepOctNovDec";
+    const char *d = __DATE__;
+    const int day = atoi(d + 4);
+    int month = 0;
+    for (int i = 0; i < 12; ++i)
+        if (strncmp(d, months + 3 * i, 3) == 0) { month = i + 1; break; }
+    const int year = atoi(d + 7);
+    if (year < 2024 || month < 1 || day < 1) return false;
+    struct tm tmv;
+    memset(&tmv, 0, sizeof(tmv));
+    tmv.tm_year = year - 1900; tmv.tm_mon = month - 1; tmv.tm_mday = day; tmv.tm_hour = 12;
+    const time_t t = timegm(&tmv);
+    if (t < 1735689600) return false;
+    const struct timeval tv = {.tv_sec = t, .tv_usec = 0};
+    return settimeofday(&tv, NULL) == 0;
+}
+
+/* HTTPS needs a plausible clock for certificate dates. Older code used
+ * wait_for_sync=true and then waited again, so a network that drops NTP could
+ * block the shared network task and no radio or RSS request ever started. */
 static bool sync_network_clock(void) {
     setenv("TZ", "<+03>-3", 1); /* Türkiye: sabit UTC+3 */
     tzset();
-    if(time(NULL)>1735689600)return true;
-    if (!s_sntp_started) {
-        esp_sntp_config_t cfg = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
+    if (time(NULL) > 1735689600) return true;
+    static const char *const servers[] = {"pool.ntp.org", "time.cloudflare.com", "time.google.com"};
+    for (size_t i = 0; i < sizeof(servers) / sizeof(servers[0]); ++i) {
+        esp_sntp_config_t cfg = ESP_NETIF_SNTP_DEFAULT_CONFIG(servers[i]);
         cfg.start = false;
         cfg.sync_cb = NULL;
-        cfg.wait_for_sync = true;
-        cfg.num_of_servers=2;cfg.servers[1]="time.cloudflare.com";
+        cfg.wait_for_sync = false; /* start() must never block without a timeout */
+        cfg.num_of_servers = 1;
         cfg.server_from_dhcp = false;
-        if (esp_netif_sntp_init(&cfg) == ESP_OK) s_sntp_started = true;
+        if (esp_netif_sntp_init(&cfg) != ESP_OK) continue;
+        s_sntp_started = true;
+        esp_err_t err = ESP_FAIL;
+        if (esp_netif_sntp_start() == ESP_OK) {
+            s_sntp_pending = true;
+            err = esp_netif_sntp_sync_wait(pdMS_TO_TICKS(9000));
+        }
+        esp_netif_sntp_deinit();
+        s_sntp_started = false;
+        s_sntp_pending = false;
+        if (err == ESP_OK && time(NULL) > 1735689600) {
+            taskENTER_CRITICAL(&s_lock);
+            s_status.clock_synced = true;
+            taskEXIT_CRITICAL(&s_lock);
+            ESP_LOGI(TAG, "SNTP ok via %s", servers[i]);
+            return true;
+        }
+        ESP_LOGW(TAG, "SNTP %s failed: %s", servers[i], esp_err_to_name(err));
     }
-    esp_err_t err = ESP_FAIL;
-    if (s_sntp_started && esp_netif_sntp_start() == ESP_OK) {
-        s_sntp_pending = true;
-        err = esp_netif_sntp_sync_wait(pdMS_TO_TICKS(8000));
+    if (set_build_time()) {
+        ESP_LOGW(TAG, "NTP unreachable; using build date for TLS certificate dates");
+        return true;
     }
-    const bool ok = err == ESP_OK;
-    if(s_sntp_started){esp_netif_sntp_deinit();s_sntp_started=false;}
-    s_sntp_pending=false;
-    taskENTER_CRITICAL(&s_lock);
-    if (ok) s_status.clock_synced = true;
-    taskEXIT_CRITICAL(&s_lock);
-    return ok;
+    return false;
 }
 
 static void run_ntp_job(void) {
@@ -534,12 +579,6 @@ static void run_radio_job(const net_request_t *req) {
     atomic_init(&session->producer_done, false);
     atomic_init(&session->consumer_done, true);
     atomic_init(&session->abort, false);
-    const size_t sizes[] = {12u*1024u,8u*1024u};
-    for (size_t i = 0; i < sizeof(sizes)/sizeof(sizes[0]) && !session->ring; ++i) {
-        session->ring = xRingbufferCreateWithCaps(sizes[i], RINGBUF_TYPE_BYTEBUF, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-        if (!session->ring) session->ring = xRingbufferCreateWithCaps(sizes[i], RINGBUF_TYPE_BYTEBUF, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-    }
-    if (!session->ring) { free(session); set_job(OGUZ_NET_JOB_NONE, "BELLEK YOK"); notify_user("Radyo tamponu için bellek yok"); return; }
     taskENTER_CRITICAL(&s_lock);
     s_radio_session = session;
     taskEXIT_CRITICAL(&s_lock);
@@ -548,25 +587,31 @@ static void run_radio_job(const net_request_t *req) {
     esp_http_client_handle_t client = NULL;
     char final_url[OGUZ_HLS_URL];
     int status = 0;
+    /* TLS first: on this no-PSRAM board the handshake and a 12 KiB audio ring
+     * do not fit together, and the ring is useless if TLS fails. */
     esp_err_t err = open_https(req->url, &client, final_url, sizeof(final_url), 0, &status);
-    /* Start decoder only once TLS has opened, not while waiting on NTP/TLS.
-     * No decoder is holding memory or timing out before the first byte. */
     if(err==ESP_OK && (strstr(s_http_meta.content_type,"text/html") || strstr(s_http_meta.content_type,"application/json"))){
         esp_http_client_cleanup(client);client=NULL;err=ESP_ERR_NOT_SUPPORTED;
     }
     if(err==ESP_OK && !s_radio_abort){
-        session->consumer_done=false;
-        esp_err_t ae=oguz_audio_play_stream(session,req->title);
-        if(ae!=ESP_OK){session->consumer_done=true;esp_http_client_cleanup(client);client=NULL;err=ae;}
+        const size_t sizes[] = {12u*1024u,8u*1024u};
+        for (size_t i = 0; i < sizeof(sizes)/sizeof(sizes[0]) && !session->ring; ++i) {
+            session->ring = xRingbufferCreateWithCaps(sizes[i], RINGBUF_TYPE_BYTEBUF, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+            if (!session->ring) session->ring = xRingbufferCreateWithCaps(sizes[i], RINGBUF_TYPE_BYTEBUF, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+        }
+        if(!session->ring){esp_http_client_cleanup(client);client=NULL;err=ESP_ERR_NO_MEM;}
+        else {
+            session->consumer_done=false;
+            esp_err_t ae=oguz_audio_play_stream(session,req->title);
+            if(ae!=ESP_OK){session->consumer_done=true;esp_http_client_cleanup(client);client=NULL;err=ae;}
+        }
     }else if(err==ESP_OK){esp_http_client_cleanup(client);client=NULL;err=ESP_ERR_INVALID_STATE;}
     if (err == ESP_OK) {
         const char *ctype=s_http_meta.content_type;
         bool hls=strstr(final_url,".m3u8") || (ctype && (strstr(ctype,"mpegurl") || strstr(ctype,"vnd.apple")));
         if (hls) {
             set_job(OGUZ_NET_JOB_RADIO,"HLS AAC AKISI"); notify_user("HLS/AAC-LC yayınına bağlanıldı");
-            s_net_workspace=malloc(sizeof(*s_net_workspace));
-            if(s_net_workspace){err=run_hls(client,final_url,session);free(s_net_workspace);s_net_workspace=NULL;}
-            else {esp_http_client_cleanup(client);err=ESP_ERR_NO_MEM;}
+            err=run_hls(client,final_url,session);
         } else {
             if ((ctype && strstr(ctype,"aac")) || strstr(final_url,".aac")) session->codec=2;
             set_job(OGUZ_NET_JOB_RADIO,"CANLI SES AKISI"); notify_user("Canlı ses akışı başladı");
@@ -604,7 +649,7 @@ static void run_radio_job(const net_request_t *req) {
     if (session->consumer_done) s_radio_session = NULL;
     taskEXIT_CRITICAL(&s_lock);
     if (session->consumer_done) {
-        vRingbufferDeleteWithCaps(session->ring);
+        if (session->ring) vRingbufferDeleteWithCaps(session->ring);
         free(session);
     } else {
         /* Retain ownership rather than freeing memory still used by audio.
@@ -617,7 +662,9 @@ static void run_radio_job(const net_request_t *req) {
         char detail[100];
         if (s_http_meta.http_status>=400) snprintf(detail,sizeof(detail),"Radyo sunucusu HTTP %d döndürdü",s_http_meta.http_status);
         else if (err==ESP_ERR_NO_MEM) snprintf(detail,sizeof(detail),"AAC/TLS için yeterli bellek yok");
+        else if (s_http_meta.tls_code) snprintf(detail,sizeof(detail),"TLS 0x%x · radyo açılmadı",s_http_meta.tls_code);
         else snprintf(detail,sizeof(detail),"Akış durdu: %s",esp_err_to_name(err));
+        ESP_LOGW(TAG,"Radio stop: err=%s status=%d tls=0x%x heap=%u",esp_err_to_name(err),s_http_meta.http_status,s_http_meta.tls_code,(unsigned)esp_get_free_heap_size());
         notify_user(detail);
     }
     else notify_user("Radyo durduruldu");
@@ -717,9 +764,7 @@ static void net_task(void *arg) {
                 notify_user("Wi-Fi kapatıldı");
                 break;
             case REQ_NEWS:
-                s_net_workspace=malloc(sizeof(*s_net_workspace));
-                if(s_net_workspace){run_news_job(req.source);free(s_net_workspace);s_net_workspace=NULL;}
-                else {notify_user("RSS için bellek yetersiz");if(s_news_cb)s_news_cb(NULL,ESP_ERR_NO_MEM,s_cb_ctx);}
+                run_news_job(req.source);
                 taskENTER_CRITICAL(&s_lock);
                 s_job_reserved = false;
                 taskEXIT_CRITICAL(&s_lock);

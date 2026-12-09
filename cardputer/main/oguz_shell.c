@@ -438,7 +438,7 @@ const char *oguz_shell_page_detail(const oguz_shell_state_t *s) {
     switch (s->page) {
         case OGUZ_SHELL_HOME: return "Klavye odaklı, Türkçe cep kabuğu.";
         case OGUZ_SHELL_MEDIA: return s->sd_mounted ? "MP3/WAV listede. Enter: çal · Geri: durdur." : "SD kart takılı değil. Kart takıp Yenile'yi seçin.";
-        case OGUZ_SHELL_RADIO: return "/sdcard/oguz/radyo.m3u içindeki HTTPS MP3 akışları çalınır.";
+        case OGUZ_SHELL_RADIO: return "20 hazır radyo; /sdcard/oguz/radyo.m3u ek akış verir.";
         case OGUZ_SHELL_NEWS: return s->wifi_connected ? "Enter: seç · İlk satır: RSS yenile." : "Wi-Fi kapalı. Ayarlar > Wi-Fi ile kullanıcı onaylı bağlanın.";
         case OGUZ_SHELL_TOOLS: return "Yerel yardımcılar; mikrofon/ağ kendiliğinden açılmaz.";
         case OGUZ_SHELL_GAMES: return "Enter: başlat/duraklat · WASD: yön · Geri: çık.";

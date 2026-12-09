@@ -427,11 +427,7 @@ static void list_row_text(uint8_t index, char *out, size_t cap) {
             else if (index - 2u < s_app.audio_count) copy_str(out, cap, s_app.audio[index - 2u].name);
             break;
         case OGUZ_SHELL_RADIO:
-            if (!s_app.radio_from_m3u) {
-                if (index == 0) copy_str(out, cap, "[SD radyo listesini yenile]");
-                else if (index == 1) copy_str(out, cap, "TRT FM / TRT Radyo 1 (bilgi)");
-                else copy_str(out, cap, "Kendi HTTPS MP3 akışınız");
-            } else if (index == 0) copy_str(out, cap, "[SD radyo listesini yenile]");
+            if (index == 0) copy_str(out, cap, "[SD radyo listesini yenile]");
             else if (index == 1) copy_str(out, cap, "[Yayını durdur]");
             else if (index - 2u < s_app.radio_count) copy_str(out, cap, radio_station_at(index-2u)->name);
             break;
@@ -497,10 +493,8 @@ static void list_detail_text(uint8_t index, char *out, size_t cap) {
             } else copy_str(out, cap, oguz_shell_page_detail(s));
             break;
         case OGUZ_SHELL_RADIO:
-            if (!s_app.radio_from_m3u && index == 1) {
+            if (index == 1) {
                 copy_str(out, cap, "HLS: AAC-LC / MPEG-TS veya ADTS destekli.");
-            } else if (!s_app.radio_from_m3u && index == 2) {
-                copy_str(out, cap, "/sdcard/oguz/radyo.m3u içine HTTPS MP3 ekleyin.");
             } else {
                 const oguz_radio_preset_t *preset=index>=2?oguz_radio_preset(index-2u):NULL;
                 if(preset)snprintf(out,cap,"%s · %u kbps · Enter: çal",preset->genre,preset->kbps);
@@ -1436,9 +1430,7 @@ static void execute_actions(void) {
                 break;
             case OGUZ_ACTION_RADIO_PLAY:
                 s_pending_station=-1;
-                if (!s_app.radio_from_m3u) {
-                    show_toast("HTTPS MP3/AAC veya HLS listesi gerekli");
-                } else if (s_app.shell.cursor == 1) {
+                if (s_app.shell.cursor == 1) {
                     oguz_net_stop_radio();
                     show_toast("Radyo durduruldu");
                 } else if (s_app.shell.cursor >= 2 && s_app.shell.cursor - 2u < s_app.radio_count) {
@@ -1446,6 +1438,8 @@ static void execute_actions(void) {
                     s_station_deadline=now_ms()+20000;
                     oguz_net_stop_radio();
                     s_app.shell.view=OGUZ_VIEW_PLAYER;
+                } else {
+                    show_toast("Önce bir istasyon seçin");
                 }
                 break;
             case OGUZ_ACTION_RADIO_STOP:
