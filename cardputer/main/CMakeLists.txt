@@ -12,6 +12,7 @@ idf_component_register(
         "oguz_imu.c"
         "oguz_input.c"
         "oguz_keymap.c"
+        "oguz_kopru.c"
         "oguz_lvgl.c"
         "oguz_lcd.c"
         "oguz_m3u.c"
@@ -37,6 +38,7 @@ idf_component_register(
         driver
         esp_adc
         esp_http_client
+        esp_https_server
         esp_event
         esp_lcd
         esp_netif
@@ -44,6 +46,7 @@ idf_component_register(
         esp_wifi
         esp_ringbuf
         fatfs
+        json
         lvgl
         mbedtls
         nvs_flash
