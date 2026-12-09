@@ -1,4 +1,5 @@
 """Embed the tested rc32 flasher into the real Cardputer page, never an iframe."""
+import hashlib
 import re
 from pathlib import Path
 
@@ -36,7 +37,10 @@ def integrate(root, outputs):
     page=re.sub(r'<main id="icerik">.*?</main>',lambda m:'<main id="icerik">'+body+'</main>',page,flags=re.S)
     page=re.sub(r'<script type="module" src="[^"]*(?:cardputer-installer|cep-local-flasher)\.js[^\"]*"></script>','',page)
     page=re.sub(r'<script[^>]*id="cardputer[^>]*>.*?</script>','',page,flags=re.S)
-    page=page.replace('</head>','<link rel="stylesheet" href="/OguzDows/web/rc32-integrated.css"><script src="/OguzDows/web/rc32-integrated.js" defer></script></head>')
+    # Version query: a browser that cached the previous flasher must not keep
+    # running it after the embedded image changes.
+    app_version=hashlib.sha256(app.encode('utf-8')).hexdigest()[:12]
+    page=page.replace('</head>','<link rel="stylesheet" href="/OguzDows/web/rc32-integrated.css"><script src="/OguzDows/web/rc32-integrated.js?v='+app_version+'" defer></script></head>')
     page=page.replace("script-src &#x27;self&#x27;", "script-src &#x27;self&#x27; blob:")
     page=page.replace("object-src &#x27;none&#x27;", "worker-src blob:; object-src &#x27;none&#x27;")
     outputs['cardputer/index.html']=page.encode('utf-8')
