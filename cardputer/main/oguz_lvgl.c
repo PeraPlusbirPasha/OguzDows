@@ -136,7 +136,8 @@ static int64_t s_station_deadline;
 static lv_obj_t *s_idle_overlay;
 static lv_obj_t *s_idle_clock;
 static portMUX_TYPE s_news_lock = portMUX_INITIALIZER_UNLOCKED;
-static oguz_rss_parser_t *s_pending_news;
+static oguz_rss_parser_t s_pending_news_storage;
+static bool s_pending_news_valid;
 static bool s_news_ready;
 static esp_err_t s_news_result;
 
@@ -147,6 +148,7 @@ static char s_m3u_text[4096];
 /* Persistent widget references; screens are rebuilt only on structural change. */
 static struct {
     lv_obj_t *bar;
+    lv_obj_t *logo;
     lv_obj_t *bar_left;
     lv_obj_t *caps;
     lv_obj_t *clock;
@@ -272,9 +274,10 @@ static void build_chrome(void) {
     lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
 
     w.bar = box(scr, 0, 0, 240, 18, c->panel, c->panel, 0, 0);
-    w.bar_left = label(w.bar, 4, 1, 118, "OğuzDows", c->accent);
-    w.caps = label(w.bar, 122, 1, 26, "", c->muted);
-    w.clock = label(w.bar, 148, 1, 28, "", c->text);
+    w.logo = label(w.bar, 4, 1, 56, "OğuzDows", c->accent);
+    w.bar_left = label(w.bar, 62, 1, 62, "", c->text);
+    w.caps = label(w.bar, 126, 1, 24, "", c->muted);
+    w.clock = label(w.bar, 152, 1, 58, "", c->text);
 
     for (int i = 0; i < 4; ++i) {
         w.wifi[i] = box(w.bar, 177 + i * 4, 13 - (i + 1) * 2, 3, (i + 1) * 2 + 1, c->muted, c->muted, 0, 0);
@@ -293,9 +296,10 @@ static void build_chrome(void) {
     lv_obj_set_style_border_width(w.body, 0, 0);
     w.footer = label(scr, 4, 119, 232, "", c->muted);
     if(pocket_page()) {
+        lv_obj_set_style_text_font(w.logo,&oguz_font_tr_10,0);
         lv_obj_set_style_text_font(w.bar_left,&oguz_font_tr_10,0);
         lv_obj_set_style_text_font(w.clock,&oguz_font_tr_10,0);
-        lv_obj_set_pos(w.bar_left,7,4);lv_obj_set_pos(w.clock,148,4);
+        lv_obj_set_pos(w.logo,7,4);lv_obj_set_pos(w.bar_left,62,4);lv_obj_set_pos(w.clock,152,4);
         box(scr,6,118,228,1,c->border,c->border,0,0);
         pocket_footer("");
     }
@@ -315,6 +319,7 @@ static void refresh_chrome(void) {
         copy_str(left, sizeof(left), s_app.shell.status);
     }
     if(pocket_page()) copy_str(left,sizeof(left),s_app.shell.page==OGUZ_SHELL_RADIO?"RADYO":"HABERLER / RSS");
+    set_label(w.logo, "OğuzDows");
     set_label(w.bar_left, left);
     set_label(w.caps, (oguz_input_modifiers() & OGUZ_MOD_CAPS) ? "CAPS" : "");
 
@@ -329,8 +334,8 @@ static void refresh_chrome(void) {
         time_t t = time(NULL);
         struct tm tmv;
         localtime_r(&t, &tmv);
-        char clk[8];
-        snprintf(clk, sizeof(clk), "%02d:%02d", tmv.tm_hour, tmv.tm_min);
+        char clk[24];
+        snprintf(clk, sizeof(clk), "%02d.%02d %02d:%02d", tmv.tm_mday, tmv.tm_mon + 1, tmv.tm_hour, tmv.tm_min);
         set_label(w.clock, clk);
     } else {
         set_label(w.clock, "");
@@ -1822,13 +1827,19 @@ static void process_key(const oguz_key_output_t *ev) {
  * -------------------------------------------------------------------------- */
 static void on_news_done(const oguz_rss_parser_t *feed, esp_err_t result, void *ctx) {
     (void)ctx;
-    oguz_rss_parser_t *copy=NULL;
-    if(feed && result==ESP_OK){copy=malloc(sizeof(*copy));if(copy)*copy=*feed;else result=ESP_ERR_NO_MEM;}
+    /* Avoid heap allocation on this no-PSRAM board: keep one static parser
+     * buffer for the completed feed. Network jobs are exclusive, so only one
+     * pending feed exists at a time. */
     taskENTER_CRITICAL(&s_news_lock);
-    oguz_rss_parser_t *old=s_pending_news;s_pending_news=copy;
-    s_news_result=result;s_news_ready=true;
+    if (feed && result == ESP_OK) {
+        s_pending_news_storage = *feed;
+        s_pending_news_valid = true;
+    } else {
+        s_pending_news_valid = false;
+    }
+    s_news_result = result;
+    s_news_ready = true;
     taskEXIT_CRITICAL(&s_news_lock);
-    free(old);
 }
 
 static void on_net_message(const char *message, void *ctx) {
@@ -1858,9 +1869,11 @@ static void process_event(const ui_event_t *ev) {
             s_app.news_loading=false;
             if (ev->result == ESP_OK) {
                 taskENTER_CRITICAL(&s_news_lock);
-                oguz_rss_parser_t *ready=s_pending_news;s_pending_news=NULL;
+                bool valid=s_pending_news_valid;
+                oguz_rss_parser_t ready=s_pending_news_storage;
+                s_pending_news_valid=false;
                 taskEXIT_CRITICAL(&s_news_lock);
-                if(ready){s_app.news=*ready;free(ready);}
+                if(valid)s_app.news=ready;
                 show_toast("Haber başlıkları güncellendi");
             } else {
                 char failure[96];
