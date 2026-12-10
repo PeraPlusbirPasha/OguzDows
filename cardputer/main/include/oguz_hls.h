@@ -3,7 +3,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #define OGUZ_HLS_URL 512
-#define OGUZ_HLS_SEGMENTS 12
+#define OGUZ_HLS_SEGMENTS 8
 typedef struct {
     char urls[OGUZ_HLS_SEGMENTS][OGUZ_HLS_URL];
     uint64_t sequence;

@@ -9,13 +9,18 @@
 #include <string.h>
 
 #include "driver/i2s_std.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
 #include "portmacro.h"
 
-static void *s_mp3_workspace; /* Only audio_task owns this on-demand allocation. */
+/* One decoder workspace for the firmware lifetime. Allocating ~7 KiB per
+ * playback fragmented the no-PSRAM heap, and a failed malloc silently turned
+ * Stop/next-track into a dead end. */
+static void *s_mp3_workspace;
+static oguz_stream_session_t *s_active_session;
 #define MINIMP3_EXTERNAL_SCRATCH s_mp3_workspace
 #define MINIMP3_ONLY_MP3
 #define MINIMP3_NO_SIMD
@@ -53,6 +58,7 @@ typedef enum {
 
 typedef struct {
     cmd_type_t type;
+    uint32_t seq;
     uint32_t arg;
     uint32_t arg2;
     oguz_stream_session_t *session;
@@ -69,6 +75,15 @@ static bool s_codec_present;
 static bool s_i2s_ready;
 static uint8_t s_volume = 50;
 static atomic_bool s_abort;
+/* Monotonic command stamp: a Stop that lands after a play command was already
+ * dequeued must still win, otherwise the track starts and Stop looks dead. */
+static uint32_t s_cmd_seq;
+static uint32_t s_stop_at;
+/* One contiguous AAC arena. Two separate mallocs (120 B + 20.8 KiB) failed
+ * after TLS and the ring fragmented the internal heap. */
+#define AAC_ARENA_BYTES 21000
+static void *s_aac_arena;
+static HAACDecoder s_aac;
 /* Last PCM level that reached the DAC; a hard I2S stop leaves it in the
  * amplifier and the user hears a click. */
 static int32_t s_last_l;
@@ -191,11 +206,11 @@ static bool i2s_write_all(const int16_t *frames, size_t count) {
     while (offset < bytes && !s_abort) {
         size_t written = 0;
         const esp_err_t e = i2s_channel_write(s_tx, (uint8_t *)frames + offset, bytes - offset, &written,
-                                              pdMS_TO_TICKS(200));
+                                              pdMS_TO_TICKS(60));
         offset += written;
         if (written) stalls = 0;
         else if (e != ESP_OK && e != ESP_ERR_TIMEOUT) return false;
-        else if (++stalls >= 5) return false;
+        else if (++stalls >= 3) return false;
     }
     if (offset == bytes && count) {
         s_last_l = frames[(count - 1) * 2];
@@ -348,6 +363,7 @@ static void publish_stream_metrics(RingbufHandle_t ring,uint8_t codec) {
 static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, FILE *file, size_t skip_bytes) {
     mp3dec_init(&s_mp3);
     HAACDecoder aac = NULL;
+    bool aac_owned = false;
     size_t avail = 0;
     bool configured = false;
     bool source_done = false;
@@ -410,7 +426,8 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
         if (!adts && avail >= 2 && s_mp3_buf[0] == 0xff && (s_mp3_buf[1] & 0xf6u) == 0xf0u) adts = true;
         if (adts) {
             if (!aac) {
-                aac = AACInitDecoder();
+                aac = s_aac;
+                if (!aac) { aac = AACInitDecoder(); aac_owned = true; }
                 if (!aac) { publish_mode(OGUZ_AUDIO_IDLE,0,0,0,"AAC BELLEK YETERSIZ"); break; }
             }
             int sync = AACFindSyncWord(s_mp3_buf, (int)avail);
@@ -467,10 +484,7 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
         }
         mp3dec_frame_info_t info;
         memset(&info, 0, sizeof(info));
-        if(!s_mp3_workspace){
-            s_mp3_workspace=malloc(sizeof(mp3dec_scratch_t));
-            if(!s_mp3_workspace){publish_mode(OGUZ_AUDIO_IDLE,0,0,0,"MP3 BELLEK YETERSIZ");goto decoder_done;}
-        }
+        if(!s_mp3_workspace){publish_mode(OGUZ_AUDIO_IDLE,0,0,0,"MP3 BELLEK YETERSIZ");goto decoder_done;}
         const int samples = mp3dec_decode_frame(&s_mp3, s_mp3_buf, (int)avail, s_pcm, &info);
         if (info.frame_bytes > 0) {
             memmove(s_mp3_buf, s_mp3_buf + info.frame_bytes, avail - (size_t)info.frame_bytes);
@@ -516,8 +530,7 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
         }
     }
 decoder_done:
-    free(s_mp3_workspace);s_mp3_workspace=NULL;
-    if (aac) AACFreeDecoder(aac);
+    if (aac && aac_owned) AACFreeDecoder(aac);
 }
 
 static void record_wav(const char *path, uint32_t max_seconds) {
@@ -592,7 +605,11 @@ static void audio_task(void *arg) {
         if (xQueueReceive(s_cmds, &cmd, portMAX_DELAY) != pdTRUE) continue;
         if (cmd.type == CMD_STOP) { s_abort = true; continue; }
         if (!s_codec_present) continue;
-        s_abort = false;
+        taskENTER_CRITICAL(&s_lock);
+        const bool superseded = cmd.seq && cmd.seq <= s_stop_at;
+        if (!superseded) s_abort = false;
+        taskEXIT_CRITICAL(&s_lock);
+        if (superseded) continue;
         switch (cmd.type) {
             case CMD_STARTUP: {
                 static const uint16_t notes[]={523,659,784,1047,988,1319,1568};
@@ -621,9 +638,11 @@ static void audio_task(void *arg) {
                 break;
             }
             case CMD_STREAM:
+                s_active_session = cmd.session;
                 if (codec_start(48000) == ESP_OK && cmd.session) {
                     pump_mp3_decoder(cmd.text, cmd.session, NULL, 0);
                 }
+                s_active_session = NULL;
                 if (cmd.session) cmd.session->consumer_done = true;
                 break;
             case CMD_RECORD:
@@ -632,7 +651,7 @@ static void audio_task(void *arg) {
             default:
                 break;
         }
-        audio_quiet_path();
+        if (!s_abort) audio_quiet_path();
         (void)i2s_channel_disable(s_tx);
         (void)i2s_channel_disable(s_rx);
         oguz_audio_mode_t last = s_status.mode;
@@ -644,6 +663,10 @@ static void audio_task(void *arg) {
 
 esp_err_t oguz_audio_init(void) {
     init_sine_lut();
+    atomic_init(&s_abort, false);
+    s_active_session = NULL;
+    /* Reserve the decoder workspace while the heap is still unfragmented. */
+    if (!s_mp3_workspace) s_mp3_workspace = malloc(sizeof(mp3dec_scratch_t));
     memset(&s_status, 0, sizeof(s_status));
     s_status.volume = s_volume;
     s_cmds = xQueueCreate(4, sizeof(audio_cmd_t));
@@ -686,6 +709,27 @@ esp_err_t oguz_audio_init(void) {
     return ESP_OK;
 }
 
+esp_err_t oguz_audio_prepare_aac(void) {
+    if (!s_aac_arena) {
+        s_aac_arena = heap_caps_malloc(AAC_ARENA_BYTES, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+        if (!s_aac_arena) return ESP_ERR_NO_MEM;
+    }
+    void *p = s_aac_arena;
+    int sz = AAC_ARENA_BYTES;
+    s_aac = AACInitDecoderPre(p, sz);
+    return s_aac ? ESP_OK : ESP_ERR_NO_MEM;
+}
+
+void oguz_audio_release_aac(void) {
+    /* Preallocated buffers live in one arena; AACFreeDecoder must not run on
+     * interior pointers. Drop the handle and release the whole block. */
+    s_aac = NULL;
+    if (s_aac_arena) {
+        heap_caps_free(s_aac_arena);
+        s_aac_arena = NULL;
+    }
+}
+
 bool oguz_audio_present(void) {
     return s_codec_present;
 }
@@ -711,6 +755,10 @@ static void discard_pending_commands(void) {
 
 static esp_err_t send_cmd(const audio_cmd_t *cmd, bool replace_active) {
     if (!s_cmds || !cmd) return ESP_ERR_INVALID_STATE;
+    audio_cmd_t out = *cmd;
+    taskENTER_CRITICAL(&s_lock);
+    out.seq = ++s_cmd_seq;
+    taskEXIT_CRITICAL(&s_lock);
     if (replace_active) {
         audio_cmd_t stop = {.type = CMD_STOP};
         discard_pending_commands();
@@ -724,7 +772,7 @@ static esp_err_t send_cmd(const audio_cmd_t *cmd, bool replace_active) {
         }
         s_last_l = s_last_r = 0;
     }
-    if (xQueueSend(s_cmds, cmd, pdMS_TO_TICKS(20)) != pdTRUE) return ESP_ERR_TIMEOUT;
+    if (xQueueSend(s_cmds, &out, pdMS_TO_TICKS(20)) != pdTRUE) return ESP_ERR_TIMEOUT;
     return ESP_OK;
 }
 
@@ -764,19 +812,22 @@ void oguz_audio_pause_toggle(void) {
 
 void oguz_audio_stop(void) {
     if (!s_cmds) return;
-    discard_pending_commands();
+    taskENTER_CRITICAL(&s_lock);
+    s_stop_at = s_cmd_seq;
+    taskEXIT_CRITICAL(&s_lock);
     s_abort = true;
-    /* Someone pressed Stop. Mute the amplifier and stop the I2S clock here and
-     * now: a decoder that is blocked on a slow SD read or a full DMA buffer
-     * must not keep the speaker alive for another second. */
+    discard_pending_commands();
+    /* Abort the producer too: otherwise the network task keeps filling the ring
+     * for another few seconds after the user pressed Stop. */
+    oguz_stream_session_t *session = s_active_session;
+    if (session) session->abort = true;
+    /* Silence the amplifier here and now, but leave i2s_channel_disable to the
+     * audio task. Disabling a channel from another task while it is blocked in
+     * i2s_channel_write is what made Stop appear to do nothing. */
     if (s_codec_present) {
         oguz_i2c_lock();
         (void)codec_write(ES8311_REG_DAC_VOL, 0x00);
         oguz_i2c_unlock();
-    }
-    if (s_i2s_ready) {
-        (void)i2s_channel_disable(s_tx);
-        (void)i2s_channel_disable(s_rx);
     }
     s_last_l = s_last_r = 0;
     taskENTER_CRITICAL(&s_lock);

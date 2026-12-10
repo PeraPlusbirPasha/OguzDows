@@ -36,7 +36,7 @@ The submodule is pinned rather than copied or silently updated. Updating it requ
 - Component: [JulietaUla/Montserrat](https://github.com/JulietaUla/Montserrat)
 - Pinned upstream commit: `555facfb2a18c72c3c0380f0d9c0f060453a9058`
 - Source file: `tools/fonts/Montserrat-Medium.ttf`, SHA-256 `dae47428bb041f9716604e0e07b5b0c8585b3bdd8183362f75c69fe7bb3cfaf4`
-- License: SIL Open Font License 1.1 (`tools/fonts/OFL.txt`, SHA-256 `e6a98ecae58789d8602a7263a9cb5a5125799d2df178daa03bea55787c4df0cb`).
+- License: SIL Open Font License 1.1 (`tools/fonts/OFL.txt`, SHA-256 `fa036c290600f85c9c7747dbd2bd3ac26d28de0ac0582ff9320c53161765e19b`).
 - Use: `tools/generate_tr_font.py` renders a deterministic 14 px, 4-bpp LVGL 9 font (`oguz_font_tr_14`, 88 non-ASCII Turkish/Latin-1/general-punctuation glyphs) with fallback to LVGL's built-in `lv_font_montserrat_14`. No reserved font name is modified in the TTF; the generated C identifier is prefixed `oguz_`.
 
 ## Hardware reference material (not linked into firmware)

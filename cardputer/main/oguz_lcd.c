@@ -41,7 +41,7 @@ esp_err_t oguz_lcd_init(void) {
     gpio_set_level(OGUZ_LCD_PIN_CS,1);gpio_set_level(OGUZ_LCD_PIN_RESET,1);
     spi_bus_config_t bus={.mosi_io_num=OGUZ_LCD_PIN_MOSI,.miso_io_num=-1,.sclk_io_num=OGUZ_LCD_PIN_SCLK,.quadwp_io_num=-1,.quadhd_io_num=-1,.max_transfer_sz=65536};
     e=spi_bus_initialize(OGUZ_LCD_SPI_HOST,&bus,SPI_DMA_CH_AUTO);if(e!=ESP_OK)return e;
-    spi_device_interface_config_t cfg={.clock_speed_hz=20000000,.mode=3,.spics_io_num=-1,.queue_size=1,.flags=SPI_DEVICE_NO_DUMMY};
+    spi_device_interface_config_t cfg={.clock_speed_hz=40000000,.mode=3,.spics_io_num=-1,.queue_size=1,.flags=SPI_DEVICE_NO_DUMMY};
     e=spi_bus_add_device(OGUZ_LCD_SPI_HOST,&cfg,&dev);if(e!=ESP_OK)return e;
 #define SEND(c,p,n) do {e=command(c,p,n);if(e!=ESP_OK)return e;} while(0)
     SEND(0x00,NULL,0);

@@ -1,6 +1,6 @@
 # OğuzDows Cep · M5Stack Cardputer ADV teknik ve güvenlik rehberi
 
-> **Güncel Cardputer ADV ön sürümü: rc30.** Açılış ay-yıldız hizası düzeltildi; rc29 radyo/stack ve düşük RAM düzeltmeleri korunur. **[Tek indirme ve kurulum alanı](https://peraplusbirpasha.github.io/OguzDows/cardputer/#kurulum)** · [rc30 Release](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/cardputer-v0.2.0-rc30) · [Tuşlar ve kurulum](https://peraplusbirpasha.github.io/OguzDows/cardputer/rc30/rehber.html). Fiziksel test yapılmadı. Tam flash/NVS silinir, SD korunur. Fn/Bluetooth/IR yoktur. Aşağıdaki eski kabul/geliştirme kayıtları tarihsel kapsamdır; rc30 özellik/kabul iddiası olarak okunmamalıdır.
+> **Güncel Cardputer ADV ön sürümü: rc38.** Yeni piksel arayüz (metal çerçeve, iki satırlı durum çubuğu, 46×22 simgeler, amber seçim köşeleri), MP3/WAV Dur düzeltmesi, radyo ve haber bellek düzeltmeleri. rc37 microSD/radyo düzeltmeleri korunur. **[Tek indirme ve kurulum alanı](https://peraplusbirpasha.github.io/OguzDows/cardputer/#kurulum)** · [rc38 Release](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/cardputer-v0.2.0-rc38) · [Tuşlar ve kurulum](https://peraplusbirpasha.github.io/OguzDows/cardputer/rc38/rehber.html). Fiziksel test yapılmadı. Tam flash/NVS silinir, SD korunur. Fn/Bluetooth/IR yoktur.
 
 > **Durum özeti (2026-12-05):**
 > - **`0.1.0`** (`cardputer-v0.1.0`, kaynak `b316e93242f93e84830bf4ea6959dfabc4838ff4`): dar temel kabul (ekran, dar `Fn` gezinmesi, NVS teması, USB/Web Serial yazma, kurtarma) tamamlanmıştır. 0.1.0 yayın ve denetim iş akışları değiştirilmemiştir.
@@ -32,7 +32,7 @@ Pin ve sürücü davranışları M5Stack `M5Cardputer-UserDemo` (CardputerADV da
 
 - **Tek UI iş parçacığı:** Bütün LVGL çağrıları yalnız `lvgl_task` (çekirdek 1, öncelik 5) içinde yapılır. Klavye görevi ve ağ geri çağrıları doğrudan LVGL'e dokunmaz; 16 elemanlı `ui_event_t` kuyruğuna olay bırakır.
 - **Paylaşılan I²C kilidi:** TCA8418 kesme boşaltması, ES8311 yazmaç erişimi ve BMI270 okumaları `oguz_i2c_lock()` / `oguz_i2c_unlock()` altında çalışır; çok yazmaçlı aktarımlar bölünmez.
-- **Akış senkronizasyonu:** `oguz_stream_session_t` üretici (`oguz_net`, çekirdek 0) ve tüketici (`oguz_audio`) arasında sahiplik ve iptal bayrağını eşitler. Radyo halka tamponu 16 KiB (128 kbps için ~1 sn); kapatırken iki taraf da boşalmayı bekler.
+- **Akış senkronizasyonu:** `oguz_stream_session_t` üretici (`oguz_net`, çekirdek 0) ve tüketici (`oguz_audio`) arasında sahiplik ve iptal bayrağını eşitler. Radyo halka tamponu 6 KiB (128 kbps için ~0,4 sn); HLS parçaları 8, manifest 6 KiB; kapatırken iki taraf da boşalmayı bekler.
 - **Görev gözetimi:** `app_main` yalnız başlatma sırasını kurar (`NVS → tercihler → kart/BL/G0 → I²C → ses → güç → LVGL → giriş → IMU → IR → SD → OTA onayı`). Eksik SD/IMU/klavye panik üretmez; güvenli biçimde devre dışı kalır.
 
 ## Yerel kabuk ve tuşlar
