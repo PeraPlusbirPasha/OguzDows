@@ -9,9 +9,9 @@ static const char *const HOME_ITEMS[OGUZ_SHELL_HOME_ITEM_COUNT] = {
 
 static const char *const HOME_DETAILS[OGUZ_SHELL_HOME_ITEM_COUNT] = {
     "SD karttan MP3/WAV çal veya mikrofonla WAV kaydet.",
-    "37 Türk radyosu: TRT, Kral, Power, Joy, Pal ve daha fazlası.",
+    "26 doğrulanmış kanal: yalnızca doğrudan HTTPS MP3 / AAC-LC.",
     "Wi-Fi açıkken TRT Haber gündem, ekonomi, spor ve teknoloji başlıkları.",
-    "Hesap makinesi, not defteri ve kronometre.",
+    "SD dosya yöneticisi, hesap makinesi, notlar, kronometre.",
     "Çay Molası: ROM gerektirmeyen yerleşik yılan oyunu.",
     "Tema, parlaklık, ses, Wi-Fi, saat ve donanım öz-testi.",
 };
@@ -37,6 +37,7 @@ static const char *const SETTING_LABELS[OGUZ_SHELL_SETTINGS_COUNT] = {
 };
 
 static const char *const TOOL_LABELS[OGUZ_SHELL_TOOLS_COUNT] = {
+    "SD dosya yöneticisi",
     "Hesap makinesi",
     "Not defteri",
     "Kronometre",
@@ -139,6 +140,9 @@ void oguz_shell_enter_page(oguz_shell_state_t *s, oguz_shell_page_t page) {
             break;
         case OGUZ_SHELL_NEWS:
             if (s->list_count == 0) s->list_count = 1; /* [RSS yenile] */
+            /* Sayfayı açmak açık kullanıcı isteğidir: Wi-Fi varsa bir kez
+             * yenile, yoksa SD önbelleğindeki başlıklar gösterilsin. */
+            if (s->wifi_connected) queue(s, OGUZ_ACTION_NEWS_FETCH);
             break;
         case OGUZ_SHELL_TOOLS:
             s->list_count = OGUZ_SHELL_TOOLS_COUNT;
@@ -189,6 +193,15 @@ static void adjust_setting(oguz_shell_state_t *s, int dir) {
     }
 }
 
+void oguz_shell_open_context_help(oguz_shell_state_t *s) {
+    if (!s || s->view == OGUZ_VIEW_CONTEXT_HELP) return;
+    s->help_page = s->page;
+    s->help_view = s->view;
+    s->help_cursor = s->cursor;
+    s->view = OGUZ_VIEW_CONTEXT_HELP;
+    oguz_shell_set_status(s, "BU EKRAN NE İŞE YARAR?");
+}
+
 static void activate_root(oguz_shell_state_t *s) {
     switch (s->page) {
         case OGUZ_SHELL_MEDIA:
@@ -209,6 +222,8 @@ static void activate_root(oguz_shell_state_t *s) {
             break;
         case OGUZ_SHELL_TOOLS:
             switch (s->cursor) {
+                case OGUZ_TOOL_FILES: s->view = OGUZ_VIEW_FILES; s->cursor = 0; s->scroll = 0;
+                                      queue(s, OGUZ_ACTION_SD_REFRESH); break;
                 case OGUZ_TOOL_NOTES: s->view = OGUZ_VIEW_NOTE_LIST; s->cursor = 0; queue(s, OGUZ_ACTION_NOTE_LIST); break;
                 case OGUZ_TOOL_STOPWATCH: s->view = OGUZ_VIEW_STOPWATCH; break;
                 case OGUZ_TOOL_IMU: s->view = OGUZ_VIEW_IMU; break;
@@ -239,6 +254,17 @@ static void activate_root(oguz_shell_state_t *s) {
 bool oguz_shell_handle_key(oguz_shell_state_t *s, oguz_shell_key_t key) {
     if (!s || key == OGUZ_SHELL_KEY_NONE) return false;
 
+    /* "? Nedir?" tek tuşu: bulunduğun ekrana geri döner. */
+    if (s->view == OGUZ_VIEW_CONTEXT_HELP) {
+        if (key == OGUZ_SHELL_KEY_BACK || key == OGUZ_SHELL_KEY_ENTER) {
+            s->page = s->help_page;
+            s->view = s->help_view;
+            s->cursor = s->help_cursor;
+            s->scroll = 0;
+        }
+        return true;
+    }
+
     /* Modal Wi-Fi password editor consumes Enter (connect) and Back (cancel). */
     if (s->view == OGUZ_VIEW_WIFI_PASS) {
         if (key == OGUZ_SHELL_KEY_ENTER) { queue(s, OGUZ_ACTION_WIFI_CONNECT); return true; }
@@ -259,7 +285,8 @@ bool oguz_shell_handle_key(oguz_shell_state_t *s, oguz_shell_key_t key) {
         if (s->view == OGUZ_VIEW_KOPRU) queue(s, OGUZ_ACTION_KOPRU_REJECT);
         if (s->view != OGUZ_VIEW_ROOT) {
             if (s->view == OGUZ_VIEW_NOTE_LIST || s->view == OGUZ_VIEW_STOPWATCH || s->view == OGUZ_VIEW_IMU
-                || s->view == OGUZ_VIEW_HELP || s->view == OGUZ_VIEW_CALC || s->view == OGUZ_VIEW_KOPRU) {
+                || s->view == OGUZ_VIEW_HELP || s->view == OGUZ_VIEW_CALC || s->view == OGUZ_VIEW_KOPRU
+                || s->view == OGUZ_VIEW_FILES) {
                 s->page = OGUZ_SHELL_TOOLS;
                 s->cursor = 0;
             } else if (s->view == OGUZ_VIEW_WIFI_LIST || s->view == OGUZ_VIEW_DIAG) {
@@ -319,6 +346,19 @@ bool oguz_shell_handle_key(oguz_shell_state_t *s, oguz_shell_key_t key) {
     }
     if (s->view == OGUZ_VIEW_RECORDER) {
         if (key == OGUZ_SHELL_KEY_ENTER) queue(s, OGUZ_ACTION_RECORD_TOGGLE);
+        return true;
+    }
+    if (s->view == OGUZ_VIEW_FILES) {
+        if (key == OGUZ_SHELL_KEY_UP || key == OGUZ_SHELL_KEY_PAGE_UP) move_cursor(s, -1);
+        else if (key == OGUZ_SHELL_KEY_DOWN || key == OGUZ_SHELL_KEY_PAGE_DOWN) move_cursor(s, 1);
+        else if (key == OGUZ_SHELL_KEY_ENTER) queue(s, OGUZ_ACTION_FILES_OPEN);
+        else if (key == OGUZ_SHELL_KEY_LEFT) queue(s, OGUZ_ACTION_FILES_UP);
+        else if (key == OGUZ_SHELL_KEY_BACK) {
+            s->page = OGUZ_SHELL_TOOLS;
+            s->view = OGUZ_VIEW_ROOT;
+            s->cursor = 0;
+            s->scroll = 0;
+        }
         return true;
     }
     if (s->view == OGUZ_VIEW_NOTE_LIST) {
@@ -423,6 +463,8 @@ const char *oguz_shell_page_title(const oguz_shell_state_t *s) {
     if (s->view == OGUZ_VIEW_HELP) return "Klavye Kılavuzu";
     if (s->view == OGUZ_VIEW_NEWS_ITEM) return "Haber Özeti";
     if (s->view == OGUZ_VIEW_KOPRU) return "OğuzKöprü";
+    if (s->view == OGUZ_VIEW_FILES) return "SD Dosya Yöneticisi";
+    if (s->view == OGUZ_VIEW_CONTEXT_HELP) return "Nedir? / Bu ekran";
     switch (s->page) {
         case OGUZ_SHELL_HOME: return "OğuzDows Cep";
         case OGUZ_SHELL_MEDIA: return "Medya";
@@ -440,9 +482,9 @@ const char *oguz_shell_page_detail(const oguz_shell_state_t *s) {
     switch (s->page) {
         case OGUZ_SHELL_HOME: return "Klavye odaklı, Türkçe cep kabuğu.";
         case OGUZ_SHELL_MEDIA: return s->sd_mounted ? "MP3/WAV listede. Enter: çal · Geri: durdur." : "SD kart takılı değil. Kart takıp Yenile'yi seçin.";
-        case OGUZ_SHELL_RADIO: return "20 hazır radyo; /sdcard/oguz/radyo.m3u ek akış verir.";
+        case OGUZ_SHELL_RADIO: return "26 doğrulanmış kanal; /sdcard/oguz/radyo.m3u ek akış verir.";
         case OGUZ_SHELL_NEWS: return s->wifi_connected ? "Enter: seç · İlk satır: RSS yenile." : "Wi-Fi kapalı. Ayarlar > Wi-Fi ile kullanıcı onaylı bağlanın.";
-        case OGUZ_SHELL_TOOLS: return "Yerel yardımcılar; mikrofon/ağ kendiliğinden açılmaz.";
+        case OGUZ_SHELL_TOOLS: return "Dosya yöneticisi SD'nin tamamını gösterir; mikrofon/ağ açılmaz.";
         case OGUZ_SHELL_GAMES: return "Enter: başlat/duraklat · WASD: yön · Geri: çık.";
         case OGUZ_SHELL_SETTINGS: return "Sol/Sağ: değiştir · Enter: uygula · Geri: ana ekran.";
     }

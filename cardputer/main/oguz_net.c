@@ -389,6 +389,35 @@ static net_workspace_t s_workspace_pool;
 static net_workspace_t *s_net_workspace = &s_workspace_pool;
 #define s_rss_parser s_net_workspace->rss
 #define s_hls_manifest s_net_workspace->manifest
+/* rc41: tek bir feed'in açılması + akışlı ayrıştırılması. Kategori boş
+ * dönerse run_news_job() aynı iş alanını (union) yeniden kullanarak Son Dakika
+ * akışını dener; ikinci bir RSS ayrıştırıcısı için heap ayrılmaz. */
+static esp_err_t read_one_feed(const char *url, oguz_rss_parser_t *parser, int *status) {
+    esp_http_client_handle_t client = NULL;
+    char final_url[256];
+    esp_err_t err = open_url(url, &client, final_url, sizeof(final_url),
+                             RSS_MAX_WIRE_BYTES, status, true);
+    if (err != ESP_OK) return err;
+    oguz_rss_init(parser);
+    char *chunk = (char *)s_io_buf;
+    const size_t chunk_size = sizeof(s_io_buf);
+    size_t total = 0;
+    while (total < RSS_MAX_WIRE_BYTES && !(parser->count >= OGUZ_RSS_MAX_ITEMS && !parser->_in_item)) {
+        const int got = esp_http_client_read(client, chunk, (int)chunk_size);
+        if (got < 0) { err = ESP_FAIL; break; }
+        if (got == 0) {
+            if (!esp_http_client_is_complete_data_received(client)) err = ESP_ERR_TIMEOUT;
+            break;
+        }
+        oguz_rss_feed(parser, chunk, (size_t)got);
+        total += (size_t)got;
+    }
+    if (parser->_in_item && parser->count) { --parser->count; parser->_in_item = false; parser->truncated = true; }
+    oguz_rss_finish(parser);
+    esp_http_client_cleanup(client);
+    return err;
+}
+
 static void run_news_job(uint8_t source) {
     set_job(OGUZ_NET_JOB_NEWS, "RSS INDIRILIYOR");
     notify_user("Haber RSS indiriliyor...");
@@ -406,10 +435,23 @@ static void run_news_job(uint8_t source) {
         if (s_news_cb) s_news_cb(NULL, ESP_ERR_INVALID_STATE, s_cb_ctx);
         return;
     }
-    esp_http_client_handle_t client = NULL;
-    char final_url[256];
+
+    const char *const urls[2] = {
+        NEWS_URLS[source < OGUZ_NEWS_SOURCES ? source : 0], OGUZ_TRT_FALLBACK_URL
+    };
+    oguz_rss_parser_t *parser = &s_rss_parser;
+    esp_err_t err = ESP_FAIL;
     int status = 0;
-    esp_err_t err = open_url(NEWS_URLS[source<OGUZ_NEWS_SOURCES?source:0], &client, final_url, sizeof(final_url), RSS_MAX_WIRE_BYTES, &status, true);
+    for (unsigned attempt = 0; attempt < 2; ++attempt) {
+        status = 0;
+        err = read_one_feed(urls[attempt], parser, &status);
+        if (err == ESP_OK && parser->count) break;
+        if (attempt == 0) {
+            ESP_LOGW(TAG, "RSS source %u empty/failed (HTTP %d, TLS 0x%x); trying Son Dakika",
+                     (unsigned)source, status, s_http_meta.tls_code);
+            notify_user("Kaynak boş; TRT Son Dakika deneniyor...");
+        }
+    }
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "RSS HTTPS open failed: %s (HTTP %d, TLS 0x%x, heap %u)", esp_err_to_name(err),
                  status, s_http_meta.tls_code, (unsigned)esp_get_free_heap_size());
@@ -422,31 +464,8 @@ static void run_news_job(uint8_t source) {
         if (s_news_cb) s_news_cb(NULL, err, s_cb_ctx);
         return;
     }
-
-    /* The XML body never lands in one heap allocation: 2 KiB is read from the
-     * socket and handed straight to the bounded streaming parser. The 128 KiB
-     * wire cap only rejects a hostile Content-Length; normal TRT feeds stop
-     * after ten headlines long before that. */
-    oguz_rss_parser_t *parser=&s_rss_parser;
-    oguz_rss_init(parser);
-    char *chunk = (char *)s_io_buf;
-    const size_t chunk_size = sizeof(s_io_buf);
-    size_t total = 0;
-    while (total < RSS_MAX_WIRE_BYTES && !(parser->count >= OGUZ_RSS_MAX_ITEMS && !parser->_in_item)) {
-        const int got = esp_http_client_read(client, chunk, (int)chunk_size);
-        if (got < 0) { err = ESP_FAIL; break; }
-        if (got == 0) {
-            if (!esp_http_client_is_complete_data_received(client)) err=ESP_ERR_TIMEOUT;
-            break;
-        }
-        oguz_rss_feed(parser, chunk, (size_t)got);
-        total += (size_t)got;
-    }
-    if (parser->_in_item && parser->count) { --parser->count; parser->_in_item=false; parser->truncated=true; }
-    oguz_rss_finish(parser);
-    esp_http_client_cleanup(client);
     set_job(OGUZ_NET_JOB_NONE, parser->count ? "HABERLER GUNCEL" : "HABER BULUNAMADI");
-    if (err == ESP_OK && parser->count == 0) err = ESP_ERR_NOT_FOUND;
+    if (parser->count == 0) err = ESP_ERR_NOT_FOUND;
     if (s_news_cb) s_news_cb(parser, err, s_cb_ctx);
     notify_user(err == ESP_OK ? "Haberler güncellendi" : "Haber akışı okunamadı");
 }

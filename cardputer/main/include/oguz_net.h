@@ -16,6 +16,8 @@
 #define OGUZ_TRT_ECONOMY_URL "https://www.trthaber.com/ekonomi_articles.rss"
 #define OGUZ_TRT_SPORT_URL "https://www.trthaber.com/spor_articles.rss"
 #define OGUZ_TRT_TECH_URL "https://www.trthaber.com/bilim_teknoloji_articles.rss"
+/* rc41: seçili kategori boş/erişilemez olursa tek seferlik yedek kaynak. */
+#define OGUZ_TRT_FALLBACK_URL "https://www.trthaber.com/sondakika_articles.rss"
 
 typedef enum {
     OGUZ_WIFI_OFF = 0,

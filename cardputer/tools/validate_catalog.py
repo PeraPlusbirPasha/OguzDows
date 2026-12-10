@@ -43,6 +43,12 @@ def radio():
             https(item.get('stream_url'), 'stream_url')
             if not isinstance(item.get('format'), str) or not isinstance(item.get('codec'), str): error('ready radyo format/codec ister')
             if item.get('device_compatibility') != 'accepted': error('ready radyo fiziksel kabul ister')
+        elif status == 'host_verified_pending_device':
+            # rc41: host ağ + codec zinciri doğrulandı, fiziksel kabul açık.
+            https(item.get('stream_url'), 'stream_url')
+            if not isinstance(item.get('format'), str) or not isinstance(item.get('codec'), str): error('doğrulanmış radyo format/codec ister')
+            if item.get('device_compatibility') != 'host_verified': error('host doğrulaması bekleniyor')
+            if item.get('observed_delivery', {}).get('protocol') != 'https-direct': error('doğrudan HTTPS akışı bekleniyor')
         elif status == 'pending_direct_stream_validation':
             if item.get('stream_url') is not None or item.get('format') is not None or item.get('codec') is not None:
                 error('bekleyen radyonun tahmini akış/codec bilgisi olamaz')
@@ -57,7 +63,8 @@ def news():
         if not isinstance(item, dict) or item.get('id') in seen: error('haber kimliği yok veya yinelenmiş')
         seen.add(item['id']); https(item.get('publisher_page_url'), 'publisher_page_url'); https(item.get('feed_url'), 'feed_url'); timestamp(item.get('last_checked_at'), 'last_checked_at')
         if item.get('feed_format') not in ('rss', 'atom'): error('haber feed biçimi rss veya atom olmalı')
-        if item.get('status') not in ('pending_device_tls_parser_acceptance', 'ready'): error('bilinmeyen haber durumu')
+        if item.get('status') not in ('pending_device_tls_parser_acceptance', 'ready',
+                                      'host_verified_pending_device'): error('bilinmeyen haber durumu')
 
 
 if __name__ == '__main__':

@@ -61,6 +61,8 @@ typedef enum {
     OGUZ_VIEW_CALC,
     OGUZ_VIEW_NEWS_ITEM,
     OGUZ_VIEW_KOPRU,
+    OGUZ_VIEW_FILES,          /* rc41: SD dosya yöneticisi */
+    OGUZ_VIEW_CONTEXT_HELP,   /* rc41: alt çubuktaki tek "? Nedir?" tuşu */
 } oguz_shell_view_t;
 
 typedef enum {
@@ -91,11 +93,13 @@ typedef enum {
     OGUZ_ACTION_KOPRU_SEND,
     OGUZ_ACTION_KOPRU_ACCEPT,
     OGUZ_ACTION_KOPRU_REJECT,
+    OGUZ_ACTION_FILES_OPEN,   /* klasöre gir / dosyayı çal veya incele */
+    OGUZ_ACTION_FILES_UP,     /* üst klasör */
 } oguz_shell_action_t;
 
 #define OGUZ_SHELL_HOME_ITEM_COUNT 6
 #define OGUZ_SHELL_SETTINGS_COUNT 8
-#define OGUZ_SHELL_TOOLS_COUNT 6
+#define OGUZ_SHELL_TOOLS_COUNT 7
 #define OGUZ_SHELL_MAX_LIST 32
 #define OGUZ_SHELL_STATUS_BYTES 48
 
@@ -111,7 +115,8 @@ typedef enum {
 } oguz_setting_id_t;
 
 typedef enum {
-    OGUZ_TOOL_CALC = 0,
+    OGUZ_TOOL_FILES = 0,
+    OGUZ_TOOL_CALC = 1,
     OGUZ_TOOL_NOTES,
     OGUZ_TOOL_STOPWATCH,
     OGUZ_TOOL_IMU,
@@ -134,6 +139,9 @@ typedef struct {
     bool wifi_connected;
     bool sd_mounted;
     bool busy;
+    oguz_shell_page_t help_page;   /* "? Nedir?" kapanınca dönülecek yer */
+    oguz_shell_view_t help_view;
+    uint8_t help_cursor;
     oguz_shell_action_t pending_action;
     bool snake_dirty;
     char status[OGUZ_SHELL_STATUS_BYTES];
@@ -144,6 +152,7 @@ void oguz_shell_set_status(oguz_shell_state_t *state, const char *status);
 oguz_shell_action_t oguz_shell_take_action(oguz_shell_state_t *state);
 bool oguz_shell_handle_key(oguz_shell_state_t *state, oguz_shell_key_t key);
 void oguz_shell_enter_page(oguz_shell_state_t *state, oguz_shell_page_t page);
+void oguz_shell_open_context_help(oguz_shell_state_t *state);
 uint8_t oguz_shell_visible_rows(void);
 
 const char *oguz_shell_theme_name(oguz_shell_theme_t theme);

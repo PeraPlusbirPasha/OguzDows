@@ -1,6 +1,6 @@
 # OğuzDows Cep · Cardputer ADV
 
-> **Güncel Cardputer ADV ön sürümü: rc38.** Yeni piksel arayüz (metal çerçeve, iki satırlı durum çubuğu, 46×22 simgeler, amber seçim köşeleri), MP3/WAV Dur düzeltmesi, radyo ve haber bellek düzeltmeleri. rc37 microSD/radyo düzeltmeleri korunur. **[Tek indirme ve kurulum alanı](https://peraplusbirpasha.github.io/OguzDows/cardputer/#kurulum)** · [rc38 Release](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/cardputer-v0.2.0-rc38) · [Tuşlar ve kurulum](https://peraplusbirpasha.github.io/OguzDows/cardputer/rc38/rehber.html). Fiziksel test yapılmadı. Tam flash/NVS silinir, SD korunur. Fn/Bluetooth/IR yoktur.
+> **Cardputer ADV çalışma dalı: rc41 (kaynak düzeyi).** Sade üst panel (sol logo + OĞUZDOWS, orta tarih/saat, sağda SD/Wi-Fi/pil), alt panelde tek `? Nedir?` tuşu, Araçlar'da SD dosya yöneticisi, 26'sı doğrulanmış radyo kanalı, çevrimdışı haber önbelleği ve **tek-görev oturum yöneticisi**. Ayrıntılar: `cardputer/RC41_NOTLAR.md`. **[Tek indirme ve kurulum alanı](https://peraplusbirpasha.github.io/OguzDows/cardputer/#kurulum)**. Fiziksel Cardputer ADV testi yapılmadı; bu dal kaynak/ana bilgisayar doğrulamasıdır. Fn/Bluetooth/IR yoktur.
 
 OğuzDows Cep, **M5Stack Cardputer ADV** (ESP32-S3FN8, 8 MiB flash, **PSRAM yok**) için ESP-IDF **5.4.2** ve LVGL **9.2.2** üzerinde çalışan, klavye öncelikli Türkçe bir cep kabuğudur. PC/Pi imajı değildir ve Cardputer üzerinde Linux çalıştırmaya çalışmaz.
 
@@ -17,11 +17,11 @@ OğuzDows Cep, **M5Stack Cardputer ADV** (ESP32-S3FN8, 8 MiB flash, **PSRAM yok*
 | **Kabuk & Temalar** | Tam (2×3 ana ızgara, Gece/Parşömen/Bakır, Türkçe Montserrat 14 px) | 0.1.0 kapsamı + yeni ızgaranın fiziksel gözlemi bekliyor | Tema/parlaklık/ses NVS'de; 1.2 sn hareketsizlik sonrası toplu yazma. |
 | **56 tuş + Türkçe katman** | Tam (`oguz_keymap` + `oguz_input`, kesme + 420/70 ms tekrar) | Bekliyor | `Alt`/`Opt`+`c g i o s u` → `ç ğ ı ö ş ü`; `Fn+Del`=ileri sil; ``Fn+` ``=geri. |
 | **Medya (MP3 / WAV)** | Tam (`minimp3` + PCM WAV, ES8311 I²S) | Bekliyor | `/sdcard/oguz/muzik/`; CBR/VBR MP3 ve 16-bit PCM WAV. |
-| **Radyo** | Kullanıcı `radyo.m3u` çalar; TRT yalnız bilgi kartıdır | Bekliyor | Yalnız doğrudan `https://` MP3; `http://`, `.m3u8`/HLS, `.mpd`/DASH ve kimlik bilgili URL reddedilir. |
-| **Haber (TRT RSS)** | Tam (HTTPS + akışlı XML ayrıştırıcı; canlı HTTPS + ASan/UBSan test edildi) | Cihaz TLS bekliyor | Yalnız başlık + tarih; tam metin/görsel indirilmez; 10 başlıkta erken durur, 128 KiB üst sınır. |
+| **Radyo** | 26 doğrulanmış flash kanalı + kullanıcı `radyo.m3u` | Bekliyor | Yalnız doğrudan `https://` MP3 / AAC-LC ADTS. HLS (`.m3u8`), düz `http://`, `.mpd`/DASH ve kimlik bilgili URL katalogdan çıkarıldı. |
+| **Haber (TRT RSS)** | Tam + SD önbellek + Son Dakika yedeği | Cihaz TLS bekliyor | 4 kategori; sayfa açılınca Wi-Fi varsa bir kez yeniler, yoksa `/sdcard/oguz/haber.onbellek` okunur. 10 başlıkta erken durur, 128 KiB üst sınır. |
 | **Ses Kaydı** | Tam (16 kHz mono 16-bit WAV) | Bekliyor | Yalnız ekranda açık **KAYDI BAŞLAT** eylemiyle; `/sdcard/oguz/kayit/` dışına yazmaz; kırmızı REC göstergesi. |
 | **Notlar** | Tam (`oguz_textbuf`, 1536 bayt/not) | Bekliyor | `/sdcard/oguz/notlar/*.txt`; geçici `.tmp` + atomik `rename` + `fsync`. |
-| **Araçlar** | Kronometre, SD en boy terazisi (BMI270), NEC IR ön ayarları (TV/Klima), TEMEL bilgi | Bekliyor | IR yalnız kullanıcı GÖNDER'e basınca yayın yapar (GPIO 44). |
+| **Araçlar** | **SD dosya yöneticisi**, hesap makinesi, notlar, kronometre, IMU, klavye kılavuzu, Köprü | Bekliyor | Dosya yöneticisi kartın içindeki tüm dosya türlerini tek klasör seviyesinde gösterir; MP3/WAV başlığını doğrulayıp "Enter: ÇAL" der. |
 | **Oyun** | *Çay Molası* (30×14 yılan, ek RAM ayırmadan çizim) | Bekliyor | Yön tuşları / `WASD`; `Enter` başlat/duraklat. |
 | **Wi‑Fi & NTP** | Açık tarama/seçme; parola yalnız RAM'de | Bekliyor | **Açılışta Wi‑Fi kapalıdır (`esp_wifi_start` çağrılmaz)**; parola NVS'ye yazılmaz; Mozilla CA paketi. |
 | **Pil & Güç** | ADC1_CH4 bölücü okuma + hareketsizlik karartması | Bekliyor | 60 sn'de kısmi karartma, 180 sn'de ekran kapalı; ilk tuş/INT uyanır. |
@@ -44,14 +44,16 @@ OğuzDows Cep, **M5Stack Cardputer ADV** (ESP32-S3FN8, 8 MiB flash, **PSRAM yok*
 
 ## SD kart dizin düzeni
 
-SDSPI (`SPI2_HOST`, MISO 39 / MOSI 14 / SCLK 40 / CS 12) **asla biçimlendirme yapmaz** (`format_if_mount_failed = false`). Kart yoksa tüm çevrimdışı ekranlar çalışmaya devam eder.
+SDSPI (`SPI2_HOST`, MISO 39 / MOSI 14 / SCLK 40 / CS 12 — M5Stack resmî Cardputer ADV PinMap ile aynı) **asla biçimlendirme yapmaz** (`format_if_mount_failed = false`). rc41: her saat hızı denemesinde SPI veri yolu sıfırlanır, başarısız denemede DMA serbest bırakılır, kart sonradan takılırsa 5 sn'de bir (yalnızca başka iş yokken) yeniden denenir. Kart yoksa tüm çevrimdışı ekranlar çalışmaya devam eder.
 
 ```text
 /sdcard/oguz/
 ├── muzik/        # .mp3 ve 16-bit PCM .wav
 ├── notlar/       # .txt (en çok 1536 bayt)
 ├── kayit/        # otomatik oluşur: kayit_YYYYMMDD_HHMMSS.wav veya zaman yoksa kayit_NNN.wav
-└── radyo.m3u     # isteğe bağlı: #EXTM3U / #EXTINF + yalnız https://... doğrudan MP3
+├── radyo.m3u     # isteğe bağlı: #EXTM3U / #EXTINF + doğrudan https:// MP3/AAC
+├── haber.onbellek  # son başarılı RSS başlıkları (aynı derleme, sınırlı)
+└── kopru/        # onaylanmış gelen dosyalar
 ```
 
 Örnek `radyo.m3u` (yalnız size ait/yetkili doğrudan MP3 akışları):
@@ -62,7 +64,7 @@ SDSPI (`SPI2_HOST`, MISO 39 / MOSI 14 / SCLK 40 / CS 12) **asla biçimlendirme y
 https://ornek-alaniniz.invalid/canli.mp3
 ```
 
-> **TRT canlı radyo notu (2026-12-05 doğrulandı):** TRT Dinle canlı akışları HLS (`.m3u8`) + AAC-LC (`mp4a.40.2`) kullanır. PSRAM'sız bu yapı yalnız PCM WAV ve MP3 çözdüğü için katalogdaki TRT radyoları oynatılamaz olarak işaretlenmiştir; sahte bir MP3 URL'si uydurulmamıştır. TRT Haber RSS (`https://www.trthaber.com/sondakika_articles.rss`) ise UTF‑8 RSS olarak doğrulanmıştır; saf‑C ayrıştırıcı ilk 10 başlığı ~18,4 KB okuyup erken durarak çözer.
+> **rc41 radyo/haber doğrulaması (2026-12-11):** 37 aday akışın tamamı canlı olarak 200/206 ve geçerli MP3 veya AAC-LC ADTS çerçeve zinciri döndürdü. Buna rağmen 6 HLS kanalı (manifest + segment başına TLS + 21 KiB AAC arenası) ve 5 düz `http://` kanalı bellek/taşıma politikası nedeniyle katalogdan çıkarıldı; **26 kanal kaldı**. HLS kod yolu (`oguz_hls.c`) korunur, ancak yerleşik katalogda kullanılmaz. TRT Haber'in dört RSS kategorisi ve Son Dakika yedeği HTTPS 200 / UTF-8 olarak doğrulandı; ayrıştırıcı ilk 10 başlıkta erken durur.
 
 ## Derleme ve ana bilgisayar testleri
 

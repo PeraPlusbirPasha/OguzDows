@@ -1,13 +1,15 @@
 {
   "schema_version": 1,
   "catalog_id": "oguzdows-tr-news",
-  "title": "OğuzDows Cep · Türkiye RSS/Atom kaynakları",
-  "updated_at": "2026-12-05T17:45:00Z",
-  "scope": "Türkiye öncelikli, açık RSS/Atom kaynağı bulunan yayınlar.",
+  "title": "OğuzDows Cep · TRT Haber RSS kaynakları (rc41)",
+  "updated_at": "2026-12-10T22:53:00Z",
+  "scope": "Dört resmî TRT Haber kategorisi + tek seferlik Son Dakika yedeği.",
   "policy": {
-    "required_source_provenance": "Yayıncının resmi RSS/Atom bağlantısı",
+    "required_source_provenance": "Yayıncının resmi RSS bağlantısı",
     "required_last_check": "ISO 8601 UTC tarih/saat",
-    "content_handling": "Yalnız başlık (<title>) ve tarih (<pubDate>/<updated>); kanal adı durum gösterimi için. Tam metin, özet HTML'i, görsel veya gömülü içerik kopyalanmaz/indirilmez.",
+    "content_handling": "Yalnız başlık, tarih ve kısa özet; tam metin/görsel indirilmez.",
+    "offline_cache": "Son başarılı akış /sdcard/oguz/haber.onbellek dosyasına sınırlı olarak yazılır; Wi-Fi yokken okunur.",
+    "fallback": "Seçili kategori boş veya erişilemezse https://www.trthaber.com/sondakika_articles.rss bir kez denenir.",
     "remove_when": [
       "yayıncı feed bağlantısını kaldırırsa",
       "izin/erişim koşulları değişirse",
@@ -15,30 +17,56 @@
     ],
     "report_url": "https://github.com/PeraPlusbirPasha/OguzDows/issues/new?labels=cardputer-news"
   },
+  "host_verification": {
+    "checked_at": "2026-12-10T22:53:00Z",
+    "http_status": 200,
+    "encoding": "utf-8",
+    "wire_bytes": "89-107 KB / kaynak"
+  },
   "feeds": [
     {
-      "id": "trt-haber-son-dakika",
-      "display_name": "TRT Haber · Son Dakika",
+      "id": "trt-haber-gundem",
+      "display_name": "TRT Haber · Gündem",
       "publisher": "TRT Haber",
       "publisher_page_url": "https://www.trthaber.com/sitene_ekle.html",
-      "feed_url": "https://www.trthaber.com/sondakika_articles.rss",
+      "feed_url": "https://www.trthaber.com/gundem_articles.rss",
       "feed_format": "rss",
-      "status": "pending_device_tls_parser_acceptance",
-      "last_checked_at": "2026-12-05T17:45:00Z",
-      "notes": "TRT Haber resmi RSS bağlantısı 2026-12-05 tarihinde HTTPS 200 UTF-8 olarak doğrulandı; saf-C ayrıştırıcı gerçek akışta ilk 10 haberi ~18,4 KB okuyup erken durarak doğru tarih ve Türkçe karakterlerle çözdü. Fiziksel Cardputer ADV üzerinde mbedTLS CA paketi ile TLS kabulü hâlâ beklemededir; ağ isteği açılışta asla otomatik yapılmaz, yalnız kullanıcı oturumda Wi-Fi bağladıktan sonra [RSS yenile] seçince gönderilir.",
-      "host_verification": {
-        "checked_at": "2026-12-05T17:45:00Z",
-        "http_status": 200,
-        "encoding": "utf-8",
-        "captured_fields": [
-          "title",
-          "pubDate"
-        ],
-        "wire_bytes_for_10_items": 18432,
-        "early_stop_after_items": 10,
-        "max_wire_bytes": 131072,
-        "host_tests": "cardputer/tools/run_host_tests.sh (ASan+UBSan, 1B..rastgele parça bölünmeleri)"
-      }
+      "status": "host_verified_pending_device",
+      "last_checked_at": "2026-12-10T22:53:00Z",
+      "notes": "HTTPS 200 + UTF-8 RSS 2.0 doğrulandı; cihaz TLS kabulü fiziksel donanımda bekliyor."
+    },
+    {
+      "id": "trt-haber-ekonomi",
+      "display_name": "TRT Haber · Ekonomi",
+      "publisher": "TRT Haber",
+      "publisher_page_url": "https://www.trthaber.com/sitene_ekle.html",
+      "feed_url": "https://www.trthaber.com/ekonomi_articles.rss",
+      "feed_format": "rss",
+      "status": "host_verified_pending_device",
+      "last_checked_at": "2026-12-10T22:53:00Z",
+      "notes": "HTTPS 200 + UTF-8 RSS 2.0 doğrulandı; cihaz TLS kabulü fiziksel donanımda bekliyor."
+    },
+    {
+      "id": "trt-haber-spor",
+      "display_name": "TRT Haber · Spor",
+      "publisher": "TRT Haber",
+      "publisher_page_url": "https://www.trthaber.com/sitene_ekle.html",
+      "feed_url": "https://www.trthaber.com/spor_articles.rss",
+      "feed_format": "rss",
+      "status": "host_verified_pending_device",
+      "last_checked_at": "2026-12-10T22:53:00Z",
+      "notes": "HTTPS 200 + UTF-8 RSS 2.0 doğrulandı; cihaz TLS kabulü fiziksel donanımda bekliyor."
+    },
+    {
+      "id": "trt-haber-teknoloji",
+      "display_name": "TRT Haber · Bilim Teknoloji",
+      "publisher": "TRT Haber",
+      "publisher_page_url": "https://www.trthaber.com/sitene_ekle.html",
+      "feed_url": "https://www.trthaber.com/bilim_teknoloji_articles.rss",
+      "feed_format": "rss",
+      "status": "host_verified_pending_device",
+      "last_checked_at": "2026-12-10T22:53:00Z",
+      "notes": "HTTPS 200 + UTF-8 RSS 2.0 doğrulandı; cihaz TLS kabulü fiziksel donanımda bekliyor."
     }
   ]
 }

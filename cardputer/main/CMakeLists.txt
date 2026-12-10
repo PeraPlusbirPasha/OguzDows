@@ -20,6 +20,7 @@ idf_component_register(
         "oguz_net.c"
         "oguz_wifi_flow.c"
         "oguz_scene.c"
+        "oguz_session.c"
         "oguz_path.c"
         "oguz_power.c"
         "oguz_preferences.c"
