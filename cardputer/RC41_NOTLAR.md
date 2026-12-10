@@ -66,6 +66,10 @@ Ana bilgisayar testi: `cardputer/tools/run_session_tests.sh` (ASan/UBSan). Mevcu
 
 Ayrıntılı uyumluluk matrisi `OGUZDOWS_CARDPUTER_ANALIZ_RAPORU.md` dosyasındadır. Özet: firmware protokol **2**'yi (`239.255.79.71:49771`, `kind:"cardputer"`, `/v2/transfers` POST/GET/PUT, SHA-256, alıcı onayı) konuşur; bu yüzden **2.1 / 2.2 / 2.3** PC ISO, Pi imajı ve Android launcher'ı ile veri alıp gönderebilir. **2.0** protokol 1'dir ve uyumsuzdur. 2.2 eşleri Cardputer'ı "bilinmeyen cihaz" olarak görebilir; 2.3 `cardputer` türünü tanır. Sınırlar: 64 MiB/dosya (cihaz) ↔ 4 GiB (PC/Pi), `oguz_kopru_cert.h` içinde herkese açık sertifika + özel anahtar bulunur (pin cihazı değil derlemeyi tanımlar), fiziksel uçtan uca aktarım hiç denenmedi.
 
-## 7. Değişen dosyalar
+## 7. Yayın
+
+Yerel etiket: `cardputer-v0.2.0-rc41`. GitHub Release ve site yayını için `cardputer/RELEASE_RC41.md` + `cardputer/tools/publish-rc41.sh` hazırlandı; bunlar `GH_TOKEN` ortam değişkeniyle çalışır, sohbete yapıştırılan PAT'i kullanmaz. GitHub Pages sayfası `docs/cardputer/rc41/index.html`, GitHub Actions tarafından üretilecek imzasız test ön sürümü notları `.github/workflows/cardputer-prerelease.yml` içinde rc41'e güncellendi.
+
+## 8. Değişen dosyalar
 
 `main/oguz_lvgl.c`, `main/oguz_shell.c`, `main/oguz_storage.c`, `main/oguz_net.c`, `main/oguz_radio_catalog.c`, ilgili başlıklar, `main/oguz_session.c/.h` (yeni), `main/CMakeLists.txt`, `catalog/*.json`, `tools/validate_catalog.py`, `tests/session_tests.c` (yeni), `tools/run_session_tests.sh` (yeni), `README.md`.

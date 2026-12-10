@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OğuzDows Cep rc41 · Cardputer ADV</title>
+<meta name="description" content="rc41: sade üst panel, tek ? Nedir? tuşu, SD dosya yöneticisi, 26 doğrulanmış radyo, haber önbelleği ve tek-görev oturum yöneticisi. Fiziksel cihaz testi yapılmadı.">
+<style>
+:root{--ink:#101511;--paper:#f4f1e8;--panel:#e5e0d2;--line:#b9b09a;--accent:#9a7b32;--green:#3f6b45;--red:#a23b32;--muted:#655f52}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:920px;margin:0 auto;padding:0 22px 64px}
+header{background:var(--ink);color:var(--paper);padding:22px 0}
+.brand{display:flex;align-items:center;gap:14px;font-weight:700;letter-spacing:.08em;font-size:20px}
+.mark{width:34px;height:34px;border-radius:50%;background:var(--accent);position:relative;flex:0 0 auto}
+.mark::after{content:"";position:absolute;right:-1px;top:0;width:26px;height:26px;border-radius:50%;background:var(--ink)}
+nav{margin-top:14px;display:flex;gap:18px;flex-wrap:wrap;font-size:14px}
+nav a{color:#d8d2c2;text-decoration:none}nav a:hover{text-decoration:underline}
+.hero{padding:48px 0 28px;border-bottom:1px solid var(--line)}
+.eyebrow{color:var(--accent);font-size:12px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;margin:0 0 12px}
+h1{font-size:clamp(34px,6vw,58px);line-height:1.05;margin:0 0 18px;letter-spacing:-.03em}
+h1 em{font-style:normal;color:var(--green)}
+.lead{font-size:19px;max-width:680px;color:#37352e;margin:0}
+.badges{display:flex;gap:8px;flex-wrap:wrap;margin-top:22px}
+.badge{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px}
+.notice{background:#fff6e4;border-left:4px solid var(--accent);padding:16px 18px;margin:28px 0;border-radius:0 8px 8px 0}
+.notice strong{color:#7a5d16}
+h2{font-size:26px;margin:42px 0 14px;letter-spacing:-.02em}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
+.card{background:#fffdf7;border:1px solid var(--line);border-radius:12px;padding:18px}
+.card h3{margin:0 0 8px;font-size:17px}.card p{margin:0;color:#464238;font-size:14px}
+table{width:100%;border-collapse:collapse;margin-top:12px;font-size:14px}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600}
+ul{padding-left:20px}li{margin:6px 0}
+.ok{color:var(--green);font-weight:600}.warn{color:var(--red);font-weight:600}
+.btn{display:inline-block;background:var(--ink);color:var(--paper);text-decoration:none;padding:12px 18px;border-radius:8px;font-weight:600;margin:8px 8px 8px 0}
+.btn.secondary{background:transparent;color:var(--ink);border:1px solid var(--line)}
+footer{border-top:1px solid var(--line);margin-top:48px;padding-top:20px;color:var(--muted);font-size:13px}
+code{background:var(--panel);padding:2px 5px;border-radius:4px;font-size:13px}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<div class="brand"><span class="mark" aria-hidden="true"></span><span>OĞUZDOWS <small style="font-weight:400;letter-spacing:0">· CEP rc41</small></span></div>
+<nav aria-label="Bağlantılar">
+<a href="https://github.com/PeraPlusbirPasha/OguzDows">GitHub deposu ↗</a>
+<a href="https://github.com/PeraPlusbirPasha/OguzDows/releases">Release'ler ↗</a>
+<a href="https://peraplusbirpasha.github.io/OguzDows/cardputer/">Mevcut rc40 yükleyici ↗</a>
+</nav>
+</div></header>
+
+<main class="wrap">
+<section class="hero">
+<p class="eyebrow">Cardputer ADV · kaynak düzeyinde test ön sürümü</p>
+<h1>Sade panel.<br><em>Tek görev.</em> 26 radyo.</h1>
+<p class="lead">rc41; üst paneli sadeleştirir, alt menüye yalnızca <strong>? Nedir?</strong> tuşunu bırakır, SD kartın içini gösteren dosya yöneticisini ekler ve aynı anda çalışan radyo / haber / Köprü / kayıt işlerini tek oturuma indirger.</p>
+<div class="badges">
+<span class="badge">ESP32-S3FN8 · PSRAM yok</span><span class="badge">LVGL 9.2.2</span><span class="badge">ESP-IDF 5.4.2</span><span class="badge">26 HTTPS akış</span><span class="badge">Fiziksel test bekliyor</span>
+</div>
+</section>
+
+<div class="notice"><strong>Dürüst sınır:</strong> Bu sayfa bir kaynak/ana bilgisayar doğrulamasıdır. Fiziksel Cardputer ADV'de SD, MP3, Wi-Fi/TLS, radyo ve OğuzKöprü uçtan uca test edilmedi; ESP-IDF ile temiz <code>.bin</code> derlemesi ve imzalı kararlı yayın henüz yok. Sitedeki mevcut yükleyici hâlâ rc40 imajını gömer.</div>
+
+<section>
+<h2>Ne değişti?</h2>
+<div class="grid">
+<div class="card"><h3>Üst panel</h3><p>Sol: ay-yıldız logo + <code>OĞUZDOWS</code>. Orta: <code>gg.aa.yyyy ss:dd</code>. Sağ: SD, 4 çubuk Wi-Fi, pil. Sürüm/CAPS/REC/pil yüzdesi metinleri kaldırıldı.</p></div>
+<div class="card"><h3>Alt panel</h3><p>Yalnızca tek <code>? Nedir?</code> tuşu. <code>Shift+/</code> ile açılır; bulunulan ekranı, üst/alt paneli ve tek-görev kuralını anlatır.</p></div>
+<div class="card"><h3>Araçlar</h3><p><strong>SD dosya yöneticisi</strong> ilk sırada. Tüm dosya türlerini tek klasör seviyesinde, sabit 12 satırla listeler; MP3/WAV başlığını doğrulayıp “Enter: ÇAL” der.</p></div>
+<div class="card"><h3>Radyo</h3><p>37 adayın tamamı host'ta 200/206 + geçerli çerçeve verdi. 6 HLS ve 5 düz HTTP çıkarıldı; 26 doğrudan HTTPS MP3 / AAC-LC ADTS kaldı.</p></div>
+<div class="card"><h3>Haber</h3><p>Sayfa açılınca bir yenileme, Son Dakika yedeği ve <code>/sdcard/oguz/haber.onbellek</code> çevrimdışı önbelleği. Köprü artık RSS ile aynı heap'i yemiyor.</p></div>
+<div class="card"><h3>SD / MP3</h3><p>SPI bus her hız denemesinde sıfırlanır, DMA başarısız denemede serbest bırakılır, sıcak takma 5 sn'de bir denenir. MP3/WAV çalınır; AAC yalnız radyoda.</p></div>
+</div>
+</section>
+
+<section>
+<h2>Bellek ve çakışma</h2>
+<p>Yeni <code>oguz_session</code> yöneticisi her kullanıcı işini tek oturum sayar: yeni iş başlarken diğer oturumların <code>stop</code> fonksiyonları çağrılır, iş için gereken en büyük bitişik blok doğrulanır, tamamlanan oturum bırakılır.</p>
+<table>
+<tr><th>Oturum</th><th>Asgari bitişik blok</th><th>Kapatma</th></tr>
+<tr><td>Dosyalar</td><td>4 KiB</td><td>Listeyi bırak</td></tr>
+<tr><td>Medya / Kayıt</td><td>8 KiB</td><td><code>oguz_audio_stop()</code> / <code>record_stop()</code></td></tr>
+<tr><td>Radyo</td><td>45 KiB</td><td>Ağ akışı + ses</td></tr>
+<tr><td>Haber / Köprü</td><td>40 KiB</td><td>RSS işi / TLS uç noktası</td></tr>
+<tr><td>Wi-Fi</td><td>12 KiB</td><td>Tarama / NTP bitince</td></tr>
+</table>
+</section>
+
+<section>
+<h2>OğuzKöprü ve ISO uyumluluğu</h2>
+<table>
+<tr><th>Sürüm</th><th>Protokol</th><th>rc41 ile</th></tr>
+<tr><td>2.0</td><td>1</td><td class="warn">Hayır — farklı keşif / uç noktalar</td></tr>
+<tr><td>2.1 / 2.2 / 2.3</td><td>2</td><td class="ok">Evet, kaynak düzeyinde</td></tr>
+</table>
+<ul>
+<li>Keşif <code>239.255.79.71:49771</code>, TLS ≥ 1.2, SHA-256, dosya başına alıcı onayı, <code>/v2/transfers</code>.</li>
+<li>Cihaz 64 MiB/dosya ↔ PC/Pi 4 GiB/dosya.</li>
+<li><code>oguz_kopru_cert.h</code> içinde sertifika + özel anahtar herkese açık; pin cihazı değil derlemeyi tanımlar.</li>
+<li>ISO önyükleme ve canlı aktarım test edilmedi.</li>
+</ul>
+</section>
+
+<section>
+<h2>Doğrulama durumu</h2>
+<ul>
+<li class="ok">92.562 ana bilgisayar doğrulaması + NVS göç testleri</li>
+<li class="ok">Oturum yöneticisi ASan/UBSan, LCD HAL, radyo örneği ve katalog sözleşmesi</li>
+<li class="ok">37 akışta HTTP + codec çerçeve zinciri; 5 TRT RSS endpoint'i HTTPS 200/UTF-8</li>
+<li class="warn">ESP-IDF derlemesi, fiziksel cihaz, cihaz TLS/CA, ISO boot, canlı Köprü aktarımı: yapılmadı</li>
+<li class="warn"><code>ffmpeg</code> olmadığı için Helix/HLS akış testi koşulamadı</li>
+</ul>
+</section>
+
+<section>
+<h2>Bağlantılar</h2>
+<a class="btn" href="https://github.com/PeraPlusbirPasha/OguzDows">Kaynak kodu ↗</a>
+<a class="btn secondary" href="https://github.com/PeraPlusbirPasha/OguzDows/releases">GitHub Release'ler ↗</a>
+<a class="btn secondary" href="https://github.com/PeraPlusbirPasha/OguzDows/blob/main/cardputer/RC41_NOTLAR.md">Teknik notlar ↗</a>
+</section>
+
+<footer>© 2026 OğuzDows · rc41 kaynak duyurusu. Bu sayfa bağımsızdır; harici stil, yazı tipi veya betik yüklemez.</footer>
+</main>
+</body>
+</html>
