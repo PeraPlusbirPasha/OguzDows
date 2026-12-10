@@ -28,6 +28,7 @@ static oguz_stream_session_t *s_active_session;
 #include "minimp3.h"
 #include "aacdec.h"
 
+
 #define ES8311_REG_RESET 0x00
 #define ES8311_REG_CLK1 0x01
 #define ES8311_REG_CLK2 0x02
@@ -75,6 +76,9 @@ static bool s_codec_present;
 static bool s_i2s_ready;
 static uint8_t s_volume = 50;
 static atomic_bool s_abort;
+/* Stop is acknowledged by the audio task after I2S is disabled. The UI waits
+ * briefly so a decoder stuck in one long write cannot keep the speaker alive. */
+static volatile bool s_stop_ack;
 /* Monotonic command stamp: a Stop that lands after a play command was already
  * dequeued must still win, otherwise the track starts and Stop looks dead. */
 static uint32_t s_cmd_seq;
@@ -657,6 +661,7 @@ static void audio_task(void *arg) {
         if (!s_abort) audio_quiet_path();
         (void)i2s_channel_disable(s_tx);
         (void)i2s_channel_disable(s_rx);
+        s_stop_ack = true;
         oguz_audio_mode_t last = s_status.mode;
         if (last != OGUZ_AUDIO_IDLE || s_abort) {
             publish_mode(OGUZ_AUDIO_IDLE, 0, 0, 0, s_abort ? "DURDURULDU" : "TAMAMLANDI");
@@ -668,7 +673,9 @@ esp_err_t oguz_audio_init(void) {
     init_sine_lut();
     atomic_init(&s_abort, false);
     s_active_session = NULL;
-    /* Reserve the decoder workspace while the heap is still unfragmented. */
+    /* One workspace for the firmware lifetime; allocating it per playback
+     * fragmented the no-PSRAM heap. It stays on the heap because TLS needs the
+     * remaining internal DRAM during radio playback. */
     if (!s_mp3_workspace) s_mp3_workspace = malloc(sizeof(mp3dec_scratch_t));
     memset(&s_status, 0, sizeof(s_status));
     s_status.volume = s_volume;
@@ -807,7 +814,9 @@ void oguz_audio_stop(void) {
     if (!s_cmds) return;
     taskENTER_CRITICAL(&s_lock);
     s_stop_at = s_cmd_seq;
+    const bool was_active = s_status.mode != OGUZ_AUDIO_IDLE;
     taskEXIT_CRITICAL(&s_lock);
+    s_stop_ack = false;
     s_abort = true;
     discard_pending_commands();
     /* Abort the producer too: otherwise the network task keeps filling the ring
@@ -833,6 +842,18 @@ void oguz_audio_stop(void) {
         snprintf(s_status.detail, sizeof(s_status.detail), "%s", "DURDURULDU");
     }
     taskEXIT_CRITICAL(&s_lock);
+    if (!was_active) return;
+    for (unsigned i = 0; i < 40 && !s_stop_ack; ++i) vTaskDelay(pdMS_TO_TICKS(10));
+    if (!s_stop_ack && s_i2s_ready) {
+        /* Last-resort stop: the decoder did not acknowledge within 400 ms. */
+        (void)i2s_channel_disable(s_tx);
+        (void)i2s_channel_disable(s_rx);
+        if (s_codec_present) {
+            oguz_i2c_lock();
+            (void)codec_write(ES8311_REG_DAC_VOL, 0x00);
+            oguz_i2c_unlock();
+        }
+    }
 }
 
 esp_err_t oguz_audio_record_start(const char *path, uint16_t max_seconds) {

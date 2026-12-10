@@ -10,9 +10,12 @@
 #define OGUZ_NET_MAX_APS 10
 #define OGUZ_SSID_BYTES 33
 #define OGUZ_PASS_BYTES 65
-/* Anadolu Ajansı gündem: rc36'ya kadar kullanılan TRT adresleri 200 dışında
- * yanıt veriyordu (cihazda "RSS ESP_FAIL"). */
-#define OGUZ_TRT_NEWS_URL "https://www.aa.com.tr/tr/rss/default?cat=guncel"
+/* Only TRT Haber feeds are used. These four endpoints were checked live;
+ * the old AA/CNN/BBC/Habertürk mix is intentionally removed. */
+#define OGUZ_TRT_NEWS_URL "https://www.trthaber.com/gundem_articles.rss"
+#define OGUZ_TRT_ECONOMY_URL "https://www.trthaber.com/ekonomi_articles.rss"
+#define OGUZ_TRT_SPORT_URL "https://www.trthaber.com/spor_articles.rss"
+#define OGUZ_TRT_TECH_URL "https://www.trthaber.com/bilim_teknoloji_articles.rss"
 
 typedef enum {
     OGUZ_WIFI_OFF = 0,

@@ -22,25 +22,24 @@ TRANSPARENT, INK, METAL_D, METAL, METAL_L, PLATE, ACCENT, TEXT, OK = range(9)
 
 # Preview palette (RGB) for each role, matching the default "Gündüz · açık" theme.
 PREVIEW = {
-    INK: (42, 41, 35),
-    METAL_D: (154, 147, 126),
-    METAL: (207, 200, 179),
-    METAL_L: (222, 215, 195),
-    PLATE: (247, 243, 232),
-    ACCENT: (178, 107, 31),
-    TEXT: (42, 41, 35),
-    OK: (62, 125, 82),
+    INK: (26, 32, 25),
+    METAL_D: (111, 117, 98),
+    METAL: (135, 146, 122),
+    METAL_L: (154, 162, 136),
+    PLATE: (26, 32, 25),
+    ACCENT: (224, 162, 58),
+    TEXT: (236, 229, 204),
+    OK: (143, 191, 114),
 }
-# Icons sit on the lighter stone tile, so their body/shadow need more contrast
-# than the frame metal used by the rest of the preview.
-ICON_PREVIEW = {**PREVIEW, METAL_D: (124, 117, 100), METAL: (179, 170, 148)}
+# Icons keep a beige stone body on the olive tile, like the device engraving.
+ICON_PREVIEW = {**PREVIEW, METAL_D: (111, 117, 98), METAL: (185, 181, 157)}
 
-SLATE = (236, 230, 215)
-OLIVE = (222, 215, 195)
-OLIVE_L = (207, 200, 179)
-AMBER_D = (178, 107, 31)
+SLATE = (60, 71, 56)
+OLIVE = (76, 87, 71)
+OLIVE_L = (60, 71, 56)
+AMBER_D = (120, 75, 20)
 GOLD_L = (255, 208, 112)
-DIM = (111, 106, 92)
+DIM = (174, 180, 155)
 
 FONT = {
     'N': '#.#/##./###/.##/#.#', 'E': '###/#../##./#../###',
@@ -391,7 +390,7 @@ def render_preview(path):
             for x in range(x0, x0 + tile_w):
                 if (x * 3 + y * 5) % 11 == 0:
                     img.putpixel((x, y), OLIVE_L if not selected else PREVIEW[METAL_L])
-        box(x0, y0, x0 + tile_w - 1, y0 + tile_h - 1, PREVIEW[INK])
+        box(x0, y0, x0 + tile_w - 1, y0 + tile_h - 1, PREVIEW[METAL_L])
         for x in range(x0 + 1, x0 + tile_w - 1):
             img.putpixel((x, y0 + 1), PREVIEW[METAL_D])
         for cx, cy in ((x0 + 3, y0 + 3), (x0 + tile_w - 4, y0 + 3),
@@ -419,7 +418,7 @@ def render_preview(path):
 
     # Status text.
     text('OğuzDows v1.0', 17, 3, PREVIEW[TEXT])
-    text('Hazır · rc38', 17, 12, PREVIEW[ACCENT])
+    text('Hazır · rc40', 17, 12, PREVIEW[ACCENT])
     text('10.12.2026', 120, 3, PREVIEW[TEXT], anchor='ma')
     text('14:35', 120, 12, PREVIEW[ACCENT], anchor='ma')
     text('96% / 4.1V', 231, 12, PREVIEW[ACCENT], anchor='ra')

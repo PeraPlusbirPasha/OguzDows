@@ -9,8 +9,8 @@ static const char *const HOME_ITEMS[OGUZ_SHELL_HOME_ITEM_COUNT] = {
 
 static const char *const HOME_DETAILS[OGUZ_SHELL_HOME_ITEM_COUNT] = {
     "SD karttan MP3/WAV çal veya mikrofonla WAV kaydet.",
-    "20 Türk radyosu: haber, pop, arabesk ve türkü.",
-    "Wi-Fi açıkken AA, CNN Türk, BBC Türkçe ve Habertürk başlıkları.",
+    "37 Türk radyosu: TRT, Kral, Power, Joy, Pal ve daha fazlası.",
+    "Wi-Fi açıkken TRT Haber gündem, ekonomi, spor ve teknoloji başlıkları.",
     "Hesap makinesi, not defteri ve kronometre.",
     "Çay Molası: ROM gerektirmeyen yerleşik yılan oyunu.",
     "Tema, parlaklık, ses, Wi-Fi, saat ve donanım öz-testi.",
@@ -311,8 +311,10 @@ bool oguz_shell_handle_key(oguz_shell_state_t *s, oguz_shell_key_t key) {
     /* Sub-views */
     if (s->view == OGUZ_VIEW_PLAYER) {
         if (key == OGUZ_SHELL_KEY_ENTER) queue(s, OGUZ_ACTION_MEDIA_PLAY); /* pause/resume */
-        else if (key == OGUZ_SHELL_KEY_LEFT) { s->volume = clamp_u8((int)s->volume - 5, 0, 100); queue(s, OGUZ_ACTION_VOLUME); }
-        else if (key == OGUZ_SHELL_KEY_RIGHT) { s->volume = clamp_u8((int)s->volume + 5, 0, 100); queue(s, OGUZ_ACTION_VOLUME); }
+        else if (s->page == OGUZ_SHELL_MEDIA && key == OGUZ_SHELL_KEY_LEFT) queue(s, OGUZ_ACTION_MEDIA_PREV);
+        else if (s->page == OGUZ_SHELL_MEDIA && key == OGUZ_SHELL_KEY_RIGHT) queue(s, OGUZ_ACTION_MEDIA_NEXT);
+        else if (key == OGUZ_SHELL_KEY_UP) { s->volume = clamp_u8((int)s->volume + 5, 0, 100); queue(s, OGUZ_ACTION_VOLUME); }
+        else if (key == OGUZ_SHELL_KEY_DOWN) { s->volume = clamp_u8((int)s->volume - 5, 0, 100); queue(s, OGUZ_ACTION_VOLUME); }
         return true;
     }
     if (s->view == OGUZ_VIEW_RECORDER) {
@@ -393,7 +395,7 @@ bool oguz_shell_handle_key(oguz_shell_state_t *s, oguz_shell_key_t key) {
 
 const char *oguz_shell_theme_name(oguz_shell_theme_t theme) {
     switch (theme) {
-        case OGUZ_THEME_NIGHT: return "Gündüz";
+        case OGUZ_THEME_NIGHT: return "Oğuz Yeşil";
         case OGUZ_THEME_PARCHMENT: return "Parşömen";
         case OGUZ_THEME_COPPER: return "Bakır";
         case OGUZ_THEME_DARK_NEON: return "Dark Neon";
@@ -402,7 +404,7 @@ const char *oguz_shell_theme_name(oguz_shell_theme_t theme) {
         case OGUZ_THEME_CYBER_CYAN: return "Cyber Cyan";
         case OGUZ_THEME_SUNSET: return "Sunset";
         case OGUZ_THEME_HIGH_CONTRAST: return "Yüksek Kontrast";
-        default: return "Gündüz";
+        default: return "Oğuz Yeşil";
     }
 }
 

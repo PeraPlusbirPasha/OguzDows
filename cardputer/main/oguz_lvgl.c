@@ -58,10 +58,10 @@ typedef struct {
     uint32_t ink, bg, panel, border, metal, accent, text, muted, danger, ok;
 } palette_t;
 
-/* Default theme is the lighter rc39 design: warm paper, stone tiles and a
- * darker amber selection. The other eight themes keep their own palettes. */
+/* Default rc40 theme: olive field, stone tiles, cream engraving and an amber
+ * selection, matching the Cardputer ADV reference screen. */
 static const palette_t PALETTES[OGUZ_THEME_COUNT] = {
-    {0xf7f3e8, 0xece6d7, 0xded7c3, 0x9a937e, 0xcfc8b3, 0xb26b1f, 0x2a2923, 0x6f6a5c, 0xa94338, 0x3e7d52}, /* Gündüz · açık */
+    {0x1a2019, 0x3c4738, 0x4c5747, 0x7f8a70, 0x87927a, 0xe0a23a, 0xece5cc, 0xaeb49b, 0xd05a4a, 0x8fbf72}, /* Oğuz Yeşil */
     {0x2a1c10, 0xf3e9ce, 0xe4d3a8, 0x72522e, 0xc9b184, 0x613d1f, 0x233440, 0x536675, 0xb3261e, 0x2e6b3a}, /* Parşömen */
     {0x120a06, 0x21120b, 0x3a2114, 0xe08a4c, 0x8a5a3a, 0xffb877, 0xfbe9d9, 0xcfa186, 0xff6f61, 0x8ce99a}, /* Bakır */
     {0x05050c, 0x080912, 0x171329, 0x7542ac, 0x3a2f5a, 0x36f9cc, 0xf4f4ff, 0xb2a3cf, 0xff517d, 0x6bffb0}, /* Dark Neon */
@@ -106,6 +106,8 @@ typedef struct {
     bool note_modified;
     uint8_t note_top_line;
     char media_path[OGUZ_STORAGE_PATH_BYTES];
+    char media_dir[OGUZ_STORAGE_PATH_BYTES];
+    int8_t media_index;
     oguz_snake_t snake;
     oguz_arcade_t arcade[3];
     uint8_t game_selection;
@@ -129,6 +131,7 @@ typedef struct {
 
 static lv_display_t *s_disp;
 static esp_err_t net_init_hook(void);
+static void refresh_sd_lists(void);
 static QueueHandle_t s_events;
 static app_t s_app;
 static int64_t s_last_input_ms;
@@ -248,12 +251,18 @@ static lv_obj_t *small_label(lv_obj_t *parent,int x,int y,int width,const char *
     return o;
 }
 static char s_footer_hint[128];
+static void set_label(lv_obj_t *l, const char *txt) {
+    if (!l) return;
+    const char *text = txt ? txt : "";
+    const char *old = lv_label_get_text(l);
+    /* Live screens refresh at 10 Hz; skip the copy/invalidate when the text
+     * is unchanged, otherwise every tick dirties the whole label area. */
+    if (old && strcmp(old, text) == 0) return;
+    lv_label_set_text(l, text);
+}
 static void set_footer(const char *text) {
     copy_str(s_footer_hint, sizeof(s_footer_hint), text ? text : "");
-    if (w.footer) lv_label_set_text(w.footer, s_footer_hint);
-}
-static void set_label(lv_obj_t *l, const char *txt) {
-    if (l) lv_label_set_text(l, txt ? txt : "");
+    set_label(w.footer, s_footer_hint);
 }
 
 static void show_toast(const char *msg) {
@@ -470,7 +479,11 @@ static void list_row_text(uint8_t index, char *out, size_t cap) {
         case OGUZ_SHELL_MEDIA:
             if (index == 0) copy_str(out, cap, "[SD kartı yenile]");
             else if (index == 1) copy_str(out, cap, "[Mikrofon kaydı...]");
-            else if (index - 2u < s_app.audio_count) copy_str(out, cap, s_app.audio[index - 2u].name);
+            else if (index - 2u < s_app.audio_count) {
+                const oguz_file_entry_t *e = &s_app.audio[index - 2u];
+                if (e->is_dir) snprintf(out, cap, "[%s] %s", e->name[0]=='.' ? ".." : "K", e->name);
+                else copy_str(out, cap, e->name);
+            }
             break;
         case OGUZ_SHELL_RADIO:
             if (index == 0) copy_str(out, cap, "[SD radyo listesini yenile]");
@@ -534,9 +547,15 @@ static void list_detail_text(uint8_t index, char *out, size_t cap) {
         case OGUZ_SHELL_MEDIA:
             if (index == 1) copy_str(out, cap, "Mikrofon yalnız açık onayla 16 kHz WAV kaydeder.");
             else if (index >= 2 && index - 2u < s_app.audio_count) {
-                char sz[16]; fmt_size(s_app.audio[index - 2u].size_bytes, sz, sizeof(sz));
-                snprintf(out, cap, "%s · Enter: çal", sz);
-            } else copy_str(out, cap, oguz_shell_page_detail(s));
+                const oguz_file_entry_t *e = &s_app.audio[index - 2u];
+                if (e->is_dir) copy_str(out, cap, e->name[0]=='.' ? "Üst klasör · Enter: çık"
+                                                                  : "Klasör · Enter: aç");
+                else {
+                    char sz[16]; fmt_size(e->size_bytes, sz, sizeof(sz));
+                    snprintf(out, cap, "%s · Enter: çal", sz);
+                }
+            } else copy_str(out, cap, s_app.shell.sd_mounted ? oguz_shell_page_detail(s)
+                                                             : oguz_storage_last_error_text());
             break;
         case OGUZ_SHELL_RADIO:
             if (index == 1) {
@@ -544,7 +563,8 @@ static void list_detail_text(uint8_t index, char *out, size_t cap) {
             } else {
                 const oguz_radio_preset_t *preset=index>=2?oguz_radio_preset(index-2u):NULL;
                 if(preset)snprintf(out,cap,"%s · %u kbps · Enter: çal",preset->genre,preset->kbps);
-                else copy_str(out,cap,"20 hazır Türk radyosu + SD · Enter: seç");
+                else snprintf(out,cap,"%u hazır Türk radyosu + SD · Enter: seç",
+                              (unsigned)OGUZ_RADIO_PRESET_COUNT);
             }
             break;
         case OGUZ_SHELL_NEWS:
@@ -625,12 +645,11 @@ static void draw_home_icon_cb(lv_event_t *e){
     /* The icon bitmap needs a dark outline on light and olive tiles, but a
      * light one on the near-black high-contrast tile. */
     const unsigned panel_luma=(((c->panel>>16)&0xffu)*30u+((c->panel>>8)&0xffu)*59u+(c->panel&0xffu)*11u)/100u;
-    const uint32_t icon_ink=panel_luma<70?c->text:0x1a1a1a;
-    /* Stone-on-paper needs a darker body than the frame metal, otherwise the
-     * radio dial and gamepad buttons disappear into the light tile. */
     const bool light_tile=panel_luma>150;
-    const uint32_t icon_mid=light_tile?0xb3aa94:c->metal;
-    const uint32_t icon_shadow=light_tile?0x7c7564:shade(c->metal,2,3);
+    const uint32_t icon_ink=light_tile?0x1a1a1a:0x171d16;
+    /* Beige stone body reads as engraved metal on the olive tile. */
+    const uint32_t icon_mid=light_tile?0xb3aa94:0xb9b59d;
+    const uint32_t icon_shadow=light_tile?0x7c7564:0x6f7562;
     const uint32_t colors[9]={0,icon_ink,icon_shadow,icon_mid,c->border,icon_ink,c->accent,c->text,c->ok};
     const oguz_ui_icon_t *icon=&OGUZ_UI_ICONS[index];
     const int ox=o.x1+(70-OGUZ_UI_ICON_W)/2, oy=o.y1+1;
@@ -654,6 +673,11 @@ static void draw_tile_bevel_cb(lv_event_t *e) {
     const unsigned index = (unsigned)(uintptr_t)lv_event_get_user_data(e);
     const bool sel = index == s_app.shell.home_selection;
     const uint32_t dark = shade(c->metal, 2, 3);
+    /* Fine machined hatch on the top and bottom rails, as in the reference. */
+    for (int x = o.x1 + 2; x < o.x2 - 2; x += 4) {
+        fill_rect(layer, x, o.y1 + 2, x + 1, o.y1 + 2, dark, 0);
+        fill_rect(layer, x + 2, o.y2 - 13, x + 3, o.y2 - 13, dark, 0);
+    }
     /* Label plate at the bottom of the tile. */
     fill_rect(layer, o.x1 + 1, o.y2 - 12, o.x2 - 1, o.y2 - 1, c->ink, 0);
     fill_rect(layer, o.x1 + 1, o.y2 - 12, o.x2 - 1, o.y2 - 12, sel ? c->accent : c->border, 0);
@@ -687,10 +711,10 @@ static void build_home(void) {
     for (uint8_t i = 0; i < OGUZ_SHELL_HOME_ITEM_COUNT; ++i) {
         const int x = 6 + (i % 3u) * 76;
         const int y = 6 + (i / 3u) * 38;
-        w.tiles[i] = box(w.body, x, y, 70, 36, c->panel, c->border, 1, 1);
+        w.tiles[i] = box(w.body, x, y, 70, 36, c->panel, c->border, 2, 1);
         lv_obj_add_event_cb(w.tiles[i],draw_tile_bevel_cb,LV_EVENT_DRAW_MAIN_END,(void *)(uintptr_t)i);
         lv_obj_add_event_cb(w.tiles[i],draw_home_icon_cb,LV_EVENT_DRAW_MAIN_END,(void *)(uintptr_t)i);
-        w.tile_lbl[i] = small_label(w.tiles[i], 0, 23, 70, oguz_shell_home_item(i), c->text);
+        w.tile_lbl[i] = label(w.tiles[i], 0, 20, 70, oguz_shell_home_item(i), c->text);
         lv_obj_set_style_text_align(w.tile_lbl[i], LV_TEXT_ALIGN_CENTER, 0);
     }
     w.detail = NULL;
@@ -701,8 +725,9 @@ static void refresh_home(void) {
     const palette_t *c = pal();
     const uint8_t sel = s_app.shell.home_selection;
     for (uint8_t i = 0; i < OGUZ_SHELL_HOME_ITEM_COUNT; ++i) {
-        lv_obj_set_style_border_width(w.tiles[i], i == sel ? 2 : 1, 0);
+        lv_obj_set_style_border_width(w.tiles[i], 2, 0);
         lv_obj_set_style_border_color(w.tiles[i], lv_color_hex(i == sel ? c->accent : c->border), 0);
+        lv_obj_set_style_bg_color(w.tiles[i], lv_color_hex(i == sel ? shade(c->panel, 4, 5) : c->panel), 0);
         lv_obj_set_style_text_color(w.tile_lbl[i], lv_color_hex(i == sel ? c->accent : c->text), 0);
         lv_obj_invalidate(w.tiles[i]); /* bevel, icon and label follow the selection */
     }
@@ -845,7 +870,7 @@ static void build_player(void) {
     lv_obj_set_style_bg_color(w.bar_prog, lv_color_hex(c->accent), LV_PART_INDICATOR);
     w.sub = small_label(w.body, 2, 46, 228, "", c->muted);
     w.lines[0] = small_label(w.body, 2, 62, 228, "", c->muted);
-    set_footer("ENTER duraklat/sür · A/D ses · ` çık");
+    set_footer("A/D parça · W/S ses · ENTER duraklat/sür · ` çık");
 }
 
 static void build_recorder(void) {
@@ -1397,11 +1422,98 @@ static void flush_prefs_now(void) {
     if (oguz_preferences_save(&s_app.prefs) == ESP_OK) s_app.prefs_dirty = false;
 }
 
+static bool media_dir_has_parent(void) {
+    return strcmp(s_app.media_dir, OGUZ_SD_MOUNT_POINT) != 0;
+}
+
+static void media_parent_path(char *out, size_t cap) {
+    snprintf(out, cap, "%s", s_app.media_dir);
+    char *slash = strrchr(out, '/');
+    if (slash && slash > out + strlen(OGUZ_SD_MOUNT_POINT)) *slash = '\0';
+    else snprintf(out, cap, "%s", OGUZ_SD_MOUNT_POINT);
+}
+
+static bool play_media_index(unsigned index) {
+    if (index >= s_app.audio_count) return false;
+    const oguz_file_entry_t *e = &s_app.audio[index];
+    if (e->is_dir) {
+        if (strcmp(e->name, "..") == 0) media_parent_path(s_app.media_dir, sizeof(s_app.media_dir));
+        else snprintf(s_app.media_dir, sizeof(s_app.media_dir), "%s", e->path);
+        s_app.media_index = -1;
+        s_app.shell.cursor = 2;
+        s_app.shell.scroll = 0;
+        refresh_sd_lists();
+        rebuild_screen();
+        return true;
+    }
+    struct stat st;
+    if (stat(e->path, &st) != 0 || !S_ISREG(st.st_mode)) {
+        oguz_storage_unmount();
+        refresh_sd_lists();
+        rebuild_screen();
+        show_toast("Dosya bulunamadı; SD kartı yeniden takın");
+        return false;
+    }
+    snprintf(s_app.media_path, sizeof(s_app.media_path), "%s", e->path);
+    s_app.media_index = (int8_t)index;
+    oguz_net_stop_radio();
+    if (oguz_audio_play_file(s_app.media_path) != ESP_OK) {
+        show_toast("Oynatma başlatılamadı");
+        return false;
+    }
+    s_app.shell.view = OGUZ_VIEW_PLAYER;
+    return true;
+}
+
+static void play_media_relative(int direction) {
+    if (!s_app.audio_count) return;
+    int start = s_app.media_index;
+    if (start < 0 || start >= s_app.audio_count || strcmp(s_app.audio[start].path, s_app.media_path) != 0) {
+        start = -1;
+        for (unsigned i = 0; i < s_app.audio_count; ++i)
+            if (!s_app.audio[i].is_dir && strcmp(s_app.audio[i].path, s_app.media_path) == 0) { start = (int)i; break; }
+    }
+    for (unsigned step = 1; step <= s_app.audio_count; ++step) {
+        int index = start < 0 ? (direction > 0 ? (int)step - 1 : (int)s_app.audio_count - (int)step)
+                              : (start + direction * (int)step) % (int)s_app.audio_count;
+        if (index < 0) index += s_app.audio_count;
+        if (index >= s_app.audio_count) continue;
+        if (!s_app.audio[index].is_dir) {
+            (void)play_media_index((unsigned)index);
+            return;
+        }
+    }
+}
+
 static void refresh_sd_lists(void) {
+    if (!s_app.media_dir[0]) snprintf(s_app.media_dir, sizeof(s_app.media_dir), "%s", OGUZ_SD_MOUNT_POINT);
     if (!oguz_storage_is_mounted()) (void)oguz_storage_mount();
     s_app.shell.sd_mounted = oguz_storage_is_mounted();
-    s_app.audio_count = (uint8_t)oguz_storage_list_audio(s_app.audio, OGUZ_STORAGE_MAX_ITEMS - 2u);
+
+    size_t audio_count = 0;
+    if (s_app.shell.sd_mounted) {
+        audio_count = oguz_storage_list_dir(s_app.media_dir, s_app.audio,
+                                            OGUZ_STORAGE_MAX_ITEMS - 2u);
+        if (media_dir_has_parent() && audio_count < OGUZ_STORAGE_MAX_ITEMS) {
+            memmove(&s_app.audio[1], &s_app.audio[0], audio_count * sizeof(s_app.audio[0]));
+            memset(&s_app.audio[0], 0, sizeof(s_app.audio[0]));
+            snprintf(s_app.audio[0].name, sizeof(s_app.audio[0].name), "..");
+            media_parent_path(s_app.audio[0].path, sizeof(s_app.audio[0].path));
+            s_app.audio[0].is_dir = true;
+            ++audio_count;
+        }
+    }
+    s_app.audio_count = (uint8_t)audio_count;
     s_app.note_count = (uint8_t)oguz_storage_list_notes(s_app.notes, OGUZ_STORAGE_MAX_ITEMS - 1u);
+
+    s_app.media_index = -1;
+    if (s_app.media_path[0]) {
+        for (unsigned i = 0; i < s_app.audio_count; ++i)
+            if (!s_app.audio[i].is_dir && strcmp(s_app.audio[i].path, s_app.media_path) == 0) {
+                s_app.media_index = (int8_t)i;
+                break;
+            }
+    }
 
     size_t m3u_len=0;s_app.radio_custom_count=0;
     if(s_app.shell.sd_mounted && oguz_storage_read_m3u(s_m3u_text,sizeof(s_m3u_text),&m3u_len)==ESP_OK)
@@ -1414,6 +1526,8 @@ static void refresh_sd_lists(void) {
     s_app.ap_count = (uint8_t)oguz_net_get_aps(s_app.aps, OGUZ_NET_MAX_APS);
     (void)net;
     sync_list_count();
+    if (s_app.shell.list_count && s_app.shell.cursor >= s_app.shell.list_count)
+        s_app.shell.cursor = (uint8_t)(s_app.shell.list_count - 1u);
 }
 
 static void choose_new_note_name(void) {
@@ -1487,25 +1601,30 @@ static void execute_actions(void) {
             case OGUZ_ACTION_SD_REFRESH:
                 oguz_net_stop_radio();
                 refresh_sd_lists();
-                show_toast(s_app.shell.sd_mounted ? "SD kart listelendi" : "microSD kart takılı değil");
+                if (s_app.shell.sd_mounted) show_toast("SD kart listelendi");
+                else {
+                    char msg[96];
+                    snprintf(msg, sizeof(msg), "%s · yeniden takıp Enter", oguz_storage_last_error_text());
+                    show_toast(msg);
+                }
                 break;
             case OGUZ_ACTION_MEDIA_PLAY:
                 /* A row in the SD list always wins: Enter there selects the file
-                 * and starts it. Enter inside the player pauses or resumes. */
+                 * or opens a folder. Enter inside the player pauses or resumes. */
                 if (s_app.shell.page == OGUZ_SHELL_MEDIA && s_app.shell.view != OGUZ_VIEW_PLAYER
                     && s_app.shell.cursor >= 2 && s_app.shell.cursor - 2u < s_app.audio_count) {
-                    copy_str(s_app.media_path, sizeof(s_app.media_path), s_app.audio[s_app.shell.cursor - 2u].path);
-                    oguz_net_stop_radio();
-                    if (oguz_audio_play_file(s_app.media_path) == ESP_OK) {
-                        s_app.shell.view = OGUZ_VIEW_PLAYER;
-                    } else {
-                        show_toast("Oynatma başlatılamadı");
-                    }
+                    (void)play_media_index((unsigned)(s_app.shell.cursor - 2u));
                 } else if (s_app.shell.view == OGUZ_VIEW_PLAYER) {
                     oguz_audio_status_t au; oguz_audio_get_status(&au);
                     if (au.mode == OGUZ_AUDIO_PLAYING || au.mode == OGUZ_AUDIO_STREAMING || au.mode == OGUZ_AUDIO_PAUSED) oguz_audio_pause_toggle();
                     else if (s_app.media_path[0]) (void)oguz_audio_play_file(s_app.media_path);
                 }
+                break;
+            case OGUZ_ACTION_MEDIA_PREV:
+                play_media_relative(-1);
+                break;
+            case OGUZ_ACTION_MEDIA_NEXT:
+                play_media_relative(1);
                 break;
             case OGUZ_ACTION_MEDIA_STOP:
                 oguz_audio_stop();

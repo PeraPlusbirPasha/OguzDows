@@ -77,6 +77,11 @@ static oguz_stream_session_t *s_radio_session;
 #define RADIO_RING_BYTES (12u * 1024u)
 static uint8_t s_radio_ring_storage[RADIO_RING_BYTES] __attribute__((aligned(4)));
 static StaticRingbuffer_t s_radio_ring;
+/* One session object for the firmware lifetime. It is only reused after the
+ * audio task acknowledged the previous consumer_done, so no heap calloc/free
+ * is needed for each station change. */
+static oguz_stream_session_t s_radio_session_storage;
+static volatile bool s_radio_job_alive;
 
 typedef enum {
     REQ_NONE = 0,
@@ -369,11 +374,11 @@ static esp_err_t open_url(const char *url, esp_http_client_handle_t *out_client,
 }
 
 static const char *const NEWS_URLS[OGUZ_NEWS_SOURCES] = {
-    OGUZ_TRT_NEWS_URL, "https://www.cnnturk.com/feed/rss/turkiye",
-    "https://feeds.bbci.co.uk/turkce/rss.xml", "https://www.haberturk.com/rss"
+    OGUZ_TRT_NEWS_URL, OGUZ_TRT_ECONOMY_URL,
+    OGUZ_TRT_SPORT_URL, OGUZ_TRT_TECH_URL
 };
 const char *oguz_net_news_source_name(uint8_t source) {
-    static const char *const names[]={"AA Gündem","CNN Türk","BBC Türkçe","Habertürk"};
+    static const char *const names[]={"TRT Gündem","TRT Ekonomi","TRT Spor","TRT Teknoloji"};
     return names[source<OGUZ_NEWS_SOURCES?source:0];
 }
 /* Mutually exclusive network jobs share workspace on the no-PSRAM board.
@@ -418,6 +423,10 @@ static void run_news_job(uint8_t source) {
         return;
     }
 
+    /* The XML body never lands in one heap allocation: 2 KiB is read from the
+     * socket and handed straight to the bounded streaming parser. The 128 KiB
+     * wire cap only rejects a hostile Content-Length; normal TRT feeds stop
+     * after ten headlines long before that. */
     oguz_rss_parser_t *parser=&s_rss_parser;
     oguz_rss_init(parser);
     char *chunk = (char *)s_io_buf;
@@ -609,7 +618,6 @@ static esp_err_t run_hls(esp_http_client_handle_t initial, const char *initial_u
 static void run_radio_job(const net_request_t *req) {
     set_job(OGUZ_NET_JOB_RADIO, "RADYO BAGLANIYOR");
     notify_user("Radyo akışına bağlanılıyor...");
-    bool need_aac = false;
     taskENTER_CRITICAL(&s_lock);
     const bool have_target = s_target_ssid[0] != '\0';
     taskEXIT_CRITICAL(&s_lock);
@@ -618,27 +626,45 @@ static void run_radio_job(const net_request_t *req) {
         notify_user("Önce Ayarlar > Wi-Fi ile bağlanın");
         return;
     }
+    taskENTER_CRITICAL(&s_lock);
+    const bool busy = s_radio_job_alive;
+    if (!busy) s_radio_job_alive = true;
+    taskEXIT_CRITICAL(&s_lock);
+    if (busy) {
+        set_job(OGUZ_NET_JOB_NONE, "RADYO KAPANIYOR");
+        notify_user("Önceki radyo hâlâ kapanıyor; bir saniye sonra deneyin");
+        return;
+    }
     /* Clear the previous Stop only once, at the start of this job. Resetting it
      * after wait_for_wifi used to swallow a Stop pressed while joining. */
     s_radio_abort = false;
     if (!wait_for_wifi(12000) || s_radio_abort) {
         set_job(OGUZ_NET_JOB_NONE, "WIFI YOK");
         notify_user(s_radio_abort ? "Radyo durduruldu" : "Radyo için Wi-Fi gerekli");
+        s_radio_job_alive = false;
         return;
     }
+
     taskENTER_CRITICAL(&s_lock);
     oguz_stream_session_t *retired = s_radio_session;
-    if (retired && retired->consumer_done) s_radio_session = NULL;
-    taskEXIT_CRITICAL(&s_lock);
-    if (retired) {
-        if (!retired->consumer_done) {
-            set_job(OGUZ_NET_JOB_NONE, "SES DURMASI BEKLENIYOR");
-            notify_user("Ses görevi hâlâ kapanıyor; daha sonra deneyin"); return;
+    if (retired && retired->consumer_done) {
+        if (retired->ring) {
+            vRingbufferDelete(retired->ring);
+            retired->ring = NULL;
         }
-        vRingbufferDelete(retired->ring); free(retired);
+        s_radio_session = NULL;
     }
-    oguz_stream_session_t *session = calloc(1, sizeof(*session));
-    if (!session) { set_job(OGUZ_NET_JOB_NONE, "BELLEK YOK"); notify_user("Radyo için yeterli bellek yok"); return; }
+    taskEXIT_CRITICAL(&s_lock);
+    if (retired && !retired->consumer_done) {
+        set_job(OGUZ_NET_JOB_NONE, "SES DURMASI BEKLENIYOR");
+        notify_user("Ses görevi hâlâ kapanıyor; daha sonra deneyin");
+        s_radio_job_alive = false;
+        return;
+    }
+
+    /* Static session + static ring: no per-station heap allocation. */
+    oguz_stream_session_t *session = &s_radio_session_storage;
+    memset(session, 0, sizeof(*session));
     atomic_init(&session->codec, 0);
     atomic_init(&session->producer_done, false);
     atomic_init(&session->consumer_done, true);
@@ -647,117 +673,182 @@ static void run_radio_job(const net_request_t *req) {
     s_radio_session = session;
     taskEXIT_CRITICAL(&s_lock);
 
-    esp_http_client_handle_t client = NULL;
-    char final_url[OGUZ_HLS_URL];
-    int status = 0;
-    /* Reserve the AAC arena before TLS. Two separate mallocs after the
-     * handshake failed on the fragmented internal heap, leaving radio silent. */
     bool aac_ready = false;
     if (strstr(req->url, ".aac") || strstr(req->url, ".m3u8")) {
         aac_ready = oguz_audio_prepare_aac() == ESP_OK;
         if (!aac_ready) ESP_LOGW(TAG, "AAC arenasi ayrilamadi");
     }
-    /* Static ring: no heap allocation after Wi-Fi/TLS fragmentation. */
     session->ring = xRingbufferCreateStatic(RADIO_RING_BYTES, RINGBUF_TYPE_BYTEBUF,
                                             s_radio_ring_storage, &s_radio_ring);
     if (!session->ring) {
         set_job(OGUZ_NET_JOB_NONE, "BELLEK YOK");
         notify_user("Radyo için yeterli bellek yok");
         oguz_audio_release_aac();
-        free(session);
         taskENTER_CRITICAL(&s_lock);
         s_radio_session = NULL;
         taskEXIT_CRITICAL(&s_lock);
+        s_radio_job_alive = false;
         return;
     }
-    esp_err_t err = open_url(req->url, &client, final_url, sizeof(final_url), 0, &status, false);
-    if(err==ESP_OK && (strstr(s_http_meta.content_type,"text/html") || strstr(s_http_meta.content_type,"application/json"))){
-        esp_http_client_cleanup(client);client=NULL;err=ESP_ERR_NOT_SUPPORTED;
-    }
-    if (err == ESP_OK) {
+
+    bool started = false;
+    esp_err_t err = ESP_OK;
+    unsigned attempt = 0;
+    enum { RADIO_RECONNECT_MAX = 5 };
+    while (!s_radio_abort && !session->abort && (!started || !session->consumer_done)) {
+        if (attempt) {
+            if (attempt > RADIO_RECONNECT_MAX) { err = ESP_ERR_TIMEOUT; break; }
+            set_job(OGUZ_NET_JOB_RADIO, "YAYIN KOPTU · YENIDEN BAGLANIYOR");
+            notify_user(attempt == 1 ? "Yayın koptu; yeniden bağlanılıyor..."
+                                     : "Yeniden bağlanma denemesi...");
+            const unsigned wait_ms = attempt * 800u;
+            for (unsigned waited = 0; waited < wait_ms && !s_radio_abort
+                 && !session->abort && (!started || !session->consumer_done); waited += 100)
+                vTaskDelay(pdMS_TO_TICKS(100));
+            if (s_radio_abort || session->abort || (started && session->consumer_done)) break;
+        }
+
+        esp_http_client_handle_t client = NULL;
+        char final_url[OGUZ_HLS_URL];
+        int status = 0;
+        err = open_url(req->url, &client, final_url, sizeof(final_url), 0, &status, false);
+        if (err == ESP_OK && (strstr(s_http_meta.content_type, "text/html")
+                              || strstr(s_http_meta.content_type, "application/json"))) {
+            esp_http_client_cleanup(client);
+            client = NULL;
+            err = ESP_ERR_NOT_SUPPORTED;
+        }
+        if (err != ESP_OK) {
+            /* 404/410 and other 4xx answers will not improve by retrying. */
+            if (status >= 400 && status < 500 && status != 408 && status != 429) break;
+            ++attempt;
+            continue;
+        }
+
         const char *ctype = s_http_meta.content_type;
-        need_aac = strstr(final_url, ".m3u8") || (ctype && (strstr(ctype, "mpegurl") || strstr(ctype, "vnd.apple")))
-                   || (ctype && strstr(ctype, "aac")) || strstr(final_url, ".aac");
-        /* One contiguous 21 KiB arena must be reserved before the ring and the
-         * TLS buffers fragment the internal heap; AACInitDecoder's two mallocs
-         * otherwise fail on this no-PSRAM board. */
-        if (need_aac && !aac_ready) {
+        const bool hls = strstr(final_url, ".m3u8")
+                         || (ctype && (strstr(ctype, "mpegurl") || strstr(ctype, "vnd.apple")));
+        const bool is_aac = hls || (ctype && strstr(ctype, "aac")) || strstr(final_url, ".aac");
+        if (is_aac && !aac_ready) {
             aac_ready = oguz_audio_prepare_aac() == ESP_OK;
             if (!aac_ready) {
-                esp_http_client_cleanup(client); client = NULL; err = ESP_ERR_NO_MEM;
+                esp_http_client_cleanup(client);
+                client = NULL;
+                err = ESP_ERR_NO_MEM;
+                break;
             }
         }
-    }
-    if(err==ESP_OK && !s_radio_abort){
-        session->consumer_done=false;
-        esp_err_t ae=oguz_audio_play_stream(session,req->title);
-        if(ae!=ESP_OK){session->consumer_done=true;esp_http_client_cleanup(client);client=NULL;err=ae;}
-    }else if(err==ESP_OK){esp_http_client_cleanup(client);client=NULL;err=ESP_ERR_INVALID_STATE;}
-    if (err == ESP_OK) {
-        const char *ctype=s_http_meta.content_type;
-        bool hls=strstr(final_url,".m3u8") || (ctype && (strstr(ctype,"mpegurl") || strstr(ctype,"vnd.apple")));
+
+        if (!started) {
+            session->consumer_done = false;
+            const esp_err_t ae = oguz_audio_play_stream(session, req->title);
+            if (ae != ESP_OK) {
+                session->consumer_done = true;
+                esp_http_client_cleanup(client);
+                client = NULL;
+                err = ae;
+                break;
+            }
+            started = true;
+        }
+
+        const int64_t connected_at = esp_timer_get_time();
         if (hls) {
-            set_job(OGUZ_NET_JOB_RADIO,"HLS AAC AKISI"); notify_user("HLS/AAC-LC yayınına bağlanıldı");
-            err=run_hls(client,final_url,session);
+            set_job(OGUZ_NET_JOB_RADIO, "HLS AAC AKISI");
+            notify_user("HLS/AAC-LC yayınına bağlanıldı");
+            err = run_hls(client, final_url, session);
+            client = NULL;
+            if (err == ESP_OK) break; /* finite #EXT-X-ENDLIST */
         } else {
-            if ((ctype && strstr(ctype,"aac")) || strstr(final_url,".aac")) session->codec=2;
-            set_job(OGUZ_NET_JOB_RADIO,"CANLI SES AKISI"); notify_user("Canlı ses akışı başladı");
-            uint8_t buf[1536];int64_t last_data=esp_timer_get_time();
+            if (is_aac) session->codec = 2;
+            set_job(OGUZ_NET_JOB_RADIO, "CANLI SES AKISI");
+            notify_user("Canlı ses akışı başladı");
+            uint8_t buf[1536];
+            int64_t last_data = esp_timer_get_time();
             while (!s_radio_abort && !session->abort && !session->consumer_done) {
-                (void)esp_http_client_set_timeout_ms(client,1000);
-                int got=esp_http_client_read(client,(char *)buf,sizeof(buf));
-                if(got<0){
-                    bool retry=got==-(int)ESP_ERR_HTTP_EAGAIN || errno==EAGAIN || errno==EWOULDBLOCK || errno==ETIMEDOUT;
-                    if(retry && esp_timer_get_time()-last_data<8000000){vTaskDelay(pdMS_TO_TICKS(10));continue;}
-                    err=ESP_FAIL;break;
+                (void)esp_http_client_set_timeout_ms(client, 1000);
+                const int got = esp_http_client_read(client, (char *)buf, sizeof(buf));
+                if (got < 0) {
+                    const bool retry = got == -(int)ESP_ERR_HTTP_EAGAIN || errno == EAGAIN
+                                       || errno == EWOULDBLOCK || errno == ETIMEDOUT;
+                    if (retry && esp_timer_get_time() - last_data < 8000000) {
+                        vTaskDelay(pdMS_TO_TICKS(10));
+                        continue;
+                    }
+                    err = ESP_FAIL;
+                    break;
                 }
-                if(!got){
-                    if(esp_http_client_is_complete_data_received(client))break;
-                    if(esp_timer_get_time()-last_data>8000000){err=ESP_ERR_TIMEOUT;break;}
-                    vTaskDelay(pdMS_TO_TICKS(10));continue;
+                if (!got) {
+                    if (esp_http_client_is_complete_data_received(client)) break;
+                    if (esp_timer_get_time() - last_data > 8000000) { err = ESP_ERR_TIMEOUT; break; }
+                    vTaskDelay(pdMS_TO_TICKS(10));
+                    continue;
                 }
-                last_data=esp_timer_get_time();
-                if (!ring_emit(buf,(size_t)got,session)) { err=ESP_ERR_TIMEOUT; break; }
+                last_data = esp_timer_get_time();
+                if (!ring_emit(buf, (size_t)got, session)) { err = ESP_ERR_TIMEOUT; break; }
             }
             esp_http_client_cleanup(client);
+            client = NULL;
         }
+
+        if (s_radio_abort || session->abort || session->consumer_done) {
+            err = ESP_ERR_INVALID_STATE;
+            break;
+        }
+        /* A long healthy session starts a fresh retry budget; a server close
+         * after a few seconds is a real reconnect, not a new station. */
+        if (esp_timer_get_time() - connected_at > 30000000) attempt = 0;
+        if (err == ESP_OK) err = ESP_ERR_TIMEOUT; /* live server closed cleanly */
+        if (err == ESP_ERR_NOT_SUPPORTED || err == ESP_ERR_NO_MEM) break;
+        ++attempt;
     }
-    /* Finite HLS/VOD: let queued PCM drain before stopping. */
-    session->producer_done = true;
-    if (err==ESP_OK && !s_radio_abort)
-        for (unsigned i=0;i<100 && !session->consumer_done;++i) vTaskDelay(pdMS_TO_TICKS(50));
 
     session->producer_done = true;
     session->abort = true;
-    /* Stop also acknowledges streams still queued behind another audio job. */
-    if(!session->consumer_done)oguz_audio_stop();
+    if (!session->consumer_done) oguz_audio_stop();
     for (unsigned i = 0; i < 60 && !session->consumer_done; ++i) vTaskDelay(pdMS_TO_TICKS(50));
-    taskENTER_CRITICAL(&s_lock);
-    if (session->consumer_done) s_radio_session = NULL;
-    taskEXIT_CRITICAL(&s_lock);
+
     bool session_reaped = false;
+    taskENTER_CRITICAL(&s_lock);
     if (session->consumer_done) {
-        if (session->ring) vRingbufferDelete(session->ring);
-        free(session);
+        if (session->ring) {
+            vRingbufferDelete(session->ring);
+            session->ring = NULL;
+        }
+        s_radio_session = NULL;
         session_reaped = true;
-    } else {
-        /* Retain ownership rather than freeing memory still used by audio.
-         * A later explicit radio start reaps it once acknowledgement arrives. */
-        ESP_LOGE(TAG, "Audio stop acknowledgement timed out; retaining stream buffers");
     }
-    if (need_aac && session_reaped) oguz_audio_release_aac();
-    set_job(OGUZ_NET_JOB_NONE, err == ESP_OK ? "RADYO DURDU" : "RADYO AKIS HATASI");
-    if (err == ESP_ERR_NOT_SUPPORTED) notify_user("Yayın biçimi desteklenmiyor; başka kanal seçin");
-    else if (err != ESP_OK) {
+    taskEXIT_CRITICAL(&s_lock);
+    if (!session_reaped) {
+        /* Retain ownership rather than touching memory still used by audio.
+         * The next explicit radio start reaps it after consumer_done. */
+        ESP_LOGE(TAG, "Audio stop acknowledgement timed out; retaining stream buffers");
+    } else if (aac_ready && session_reaped) {
+        oguz_audio_release_aac();
+    }
+
+    const bool user_stopped = s_radio_abort;
+    set_job(OGUZ_NET_JOB_NONE, user_stopped ? "RADYO DURDU"
+                                           : err == ESP_OK ? "RADYO DURDU" : "RADYO AKIS HATASI");
+    if (user_stopped || err == ESP_OK) {
+        notify_user("Radyo durduruldu");
+    } else if (err == ESP_ERR_NOT_SUPPORTED) {
+        notify_user("Yayın biçimi desteklenmiyor; başka kanal seçin");
+    } else if (err == ESP_ERR_NO_MEM) {
+        notify_user("AAC/TLS için yeterli bellek yok");
+    } else {
         char detail[100];
-        if (s_http_meta.http_status>=400) snprintf(detail,sizeof(detail),"Radyo sunucusu HTTP %d döndürdü",s_http_meta.http_status);
-        else if (err==ESP_ERR_NO_MEM) snprintf(detail,sizeof(detail),"AAC/TLS için yeterli bellek yok");
-        else if (s_http_meta.tls_code) snprintf(detail,sizeof(detail),"TLS 0x%x · radyo açılmadı",s_http_meta.tls_code);
-        else snprintf(detail,sizeof(detail),"Akış durdu: %s",esp_err_to_name(err));
-        ESP_LOGW(TAG,"Radio stop: err=%s status=%d tls=0x%x heap=%u",esp_err_to_name(err),s_http_meta.http_status,s_http_meta.tls_code,(unsigned)esp_get_free_heap_size());
+        if (s_http_meta.http_status >= 400)
+            snprintf(detail, sizeof(detail), "Radyo sunucusu HTTP %d döndürdü", s_http_meta.http_status);
+        else if (s_http_meta.tls_code)
+            snprintf(detail, sizeof(detail), "TLS 0x%x · radyo açılmadı", s_http_meta.tls_code);
+        else
+            snprintf(detail, sizeof(detail), "Akış durdu: %s", esp_err_to_name(err));
+        ESP_LOGW(TAG, "Radio stop: err=%s status=%d tls=0x%x heap=%u", esp_err_to_name(err),
+                 s_http_meta.http_status, s_http_meta.tls_code, (unsigned)esp_get_free_heap_size());
         notify_user(detail);
     }
-    else notify_user("Radyo durduruldu");
+    s_radio_job_alive = false;
 }
 
 static void collect_scan_results(void){

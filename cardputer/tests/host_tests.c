@@ -123,6 +123,8 @@ static void test_wav(void) {
 static void test_m3u(void) {
     CHECK(oguz_m3u_valid_https_url("https://stream.example.com:8443/live.mp3"));
     CHECK(!oguz_m3u_valid_https_url("http://stream.example.com/live.mp3"));
+    CHECK(oguz_m3u_valid_stream_url("http://stream.example.com/live.mp3"));
+    CHECK(!oguz_m3u_valid_stream_url("file:///tmp/live.mp3"));
     CHECK(!oguz_m3u_valid_https_url("https://user:pass@stream.example.com/live.mp3"));
     CHECK(oguz_m3u_valid_https_url("https://radio-trtfm.live.trt.com.tr/master.m3u8"));
     CHECK(oguz_m3u_valid_https_url("https://example.com/MASTER.M3U8?token=1"));
@@ -140,9 +142,10 @@ static void test_m3u(void) {
         "#EXTINF:-1,İkinci İstasyon\n"
         "https://radio2.example.org:9000/stream\n";
     oguz_m3u_entry_t entries[OGUZ_M3U_MAX_ENTRIES];
-    CHECK(oguz_m3u_parse(m3u, strlen(m3u), entries, OGUZ_M3U_MAX_ENTRIES) == 3);
+    CHECK(oguz_m3u_parse(m3u, strlen(m3u), entries, OGUZ_M3U_MAX_ENTRIES) == 4);
     CHECK(strcmp(entries[0].name, "TRT Test MP3") == 0);
-    CHECK(strcmp(entries[2].name, "İkinci İstasyon") == 0);
+    CHECK(strcmp(entries[2].url, "http://insecure.example.com/x.mp3") == 0);
+    CHECK(strcmp(entries[3].name, "İkinci İstasyon") == 0);
     CHECK(oguz_m3u_parse(m3u, strlen(m3u), entries, 1) == 1);
 }
 
@@ -662,6 +665,8 @@ int main(void) {
     CHECK(!strcmp(hls_url,"https://example.org/b.aac"));
     CHECK(!oguz_hls_resolve("https://example.org/a","https://user:pass@example.org/b",hls_url,sizeof(hls_url)));
     CHECK(!oguz_hls_resolve("https://example.org/a","http://example.org/b",hls_url,sizeof(hls_url)));
+    CHECK(oguz_hls_resolve("http://example.org/live/master.m3u8","seg/a.ts",hls_url,sizeof(hls_url)));
+    CHECK(!strcmp(hls_url,"http://example.org/live/seg/a.ts"));
     CHECK(oguz_hls_parse("#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:42\n#EXTINF:6,\na.ts\n", "https://example.org/a.m3u8", &playlist));
     CHECK(playlist.sequence==42 && playlist.count==1);
     CHECK(!oguz_hls_parse("#EXTM3U\n#EXT-X-KEY:METHOD=AES-128\na.ts\n", "https://example.org/a", &playlist));

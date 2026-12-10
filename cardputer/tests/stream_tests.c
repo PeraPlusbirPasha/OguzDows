@@ -42,6 +42,8 @@ int main(int argc, char **argv) {
     assert(!strcmp(url,"https://example.org/seg/a.ts"));
     assert(!oguz_hls_resolve("https://x.org/a.m3u8","http://x.org/clear.ts",url,sizeof(url)));
     assert(!oguz_hls_resolve("https://x.org/a.m3u8","file:///tmp/a",url,sizeof(url)));
+    assert(oguz_hls_resolve("http://x.org/live/a.m3u8","b.ts",url,sizeof(url)));
+    assert(!strcmp(url,"http://x.org/live/b.ts"));
     assert(oguz_hls_parse("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=120000\na/b.m3u8\n","https://x.org/main.m3u8",&p));
     assert(p.master && p.count==1 && !strcmp(p.urls[0],"https://x.org/a/b.m3u8"));
     assert(oguz_hls_parse("#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:12345\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\na.ts\n#EXTINF:6,\nb.ts\n#EXT-X-ENDLIST\n","https://x.org/a.m3u8",&p));
