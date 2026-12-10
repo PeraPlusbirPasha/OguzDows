@@ -3,11 +3,14 @@
 #include <ctype.h>
 #include <string.h>
 
-bool oguz_m3u_valid_https_url(const char *url) {
-    if (!url || strncmp(url, "https://", 8) != 0) return false;
+bool oguz_m3u_valid_stream_url(const char *url) {
+    if (!url) return false;
+    const bool https = strncmp(url, "https://", 8) == 0;
+    if (!https && strncmp(url, "http://", 7) != 0) return false;
+    const size_t scheme = https ? 8u : 7u;
     const size_t len = strlen(url);
-    if (len < 12 || len >= OGUZ_M3U_URL_BYTES) return false;
-    const char *host_start = url + 8;
+    if (len < scheme + 4u || len >= OGUZ_M3U_URL_BYTES) return false;
+    const char *host_start = url + scheme;
     const char *host_end = host_start;
     while (*host_end && *host_end != '/' && *host_end != '?' && *host_end != '#') {
         const unsigned char c = (unsigned char)*host_end;
@@ -24,6 +27,10 @@ bool oguz_m3u_valid_https_url(const char *url) {
         if (url[i]=='.' && tolower((unsigned char)url[i+1])=='m'
             && tolower((unsigned char)url[i+2])=='p' && tolower((unsigned char)url[i+3])=='d') return false;
     return true;
+}
+
+bool oguz_m3u_valid_https_url(const char *url) {
+    return url && strncmp(url, "https://", 8) == 0 && oguz_m3u_valid_stream_url(url);
 }
 
 static void copy_trimmed(char *dst, size_t cap, const char *start, size_t len) {
@@ -57,7 +64,7 @@ size_t oguz_m3u_parse(const char *text, size_t length, oguz_m3u_entry_t *out, si
         }
         char url[OGUZ_M3U_URL_BYTES];
         copy_trimmed(url, sizeof(url), line, len);
-        if (!oguz_m3u_valid_https_url(url)) {
+        if (!oguz_m3u_valid_stream_url(url)) {
             pending_name[0] = '\0';
             continue;
         }

@@ -1,0 +1,253 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>rc40 — Kurulum ve tüm tuşlar | OğuzDows Cep</title><style>body{font:17px/1.7 system-ui,sans-serif;color:#202d35;background:#faf8f3;margin:0}main{max-width:920px;margin:auto;padding:32px 22px}h1,h2,h3{line-height:1.25;scroll-margin-top:24px}h2{margin-top:2.6em;border-top:1px solid #d5d1c7;padding-top:1em}a{color:#804322}code,pre{font-family:ui-monospace,monospace;background:#ece8df;overflow-wrap:anywhere}pre{padding:18px;white-space:pre-wrap}table{border-collapse:collapse;width:100%;font-size:.93em}th,td{padding:10px;border:1px solid #cdc7bb;text-align:left;vertical-align:top}blockquote{margin:20px 0;border-left:5px solid #ad673c;padding:1px 20px;background:#f1e5d6}nav{display:flex;gap:24px;flex-wrap:wrap}button,.button{display:inline-block;background:#754129;color:white;padding:12px 20px;border-radius:8px;text-decoration:none}@media(max-width:600px){main{padding:20px 14px}table{font-size:.8em}th,td{padding:5px}}</style></head><body><main><nav><a href="../">← Cardputer</a><a href="kur.html" class="button">rc40 yükleyicisini aç</a><a href="KURULUM-VE-TUSLAR.md" download>Markdown indir</a></nav><aside><strong>rc40:</strong> Koyu zeytin arayüz; onaylı MP3 Dur, 37 Türk radyosu ve TRT Haber RSS. Fiziksel cihaz testi yapılmadı.</aside><h1 id="oguzdows-cep-rc40-cardputer-adv-kurulum-ve-tus-rehberi">OğuzDows Cep rc40 — Cardputer ADV kurulum ve tuş rehberi</h1>
+<h2 id="rc40-yenilikleri">rc40 yenilikleri</h2>
+<ul>
+<li><strong>Yeni piksel arayüz:</strong> metal çerçeve, ay-yıldız, iki satırlı durum çubuğu, 46×22 simgeler, zeytin metal karolar ve amber seçim köşeleri.</li>
+<li><strong>MP3/WAV Dur düzeltmesi:</strong> çözücü çalışma alanı önyüklemede bir kez ayrılır; Dur üreticiyi de iptal eder ve ses görevi 400 ms içinde durmazsa I2S güvenli biçimde kapatılır.</li>
+<li><strong>Radyo bellek profili:</strong> 6 KiB iç halka tamponu, 8 HLS parçası, 6 KiB manifest; PSRAM olmayan kartta TLS için yer açılır.</li>
+<li><strong>Haber düzeltmesi:</strong> 6 KiB akış UI görev yığınına kopyalanmaz; kilitli tamponla devredilir. HTTP okuma tamponu ağ görevi yığınından çıkarıldı.</li>
+<li><strong>Wi-Fi beklerken Dur:</strong> bağlanma sırasında basılan Dur artık sonradan silinmiyor.</li>
+</ul>
+<blockquote>
+<p><strong>Yalnız M5Stack Cardputer ADV / ESP32-S3 / 8 MiB flash.</strong> Bu, Debian ISO’su
+veya PC kurulumu değildir. Normal Cardputer ve başka kartlar için onay değildir.
+<strong>Ön sürüm / fiziksel cihaz testi yapılmadı.</strong> Host testleri ses, Wi-Fi RF veya
+hiçbir reset olmayacağı garantisi vermez. Çalışan düzenini değiştirmeden yedek al.</p>
+</blockquote>
+<h2 id="1-hangi-dosya-ne-ise-yarar">1. Hangi dosya ne işe yarar?</h2>
+<ul>
+<li><code>OguzDows-Cardputer-ADV-rc40-Kopru-Gorunurluk-Duzeltme.html</code>: Önerilen <strong>tek dosyalık
+  yükleyici</strong>. Firmware, esptool ve kaynak ZIP’i içinde; ek CDN indirmesi yok.</li>
+<li><code>oguzdows-cep-cardputer-adv-rc40_0x0.bin</code>: Geliştiriciler için birleşik flash
+  imajı; yazma başlangıcı <strong>0x0</strong>, uygulama bölümü içeride <strong>0x10000</strong>.</li>
+<li><code>cardputer-rc40-kaynak.zip</code>: Firmware kaynak arşivi; üçüncü taraf lisansları dahil.
+  LVGL git alt modülü ayrıca alınır. Günlük kullanımda derleme gerekmez.</li>
+<li><code>build-evidence.json</code>: Test sınırları, kaynak commit’i ve firmware SHA-256.</li>
+<li><code>SHA256SUMS</code>: Release dosyalarının SHA-256 listesi. İmza/kimlik belgesi değildir.</li>
+</ul>
+<h2 id="2-hazrlk-ve-veri-kayb-uyars">2. Hazırlık ve veri kaybı uyarısı</h2>
+<ol>
+<li>USB veri taşıyan bir USB-C kablo ve masaüstü <strong>Chrome veya Edge</strong> hazırla.
+   Sadece şarj kablosu çalışmaz. Firefox/Safari ve telefon tarayıcısı önerilmez.</li>
+<li>Önemli ayarları not et ve mevcut firmware’in yedeğini kendi aracınla al.</li>
+<li><strong>Tam flash silinir:</strong> Launcher/Bruce/eski firmware ve NVS/Wi-Fi ayarları
+   kaybolur. Bu bir launcher içine uygulama ekleme işlemi değildir.</li>
+<li>SD kart dosyaları silinmez. Yine de önemli SD dosyalarını yedekle.</li>
+<li>Seri monitör, M5Burner ve aynı USB portunu kullanan diğer araçları kapat.</li>
+</ol>
+<h2 id="3-siteden-veya-tek-htmlden-kurulum">3. Siteden veya tek HTML’den kurulum</h2>
+<ol>
+<li><a href="https://peraplusbirpasha.github.io/OguzDows/cardputer/">Cardputer sayfasına</a> git.</li>
+<li><strong>rc40 yükleyicisini aç</strong> düğmesine bas. Alternatif: Release’ten HTML’yi indir
+   ve dosyayı Chrome/Edge’de aç. Yerel <code>file://</code> ile açılışta güvenli bağlam/Web Serial
+   yoksa HTTPS sitedeki yükleyiciyi kullan. Uygulama içi önizleme/iframe kullanma.</li>
+<li>Sayfadaki SHA-256 bütünlük kontrolünün geçmesini bekle.</li>
+<li>Cardputer ADV’yi USB ile bağla. Doğru cihazı seçtiğini ve <strong>tüm flash’ın
+   silineceğini</strong> anladıysan onay kutusunu işaretle.</li>
+<li>Yükleme düğmesine bas; tarayıcının port seçicisinden Cardputer’ın portunu seç.
+   USB erişimi kullanıcı izni gerektirir: bir site bu seçiciyi sessizce atlayamaz.</li>
+<li>Yazma ve <strong>tam geri-okuma SHA-256 doğrulaması</strong> bitene kadar kabloyu çıkarma.
+   Birkaç dakika sürebilir. Başarısız doğrulamayı başarılı kurulum sayma.</li>
+<li>Otomatik reset uygulanır. Açılmazsa bir kez normal reset/yeniden açmayı dene.</li>
+<li>Bağlantı kurulamıyorsa sayfanın <strong>G0 kurtarma</strong> yönergesini uygula: cihazı
+   kapat/USB’yi ayır, <strong>G0 basılıyken USB’yi tak</strong>, port göründüğünde bırak ve
+   tekrar seç. Kartın fiziksel reset/güç düzenine göre bir reset gerekebilir.
+   Tanınmıyorsa kablo, port, tarayıcı izni ve işletim sistemi USB sürücüsünü kontrol et.</li>
+</ol>
+<p><strong>İleri seviye esptool örneği:</strong> Doğru portu kendin belirle. Aşağıdaki komutların
+ikisi de mevcut kurulumu etkiler; ilk komut <strong>tüm flash’ı siler</strong>.</p>
+<pre><code class="language-sh">python -m esptool --chip esp32s3 --port PORT erase_flash
+python -m esptool --chip esp32s3 --port PORT write_flash --flash_mode dio --flash_freq 80m --flash_size 8MB 0x0 oguzdows-cep-cardputer-adv-rc40_0x0.bin
+</code></pre>
+<p>Bu örnek HTML yükleyicinin yaptığı tam geri-okuma hash karşılaştırmasının yerine
+geçmez. Günlük kullanım için HTML yolu tercih edilir.</p>
+<h2 id="4-genel-tuslar-fn-kullanmadan">4. Genel tuşlar — Fn kullanmadan</h2>
+<table>
+<thead>
+<tr>
+<th>İşlem</th>
+<th>Tuş</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Yukarı</td>
+<td><code>;</code> üzerindeki yukarı oku veya <code>W</code></td>
+</tr>
+<tr>
+<td>Aşağı</td>
+<td><code>.</code> üzerindeki aşağı oku veya <code>S</code></td>
+</tr>
+<tr>
+<td>Sol</td>
+<td><code>,</code> üzerindeki sol oku veya <code>A</code></td>
+</tr>
+<tr>
+<td>Sağ</td>
+<td><code>/</code> üzerindeki sağ oku veya <code>D</code></td>
+</tr>
+<tr>
+<td>Seç / aç</td>
+<td><code>Enter</code></td>
+</tr>
+<tr>
+<td>Geri / ana ekrana dön</td>
+<td>Sol üstteki ters tırnak <strong>`</strong> tuşu, metin dışında</td>
+</tr>
+<tr>
+<td>Sonraki / önceki liste satırı</td>
+<td><code>Tab</code> / <code>Shift+Tab</code></td>
+</tr>
+<tr>
+<td>Metin alanından iptal / geri</td>
+<td><code>Ctrl+Q</code> veya <code>Ctrl+</code> sol üst ters tırnak</td>
+</tr>
+<tr>
+<td>Harf büyüt / sembol</td>
+<td><code>Shift</code> (ör. <code>Shift+8</code> → <code>*</code>, <code>Shift+=</code> → <code>+</code>)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Fn ve Fn’li tüm kombinasyonlar bilinçli olarak kapalıdır.</strong> Bluetooth/BLE/HID
+ve uzaktan kumanda özelliği yoktur. Tuş sesi açılışta açıktır; ses oynarken tuş
+bipleri araya karışmaz. Uyuyan ekranda ilk tuş yalnız uyandırır, seçimi çalıştırmaz.</p>
+<h2 id="5-wi-fiye-baglanma-tek-tek">5. Wi-Fi’ye bağlanma — tek tek</h2>
+<ol>
+<li>Ana ekrandan <strong>Ayarlar</strong> bölümünü aç.</li>
+<li><strong>Wi-Fi ağı</strong> seçeneğine gir ve taramanın tamamlanmasını bekle.</li>
+<li><strong>2,4 GHz</strong> ağını oklarla seç; <code>Enter</code> bas. 5 GHz ağı desteklenmez.</li>
+<li>Parolayı klavyeden yaz. Büyük harf/sembol için <code>Shift</code>; silmek için <code>Del/Backspace</code>.</li>
+<li>Parola alanında <code>Enter</code> ile bağlan. İptal için <code>Ctrl+Q</code>.</li>
+<li>“Bağlandı” ve IP alınmasını bekle; sonra radyo bölümüne geç.</li>
+<li>İlk HTTPS isteğinde saat geçersizse tek seferlik NTP/saat eşitlemesi gerekir.
+   NTP bittiğinde istemci kapanır; sonraki kanallar mevcut saati kullanır.</li>
+<li>Wi-Fi bağlanınca 37 radyo topluca indirilmez. Yalnız seçtiğin kanal açılır.
+   Radyo/RSS/saat işi sırasında ikinci ağ işi veya Wi-Fi taraması reddedilebilir;
+   bu durumda önce yayını durdur ve işin kapanmasını bekle.</li>
+</ol>
+<p>Açık Wi-Fi desteklenir. WEP, WPA2-Enterprise, web girişli captive portal ve her
+modem düzeni destekleniyor diye kabul etme. İnternet/NTP engelliyse sertifika
+kontrolü atlanmaz; bağlantı hata verebilir.</p>
+<h2 id="6-radyo-sec-dinle-degistir-durdur">6. Radyo — seç, dinle, değiştir, durdur</h2>
+<ol>
+<li>Ana ekrandan <strong>Radyo</strong> bölümüne gir; SD kart takılı olmasa da 37 hazır kanal var.</li>
+<li><code>;</code> / <code>.</code> ile kanalı seç; alt satırda tür ve yaklaşık bit hızı görünür.</li>
+<li><code>Enter</code> ile <strong>yalnız seçili kanalı</strong> başlat; TLS/ilk saat eşitlemesi birkaç saniye sürebilir.</li>
+<li>Oynatıcı açıkken <strong><code>,</code> / <code>/</code></strong> (sol/sağ) önceki/sonraki istasyonu seçer.</li>
+<li>Oynatıcı açıkken <strong><code>;</code> / <code>.</code></strong> (yukarı/aşağı) sesi5’er artırır/azaltır.</li>
+<li><code>Enter</code> istasyon listesine döndürür; <strong>geri tuşu yayını durdurur</strong>. Listedeki
+   <strong>Radyo durdur</strong> satırıyla da durdurabilirsin. Sadece Enter ile listeye dönmek
+   durdurma komutu değildir.</li>
+<li>Yayın açılmıyorsa bir süre hata/zaman aşımı sonucunu bekle, başka kanal seç.
+   Peş peşe yükleme veya cihazı silme ilk çözüm değildir.</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>Tür</th>
+<th>Kanallar</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Haber / kültür</td>
+<td>TRT Haber, TRT Radyo1, NTV Radyo</td>
+</tr>
+<tr>
+<td>Pop / nostalji</td>
+<td>TRT FM, Alem FM, Süper FM, PowerTürk, PowerTürk Taptaze, Power Pop</td>
+</tr>
+<tr>
+<td>Slow</td>
+<td>JoyTürk, PowerTürk Slow</td>
+</tr>
+<tr>
+<td>Arabesk / türkü</td>
+<td>Baba Radyo, Damar FM, Efkar</td>
+</tr>
+<tr>
+<td>Türkü / sanat müziği</td>
+<td>TRT Türkü, TRT Nağme</td>
+</tr>
+<tr>
+<td>Akustik / rock / rap / dans</td>
+<td>PowerTürk Akustik, Rock, Rap, Dans</td>
+</tr>
+</tbody>
+</table>
+<p>Best FM/Slow/Kına/Rap hazır listeden çıkarıldı. Bu, onların her zaman kapalı
+olduğu iddiası değildir. Power yayınları yaklaşık256kbps ile daha fazla bant
+ister. HLS segment gecikmesi vardır. MP3/AAC sıkıştırmalı yayınlar <strong>kayıpsız</strong>
+değildir; sıfır gecikme/kesintisizlik veya yayıncının sürekli erişilebilirliği garanti edilmez.</p>
+<h3 id="kendi-radyo-listen-istege-bagl">Kendi radyo listen — isteğe bağlı</h3>
+<p>SD kartta <code>/oguz/radyo.m3u</code> oluştur (firmware yolu <code>/sdcard/oguz/radyo.m3u</code>).
+UTF-8 metin, en fazla 8 ek kayıt; 37 hazır kanalın sonuna eklenir. Örnek şema:</p>
+<pre><code class="language-text">#EXTM3U
+#EXTINF:-1,Kanalın görünen adı
+https://YAYINCININ-GERCEK-ADRESI/stream.mp3
+</code></pre>
+<p>Yukarıdaki örnek adres <strong>çalışan bir kanal değildir</strong>. Gerçek HTTPS MP3/AAC-LC
+adresi kullan. SD listesini yenileme tüm yayınları test etmez, yalnız dosyayı okur.
+AAC-LC / MP3 ve şifresiz ADTS/MPEG-TS HLS desteklenir. HE-AAC/SBR, fMP4, DRM
+ve HTTP’ye düşen yönlendirmeler desteklenmez.</p>
+<h2 id="7-hesap-makinesi">7. Hesap makinesi</h2>
+<ol>
+<li><strong>Araçlar → Hesap makinesi</strong> aç.</li>
+<li>Klavyeden örneğin <code>(2+3)*4/2</code> yaz.</li>
+<li><code>Enter</code> veya <code>=</code> → sonuç <code>10</code>.</li>
+<li><code>Del/Backspace</code> son karakteri siler; <code>Ctrl+Backspace</code> tüm işlemi temizler.</li>
+<li>Metin alanında <code>Ctrl+,</code> (sol) da temizler. Çıkmak için <code>Ctrl+Q</code>.</li>
+<li><code>+ - * / ( )</code> ve ondalık nokta desteklenir; virgül noktaya çevrilir.
+   Geçersiz işlem/sıfıra bölme hata mesajı verir; cebir/simgesel hesap sistemi değildir.</li>
+</ol>
+<h2 id="8-notlar-ve-turkce-yaz">8. Notlar ve Türkçe yazı</h2>
+<ol>
+<li><strong>Araçlar → Notlar</strong> bölümünde RAM taslağını veya SD notunu seçip <code>Enter</code> bas.</li>
+<li>Normal yaz; <code>Enter</code> yeni satır, <code>Backspace</code> önceki karakteri siler.</li>
+<li><strong><code>Ctrl+S</code></strong> kaydeder; kalıcı SD kayıt için SD takılı olmalı.
+   <strong>RAM taslağı güç kesilince kaybolur.</strong></li>
+<li>Yazarken <code>; , . /</code> normal noktalama yazar. İmleç için <strong>Ctrl ile</strong> kullan:
+   <code>Ctrl+;</code> yukarı, <code>Ctrl+,</code> sol, <code>Ctrl+.</code> aşağı, <code>Ctrl+/</code> sağ.</li>
+<li>Alternatif: <code>Ctrl+I/J/K/L</code> yukarı/sol/aşağı/sağ; <code>Ctrl+H/E</code> satır başı/sonu;
+   <code>Ctrl+U/O</code> dört satır yukarı/aşağı.</li>
+<li><strong><code>Alt</code> veya <code>Opt</code> + <code>c/g/i/o/s/u</code></strong> → <code>ç/ğ/ı/ö/ş/ü</code>; Shift ile büyük
+   Türkçe eşleri. Parola alanında yanlışlıkla Alt/Opt kullanmamaya dikkat et.</li>
+<li><code>Ctrl+Q</code> veya <code>Ctrl+</code> sol üst ters tırnak ile çık. Kaydetmeden çıkarsan
+   taslağın kalıcı olduğunu varsayma. SD indeksleri12 not/12 ses ile sınırlıdır.</li>
+</ol>
+<h2 id="9-haberler-medya-oyunlar-ve-araclar">9. Haberler, medya, oyunlar ve araçlar</h2>
+<ul>
+<li><strong>Haberler:</strong> Sol/sağ ile haber kaynağını seç; üstteki yenileme satırında <code>Enter</code>
+  ile yalnız seçili RSS kaynağını al. Başlığı açmak için <code>Enter</code>, metni kaydırmak
+  için yukarı/aşağı, çıkmak için geri. Radyo aktifken önce durdur.</li>
+<li><strong>Medya:</strong> SD ses dosyasını seçip <code>Enter</code> ile oynat. Medya oynatıcıda Enter
+  duraklat/devam ettir işlevi görebilir; radyo Enter davranışıyla karıştırma.
+  Yerel MP3/WAV desteği bütün ses formatlarının desteklendiği anlamına gelmez.</li>
+<li><strong>Oyunlar:</strong> Oyun seçicide oklarla seç, <code>Enter</code> ile başlat. Ok/WASD yön
+  komutları oyuna gider; geri oyun seçicisine döner. Yılan/platform/Tetris/yarış
+  deneysel basit oyunlardır; masaüstü sürüm değildir.</li>
+<li><strong>Kronometre:</strong> Enter başlat/durdur, sağ tuş çalışırken tur kaydı alır, duruyorken sıfırlar; geri çık.</li>
+<li><strong>Ayarlar:</strong> Parlaklık/ses/tuş sesi ve Wi-Fi seçeneklerini menü üzerinden yönet.</li>
+</ul>
+<h2 id="10-reset-sessizlik-baglant-sorunu-oldugunda">10. Reset / sessizlik / bağlantı sorunu olduğunda</h2>
+<ol>
+<li>Hangi sürüm, hangi kanal, Wi-Fi bağlantısından kaç saniye sonra ve hangi tuşta
+   olduğunu not et. Sesi sıfırdan yukarı çıkar; başka düşük bit hızlı kanal dene.</li>
+<li>Yükleyiciyi aç, <strong>Açılış Logunu Oku</strong> aracını kullan ve cihazı bir kez resetle.</li>
+<li><code>reset_reason</code>, <code>Guru Meditation</code>, <code>Stack canary</code>, <code>Backtrace</code>, <code>heap</code> geçen
+   bölümleri ve çevresindeki satırları sakla. Parola/SSID/MAC gibi özel verileri
+   herkese açık issue’ya göndermeden önce gizle. Firmware dosyasını değil logu paylaş.</li>
+<li><a href="https://github.com/PeraPlusbirPasha/OguzDows/issues">GitHub Issues</a> üzerinden
+   raporla. Log olmadan belirli bir fiziksel resetin nedeninin çözüldüğü iddia edilmez.</li>
+</ol>
+<h2 id="rc40-teknik-ozeti-ve-durust-snrlar">rc40 teknik özeti ve dürüst sınırlar</h2>
+<ul>
+<li>rc28’de MP3 fonksiyonu16.592bayt stack, toplam ses görevi6144bayt: gerçek
+  derleyici ölçümüyle taşma riski. rc40’da aynı fonksiyon352bayt;16.256bayt
+  çalışma alanı yalnız MP3 sırasında heap’ten ayrılır ve çıkışta bırakılır.
+-37 yayın iki sıralı turda kontrol edildi,40 gerçek örnek decoder testinden geçti.
+-2.000 bozuk/kesik/rastgele MP3 girdisi ve boş çalışma alanı güvenli test edildi.</li>
+<li>Kalıcı RAM alanları rc28’le aynı; bu fiziksel boş heap ölçümü değildir.</li>
+<li>Host testleri FreeRTOS cihaz açılışı, I2S hoparlör veya uzun süreli RF testi değildir.</li>
+<li>Ön sürüm imzalı/fiziksel kabulden geçmiş kararlı yayın diye sunulmaz. Diğer
+  PC/Pi/Android2.2 yayınlarının “latest” işareti değiştirilmez.</li>
+</ul><hr><p>Bu sayfa yerel paket içindeyse yayınlanmış olduğu anlamına gelmez. Canlı GitHub Pages ve Release durumunu ayrıca kontrol et.</p></main></body></html>

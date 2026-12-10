@@ -21,7 +21,7 @@ int main(int argc,char**argv){
 #ifdef OGUZ_EXTERNAL_WORKSPACE_TEST
  mp3_work=calloc(1,sizeof(mp3dec_scratch_t));assert(mp3_work);atexit(release_work);
 #endif
- if(argc==1){for(size_t i=0;i<20;i++){const oguz_radio_preset_t*p=oguz_radio_preset(i);assert(p&&p->stream.name[0]&&p->genre[0]);assert(oguz_m3u_valid_https_url(p->stream.url));}assert(!oguz_radio_preset(20));puts("PASS:20 flash presets, HTTPS URLs, bounds");return 0;}
+ if(argc==1){for(size_t i=0;i<OGUZ_RADIO_PRESET_COUNT;i++){const oguz_radio_preset_t*p=oguz_radio_preset(i);assert(p&&p->stream.name[0]&&p->genre[0]);assert(oguz_m3u_valid_stream_url(p->stream.url));}assert(!oguz_radio_preset(OGUZ_RADIO_PRESET_COUNT));printf("PASS:%u flash presets, HTTP(S) URLs, bounds\n",(unsigned)OGUZ_RADIO_PRESET_COUNT);return 0;}
  if(argc==2){
     unsigned char bad[4096];short pcm[MINIMP3_MAX_SAMPLES_PER_FRAME];mp3dec_t d;mp3dec_frame_info_t info;
 #ifdef OGUZ_EXTERNAL_WORKSPACE_TEST

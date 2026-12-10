@@ -28,9 +28,12 @@ static const char *TAG = "oguz_storage";
 static sdmmc_card_t *s_card;
 static bool s_bus_ready;
 static bool s_mounted;
+static esp_err_t s_last_error = ESP_OK;
+static char s_last_error_text[64] = "SD kart henüz denenmedi";
 
 static int compare_entries(const void *a, const void *b) {
     const oguz_file_entry_t *fa = a, *fb = b;
+    if (fa->is_dir != fb->is_dir) return fa->is_dir ? -1 : 1;
     const unsigned char *pa = (const unsigned char *)fa->name;
     const unsigned char *pb = (const unsigned char *)fb->name;
     while (*pa && *pb) {
@@ -70,6 +73,20 @@ static esp_err_t mount_at_freq(uint32_t freq_khz) {
     return esp_vfs_fat_sdspi_mount(OGUZ_SD_MOUNT_POINT, &host, &slot_cfg, &mount_cfg, &s_card);
 }
 
+static void set_mount_error(esp_err_t err) {
+    s_last_error = err;
+    if (err == ESP_OK) {
+        snprintf(s_last_error_text, sizeof(s_last_error_text), "SD kart hazır");
+        return;
+    }
+    const char *why = err == ESP_ERR_NOT_FOUND ? "kart takılı değil"
+                      : err == ESP_ERR_TIMEOUT ? "kart yanıt vermiyor"
+                      : err == ESP_ERR_INVALID_STATE ? "kart biçimi / hat bağlantısı"
+                      : err == ESP_ERR_NO_MEM ? "bellek yetersiz"
+                      : esp_err_to_name(err);
+    snprintf(s_last_error_text, sizeof(s_last_error_text), "SD: %s", why);
+}
+
 esp_err_t oguz_storage_mount(void) {
     if (s_mounted) return ESP_OK;
     if (!s_bus_ready) {
@@ -84,6 +101,7 @@ esp_err_t oguz_storage_mount(void) {
         esp_err_t err = spi_bus_initialize(OGUZ_SD_SPI_HOST, &bus_cfg, SDSPI_DEFAULT_DMA);
         if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
             ESP_LOGW(TAG, "SD SPI bus init failed: %s", esp_err_to_name(err));
+            set_mount_error(err);
             return err;
         }
         s_bus_ready = true;
@@ -106,10 +124,12 @@ esp_err_t oguz_storage_mount(void) {
     if (err != ESP_OK) {
         s_mounted = false;
         s_card = NULL;
+        set_mount_error(err);
         ESP_LOGW(TAG, "no mountable microSD card (%s)", esp_err_to_name(err));
         return err;
     }
     s_mounted = true;
+    set_mount_error(ESP_OK);
     ensure_dir(OGUZ_SD_MOUNT_POINT "/oguz");
     ensure_dir(NOTES_DIR);
     ESP_LOGI(TAG, "microSD mounted: %s, %llu sectors", s_card->cid.name,
@@ -122,6 +142,8 @@ void oguz_storage_unmount(void) {
     (void)esp_vfs_fat_sdcard_unmount(OGUZ_SD_MOUNT_POINT, s_card);
     s_card = NULL;
     s_mounted = false;
+    s_last_error = ESP_ERR_INVALID_STATE;
+    snprintf(s_last_error_text, sizeof(s_last_error_text), "SD kart çıkarıldı");
 }
 
 void oguz_storage_get_info(oguz_storage_info_t *out) {
@@ -147,8 +169,8 @@ static bool already_listed(const oguz_file_entry_t *out, size_t count, const cha
     return false;
 }
 
-static size_t scan_dir(const char *dir, int kind, oguz_file_entry_t *out, size_t count, size_t max_items,
-                       unsigned depth) {
+static size_t scan_dir(const char *dir, int kind, oguz_file_entry_t *out, size_t count,
+                       size_t max_items, unsigned depth, bool include_dirs, bool recursive) {
     DIR *d = opendir(dir);
     if (!d) return count;
     struct dirent *ent;
@@ -162,8 +184,15 @@ static size_t scan_dir(const char *dir, int kind, oguz_file_entry_t *out, size_t
         struct stat st;
         if (stat(full, &st) != 0) continue;
         if (S_ISDIR(st.st_mode)) {
-            if (depth < OGUZ_STORAGE_SCAN_DEPTH) {
-                count = scan_dir(full, kind, out, count, max_items, depth + 1u);
+            if (include_dirs && !already_listed(out, count, full)) {
+                oguz_file_entry_t *slot = &out[count++];
+                memset(slot, 0, sizeof(*slot));
+                memcpy(slot->name, ent->d_name, strlen(ent->d_name) + 1u);
+                snprintf(slot->path, sizeof(slot->path), "%s", full);
+                slot->is_dir = true;
+            }
+            if (recursive && depth < OGUZ_STORAGE_SCAN_DEPTH) {
+                count = scan_dir(full, kind, out, count, max_items, depth + 1u, false, true);
             }
             continue;
         }
@@ -188,17 +217,31 @@ static size_t scan_dir(const char *dir, int kind, oguz_file_entry_t *out, size_t
 
 size_t oguz_storage_list_audio(oguz_file_entry_t *out, size_t max_items) {
     if (!out || max_items == 0 || !s_mounted) return 0;
-    size_t count = scan_dir(OGUZ_SD_MOUNT_POINT, 0, out, 0, max_items, 0);
+    size_t count = scan_dir(OGUZ_SD_MOUNT_POINT, 0, out, 0, max_items, 0, false, true);
+    qsort(out, count, sizeof(out[0]), compare_entries);
+    return count;
+}
+
+size_t oguz_storage_list_dir(const char *dir, oguz_file_entry_t *out, size_t max_items) {
+    if (!out || max_items == 0 || !s_mounted || !dir) return 0;
+    const size_t root_len = strlen(OGUZ_SD_MOUNT_POINT);
+    if (strncmp(dir, OGUZ_SD_MOUNT_POINT, root_len) != 0) return 0;
+    if (dir[root_len] && dir[root_len] != '/') return 0;
+    if (strstr(dir, "..") || strlen(dir) >= OGUZ_STORAGE_PATH_BYTES) return 0;
+    size_t count = scan_dir(dir, 0, out, 0, max_items, 0, true, false);
     qsort(out, count, sizeof(out[0]), compare_entries);
     return count;
 }
 
 size_t oguz_storage_list_notes(oguz_file_entry_t *out, size_t max_items) {
     if (!out || max_items == 0 || !s_mounted) return 0;
-    size_t count = scan_dir(NOTES_DIR, 1, out, 0, max_items, 0);
+    size_t count = scan_dir(NOTES_DIR, 1, out, 0, max_items, 0, false, true);
     qsort(out, count, sizeof(out[0]), compare_entries);
     return count;
 }
+
+esp_err_t oguz_storage_last_error(void) { return s_last_error; }
+const char *oguz_storage_last_error_text(void) { return s_last_error_text; }
 
 static esp_err_t read_bounded(const char *path, char *out, size_t cap, size_t *out_len) {
     if (out_len) *out_len = 0;

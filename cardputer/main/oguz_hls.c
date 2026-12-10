@@ -4,15 +4,21 @@
 #include <stdlib.h>
 #include <string.h>
 bool oguz_hls_resolve(const char *base, const char *uri, char *out, size_t cap) {
-    if (!base || !uri || !out || !cap || strncmp(base,"https://",8)) return false;
+    const bool base_https = base && !strncmp(base,"https://",8);
+    if (!base || !uri || !out || !cap || (!base_https && strncmp(base,"http://",7))) return false;
     if (!*uri || strlen(uri) >= OGUZ_HLS_URL) return false;
     for (const char *p=uri; *p; ++p) if ((unsigned char)*p <= 32 || *p=='\\' || *p=='#' || *p=='\"' || *p=='\'' || *p=='<' || *p=='>') return false;
+    const size_t base_scheme = base_https ? 8u : 7u;
     int n;
     if (!strncmp(uri,"https://",8)) n=snprintf(out,cap,"%s",uri);
-    else if (!strncmp(uri,"//",2)) n=snprintf(out,cap,"https:%s",uri);
+    else if (!strncmp(uri,"http://",7)) {
+        /* An HTTPS playlist must not be downgraded to cleartext. */
+        if (base_https) return false;
+        n=snprintf(out,cap,"%s",uri);
+    } else if (!strncmp(uri,"//",2)) n=snprintf(out,cap,"%s%s",base_https?"https:":"http:",uri);
     else {
         if (strchr(uri,':')) return false;
-        const char *host=base+8; size_t origin=8+strcspn(host,"/?#");
+        const char *host=base+base_scheme; size_t origin=base_scheme+strcspn(host,"/?#");
         size_t prefix=origin;
         if (*uri != '/') {
             size_t path_end=strcspn(base,"?#");
@@ -21,13 +27,15 @@ bool oguz_hls_resolve(const char *base, const char *uri, char *out, size_t cap) 
         } else n=snprintf(out,cap,"%.*s%s",(int)origin,base,uri);
     }
     if (n<0 || (size_t)n>=cap || strlen(out)<12) return false;
-    size_t host_len=strcspn(out+8,"/?#");
+    const size_t out_scheme = !strncmp(out,"https://",8) ? 8u : 7u;
+    if (strncmp(out,"https://",8) && strncmp(out,"http://",7)) return false;
+    size_t host_len=strcspn(out+out_scheme,"/?#");
     if (!host_len) return false;
-    for (size_t i=8; i<8+host_len; ++i)
+    for (size_t i=out_scheme; i<out_scheme+host_len; ++i)
         if (!isalnum((unsigned char)out[i]) && !strchr(".:-[]",out[i])) return false;
     /* Normalize dot path segments, without altering an opaque query string. */
     char normalized[OGUZ_HLS_URL];
-    size_t origin=8+strcspn(out+8,"/?#"), used=origin;
+    size_t origin=out_scheme+strcspn(out+out_scheme,"/?#"), used=origin;
     if (origin>=sizeof(normalized)) return false;
     memcpy(normalized,out,origin);
     const char *p=out+origin;
