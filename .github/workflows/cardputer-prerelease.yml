@@ -82,9 +82,9 @@ jobs:
           Kaynak commit: \`$REVISION\`
 
           ## Sınırlar
-          Bluetooth kapalıdır, emülasyon yoktur. TRT canlı radyoları HLS/AAC olduğundan
-          bu PSRAM'sız MP3/WAV yapısında çalınmaz; yalnız kullanıcının sağladığı
-          doğrudan HTTPS MP3 akışları (\`/sdcard/oguz/radyo.m3u\`) çalınır.
+          Bluetooth kapalıdır, emülasyon yoktur. 37 Türk radyosu MP3, AAC/AAC+
+          Icecast ve HLS olarak çalınır; HE-AAC/SBR, fMP4 ve DRM desteklenmez.
+          SD karta `/oguz/radyo.m3u` ile ek HTTPS/HTTP akışları eklenebilir.
           Wi-Fi parolası yalnız RAM'de tutulur ve açılışta Wi-Fi kapalıdır.
           EOF
           echo "revision=$REVISION" >> "$GITHUB_OUTPUT"
