@@ -1,57 +1,57 @@
-"""Embed the tested rc36 flasher into the real Cardputer page, never an iframe."""
+"""Embed the tested rc37 flasher into the real Cardputer page, never an iframe."""
 import hashlib
 import re
 from pathlib import Path
 
 def integrate(root, outputs):
-    original=(root/'website/assets/rc36-installer.html').read_text(encoding='utf-8')
+    original=(root/'website/assets/rc37-installer.html').read_text(encoding='utf-8')
     page=outputs['cardputer/index.html'].decode('utf-8')
     # Keep the existing site's header, footer, navigation and atmosphere.
     sections=re.findall(r'<section class="card">.*?</section>',original,re.S)
     firmware=next(x for x in sections if 'id="fwmeta"' in x)
     install=next(x for x in sections if 'id="flashBtn"' in x)
     logs=next(x for x in sections if 'id="logBtn"' in x)
-    firmware=firmware.replace('Gömülü yazılım (dosya seçmene gerek yok)','rc36 hazır · BIN seçmene gerek yok')
-    install=install.replace('1) Otomatik yükle (M5Burner gibi)','Cardputer ADV’ye rc36 yükle').replace('Bağlan ve Otomatik Yükle','Portu seç ve rc36 yükle')
+    firmware=firmware.replace('Gömülü yazılım (dosya seçmene gerek yok)','rc37 hazır · BIN seçmene gerek yok')
+    install=install.replace('1) Otomatik yükle (M5Burner gibi)','Cardputer ADV’ye rc37 yükle').replace('Bağlan ve Otomatik Yükle','Portu seç ve rc37 yükle')
     details=''.join(re.findall(r'<details>.*?</details>',original,re.S))
     details='\n'.join(line.rstrip() for line in details.split('\n'))
     details=re.sub(r' style="[^"]*"','',details)
     blobs=''.join(re.findall(r'<script[^>]*type="application/octet-stream"[^>]*>.*?</script>',original,re.S))
     blobs+=''.join(re.findall(r'<script[^>]*type="text/plain"[^>]*>.*?</script>',original,re.S))
     app=re.findall(r'<script>(.*?)</script>',original,re.S)[-1]
-    firmware=firmware.replace('href="#"','href="#rc36"')
+    firmware=firmware.replace('href="#"','href="#rc37"')
     install=re.sub(r' style="[^"]*"','',install)
-    guide=(root/'docs/cardputer/rc36/rehber.html').read_text(encoding='utf-8')
+    guide=(root/'docs/cardputer/rc37/rehber.html').read_text(encoding='utf-8')
     guide=re.search(r'<main>(.*?)</main>',guide,re.S)[1]
     guide=re.sub(r'<nav>.*?</nav>','',guide,flags=re.S)
     guide=re.sub(r'<h1[^>]*>.*?</h1>','',guide,flags=re.S)
-    guide=guide.replace('rc36 yükleyicisini aç','Portu seç ve rc36 yükle').replace('kur.html','/OguzDows/cardputer/#kurulum')
+    guide=guide.replace('rc37 yükleyicisini aç','Portu seç ve rc37 yükle').replace('kur.html','/OguzDows/cardputer/#kurulum')
     install=install.replace('<section class="card">','<section class="card" id="kurulum" aria-label="Cardputer tek kurulum alanı">',1)
     technical='<details id="teknik"><summary>Teknik dosyalar, kaynak ve SHA-256</summary>'+firmware+'</details>'
     documentation='<details id="rehber"><summary>Kurulum, tuşlar ve sorun giderme rehberi</summary>'+guide+'</details>'
     logpanel='<details id="tani"><summary>Açılış logu ve tanılama</summary>'+logs+'</details>'
-    warning='<aside class="callout warning"><strong>rc36 deneysel ön sürüm · Fiziksel cihaz testi yapılmadı.</strong><p>Tam flash/NVS silinir; Launcher/Bruce ve Wi-Fi ayarları kaybolur. SD silinmez. SHA-256 bütünlük kontrolüdür; imzalı kararlı yayın iddiası değildir.</p></aside>'
+    warning='<aside class="callout warning"><strong>rc37 deneysel ön sürüm · Fiziksel cihaz testi yapılmadı.</strong><p>Tam flash/NVS silinir; Launcher/Bruce ve Wi-Fi ayarları kaybolur. SD silinmez. SHA-256 bütünlük kontrolüdür; imzalı kararlı yayın iddiası değildir.</p></aside>'
     install=install.replace('<ol>',warning+'<ol>',1)
     install=install.rsplit('</section>',1)[0]+documentation+technical+logpanel+'<details><summary>Üçüncü taraf lisansları</summary>'+details+'</details></section>'
-    body='<section class="page-intro wrap" id="rc36"><p class="eyebrow">OĞUZDOWS CEP · CARDPUTER ADV</p><h1>Tek alan.<br><em>Hazır rc36 kurulumu.</em></h1><p class="lead">20 Türk radyosu, hesap makinesi, notlar ve oyunlar. Dosya seçmeden aşağıdaki tek kurulum alanından yükle.</p></section><div class="wrap rc36-grid">'+install+'</div>'+blobs
+    body='<section class="page-intro wrap" id="rc37"><p class="eyebrow">OĞUZDOWS CEP · CARDPUTER ADV</p><h1>Tek alan.<br><em>Hazır rc37 kurulumu.</em></h1><p class="lead">20 Türk radyosu, hesap makinesi, notlar ve oyunlar. Dosya seçmeden aşağıdaki tek kurulum alanından yükle.</p></section><div class="wrap rc37-grid">'+install+'</div>'+blobs
     page=re.sub(r'<main id="icerik">.*?</main>',lambda m:'<main id="icerik">'+body+'</main>',page,flags=re.S)
     page=re.sub(r'<script type="module" src="[^"]*(?:cardputer-installer|cep-local-flasher)\.js[^\"]*"></script>','',page)
     page=re.sub(r'<script[^>]*id="cardputer[^>]*>.*?</script>','',page,flags=re.S)
     # Version query: a browser that cached the previous flasher must not keep
     # running it after the embedded image changes.
     app_version=hashlib.sha256(app.encode('utf-8')).hexdigest()[:12]
-    page=page.replace('</head>','<link rel="stylesheet" href="/OguzDows/web/rc36-integrated.css"><script src="/OguzDows/web/rc36-integrated.js?v='+app_version+'" defer></script></head>')
+    page=page.replace('</head>','<link rel="stylesheet" href="/OguzDows/web/rc37-integrated.css"><script src="/OguzDows/web/rc37-integrated.js?v='+app_version+'" defer></script></head>')
     page=page.replace("script-src &#x27;self&#x27;", "script-src &#x27;self&#x27; blob:")
     page=page.replace("object-src &#x27;none&#x27;", "worker-src blob:; object-src &#x27;none&#x27;")
     outputs['cardputer/index.html']=page.encode('utf-8')
-    outputs['web/rc36-integrated.js']=app.encode('utf-8')
-    outputs['web/rc36-integrated.css']='''/* rc36 integrated controls; existing site palette retained. */
-.rc36-grid{max-width:1000px;display:grid;grid-template-columns:1fr;gap:28px;align-items:start}.rc36-grid .card,.rc36-bottom .card{border:1px solid #d9dcd3;border-radius:24px;padding:32px;background:#fffefb;margin-bottom:24px;min-width:0}.rc36-grid .card:first-child{background:#edf1e6}.rc36-grid h2,.rc36-bottom h2{font-size:1.8rem;line-height:1.2;margin-bottom:24px}.rc36-grid ol{padding-left:24px;line-height:1.8}.rc36-grid .row,.rc36-bottom .row{display:flex;gap:12px;flex-wrap:wrap;margin:20px 0}.rc36-grid button,.rc36-bottom button,.rc36-grid .btn{display:inline-block;border:0;border-radius:32px;padding:16px 24px;background:#b62e49;color:#fff;font:700 15px/1.4 system-ui;cursor:pointer;text-decoration:none}.rc36-grid button:disabled,.rc36-bottom button:disabled{opacity:.45;cursor:not-allowed}.rc36-grid .secondary,.rc36-bottom .secondary{background:#e3eae4;color:#225e59}.rc36-grid input[type=checkbox]{width:22px;height:22px;vertical-align:middle;accent-color:#a52642}.rc36-grid label{line-height:1.7}.rc36-grid .meta{overflow-wrap:anywhere;line-height:1.8;font-size:.88rem}#status{padding:18px;border-left:3px solid #28736d;background:#e6efea;overflow-wrap:anywhere}#status.error{color:#8f1831}#log{background:#173940;color:#e0f2ec;padding:22px;border-radius:18px;min-height:150px;max-height:360px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}.rc36-bottom{padding-top:24px;padding-bottom:64px}.rc36-bottom details{margin:20px 0}.rc36-bottom details pre{max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}progress{width:85%}@media(max-width:800px){.rc36-grid{grid-template-columns:1fr}.rc36-grid .card,.rc36-bottom .card{padding:22px}.rc36-grid h2,.rc36-bottom h2{font-size:1.5rem}}
+    outputs['web/rc37-integrated.js']=app.encode('utf-8')
+    outputs['web/rc37-integrated.css']='''/* rc37 integrated controls; existing site palette retained. */
+.rc37-grid{max-width:1000px;display:grid;grid-template-columns:1fr;gap:28px;align-items:start}.rc37-grid .card,.rc37-bottom .card{border:1px solid #d9dcd3;border-radius:24px;padding:32px;background:#fffefb;margin-bottom:24px;min-width:0}.rc37-grid .card:first-child{background:#edf1e6}.rc37-grid h2,.rc37-bottom h2{font-size:1.8rem;line-height:1.2;margin-bottom:24px}.rc37-grid ol{padding-left:24px;line-height:1.8}.rc37-grid .row,.rc37-bottom .row{display:flex;gap:12px;flex-wrap:wrap;margin:20px 0}.rc37-grid button,.rc37-bottom button,.rc37-grid .btn{display:inline-block;border:0;border-radius:32px;padding:16px 24px;background:#b62e49;color:#fff;font:700 15px/1.4 system-ui;cursor:pointer;text-decoration:none}.rc37-grid button:disabled,.rc37-bottom button:disabled{opacity:.45;cursor:not-allowed}.rc37-grid .secondary,.rc37-bottom .secondary{background:#e3eae4;color:#225e59}.rc37-grid input[type=checkbox]{width:22px;height:22px;vertical-align:middle;accent-color:#a52642}.rc37-grid label{line-height:1.7}.rc37-grid .meta{overflow-wrap:anywhere;line-height:1.8;font-size:.88rem}#status{padding:18px;border-left:3px solid #28736d;background:#e6efea;overflow-wrap:anywhere}#status.error{color:#8f1831}#log{background:#173940;color:#e0f2ec;padding:22px;border-radius:18px;min-height:150px;max-height:360px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}.rc37-bottom{padding-top:24px;padding-bottom:64px}.rc37-bottom details{margin:20px 0}.rc37-bottom details pre{max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}progress{width:85%}@media(max-width:800px){.rc37-grid{grid-template-columns:1fr}.rc37-grid .card,.rc37-bottom .card{padding:22px}.rc37-grid h2,.rc37-bottom h2{font-size:1.5rem}}
 '''.encode()
     # Every device selector and download entry shares this single install target.
     target='/OguzDows/cardputer/#kurulum'
     chooser='<nav class="wrap actions" aria-label="Cihaza göre indirme"><a class="button secondary" href="/OguzDows/pc/">PC</a><a class="button secondary" href="/OguzDows/raspberry-pi/">Raspberry Pi</a><a class="button secondary" href="/OguzDows/telefon/">Telefon</a><a class="button secondary" href="'+target+'">Cardputer ADV</a></nav>'
-    product='<article class="download-card" data-cardputer-download><div class="download-card-top"><p class="eyebrow">CEP · CARDPUTER ADV</p><h2>OğuzDows Cep rc36</h2></div><p>20 Türk radyosu, hesap makinesi, notlar ve oyunlar. ESP32-S3 / 8 MiB ADV için deneysel firmware; PC ISO’su değildir.</p><p>Fiziksel cihaz testi yok. Tam flash/NVS silinir. Kurulum, rehber ve teknik dosyalar tek alandadır.</p><a class="button primary" href="'+target+'">Cardputer indir / kur</a></article>'
+    product='<article class="download-card" data-cardputer-download><div class="download-card-top"><p class="eyebrow">CEP · CARDPUTER ADV</p><h2>OğuzDows Cep rc37</h2></div><p>20 Türk radyosu, hesap makinesi, notlar ve oyunlar. ESP32-S3 / 8 MiB ADV için deneysel firmware; PC ISO’su değildir.</p><p>Fiziksel cihaz testi yok. Tam flash/NVS silinir. Kurulum, rehber ve teknik dosyalar tek alandadır.</p><a class="button primary" href="'+target+'">Cardputer indir / kur</a></article>'
     for name,value in list(outputs.items()):
         if not name.endswith('index.html'):continue
         html=value.decode('utf-8')
@@ -65,5 +65,5 @@ def integrate(root, outputs):
             html=re.sub(r'(<a href="/OguzDows/indir/" class="button primary">.*?</a>)',lambda m:m[1]+'<a class="button secondary" href="'+target+'">Cardputer indir / kur</a>',html)
         outputs[name]=html.encode('utf-8')
     # Old standalone URL is now only a compatibility redirect, not a second flasher.
-    outputs['cardputer/rc29/kur.html']=outputs['cardputer/rc36/kur.html']=b"<!doctype html><html lang=\"tr\"><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"0;url=/OguzDows/cardputer/#kurulum\"><title>Cardputer tek kurulum alani</title><link rel=\"canonical\" href=\"https://peraplusbirpasha.github.io/OguzDows/cardputer/\"><p>Kurulum tek adreste: <a href=\"/OguzDows/cardputer/#kurulum\">Cardputer kurulumu</a></p></html>"
+    outputs['cardputer/rc29/kur.html']=outputs['cardputer/rc37/kur.html']=b"<!doctype html><html lang=\"tr\"><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"0;url=/OguzDows/cardputer/#kurulum\"><title>Cardputer tek kurulum alani</title><link rel=\"canonical\" href=\"https://peraplusbirpasha.github.io/OguzDows/cardputer/\"><p>Kurulum tek adreste: <a href=\"/OguzDows/cardputer/#kurulum\">Cardputer kurulumu</a></p></html>"
     return outputs
