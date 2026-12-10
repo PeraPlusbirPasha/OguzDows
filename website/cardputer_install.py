@@ -65,5 +65,5 @@ def integrate(root, outputs):
             html=re.sub(r'(<a href="/OguzDows/indir/" class="button primary">.*?</a>)',lambda m:m[1]+'<a class="button secondary" href="'+target+'">Cardputer indir / kur</a>',html)
         outputs[name]=html.encode('utf-8')
     # Old standalone URL is now only a compatibility redirect, not a second flasher.
-    outputs['cardputer/rc29/kur.html']=b"<!doctype html><html lang=\"tr\"><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"0;url=/OguzDows/cardputer/#kurulum\"><title>Cardputer tek kurulum alani</title><link rel=\"canonical\" href=\"https://peraplusbirpasha.github.io/OguzDows/cardputer/\"><p>Kurulum tek adreste: <a href=\"/OguzDows/cardputer/#kurulum\">Cardputer kurulumu</a></p></html>"
+    outputs['cardputer/rc29/kur.html']=outputs['cardputer/rc40/kur.html']=b"<!doctype html><html lang=\"tr\"><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"0;url=/OguzDows/cardputer/#kurulum\"><title>Cardputer tek kurulum alani</title><link rel=\"canonical\" href=\"https://peraplusbirpasha.github.io/OguzDows/cardputer/\"><p>Kurulum tek adreste: <a href=\"/OguzDows/cardputer/#kurulum\">Cardputer kurulumu</a></p></html>"
     return outputs
