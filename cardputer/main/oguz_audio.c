@@ -80,8 +80,11 @@ static atomic_bool s_abort;
 static uint32_t s_cmd_seq;
 static uint32_t s_stop_at;
 /* One contiguous AAC arena. Two separate mallocs (120 B + 20.8 KiB) failed
- * after TLS and the ring fragmented the internal heap. */
+ * after TLS and the ring fragmented the internal heap. Keep it in BSS, like
+ * Archy Radio's preallocated codec block, so a radio session never depends on
+ * a late 21 KiB heap allocation. */
 #define AAC_ARENA_BYTES 21000
+static uint8_t s_aac_arena_storage[AAC_ARENA_BYTES] __attribute__((aligned(8)));
 static void *s_aac_arena;
 static HAACDecoder s_aac;
 /* Last PCM level that reached the DAC; a hard I2S stop leaves it in the
@@ -710,24 +713,14 @@ esp_err_t oguz_audio_init(void) {
 }
 
 esp_err_t oguz_audio_prepare_aac(void) {
-    if (!s_aac_arena) {
-        s_aac_arena = heap_caps_malloc(AAC_ARENA_BYTES, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-        if (!s_aac_arena) return ESP_ERR_NO_MEM;
-    }
-    void *p = s_aac_arena;
-    int sz = AAC_ARENA_BYTES;
-    s_aac = AACInitDecoderPre(p, sz);
+    s_aac_arena = s_aac_arena_storage;
+    s_aac = AACInitDecoderPre(s_aac_arena, AAC_ARENA_BYTES);
     return s_aac ? ESP_OK : ESP_ERR_NO_MEM;
 }
 
 void oguz_audio_release_aac(void) {
-    /* Preallocated buffers live in one arena; AACFreeDecoder must not run on
-     * interior pointers. Drop the handle and release the whole block. */
+    /* The arena is static BSS; only the decoder handle is dropped. */
     s_aac = NULL;
-    if (s_aac_arena) {
-        heap_caps_free(s_aac_arena);
-        s_aac_arena = NULL;
-    }
 }
 
 bool oguz_audio_present(void) {

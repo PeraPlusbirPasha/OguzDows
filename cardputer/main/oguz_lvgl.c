@@ -58,10 +58,10 @@ typedef struct {
     uint32_t ink, bg, panel, border, metal, accent, text, muted, danger, ok;
 } palette_t;
 
-/* Default theme is the rc38 screen design: slate ground, olive metal tiles and
- * an amber selection. The other eight themes keep their own palettes. */
+/* Default theme is the lighter rc39 design: warm paper, stone tiles and a
+ * darker amber selection. The other eight themes keep their own palettes. */
 static const palette_t PALETTES[OGUZ_THEME_COUNT] = {
-    {0x0a0f14, 0x1b2530, 0x5c6b57, 0x79876f, 0x6e7a72, 0xe8a93a, 0xf2f0e6, 0x93a0a8, 0xd96a5a, 0x6fd3a2}, /* Gece · retro */
+    {0xf7f3e8, 0xece6d7, 0xded7c3, 0x9a937e, 0xcfc8b3, 0xb26b1f, 0x2a2923, 0x6f6a5c, 0xa94338, 0x3e7d52}, /* Gündüz · açık */
     {0x2a1c10, 0xf3e9ce, 0xe4d3a8, 0x72522e, 0xc9b184, 0x613d1f, 0x233440, 0x536675, 0xb3261e, 0x2e6b3a}, /* Parşömen */
     {0x120a06, 0x21120b, 0x3a2114, 0xe08a4c, 0x8a5a3a, 0xffb877, 0xfbe9d9, 0xcfa186, 0xff6f61, 0x8ce99a}, /* Bakır */
     {0x05050c, 0x080912, 0x171329, 0x7542ac, 0x3a2f5a, 0x36f9cc, 0xf4f4ff, 0xb2a3cf, 0xff517d, 0x6bffb0}, /* Dark Neon */
@@ -241,9 +241,6 @@ static lv_obj_t *label(lv_obj_t *parent, int x, int y, int wdt, const char *txt,
     return l;
 }
 
-static bool pocket_page(void) {
-    return s_app.shell.page==OGUZ_SHELL_RADIO || s_app.shell.page==OGUZ_SHELL_NEWS;
-}
 static lv_obj_t *small_label(lv_obj_t *parent,int x,int y,int width,const char *txt,uint32_t color) {
     lv_obj_t *o=label(parent,x,y,width,txt,color);
     lv_obj_set_style_text_font(o,&oguz_font_tr_10,0);
@@ -625,7 +622,16 @@ static void draw_home_icon_cb(lv_event_t *e){
     lv_area_t o;lv_obj_get_coords(lv_event_get_current_target(e),&o);
     lv_layer_t *layer=lv_event_get_param(e);
     const palette_t *c=pal();
-    const uint32_t colors[9]={0,c->ink,shade(c->metal,2,3),c->metal,c->border,c->ink,c->accent,c->text,c->ok};
+    /* The icon bitmap needs a dark outline on light and olive tiles, but a
+     * light one on the near-black high-contrast tile. */
+    const unsigned panel_luma=(((c->panel>>16)&0xffu)*30u+((c->panel>>8)&0xffu)*59u+(c->panel&0xffu)*11u)/100u;
+    const uint32_t icon_ink=panel_luma<70?c->text:0x1a1a1a;
+    /* Stone-on-paper needs a darker body than the frame metal, otherwise the
+     * radio dial and gamepad buttons disappear into the light tile. */
+    const bool light_tile=panel_luma>150;
+    const uint32_t icon_mid=light_tile?0xb3aa94:c->metal;
+    const uint32_t icon_shadow=light_tile?0x7c7564:shade(c->metal,2,3);
+    const uint32_t colors[9]={0,icon_ink,icon_shadow,icon_mid,c->border,icon_ink,c->accent,c->text,c->ok};
     const oguz_ui_icon_t *icon=&OGUZ_UI_ICONS[index];
     const int ox=o.x1+(70-OGUZ_UI_ICON_W)/2, oy=o.y1+1;
     for(int y=0;y<OGUZ_UI_ICON_H;y++){
@@ -734,8 +740,8 @@ static void refresh_list(void) {
             list_row_text(idx, row, sizeof(row));
             const bool sel = idx == s->cursor;
             lv_obj_set_style_bg_opa(w.row_bg[i], sel ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
-            lv_obj_set_style_bg_color(w.row_bg[i], lv_color_hex(sel ? (pocket_page()?0x355742:c->accent) : c->panel), 0);
-            lv_obj_set_style_text_color(w.row_lbl[i], lv_color_hex(sel ? (pocket_page()?c->accent:c->bg) : c->text), 0);
+            lv_obj_set_style_bg_color(w.row_bg[i], lv_color_hex(sel ? c->accent : c->panel), 0);
+            lv_obj_set_style_text_color(w.row_lbl[i], lv_color_hex(sel ? 0x1a1a1a : c->text), 0);
         } else {
             row[0] = '\0';
             lv_obj_set_style_bg_opa(w.row_bg[i], LV_OPA_TRANSP, 0);
@@ -784,8 +790,8 @@ static void refresh_news_list(void) {
         if(index<=s_app.news.count){
             snprintf(text,sizeof(text),"%02u  %s",index,s_app.news.items[index-1].title);
             set_label(w.row_lbl[i],text);
-            lv_obj_set_style_bg_color(w.row_bg[i],lv_color_hex(index==sh->cursor?0x355742:c->panel),0);
-            lv_obj_set_style_text_color(w.row_lbl[i],lv_color_hex(index==sh->cursor?c->accent:c->text),0);
+            lv_obj_set_style_bg_color(w.row_bg[i],lv_color_hex(index==sh->cursor?c->accent:c->panel),0);
+            lv_obj_set_style_text_color(w.row_lbl[i],lv_color_hex(index==sh->cursor?0x1a1a1a:c->text),0);
         }else{set_label(w.row_lbl[i],"");lv_obj_set_style_bg_color(w.row_bg[i],lv_color_hex(c->bg),0);}
     }
     if(!s_app.news.count) {

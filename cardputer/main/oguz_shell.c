@@ -393,7 +393,7 @@ bool oguz_shell_handle_key(oguz_shell_state_t *s, oguz_shell_key_t key) {
 
 const char *oguz_shell_theme_name(oguz_shell_theme_t theme) {
     switch (theme) {
-        case OGUZ_THEME_NIGHT: return "Gece";
+        case OGUZ_THEME_NIGHT: return "Gündüz";
         case OGUZ_THEME_PARCHMENT: return "Parşömen";
         case OGUZ_THEME_COPPER: return "Bakır";
         case OGUZ_THEME_DARK_NEON: return "Dark Neon";
@@ -402,7 +402,7 @@ const char *oguz_shell_theme_name(oguz_shell_theme_t theme) {
         case OGUZ_THEME_CYBER_CYAN: return "Cyber Cyan";
         case OGUZ_THEME_SUNSET: return "Sunset";
         case OGUZ_THEME_HIGH_CONTRAST: return "Yüksek Kontrast";
-        default: return "Gece";
+        default: return "Gündüz";
     }
 }
 

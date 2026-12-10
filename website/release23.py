@@ -34,7 +34,7 @@ PAGES = {
     'telefon/': ('OğuzDows Mobile 2.3 — Native launcher ve kolay dosya aktarımı',
                  'Android için OğuzDows Mobile 2.3 debug launcher: native HOME, uygulamalar ve arka planda dosya aktarımı. Normal APK; ROM değil. Önce emülatörde dene.'),
     'cardputer/': ('OğuzDows Cep rc38 — Cardputer ADV yükleyici ve tuş rehberi',
-                   'Cardputer ADV rc38 deneysel tek dosyalık yükleyici, yeni piksel arayüz, MP3 Dur düzeltmesi, 20 Türk radyosu ve haberler. Fiziksel cihaz testi yapılmadı.'),
+                   'Cardputer ADV rc38 deneysel tek dosyalık yükleyici, açık tema, MP3 Dur düzeltmesi, radyo ve RSS haber bağlantı düzeltmeleri. Fiziksel cihaz testi yapılmadı.'),
     'oguzkopru/': ('OğuzKöprü 2 — Cihazını seç, dosyanı gönder. Kod veya parola yok.',
                    'Aynı ağdaki OğuzDows cihazlarını kendi adları ve sürümleriyle gör. Cihazı ve dosyayı seç; alıcı bir kez kabul etsin. Otomatik aktarım ve kalıcı kayıt.'),
     'sss/': ('OğuzDows 2.3 hakkında sık sorulan sorular — Açık yanıtlar',

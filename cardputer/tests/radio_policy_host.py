@@ -39,10 +39,15 @@ static time_t fake_time;
 #define time fake_clock
 static time_t fake_clock(time_t*out){if(out)*out=fake_time;return fake_time;}
 static int enqueue(const net_request_t*r){(void)r;queued++;return enqueue_error;}
-static int esp_netif_sntp_init(const esp_sntp_config_t*c){assert(!c->start&&c->wait_for_sync&&!c->server_from_dhcp);inits++;return ESP_OK;}
+static int esp_netif_sntp_init(const esp_sntp_config_t*c){assert(!c->start&&!c->wait_for_sync&&!c->server_from_dhcp);inits++;return ESP_OK;}
 static int esp_netif_sntp_start(void){starts++;return ESP_OK;}
-static int esp_netif_sntp_sync_wait(int ms){assert(ms==8000);waits++;if(!clock_result)fake_time=1800000000;return clock_result;}
+static int esp_netif_sntp_sync_wait(int ms){assert(ms==4000);waits++;if(!clock_result)fake_time=1800000000;return clock_result;}
 static void esp_netif_sntp_deinit(void){deinits++;}
+static const char *TAG="policy";
+#define ESP_LOGW(...) ((void)0)
+#define ESP_LOGI(...) ((void)0)
+static const char *esp_err_to_name(int e){(void)e;return "err";}
+static bool set_build_time(void){return false;}
 '''
 main=r'''
 int main(void){net_request_t r={0};
@@ -56,13 +61,13 @@ assert(oguz_net_wifi_scan()==ESP_ERR_INVALID_STATE&&queued==2);
 s_job_reserved=false;enqueue_error=ESP_FAIL;assert(enqueue_exclusive(&r)==ESP_FAIL&&!s_job_reserved);
 assert(oguz_net_wifi_scan()==ESP_FAIL&&!s_scan_pending);
 enqueue_error=0;s_connect_pending=true;assert(enqueue_exclusive(&r)==ESP_ERR_INVALID_STATE);assert(oguz_net_wifi_scan()==ESP_ERR_INVALID_STATE);
-assert(sync_network_clock());assert(inits==1&&starts==1&&waits==1&&deinits==1&&!s_sntp_started&&!s_sntp_pending&&s_status.clock_synced);
-assert(sync_network_clock());assert(inits==1&&deinits==1);
-fake_time=0;clock_result=ESP_FAIL;assert(!sync_network_clock());assert(deinits==2&&!s_sntp_started&&!s_sntp_pending);
-clock_result=0;assert(sync_network_clock());assert(deinits==3&&waits==3);
+assert(sync_network_clock_impl(false));assert(inits==1&&starts==1&&waits==1&&deinits==1&&!s_sntp_started&&!s_sntp_pending&&s_status.clock_synced);
+assert(sync_network_clock_impl(false));assert(inits==1&&deinits==1);
+fake_time=0;clock_result=ESP_FAIL;assert(!sync_network_clock_impl(false));assert(deinits==4&&!s_sntp_started&&!s_sntp_pending);
+clock_result=0;assert(sync_network_clock_impl(false));assert(deinits==5&&waits==5);
 puts("PASS: exact production admission: one selected job, scans/RSS/radio/NTP mutually gated, queue failure releases reservation; SNTP on demand, valid clock reused, success/timeout both deinitialize; Wi-Fi callback starts no radio/RSS/NTP");}
 '''
 with tempfile.TemporaryDirectory() as tmp:
- p=Path(tmp)/'policy.c';p.write_text(head+fn('enqueue_exclusive')+fn('oguz_net_wifi_scan')+fn('sync_network_clock')+main)
+ p=Path(tmp)/'policy.c';p.write_text(head+fn('enqueue_exclusive')+fn('oguz_net_wifi_scan')+fn('sync_network_clock_impl')+main)
  subprocess.run(['cc','-std=gnu11','-g','-fsanitize=address,undefined','-no-pie',str(p),'-o',tmp+'/test'],check=True)
  subprocess.run([tmp+'/test'],check=True)
