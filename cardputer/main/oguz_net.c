@@ -426,6 +426,11 @@ static bool sync_network_clock(void) {
     setenv("TZ", "<+03>-3", 1); /* Türkiye: sabit UTC+3 */
     tzset();
     if (time(NULL) > 1735689600) return true;
+    /* One NTP round per boot. Three servers x 9 s used to hold every radio and
+     * RSS request for 27 s before the first byte was even asked for. */
+    static bool s_clock_tried;
+    if (s_clock_tried) return set_build_time();
+    s_clock_tried = true;
     static const char *const servers[] = {"pool.ntp.org", "time.cloudflare.com", "time.google.com"};
     for (size_t i = 0; i < sizeof(servers) / sizeof(servers[0]); ++i) {
         esp_sntp_config_t cfg = ESP_NETIF_SNTP_DEFAULT_CONFIG(servers[i]);
@@ -439,7 +444,7 @@ static bool sync_network_clock(void) {
         esp_err_t err = ESP_FAIL;
         if (esp_netif_sntp_start() == ESP_OK) {
             s_sntp_pending = true;
-            err = esp_netif_sntp_sync_wait(pdMS_TO_TICKS(9000));
+            err = esp_netif_sntp_sync_wait(pdMS_TO_TICKS(4000));
         }
         esp_netif_sntp_deinit();
         s_sntp_started = false;
