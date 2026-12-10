@@ -40,6 +40,7 @@
 #include "oguz_calc.h"
 #include "oguz_storage.h"
 #include "oguz_textbuf.h"
+#include "oguz_ui_icons.h"
 
 #define DRAW_LINES 8
 #define DRAW_PIXELS (OGUZ_LCD_WIDTH * DRAW_LINES)
@@ -47,28 +48,28 @@
 #define TOAST_MS 2600
 #define PREF_FLUSH_MS 1200
 #define VISIBLE_ROWS 4
-#define EDITOR_COLS 29
+#define EDITOR_COLS 38
 #define DIAG_MAX_LINES 18
 #define HELP_MAX_LINES 12
 
 static const char *TAG = "oguz_lvgl";
 
 typedef struct {
-    uint32_t bg, panel, border, accent, text, muted, danger, ok;
+    uint32_t ink, bg, panel, border, metal, accent, text, muted, danger, ok;
 } palette_t;
 
-/* Default theme is the rc33 screen design: slate ground, olive metal tiles and
+/* Default theme is the rc38 screen design: slate ground, olive metal tiles and
  * an amber selection. The other eight themes keep their own palettes. */
 static const palette_t PALETTES[OGUZ_THEME_COUNT] = {
-    {0x0a0a0a, 0x1a1a1a, 0xffb000, 0xffb000, 0xffd580, 0xcba65a, 0xff6655, 0xb8df65}, /* Gece · retro */
-    {0xf3e9ce, 0xe4d3a8, 0x72522e, 0x613d1f, 0x233440, 0x536675, 0xb3261e, 0x2e6b3a}, /* Parşömen */
-    {0x21120b, 0x3a2114, 0xe08a4c, 0xffb877, 0xfbe9d9, 0xcfa186, 0xff6f61, 0x8ce99a}, /* Bakır */
-    {0x080912, 0x171329, 0x7542ac, 0x36f9cc, 0xf4f4ff, 0xb2a3cf, 0xff517d, 0x6bffb0}, /* Dark Neon */
-    {0x100b00, 0x241900, 0x9a6500, 0xffb000, 0xffd580, 0xcba65a, 0xff6655, 0xb8df65}, /* Retro Amber */
-    {0x021006, 0x082510, 0x26703a, 0x39ff70, 0xc0ffd0, 0x7fc992, 0xff6767, 0x72ffa0}, /* Retro Green */
-    {0x03121a, 0x082b38, 0x167f95, 0x00e5ff, 0xd5fbff, 0x82c6d2, 0xff6b7d, 0x6df5ad}, /* Cyber Cyan */
-    {0x201020, 0x3d2038, 0xa8546a, 0xffb36b, 0xffe8db, 0xd8a7b4, 0xff7070, 0xa9ed9e}, /* Sunset */
-    {0x000000, 0x101010, 0xffffff, 0xffff00, 0xffffff, 0xcccccc, 0xff7575, 0x72ff72}, /* Yüksek Kontrast */
+    {0x0a0f14, 0x1b2530, 0x5c6b57, 0x79876f, 0x6e7a72, 0xe8a93a, 0xf2f0e6, 0x93a0a8, 0xd96a5a, 0x6fd3a2}, /* Gece · retro */
+    {0x2a1c10, 0xf3e9ce, 0xe4d3a8, 0x72522e, 0xc9b184, 0x613d1f, 0x233440, 0x536675, 0xb3261e, 0x2e6b3a}, /* Parşömen */
+    {0x120a06, 0x21120b, 0x3a2114, 0xe08a4c, 0x8a5a3a, 0xffb877, 0xfbe9d9, 0xcfa186, 0xff6f61, 0x8ce99a}, /* Bakır */
+    {0x05050c, 0x080912, 0x171329, 0x7542ac, 0x3a2f5a, 0x36f9cc, 0xf4f4ff, 0xb2a3cf, 0xff517d, 0x6bffb0}, /* Dark Neon */
+    {0x0a0700, 0x100b00, 0x241900, 0x9a6500, 0x6b4a00, 0xffb000, 0xffd580, 0xcba65a, 0xff6655, 0xb8df65}, /* Retro Amber */
+    {0x010803, 0x021006, 0x082510, 0x26703a, 0x145a28, 0x39ff70, 0xc0ffd0, 0x7fc992, 0xff6767, 0x72ffa0}, /* Retro Green */
+    {0x010a0d, 0x03121a, 0x082b38, 0x167f95, 0x0d5566, 0x00e5ff, 0xd5fbff, 0x82c6d2, 0xff6b7d, 0x6df5ad}, /* Cyber Cyan */
+    {0x120812, 0x201020, 0x3d2038, 0xa8546a, 0x6e3a55, 0xffb36b, 0xffe8db, 0xd8a7b4, 0xff7070, 0xa9ed9e}, /* Sunset */
+    {0x000000, 0x000000, 0x101010, 0xffffff, 0x808080, 0xffff00, 0xffffff, 0xcccccc, 0xff7575, 0x72ff72}, /* Yüksek Kontrast */
 };
 
 typedef enum {
@@ -135,7 +136,10 @@ static int s_pending_station=-1;
 static int64_t s_station_deadline;
 static lv_obj_t *s_idle_overlay;
 static lv_obj_t *s_idle_clock;
-static portMUX_TYPE s_news_lock = portMUX_INITIALIZER_UNLOCKED;
+/* The completed feed is ~6 KiB. Copying it through a task-stack temporary
+ * overflowed the 12 KiB UI stack on the no-PSRAM board, so one mutex-protected
+ * static buffer hands it over without a stack copy. */
+static SemaphoreHandle_t s_news_mutex;
 static oguz_rss_parser_t s_pending_news_storage;
 static bool s_pending_news_valid;
 static bool s_news_ready;
@@ -149,16 +153,19 @@ static char s_m3u_text[4096];
 static struct {
     lv_obj_t *bar;
     lv_obj_t *logo;
-    lv_obj_t *bar_left;
+    lv_obj_t *ver;
+    lv_obj_t *date;
+    lv_obj_t *time;
     lv_obj_t *caps;
-    lv_obj_t *clock;
     lv_obj_t *wifi[4];
     lv_obj_t *sd;
     lv_obj_t *rec;
     lv_obj_t *bat_box;
     lv_obj_t *bat_fill;
+    lv_obj_t *bat_txt;
     lv_obj_t *body;
     lv_obj_t *footer;
+    lv_obj_t *footer_keys;
     lv_obj_t *heading;
     lv_obj_t *count;
     lv_obj_t *row_bg[VISIBLE_ROWS];
@@ -243,11 +250,10 @@ static lv_obj_t *small_label(lv_obj_t *parent,int x,int y,int width,const char *
     lv_obj_set_height(o,12);
     return o;
 }
-static void pocket_footer(const char *text) {
-    lv_label_set_text(w.footer,text);
-    lv_obj_set_style_text_font(w.footer,&oguz_font_tr_10,0);
-    lv_obj_set_pos(w.footer,7,122);
-    lv_obj_set_height(w.footer,12);
+static char s_footer_hint[128];
+static void set_footer(const char *text) {
+    copy_str(s_footer_hint, sizeof(s_footer_hint), text ? text : "");
+    if (w.footer) lv_label_set_text(w.footer, s_footer_hint);
 }
 static void set_label(lv_obj_t *l, const char *txt) {
     if (l) lv_label_set_text(l, txt ? txt : "");
@@ -263,65 +269,88 @@ static void show_toast(const char *msg) {
 /* --------------------------------------------------------------------------
  * Top status bar + footer
  * -------------------------------------------------------------------------- */
+static uint32_t shade(uint32_t color, unsigned num, unsigned den) {
+    const uint32_t r = ((color >> 16) & 0xffu) * num / den;
+    const uint32_t g = ((color >> 8) & 0xffu) * num / den;
+    const uint32_t b = (color & 0xffu) * num / den;
+    return (r << 16) | (g << 8) | b;
+}
+
 static void build_chrome(void) {
     const palette_t *c = pal();
     lv_obj_t *scr = lv_screen_active();
     lv_obj_clean(scr);
     memset(&w, 0, sizeof(w));
-    lv_obj_set_style_bg_color(scr, lv_color_hex(c->bg), 0);
+    lv_obj_set_style_bg_color(scr, lv_color_hex(c->ink), 0);
     lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
     lv_obj_set_style_text_font(scr, &oguz_font_tr_14, 0);
     lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
 
-    w.bar = box(scr, 0, 0, 240, 18, c->panel, c->panel, 0, 0);
-    w.logo = label(w.bar, 4, 1, 56, "OğuzDows", c->accent);
-    w.bar_left = label(w.bar, 62, 1, 62, "", c->text);
-    w.caps = label(w.bar, 126, 1, 24, "", c->muted);
-    w.clock = label(w.bar, 152, 1, 58, "", c->text);
-
+    /* Metal frame with rivets, then the slate working surface. */
+    box(scr, 0, 0, 240, 135, c->metal, c->ink, 1, 0);
+    box(scr, 1, 1, 238, 133, c->ink, c->ink, 0, 0);
+    box(scr, 2, 2, 236, 131, c->metal, c->metal, 0, 0);
+    box(scr, 3, 3, 234, 129, c->bg, c->bg, 0, 0);
     for (int i = 0; i < 4; ++i) {
-        w.wifi[i] = box(w.bar, 177 + i * 4, 13 - (i + 1) * 2, 3, (i + 1) * 2 + 1, c->muted, c->muted, 0, 0);
+        const int x = (i & 1) ? 232 : 5;
+        const int y = (i & 2) ? 127 : 5;
+        box(scr, x, y, 3, 3, c->border, c->ink, 0, 1);
+    }
+
+    /* Status bar: crescent, two-line identity, clock, SD/Wi-Fi/battery. */
+    w.bar = box(scr, 3, 3, 234, 19, c->bg, c->bg, 0, 0);
+    box(scr, 3, 21, 234, 1, c->metal, c->metal, 0, 0);
+    box(scr, 3, 22, 234, 1, c->ink, c->ink, 0, 0);
+    box(w.bar, 6, 5, 10, 10, c->accent, c->accent, 0, LV_RADIUS_CIRCLE);
+    box(w.bar, 9, 4, 9, 9, c->bg, c->bg, 0, LV_RADIUS_CIRCLE);
+    w.logo = small_label(w.bar, 18, 0, 72, OGUZ_CEP_PRODUCT, c->text);
+    w.ver = small_label(w.bar, 18, 9, 72, OGUZ_CEP_CHANNEL, c->accent);
+    w.date = small_label(w.bar, 90, 0, 64, "", c->text);
+    lv_obj_set_style_text_align(w.date, LV_TEXT_ALIGN_CENTER, 0);
+    w.time = small_label(w.bar, 90, 9, 64, "", c->accent);
+    lv_obj_set_style_text_align(w.time, LV_TEXT_ALIGN_CENTER, 0);
+
+    w.caps = small_label(w.bar, 148, 0, 36, "", c->muted);
+    lv_obj_set_style_text_align(w.caps, LV_TEXT_ALIGN_RIGHT, 0);
+    w.sd = box(w.bar, 186, 5, 7, 9, c->text, c->text, 0, 1);
+    box(w.sd, 5, 0, 2, 2, c->bg, c->bg, 0, 0);
+    lv_obj_add_flag(w.sd, LV_OBJ_FLAG_HIDDEN);
+    for (int i = 0; i < 4; ++i) {
+        w.wifi[i] = box(w.bar, 197 + i * 3, 12 - (i + 1) * 2, 2, (i + 1) * 2 + 1, c->muted, c->muted, 0, 0);
         lv_obj_add_flag(w.wifi[i], LV_OBJ_FLAG_HIDDEN);
     }
-    w.sd = label(w.bar, 195, 1, 15, "", c->ok);
-    w.rec = box(w.bar, 212, 6, 6, 6, c->danger, c->danger, 0, LV_RADIUS_CIRCLE);
+    w.rec = box(w.bar, 227, 4, 5, 5, c->danger, c->danger, 0, LV_RADIUS_CIRCLE);
     lv_obj_add_flag(w.rec, LV_OBJ_FLAG_HIDDEN);
-    w.bat_box = box(w.bar, 221, 5, 14, 8, c->panel, c->muted, 1, 1);
+    w.bat_box = box(w.bar, 211, 5, 15, 9, c->bg, c->muted, 1, 1);
     lv_obj_set_style_bg_opa(w.bat_box, LV_OPA_TRANSP, 0);
-    box(w.bar, 235, 7, 2, 4, c->muted, c->muted, 0, 0);
-    w.bat_fill = box(w.bar, 223, 7, 10, 4, c->ok, c->ok, 0, 0);
+    box(w.bar, 226, 7, 2, 5, c->muted, c->muted, 0, 0);
+    w.bat_fill = box(w.bar, 213, 7, 11, 5, c->ok, c->ok, 0, 0);
+    w.bat_txt = small_label(w.bar, 148, 9, 62, "", c->accent);
+    lv_obj_set_style_text_align(w.bat_txt, LV_TEXT_ALIGN_RIGHT, 0);
 
-    w.body = box(scr, 0, 18, 240, 101, c->bg, c->bg, 0, 0);
+    /* Footer plate. */
+    box(scr, 3, 113, 234, 1, c->metal, c->metal, 0, 0);
+    box(scr, 3, 114, 234, 17, c->ink, c->ink, 0, 0);
+    w.footer = small_label(scr, 6, 116, 150, "", c->text);
+    w.footer_keys = small_label(scr, 154, 116, 80, "", c->accent);
+    lv_obj_set_style_text_align(w.footer_keys, LV_TEXT_ALIGN_RIGHT, 0);
+
+    /* Games take the whole body; every other page keeps the footer visible. */
+    const bool game_full = s_app.shell.page == OGUZ_SHELL_GAMES && s_app.game_active;
+    if (game_full) lv_obj_add_flag(w.footer, LV_OBJ_FLAG_HIDDEN);
+    if (game_full) lv_obj_add_flag(w.footer_keys, LV_OBJ_FLAG_HIDDEN);
+    w.body = box(scr, game_full ? 0 : 3, 24, game_full ? 240 : 234, game_full ? 108 : 88, c->bg, c->bg, 0, 0);
     lv_obj_set_style_bg_opa(w.body, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(w.body, 0, 0);
-    w.footer = label(scr, 4, 119, 232, "", c->muted);
-    if(pocket_page()) {
-        lv_obj_set_style_text_font(w.logo,&oguz_font_tr_10,0);
-        lv_obj_set_style_text_font(w.bar_left,&oguz_font_tr_10,0);
-        lv_obj_set_style_text_font(w.clock,&oguz_font_tr_10,0);
-        lv_obj_set_pos(w.logo,7,4);lv_obj_set_pos(w.bar_left,62,4);lv_obj_set_pos(w.clock,152,4);
-        box(scr,6,118,228,1,c->border,c->border,0,0);
-        pocket_footer("");
-    }
 }
 
 static void refresh_chrome(void) {
     const palette_t *c = pal();
-    char left[OGUZ_SHELL_STATUS_BYTES + 16];
-    if (s_app.shell.page == OGUZ_SHELL_GAMES && s_app.shell.view == OGUZ_VIEW_ROOT) {
-        if (!s_app.game_active) copy_str(left, sizeof(left), "OYUN SEÇİMİ");
-        else snprintf(left, sizeof(left), "Skor %u · Rekor %u",
-            s_app.game_selection ? s_app.arcade[s_app.game_selection-1].score : s_app.snake.score,
-            s_app.game_selection ? s_app.arcade[s_app.game_selection-1].high_score : s_app.snake.high_score);
-    } else if (s_app.toast[0] && now_ms() < s_app.toast_until_ms) {
-        copy_str(left, sizeof(left), s_app.toast);
-    } else {
-        copy_str(left, sizeof(left), s_app.shell.status);
-    }
-    if(pocket_page()) copy_str(left,sizeof(left),s_app.shell.page==OGUZ_SHELL_RADIO?"RADYO":"HABERLER / RSS");
-    set_label(w.logo, "OğuzDows");
-    set_label(w.bar_left, left);
-    set_label(w.caps, (oguz_input_modifiers() & OGUZ_MOD_CAPS) ? "CAPS" : "");
+    set_label(w.logo, OGUZ_CEP_PRODUCT);
+    char ver[40];
+    snprintf(ver, sizeof(ver), "%s%s", OGUZ_CEP_CHANNEL,
+             (oguz_input_modifiers() & OGUZ_MOD_CAPS) ? " · CAPS" : "");
+    set_label(w.ver, ver);
 
     oguz_net_status_t net;
     oguz_net_get_status(&net);
@@ -334,11 +363,14 @@ static void refresh_chrome(void) {
         time_t t = time(NULL);
         struct tm tmv;
         localtime_r(&t, &tmv);
-        char clk[24];
-        snprintf(clk, sizeof(clk), "%02d.%02d %02d:%02d", tmv.tm_mday, tmv.tm_mon + 1, tmv.tm_hour, tmv.tm_min);
-        set_label(w.clock, clk);
+        char date[32], clk[24];
+        snprintf(date, sizeof(date), "%02d.%02d.%04d", tmv.tm_mday, tmv.tm_mon + 1, tmv.tm_year + 1900);
+        snprintf(clk, sizeof(clk), "%02d:%02d", tmv.tm_hour, tmv.tm_min);
+        set_label(w.date, date);
+        set_label(w.time, clk);
     } else {
-        set_label(w.clock, "");
+        set_label(w.date, "");
+        set_label(w.time, "");
     }
     const int bars = oguz_wifi_bars(net.rssi, s_app.shell.wifi_connected);
     for (int i = 0; i < 4; ++i) {
@@ -349,7 +381,8 @@ static void refresh_chrome(void) {
             lv_obj_add_flag(w.wifi[i], LV_OBJ_FLAG_HIDDEN);
         }
     }
-    set_label(w.sd, oguz_storage_is_mounted() ? "SD" : "");
+    if (oguz_storage_is_mounted()) lv_obj_remove_flag(w.sd, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(w.sd, LV_OBJ_FLAG_HIDDEN);
 
     oguz_audio_status_t au;
     oguz_audio_get_status(&au);
@@ -359,14 +392,24 @@ static void refresh_chrome(void) {
     oguz_power_status_t pwr;
     if (oguz_power_read(&pwr) == ESP_OK && pwr.plausible) {
         const uint32_t col = pwr.low ? c->danger : (pwr.percent < 35 ? c->accent : c->ok);
-        const int width = 1 + (int)((uint32_t)pwr.percent * 10u / 100u);
-        lv_obj_set_size(w.bat_fill, width, 4);
+        const int width = 1 + (int)((uint32_t)pwr.percent * 11u / 100u);
+        lv_obj_set_size(w.bat_fill, width, 5);
         lv_obj_set_style_bg_color(w.bat_fill, lv_color_hex(col), 0);
         lv_obj_remove_flag(w.bat_fill, LV_OBJ_FLAG_HIDDEN);
+        char txt[24];
+        snprintf(txt, sizeof(txt), "%u%% / %u.%uV", (unsigned)pwr.percent,
+                 (unsigned)(pwr.millivolts / 1000u), (unsigned)((pwr.millivolts % 1000u) / 100u));
+        set_label(w.bat_txt, txt);
     } else {
         /* Floating divider on USB power without a cell: do not invent a %. */
         lv_obj_add_flag(w.bat_fill, LV_OBJ_FLAG_HIDDEN);
+        set_label(w.bat_txt, "USB");
     }
+
+    const bool toast = s_app.toast[0] && now_ms() < s_app.toast_until_ms;
+    set_label(w.footer, toast ? s_app.toast : s_footer_hint);
+    lv_obj_set_style_text_color(w.footer, lv_color_hex(toast ? c->accent : c->text), 0);
+    set_label(w.footer_keys, "<^v> Seç · ENTER Aç");
 }
 
 /* --------------------------------------------------------------------------
@@ -575,26 +618,28 @@ static void draw_imu_cb(lv_event_t *e) {
 /* --------------------------------------------------------------------------
  * Screen builders
  * -------------------------------------------------------------------------- */
-/* rc25: zero per-pixel objects. Draw directly into the existing tile layer. */
+/* rc38: detailed 46x22 role bitmaps, drawn directly into the tile layer.
+ * One palette lookup per pixel keeps all nine themes working. */
 static void draw_home_icon_cb(lv_event_t *e){
     unsigned index=(unsigned)(uintptr_t)lv_event_get_user_data(e);
-    if(index>=OGUZ_SHELL_HOME_ITEM_COUNT)return;
+    if(index>=OGUZ_UI_ICON_COUNT)return;
     lv_area_t o;lv_obj_get_coords(lv_event_get_current_target(e),&o);
     lv_layer_t *layer=lv_event_get_param(e);
-    static const uint16_t icons[6][12]={
-            {0x000,0x030,0x038,0x03c,0x03e,0x03f,0x03f,0x03e,0x03c,0x038,0x030,0x000},
-            {0x080,0x040,0x020,0x7fe,0x402,0x5da,0x5da,0x402,0x5a2,0x402,0x7fe,0x000},
-            {0x000,0x7fe,0x402,0x5fa,0x402,0x56a,0x56a,0x56a,0x402,0x5fa,0x7fe,0x000},
-            {0x0c0,0x1e0,0x1e0,0x0c0,0x0c0,0x0f0,0x078,0x03c,0x01e,0x00f,0x006,0x000},
-            {0x000,0x3fc,0x7fe,0x402,0x4c2,0x5e6,0x4ca,0x402,0x7fe,0x606,0x402,0x000},
-            {0x060,0x366,0x3fe,0x1fc,0x1cc,0x3b6,0x3b6,0x1cc,0x1fc,0x3fe,0x366,0x060}};
-    uint32_t color=pal()->accent;
-    for(int y=0;y<12;y++)for(int x=0;x<12;x++)if(icons[index][y]&(1u<<x))
-        fill_rect(layer,o.x1+31+x,o.y1+3+y,o.x1+31+x,o.y1+3+y,color,0);
+    const palette_t *c=pal();
+    const uint32_t colors[9]={0,c->ink,shade(c->metal,2,3),c->metal,c->border,c->ink,c->accent,c->text,c->ok};
+    const oguz_ui_icon_t *icon=&OGUZ_UI_ICONS[index];
+    const int ox=o.x1+(70-OGUZ_UI_ICON_W)/2, oy=o.y1+1;
+    for(int y=0;y<OGUZ_UI_ICON_H;y++){
+        for(int x=0;x<OGUZ_UI_ICON_W;x++){
+            const uint8_t b=icon->rows[y][x>>1];
+            const unsigned role=(x&1u)?(b>>4):(b&0x0fu);
+            if(role&&role<9)fill_rect(layer,ox+x,oy+y,ox+x,oy+y,colors[role],0);
+        }
+    }
 }
 
 /* Metal plate look: lit top/left edge, shadowed bottom/right edge, dark label
- * strip and small corner crosses, as in the rc33 screen design. */
+ * strip, corner crosses and an amber bracket frame on the selection. */
 static void draw_tile_bevel_cb(lv_event_t *e) {
     lv_layer_t *layer = lv_event_get_param(e);
     lv_obj_t *obj = lv_event_get_current_target(e);
@@ -603,36 +648,48 @@ static void draw_tile_bevel_cb(lv_event_t *e) {
     const palette_t *c = pal();
     const unsigned index = (unsigned)(uintptr_t)lv_event_get_user_data(e);
     const bool sel = index == s_app.shell.home_selection;
-    const uint32_t lit = sel ? c->accent : c->border;
-    const uint32_t dark = sel ? 0x8a5f16 : c->muted;
-    fill_rect(layer, o.x1 + 1, o.y1 + 1, o.x2 - 1, o.y1 + 1, lit, 0);
-    fill_rect(layer, o.x1 + 1, o.y1 + 1, o.x1 + 1, o.y2 - 1, lit, 0);
-    fill_rect(layer, o.x1 + 1, o.y2 - 1, o.x2 - 1, o.y2 - 1, dark, 0);
-    fill_rect(layer, o.x2 - 1, o.y1 + 1, o.x2 - 1, o.y2 - 1, dark, 0);
-    fill_rect(layer, o.x1 + 2, o.y1 + 17, o.x2 - 2, o.y2 - 2, 0x0a0f14, 0);
+    const uint32_t dark = shade(c->metal, 2, 3);
+    /* Label plate at the bottom of the tile. */
+    fill_rect(layer, o.x1 + 1, o.y2 - 12, o.x2 - 1, o.y2 - 1, c->ink, 0);
+    fill_rect(layer, o.x1 + 1, o.y2 - 12, o.x2 - 1, o.y2 - 12, sel ? c->accent : c->border, 0);
+    /* Inner shadow under the top bevel. */
+    fill_rect(layer, o.x1 + 1, o.y1 + 1, o.x2 - 1, o.y1 + 1, dark, 0);
+    /* Corner crosses. */
     for (int cx = 0; cx < 2; ++cx) {
         for (int cy = 0; cy < 2; ++cy) {
             const int mx = cx ? o.x2 - 4 : o.x1 + 4;
             const int my = cy ? o.y2 - 4 : o.y1 + 4;
-            fill_rect(layer, mx - 1, my, mx + 1, my, c->muted, 0);
-            fill_rect(layer, mx, my - 1, mx, my + 1, c->muted, 0);
+            const uint32_t col = cy ? c->border : dark;
+            fill_rect(layer, mx - 1, my, mx + 1, my, col, 0);
+            fill_rect(layer, mx, my - 1, mx, my + 1, col, 0);
         }
     }
+    if (!sel) return;
+    /* Amber corner brackets, as in the reference screen. */
+    const int L = 5;
+    fill_rect(layer, o.x1 + 2, o.y1 + 2, o.x1 + 2 + L, o.y1 + 2, c->accent, 0);
+    fill_rect(layer, o.x1 + 2, o.y1 + 2, o.x1 + 2, o.y1 + 2 + L, c->accent, 0);
+    fill_rect(layer, o.x2 - 2 - L, o.y1 + 2, o.x2 - 2, o.y1 + 2, c->accent, 0);
+    fill_rect(layer, o.x2 - 2, o.y1 + 2, o.x2 - 2, o.y1 + 2 + L, c->accent, 0);
+    fill_rect(layer, o.x1 + 2, o.y2 - 14, o.x1 + 2 + L, o.y2 - 14, c->accent, 0);
+    fill_rect(layer, o.x1 + 2, o.y2 - 14 - L, o.x1 + 2, o.y2 - 14, c->accent, 0);
+    fill_rect(layer, o.x2 - 2 - L, o.y2 - 14, o.x2 - 2, o.y2 - 14, c->accent, 0);
+    fill_rect(layer, o.x2 - 2, o.y2 - 14 - L, o.x2 - 2, o.y2 - 14, c->accent, 0);
 }
 
 static void build_home(void) {
     const palette_t *c = pal();
     for (uint8_t i = 0; i < OGUZ_SHELL_HOME_ITEM_COUNT; ++i) {
-        const int x = 3 + (i % 3u) * 79;
-        const int y = 2 + (i / 3u) * 39;
-        w.tiles[i] = box(w.body, x, y, 75, 36, c->panel, c->border, 1, 3);
+        const int x = 6 + (i % 3u) * 76;
+        const int y = 2 + (i / 3u) * 38;
+        w.tiles[i] = box(w.body, x, y, 70, 36, c->panel, c->border, 1, 1);
         lv_obj_add_event_cb(w.tiles[i],draw_tile_bevel_cb,LV_EVENT_DRAW_MAIN_END,(void *)(uintptr_t)i);
         lv_obj_add_event_cb(w.tiles[i],draw_home_icon_cb,LV_EVENT_DRAW_MAIN_END,(void *)(uintptr_t)i);
-        w.tile_lbl[i] = label(w.tiles[i], 3, 18, 69, oguz_shell_home_item(i), c->text);
+        w.tile_lbl[i] = small_label(w.tiles[i], 0, 23, 70, oguz_shell_home_item(i), c->text);
         lv_obj_set_style_text_align(w.tile_lbl[i], LV_TEXT_ALIGN_CENTER, 0);
     }
-    w.detail = label(w.body, 4, 81, 232, "", c->muted);
-    set_label(w.footer, "Ok tuşları: seç · Enter: aç");
+    w.detail = NULL;
+    set_footer(oguz_shell_home_detail(s_app.shell.home_selection));
 }
 
 static void refresh_home(void) {
@@ -642,22 +699,22 @@ static void refresh_home(void) {
         lv_obj_set_style_border_width(w.tiles[i], i == sel ? 2 : 1, 0);
         lv_obj_set_style_border_color(w.tiles[i], lv_color_hex(i == sel ? c->accent : c->border), 0);
         lv_obj_set_style_text_color(w.tile_lbl[i], lv_color_hex(i == sel ? c->accent : c->text), 0);
-        lv_obj_invalidate(w.tiles[i]); /* bevel and label strip follow the selection */
+        lv_obj_invalidate(w.tiles[i]); /* bevel, icon and label follow the selection */
     }
-    set_label(w.detail, oguz_shell_home_detail(sel));
+    set_footer(oguz_shell_home_detail(sel));
 }
 
 static void build_list(const char *footer_hint) {
     const palette_t *c = pal();
-    w.heading = label(w.body, 4, 1, 196, oguz_shell_page_title(&s_app.shell), c->accent);
-    w.count = label(w.body, 202, 1, 34, "", c->muted);
+    w.heading = small_label(w.body, 4, 0, 190, oguz_shell_page_title(&s_app.shell), c->accent);
+    w.count = small_label(w.body, 198, 0, 34, "", c->muted);
     lv_obj_set_style_text_align(w.count, LV_TEXT_ALIGN_RIGHT, 0);
     for (int i = 0; i < VISIBLE_ROWS; ++i) {
-        w.row_bg[i] = box(w.body, 2, 18 + i * 16, 236, 16, c->panel, c->panel, 0, 3);
-        w.row_lbl[i] = label(w.row_bg[i], 4, 0, 228, "", c->text);
+        w.row_bg[i] = box(w.body, 2, 13 + i * 15, 230, 14, c->panel, c->panel, 0, 2);
+        w.row_lbl[i] = small_label(w.row_bg[i], 4, 1, 222, "", c->text);
     }
-    w.detail = label(w.body, 4, 83, 232, "", c->muted);
-    set_label(w.footer, footer_hint);
+    w.detail = small_label(w.body, 4, 74, 226, "", c->muted);
+    set_footer(footer_hint);
 }
 
 static void refresh_list(void) {
@@ -693,26 +750,27 @@ static void refresh_list(void) {
 
 static void build_pocket_list(void) {
     const palette_t *c=pal();
-    w.heading=small_label(w.body,8,5,178,"İSTASYONLAR",c->accent);
-    w.count=small_label(w.body,190,5,42,"",c->muted);
+    w.heading=small_label(w.body,6,0,178,"İSTASYONLAR",c->accent);
+    w.count=small_label(w.body,188,0,42,"",c->muted);
+    lv_obj_set_style_text_align(w.count,LV_TEXT_ALIGN_RIGHT,0);
     for(int i=0;i<VISIBLE_ROWS;++i){
-        w.row_bg[i]=box(w.body,7,22+i*16,226,15,c->panel,c->border,0,3);
-        w.row_lbl[i]=small_label(w.row_bg[i],6,2,214,"",c->text);
+        w.row_bg[i]=box(w.body,5,14+i*15,226,14,c->panel,c->border,0,2);
+        w.row_lbl[i]=small_label(w.row_bg[i],5,1,216,"",c->text);
     }
-    w.detail=small_label(w.body,8,87,224,"",c->muted);
-    pocket_footer("W/S seç   ENTER çal   ` geri");
+    w.detail=small_label(w.body,6,74,224,"",c->muted);
+    set_footer("W/S seç   ENTER çal   ` geri");
 }
 static void build_news_list(void) {
     const palette_t *c=pal();
-    w.heading=small_label(w.body,13,6,185,"",c->accent);
-    w.count=small_label(w.body,199,6,33,"",c->muted);
+    w.heading=small_label(w.body,10,0,185,"",c->accent);
+    w.count=small_label(w.body,196,0,36,"",c->muted);
+    lv_obj_set_style_text_align(w.count,LV_TEXT_ALIGN_RIGHT,0);
     for(int i=0;i<3;++i){
-        w.row_bg[i]=box(w.body,7,22+i*22,226,20,c->panel,c->border,0,3);
-        w.row_lbl[i]=small_label(w.row_bg[i],7,3,212,"",c->text);
-        lv_obj_set_height(w.row_lbl[i],12);
+        w.row_bg[i]=box(w.body,5,13+i*20,230,18,c->panel,c->border,0,2);
+        w.row_lbl[i]=small_label(w.row_bg[i],6,3,218,"",c->text);
     }
-    w.detail=small_label(w.body,8,89,224,"",c->muted);
-    pocket_footer("A/D kategori  W/S seç  ENTER aç");
+    w.detail=small_label(w.body,6,74,226,"",c->muted);
+    set_footer("A/D kategori  W/S seç  ENTER aç");
 }
 static void refresh_news_list(void) {
     const palette_t *c=pal();const oguz_shell_state_t *sh=&s_app.shell;
@@ -741,57 +799,58 @@ static void refresh_news_list(void) {
 static void build_lines_view(uint8_t count, const char *hint) {
     const palette_t *c = pal();
     for (uint8_t i = 0; i < count && i < 6; ++i) {
-        w.lines[i] = label(w.body, 4, 1 + i * 16, 232, "", i == 0 ? c->accent : c->text);
+        w.lines[i] = small_label(w.body, 4, i * 14, 226, "", i == 0 ? c->accent : c->text);
     }
-    set_label(w.footer, hint);
+    set_footer(hint);
 }
 
 static void build_player(void) {
     const palette_t *c = pal();
     if(s_app.shell.page==OGUZ_SHELL_RADIO){
-        lv_obj_t *art=box(w.body,8,7,36,36,c->panel,c->border,0,4);
+        lv_obj_t *art=box(w.body,4,2,36,36,c->panel,c->border,1,4);
         box(art,7,12,23,16,c->muted,c->muted,0,2);
         box(art,10,15,10,10,c->bg,c->bg,0,2);
         box(art,24,16,3,3,c->bg,c->bg,0,1);
         box(art,17,5,1,8,c->muted,c->muted,0,0);
-        w.heading=small_label(w.body,53,8,179,"CANLI RADYO",c->ok);
-        w.big=label(w.body,53,23,179,"",c->text);
+        w.heading=small_label(w.body,46,3,182,"CANLI RADYO",c->ok);
+        w.big=label(w.body,46,16,182,"",c->text);
         lv_label_set_long_mode(w.big,LV_LABEL_LONG_SCROLL_CIRCULAR);
-        w.sub=small_label(w.body,8,51,224,"",c->muted);
-        box(w.body,8,68,224,1,c->border,c->border,0,0);
-        w.lines[0]=small_label(w.body,8,74,152,"",c->ok);
-        w.lines[1]=small_label(w.body,165,74,68,"",c->accent);
-        w.lines[2]=small_label(w.body,8,86,224,"",c->muted);
+        w.sub=small_label(w.body,4,42,228,"",c->muted);
+        box(w.body,4,56,228,1,c->border,c->border,0,0);
+        w.lines[0]=small_label(w.body,4,60,150,"",c->ok);
+        w.lines[1]=small_label(w.body,158,60,74,"",c->accent);
+        lv_obj_set_style_text_align(w.lines[1],LV_TEXT_ALIGN_RIGHT,0);
+        w.lines[2]=small_label(w.body,4,72,228,"",c->muted);
         w.bar_prog=lv_bar_create(w.body);
-        lv_obj_set_pos(w.bar_prog,8,98);lv_obj_set_size(w.bar_prog,224,3);
+        lv_obj_set_pos(w.bar_prog,4,84);lv_obj_set_size(w.bar_prog,228,4);
         lv_bar_set_range(w.bar_prog,0,100);
         lv_obj_set_style_bg_color(w.bar_prog,lv_color_hex(c->panel),0);
         lv_obj_set_style_bg_color(w.bar_prog,lv_color_hex(c->accent),LV_PART_INDICATOR);
-        pocket_footer("A/D istasyon  W/S ses  ENTER liste");
+        set_footer("A/D istasyon  W/S ses  ENTER liste");
         return;
     }
 
-    w.heading = label(w.body, 4, 3, 232, "", c->accent);
-    w.big = label(w.body, 4, 25, 232, "", c->text);
+    w.heading = small_label(w.body, 2, 0, 228, "", c->accent);
+    w.big = label(w.body, 2, 14, 228, "", c->text);
     w.bar_prog = lv_bar_create(w.body);
-    lv_obj_set_pos(w.bar_prog, 4, 47);
-    lv_obj_set_size(w.bar_prog, 232, 6);
+    lv_obj_set_pos(w.bar_prog, 2, 34);
+    lv_obj_set_size(w.bar_prog, 228, 8);
     lv_bar_set_range(w.bar_prog, 0, 1000);
     lv_obj_set_style_bg_color(w.bar_prog, lv_color_hex(c->panel), 0);
     lv_obj_set_style_bg_color(w.bar_prog, lv_color_hex(c->accent), LV_PART_INDICATOR);
-    w.sub = label(w.body, 4, 60, 232, "", c->muted);
-    w.lines[0] = label(w.body, 4, 80, 232, "", c->muted);
-    set_label(w.footer, "Enter: duraklat/sür · Sol/Sağ: ses · `: çık");
+    w.sub = small_label(w.body, 2, 46, 228, "", c->muted);
+    w.lines[0] = small_label(w.body, 2, 62, 228, "", c->muted);
+    set_footer("ENTER duraklat/sür · A/D ses · ` çık");
 }
 
 static void build_recorder(void) {
     const palette_t *c = pal();
-    w.heading = label(w.body, 4, 2, 232, "Mikrofon Kaydı (Açık Onay)", c->accent);
-    w.lines[0] = label(w.body, 4, 20, 232, "Mikrofon kapalı. Enter'a basana kadar", c->text);
-    w.lines[1] = label(w.body, 4, 36, 232, "hiçbir ses alınmaz veya diske yazılmaz.", c->text);
-    w.big = label(w.body, 4, 57, 232, "Hazır · en çok 60 sn", c->muted);
-    w.sub = label(w.body, 4, 79, 232, "/sdcard/oguz/kayit/kayit_NNN.wav", c->muted);
-    set_label(w.footer, "Enter: kaydı başlat/durdur · `: geri");
+    w.heading = small_label(w.body, 2, 0, 228, "MİKROFON KAYDI (AÇIK ONAY)", c->accent);
+    w.lines[0] = small_label(w.body, 2, 16, 228, "Mikrofon kapalı. Enter'a basana kadar", c->text);
+    w.lines[1] = small_label(w.body, 2, 30, 228, "hiçbir ses alınmaz veya diske yazılmaz.", c->text);
+    w.big = label(w.body, 2, 46, 228, "Hazır · en çok 60 sn", c->muted);
+    w.sub = small_label(w.body, 2, 66, 228, "/sdcard/oguz/kayit/kayit_NNN.wav", c->muted);
+    set_footer("ENTER kaydı başlat/durdur · ` geri");
 }
 
 static void build_news_item(void) {
@@ -799,8 +858,8 @@ static void build_news_item(void) {
     const uint8_t idx=s_app.shell.cursor?(uint8_t)(s_app.shell.cursor-1):0;
     if(idx>=s_app.news.count)return;
     const oguz_rss_item_t *item=&s_app.news.items[idx];
-    w.heading=small_label(w.body,8,3,224,oguz_net_news_source_name(s_app.prefs.last_news_feed),c->accent);
-    w.article=box(w.body,7,19,226,79,c->panel,c->border,0,3);
+    w.heading=small_label(w.body,6,0,228,oguz_net_news_source_name(s_app.prefs.last_news_feed),c->accent);
+    w.article=box(w.body,4,14,228,73,c->panel,c->border,1,3);
     lv_obj_add_flag(w.article,LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scroll_dir(w.article,LV_DIR_VER);
     lv_obj_set_scrollbar_mode(w.article,LV_SCROLLBAR_MODE_AUTO);
@@ -815,7 +874,7 @@ static void build_news_item(void) {
     lv_obj_t *link=small_label(w.article,6,0,210,item->link[0]?item->link:"Kaynak bağlantısı yok",c->muted);
     lv_label_set_long_mode(link,LV_LABEL_LONG_WRAP);lv_obj_set_height(link,LV_SIZE_CONTENT);
     lv_obj_align_to(link,summary,LV_ALIGN_OUT_BOTTOM_LEFT,0,8);
-    pocket_footer("W/S kaydır   ` haber listesi");
+    set_footer("W/S kaydır   ` haber listesi");
 }
 
 static void build_wifi_pass(void) {
@@ -825,44 +884,44 @@ static void build_wifi_pass(void) {
     if (idx < s_app.ap_count) {
         snprintf(ssid_line, sizeof(ssid_line), "Ağ: %.28s", s_app.aps[idx].ssid);
     } else copy_str(ssid_line, sizeof(ssid_line), "Ağ seçilmedi");
-    w.heading = label(w.body, 4, 2, 232, ssid_line, c->accent);
-    box(w.body, 4, 23, 232, 22, c->panel, c->border, 1, 3);
-    w.big = label(w.body, 8, 26, 224, "", c->text);
-    w.lines[0] = label(w.body, 4, 51, 232, "WPA parolası en az 8 karakter olmalı.", c->muted);
-    w.sub = label(w.body, 4, 70, 232, "Parola flash/NVS'ye YAZILMAZ (yalnız RAM).", c->muted);
-    set_label(w.footer, "Yaz · Enter/Ctrl+S: bağlan · `: iptal");
+    w.heading = small_label(w.body, 2, 0, 228, ssid_line, c->accent);
+    box(w.body, 2, 14, 230, 22, c->panel, c->border, 1, 3);
+    w.big = label(w.body, 6, 17, 222, "", c->text);
+    w.lines[0] = small_label(w.body, 2, 40, 228, "WPA parolası en az 8 karakter olmalı.", c->muted);
+    w.sub = small_label(w.body, 2, 56, 228, "Parola flash/NVS'ye YAZILMAZ (yalnız RAM).", c->muted);
+    set_footer("Yaz · ENTER/Ctrl+S bağlan · ` iptal");
 }
 
 static void build_note_edit(void) {
     const palette_t *c = pal();
     char hdr[72];
     snprintf(hdr,sizeof(hdr),"%.*s · %s",24,s_app.note_name,s_app.shell.sd_mounted?"Ctrl+S: SD":"RAM taslak");
-    w.heading = label(w.body, 4, 0, 232, hdr, c->accent);
+    w.heading = small_label(w.body, 2, 0, 228, hdr, c->accent);
     for (uint8_t i = 0; i < 5; ++i) {
-        w.lines[i] = label(w.body, 4, 17 + i * 16, 232, "", c->text);
+        w.lines[i] = small_label(w.body, 2, 14 + i * 14, 228, "", c->text);
     }
-    set_label(w.footer, "Ctrl+ok: imleç · Ctrl+S: SD · Ctrl+Q: çık");
+    set_footer("Ctrl+ok imleç · Ctrl+S SD · Ctrl+Q çık");
 }
 
 static void build_stopwatch(void) {
     const palette_t *c = pal();
-    w.heading = label(w.body, 4, 2, 232, "Kronometre", c->accent);
-    w.big = label(w.body, 4, 22, 232, "00:00.0", c->text);
+    w.heading = small_label(w.body, 2, 0, 228, "KRONOMETRE", c->accent);
+    w.big = label(w.body, 2, 16, 228, "00:00.0", c->text);
     lv_obj_set_style_text_align(w.big, LV_TEXT_ALIGN_CENTER, 0);
     for (uint8_t i = 0; i < 3; ++i) {
-        w.lines[i] = label(w.body, 4, 47 + i * 16, 232, "", c->muted);
+        w.lines[i] = small_label(w.body, 2, 40 + i * 14, 228, "", c->muted);
     }
-    set_label(w.footer, "Enter: başlat/dur · Sağ: tur / duruken sıfırla");
+    set_footer("ENTER başlat/dur · Sağ tur / sıfırla");
 }
 
 static void build_imu(void) {
     const palette_t *c = pal();
-    w.canvas = box(w.body, 2, 2, 100, 96, c->panel, c->border, 1, 4);
+    w.canvas = box(w.body, 0, 0, 100, 86, c->panel, c->border, 1, 4);
     lv_obj_add_event_cb(w.canvas, draw_imu_cb, LV_EVENT_DRAW_MAIN, NULL);
     for (uint8_t i = 0; i < 6; ++i) {
-        w.lines[i] = label(w.body, 108, 2 + i * 16, 128, "", i == 0 ? c->accent : c->text);
+        w.lines[i] = small_label(w.body, 106, i * 14, 130, "", i == 0 ? c->accent : c->text);
     }
-    set_label(w.footer, "BMI270 100 Hz · `: geri");
+    set_footer("BMI270 100 Hz · ` geri");
 }
 
 static const char *const GAME_NAMES[] = {"Çay Molası / Yılan", "Platform", "Tetris", "Araba Yarışı"};
@@ -871,16 +930,16 @@ static void build_game(void) {
         for (uint8_t i = 0; i < 4; ++i) {
             char text[64];
             snprintf(text, sizeof(text), "%s %s", i == s_app.game_selection ? ">" : " ", GAME_NAMES[i]);
-            w.lines[i] = label(w.body, 6, 4 + i*22, 228, text,
+            w.lines[i] = label(w.body, 6, 4 + i*20, 228, text,
                 i == s_app.game_selection ? pal()->accent : pal()->text);
         }
-        set_label(w.footer, "Yuk/Aş: seç · Enter: aç · `: geri");
+        set_footer("Yuk/Aş seç · ENTER aç · ` geri");
         return;
     }
     const palette_t *c = pal();
-    w.canvas = box(w.body, 0, 0, 240, 98, c->panel, c->border, 1, 0);
+    w.canvas = box(w.body, 0, 5, 240, 98, c->panel, c->border, 1, 0);
     lv_obj_add_event_cb(w.canvas, draw_snake_cb, LV_EVENT_DRAW_MAIN, NULL);
-    set_label(w.footer, "Ok: yön · Yuk: dön/zıpla · Enter: dur · `: çık");
+    set_footer("Ok yön · Yuk dön/zıpla · ENTER dur · ` çık");
 }
 
 /* Help / Diagnostics line tables */
@@ -986,21 +1045,21 @@ static void refresh_kopru(void) {
         set_label(w.lines[i + 1], line);
     }
     if (k.request_pending) {
-        set_label(w.footer, "Enter: kabul · `: reddet");
+        set_footer( "Enter: kabul · `: reddet");
     } else if (s_app.media_path[0]) {
-        set_label(w.footer, "Enter: seçili şarkıyı gönder · `: geri");
+        set_footer( "Enter: seçili şarkıyı gönder · `: geri");
     } else {
-        set_label(w.footer, "Enter: gönder (önce Medya'da şarkı seç) · `: geri");
+        set_footer( "Enter: gönder (önce Medya'da şarkı seç) · `: geri");
     }
 }
 
 static void build_calculator(void){
-            small_label(w.body,8,3,224,"HESAP MAKİNESİ · + - * / ( )",pal()->accent);
-            box(w.body,6,18,228,61,pal()->panel,pal()->border,1,4);
-            w.heading=label(w.body,12,23,216,s_app.calc_text,pal()->text);
-            w.big=label(w.body,12,49,216,s_app.calc_result,pal()->accent);
-            small_label(w.body,8,83,224,"Klavye: işlem · Enter veya =: sonuç",pal()->muted);
-            set_label(w.footer,"Del: sil · Ctrl+Back: temizle · Ctrl+Q: çık");
+            small_label(w.body,4,0,228,"HESAP MAKİNESİ · + - * / ( )",pal()->accent);
+            box(w.body,4,14,230,52,pal()->panel,pal()->border,1,4);
+            w.heading=label(w.body,10,18,218,s_app.calc_text,pal()->text);
+            w.big=label(w.body,10,42,218,s_app.calc_result,pal()->accent);
+            small_label(w.body,4,70,228,"Klavye: işlem · ENTER veya = sonuç",pal()->muted);
+            set_footer("Del sil · Ctrl+Back temizle · Ctrl+Q çık");
 }
 
 static void rebuild_screen(void) {
@@ -1647,12 +1706,12 @@ static void handle_nav_key(oguz_shell_key_t key) {
             else if (key == OGUZ_SHELL_KEY_DOWN || key == OGUZ_SHELL_KEY_RIGHT)
                 s_app.game_selection = (uint8_t)((s_app.game_selection + 1u) % 4u);
             else if (key == OGUZ_SHELL_KEY_ENTER) s_app.game_active = true;
-            if (key != OGUZ_SHELL_KEY_BACK) { rebuild_screen(); refresh_chrome(); return; }
+            if (key != OGUZ_SHELL_KEY_BACK) { full_repaint(); return; }
         } else if (key == OGUZ_SHELL_KEY_BACK) {
             s_app.game_active = false;
             s_app.snake.status = OGUZ_SNAKE_PAUSED;
             for (unsigned i = 0; i < 3; ++i) s_app.arcade[i].running = false;
-            mark_prefs_dirty(); flush_prefs_now(); rebuild_screen(); refresh_chrome(); return;
+            mark_prefs_dirty(); flush_prefs_now(); full_repaint(); return;
         } else if (s_app.game_selection) {
             oguz_arcade_key(&s_app.arcade[s_app.game_selection-1], key);
             mark_prefs_dirty(); lv_obj_invalidate(w.canvas); refresh_chrome(); return;
@@ -1827,10 +1886,10 @@ static void process_key(const oguz_key_output_t *ev) {
  * -------------------------------------------------------------------------- */
 static void on_news_done(const oguz_rss_parser_t *feed, esp_err_t result, void *ctx) {
     (void)ctx;
-    /* Avoid heap allocation on this no-PSRAM board: keep one static parser
-     * buffer for the completed feed. Network jobs are exclusive, so only one
-     * pending feed exists at a time. */
-    taskENTER_CRITICAL(&s_news_lock);
+    /* Network jobs are exclusive, so only one pending feed exists at a time.
+     * The mutex, not a critical section, covers the 6 KiB copy. */
+    if (!s_news_mutex) return;
+    xSemaphoreTake(s_news_mutex, portMAX_DELAY);
     if (feed && result == ESP_OK) {
         s_pending_news_storage = *feed;
         s_pending_news_valid = true;
@@ -1839,7 +1898,7 @@ static void on_news_done(const oguz_rss_parser_t *feed, esp_err_t result, void *
     }
     s_news_result = result;
     s_news_ready = true;
-    taskEXIT_CRITICAL(&s_news_lock);
+    xSemaphoreGive(s_news_mutex);
 }
 
 static void on_net_message(const char *message, void *ctx) {
@@ -1868,12 +1927,12 @@ static void process_event(const ui_event_t *ev) {
         case EV_NEWS_DONE:
             s_app.news_loading=false;
             if (ev->result == ESP_OK) {
-                taskENTER_CRITICAL(&s_news_lock);
-                bool valid=s_pending_news_valid;
-                oguz_rss_parser_t ready=s_pending_news_storage;
+                bool valid=false;
+                xSemaphoreTake(s_news_mutex, portMAX_DELAY);
+                valid=s_pending_news_valid;
+                if (valid) memcpy(&s_app.news,&s_pending_news_storage,sizeof(s_app.news));
                 s_pending_news_valid=false;
-                taskEXIT_CRITICAL(&s_news_lock);
-                if(valid)s_app.news=ready;
+                xSemaphoreGive(s_news_mutex);
                 show_toast("Haber başlıkları güncellendi");
             } else {
                 char failure[96];
@@ -1918,9 +1977,9 @@ static void lvgl_task(void *arg) {
     for (;;) {
         ui_event_t ev;
         bool structural = false;
-        taskENTER_CRITICAL(&s_news_lock);
+        xSemaphoreTake(s_news_mutex, portMAX_DELAY);
         bool ready=s_news_ready; esp_err_t news_result=s_news_result; s_news_ready=false;
-        taskEXIT_CRITICAL(&s_news_lock);
+        xSemaphoreGive(s_news_mutex);
         if (ready) {
             memset(&ev,0,sizeof(ev)); ev.type=EV_NEWS_DONE; ev.result=news_result;
             process_event(&ev); structural=true;
@@ -2062,15 +2121,18 @@ esp_err_t oguz_lvgl_init(const oguz_preferences_t *preferences) {
     lv_init();
     s_disp = lv_display_create(OGUZ_LCD_WIDTH, OGUZ_LCD_HEIGHT);
     if (!s_disp) return ESP_ERR_NO_MEM;
+    /* Flush is synchronous polling, so one partial buffer is enough; the
+     * second 3.8 KiB buffer only took heap away from TLS on the no-PSRAM board. */
     uint16_t *b1 = heap_caps_malloc(DRAW_PIXELS * sizeof(uint16_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
-    uint16_t *b2 = heap_caps_malloc(DRAW_PIXELS * sizeof(uint16_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
-    if (!b1 || !b2) { heap_caps_free(b1); heap_caps_free(b2); return ESP_ERR_NO_MEM; }
+    if (!b1) return ESP_ERR_NO_MEM;
     lv_display_set_color_format(s_disp, LV_COLOR_FORMAT_RGB565);
-    lv_display_set_buffers(s_disp, b1, b2, DRAW_PIXELS * sizeof(uint16_t), LV_DISPLAY_RENDER_MODE_PARTIAL);
+    lv_display_set_buffers(s_disp, b1, NULL, DRAW_PIXELS * sizeof(uint16_t), LV_DISPLAY_RENDER_MODE_PARTIAL);
     lv_display_set_flush_cb(s_disp, flush_cb);
 
     s_events = xQueueCreate(UI_QUEUE_LEN, sizeof(ui_event_t));
     if (!s_events) return ESP_ERR_NO_MEM;
+    s_news_mutex = xSemaphoreCreateMutex();
+    if (!s_news_mutex) return ESP_ERR_NO_MEM;
     /* Raw color bars prove LCD/backlight setup before any SD/network/audio work.
      * They are replaced by the first home frame once the UI task starts. */
     for (int y=0;y<OGUZ_LCD_HEIGHT;y+=DRAW_LINES) {

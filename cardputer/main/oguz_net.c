@@ -39,7 +39,6 @@
 ESP_EVENT_DEFINE_BASE(OGUZ_NET_CONTROL);
 #define WIFI_DONE_BITS (WIFI_CONNECTED_BIT | WIFI_FAILED_BIT)
 #define RSS_MAX_WIRE_BYTES (128 * 1024)
-#define RADIO_RING_BYTES (16 * 1024)
 #define REDIRECT_MAX 3
 
 static const char *TAG = "oguz_net";
@@ -67,6 +66,9 @@ static void *s_cb_ctx;
 static bool s_sntp_started;
 static bool s_sntp_pending;
 static atomic_bool s_radio_abort;
+/* Shared read buffer. Keeping 2 KiB off the 12 KiB net-task stack leaves room
+ * for the mbedTLS handshake on the no-PSRAM board. */
+static uint8_t s_io_buf[2048];
 static bool s_job_reserved; /* covers queued as well as running TLS/NTP jobs */
 static oguz_stream_session_t *s_radio_session;
 
@@ -341,7 +343,7 @@ const char *oguz_net_news_source_name(uint8_t source) {
 /* Mutually exclusive network jobs share workspace on the no-PSRAM board.
  * Static, because a malloc failure here silently disabled RSS and HLS while
  * TLS had already taken most of the internal heap. */
-typedef union {oguz_rss_parser_t rss;char manifest[8192];} net_workspace_t;
+typedef union {oguz_rss_parser_t rss;char manifest[6144];} net_workspace_t;
 static net_workspace_t s_workspace_pool;
 static net_workspace_t *s_net_workspace = &s_workspace_pool;
 #define s_rss_parser s_net_workspace->rss
@@ -373,10 +375,11 @@ static void run_news_job(uint8_t source) {
 
     oguz_rss_parser_t *parser=&s_rss_parser;
     oguz_rss_init(parser);
-    char chunk[2048];
+    char *chunk = (char *)s_io_buf;
+    const size_t chunk_size = sizeof(s_io_buf);
     size_t total = 0;
     while (total < RSS_MAX_WIRE_BYTES && !(parser->count >= OGUZ_RSS_MAX_ITEMS && !parser->_in_item)) {
-        const int got = esp_http_client_read(client, chunk, sizeof(chunk));
+        const int got = esp_http_client_read(client, chunk, (int)chunk_size);
         if (got < 0) { err = ESP_FAIL; break; }
         if (got == 0) {
             if (!esp_http_client_is_complete_data_received(client)) err=ESP_ERR_TIMEOUT;
@@ -537,9 +540,9 @@ static esp_err_t run_hls(esp_http_client_handle_t initial, const char *initial_u
             if (err!=ESP_OK) break;
             s_ts.used=0; s_ts.last_cc=-1; s_ts.pes_ready=false; s_ts.pes_len=0;
             s_ts.pat_len=s_ts.pmt_len=0;
-            uint8_t buf[1536]; size_t total=0; bool first=true, transport_stream=false;
+            uint8_t *buf=s_io_buf; size_t total=0; bool first=true, transport_stream=false;
             while (!s_radio_abort && !session->abort && !session->consumer_done) {
-                int n=esp_http_client_read(segment,(char *)buf,sizeof(buf));
+                int n=esp_http_client_read(segment,(char *)buf,(int)sizeof(s_io_buf));
                 if (n<0) { err=ESP_FAIL; break; }
                 if (!n) { if (!esp_http_client_is_complete_data_received(segment)) err=ESP_ERR_TIMEOUT; break; }
                 total+=(size_t)n;
@@ -566,9 +569,12 @@ static esp_err_t run_hls(esp_http_client_handle_t initial, const char *initial_u
 static void run_radio_job(const net_request_t *req) {
     set_job(OGUZ_NET_JOB_RADIO, "RADYO BAGLANIYOR");
     notify_user("Radyo akışına bağlanılıyor...");
-    if (!wait_for_wifi(12000)) {
+    /* Clear the previous Stop only once, at the start of this job. Resetting it
+     * after wait_for_wifi used to swallow a Stop pressed while joining. */
+    s_radio_abort = false;
+    if (!wait_for_wifi(12000) || s_radio_abort) {
         set_job(OGUZ_NET_JOB_NONE, "WIFI YOK");
-        notify_user("Radyo için Wi-Fi gerekli");
+        notify_user(s_radio_abort ? "Radyo durduruldu" : "Radyo için Wi-Fi gerekli");
         return;
     }
     taskENTER_CRITICAL(&s_lock);
@@ -591,7 +597,6 @@ static void run_radio_job(const net_request_t *req) {
     taskENTER_CRITICAL(&s_lock);
     s_radio_session = session;
     taskEXIT_CRITICAL(&s_lock);
-    s_radio_abort = false;
 
     esp_http_client_handle_t client = NULL;
     char final_url[OGUZ_HLS_URL];
@@ -603,10 +608,11 @@ static void run_radio_job(const net_request_t *req) {
         esp_http_client_cleanup(client);client=NULL;err=ESP_ERR_NOT_SUPPORTED;
     }
     if(err==ESP_OK && !s_radio_abort){
-        const size_t sizes[] = {8u*1024u,4u*1024u};
+        /* No PSRAM on this board: never ask for SPIRAM first. 6 KiB is ~0.4 s
+         * at 128 kbps and leaves the AAC decoder its 21 KiB. */
+        const size_t sizes[] = {6u*1024u,4u*1024u};
         for (size_t i = 0; i < sizeof(sizes)/sizeof(sizes[0]) && !session->ring; ++i) {
-            session->ring = xRingbufferCreateWithCaps(sizes[i], RINGBUF_TYPE_BYTEBUF, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-            if (!session->ring) session->ring = xRingbufferCreateWithCaps(sizes[i], RINGBUF_TYPE_BYTEBUF, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+            session->ring = xRingbufferCreateWithCaps(sizes[i], RINGBUF_TYPE_BYTEBUF, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
         }
         if(!session->ring){esp_http_client_cleanup(client);client=NULL;err=ESP_ERR_NO_MEM;}
         else {

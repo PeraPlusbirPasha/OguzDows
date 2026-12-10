@@ -15,7 +15,11 @@
 #include "freertos/task.h"
 #include "portmacro.h"
 
-static void *s_mp3_workspace; /* Only audio_task owns this on-demand allocation. */
+/* One decoder workspace for the firmware lifetime. Allocating ~7 KiB per
+ * playback fragmented the no-PSRAM heap, and a failed malloc silently turned
+ * Stop/next-track into a dead end. */
+static void *s_mp3_workspace;
+static oguz_stream_session_t *s_active_session;
 #define MINIMP3_EXTERNAL_SCRATCH s_mp3_workspace
 #define MINIMP3_ONLY_MP3
 #define MINIMP3_NO_SIMD
@@ -467,10 +471,7 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
         }
         mp3dec_frame_info_t info;
         memset(&info, 0, sizeof(info));
-        if(!s_mp3_workspace){
-            s_mp3_workspace=malloc(sizeof(mp3dec_scratch_t));
-            if(!s_mp3_workspace){publish_mode(OGUZ_AUDIO_IDLE,0,0,0,"MP3 BELLEK YETERSIZ");goto decoder_done;}
-        }
+        if(!s_mp3_workspace){publish_mode(OGUZ_AUDIO_IDLE,0,0,0,"MP3 BELLEK YETERSIZ");goto decoder_done;}
         const int samples = mp3dec_decode_frame(&s_mp3, s_mp3_buf, (int)avail, s_pcm, &info);
         if (info.frame_bytes > 0) {
             memmove(s_mp3_buf, s_mp3_buf + info.frame_bytes, avail - (size_t)info.frame_bytes);
@@ -516,7 +517,6 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
         }
     }
 decoder_done:
-    free(s_mp3_workspace);s_mp3_workspace=NULL;
     if (aac) AACFreeDecoder(aac);
 }
 
@@ -621,9 +621,11 @@ static void audio_task(void *arg) {
                 break;
             }
             case CMD_STREAM:
+                s_active_session = cmd.session;
                 if (codec_start(48000) == ESP_OK && cmd.session) {
                     pump_mp3_decoder(cmd.text, cmd.session, NULL, 0);
                 }
+                s_active_session = NULL;
                 if (cmd.session) cmd.session->consumer_done = true;
                 break;
             case CMD_RECORD:
@@ -644,6 +646,10 @@ static void audio_task(void *arg) {
 
 esp_err_t oguz_audio_init(void) {
     init_sine_lut();
+    atomic_init(&s_abort, false);
+    s_active_session = NULL;
+    /* Reserve the decoder workspace while the heap is still unfragmented. */
+    if (!s_mp3_workspace) s_mp3_workspace = malloc(sizeof(mp3dec_scratch_t));
     memset(&s_status, 0, sizeof(s_status));
     s_status.volume = s_volume;
     s_cmds = xQueueCreate(4, sizeof(audio_cmd_t));
@@ -766,17 +772,17 @@ void oguz_audio_stop(void) {
     if (!s_cmds) return;
     discard_pending_commands();
     s_abort = true;
-    /* Someone pressed Stop. Mute the amplifier and stop the I2S clock here and
-     * now: a decoder that is blocked on a slow SD read or a full DMA buffer
-     * must not keep the speaker alive for another second. */
+    /* Abort the producer too: otherwise the network task keeps filling the ring
+     * for another few seconds after the user pressed Stop. */
+    oguz_stream_session_t *session = s_active_session;
+    if (session) session->abort = true;
+    /* Silence the amplifier here and now, but leave i2s_channel_disable to the
+     * audio task. Disabling a channel from another task while it is blocked in
+     * i2s_channel_write is what made Stop appear to do nothing. */
     if (s_codec_present) {
         oguz_i2c_lock();
         (void)codec_write(ES8311_REG_DAC_VOL, 0x00);
         oguz_i2c_unlock();
-    }
-    if (s_i2s_ready) {
-        (void)i2s_channel_disable(s_tx);
-        (void)i2s_channel_disable(s_rx);
     }
     s_last_l = s_last_r = 0;
     taskENTER_CRITICAL(&s_lock);

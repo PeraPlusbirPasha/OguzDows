@@ -5,6 +5,7 @@
 #include "freertos/task.h"
 #include "oguz_audio.h"
 #include "oguz_board.h"
+#include "oguz_cardputer_adv.h"
 #include "oguz_i2c.h"
 #include "oguz_imu.h"
 #include "oguz_input.h"
@@ -22,7 +23,7 @@ static void optional(const char *stage,esp_err_t err) {
 /* No radio, feed, media, recording, emulator or Bluetooth session starts at boot.
  * Every RF, playback and capture path needs an explicit user key. */
 void app_main(void) {
-    ESP_LOGI(TAG,"BOOT: rc30 connection lifecycle + pixel arcade, reference LCD profile");
+    ESP_LOGI(TAG,"BOOT: " OGUZ_CEP_PRODUCT " " OGUZ_CEP_CHANNEL " · pixel chrome + radio/news memory profile");
     ESP_LOGI(TAG,"BOOT reset_reason=%d heap=%u",(int)esp_reset_reason(),(unsigned)esp_get_free_heap_size());
     esp_err_t err=nvs_flash_init();
     if (err==ESP_ERR_NVS_NO_FREE_PAGES || err==ESP_ERR_NVS_NEW_VERSION_FOUND) {
@@ -54,6 +55,6 @@ void app_main(void) {
     optional("battery",oguz_power_init());
     oguz_power_set_brightness(preferences.brightness);
     oguz_board_confirm_ota();
-    oguz_lvgl_show_boot_status("Hazır · rc37");
+    oguz_lvgl_show_boot_status(OGUZ_CEP_CHANNEL);
     ESP_LOGI(TAG,"BOOT complete: AAC/HLS + RSS retained; no autoplay or RF at boot");
 }
