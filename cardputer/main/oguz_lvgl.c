@@ -328,18 +328,17 @@ static void build_chrome(void) {
     w.bat_txt = small_label(w.bar, 148, 9, 62, "", c->accent);
     lv_obj_set_style_text_align(w.bat_txt, LV_TEXT_ALIGN_RIGHT, 0);
 
-    /* Footer plate. */
-    box(scr, 3, 113, 234, 1, c->metal, c->metal, 0, 0);
-    box(scr, 3, 114, 234, 17, c->ink, c->ink, 0, 0);
-    w.footer = small_label(scr, 6, 116, 150, "", c->text);
-    w.footer_keys = small_label(scr, 154, 116, 80, "", c->accent);
-    lv_obj_set_style_text_align(w.footer_keys, LV_TEXT_ALIGN_RIGHT, 0);
+    /* Footer plate: hint line plus key legend, as in the reference. */
+    box(scr, 3, 110, 234, 1, c->metal, c->metal, 0, 0);
+    box(scr, 3, 111, 234, 22, c->ink, c->ink, 0, 0);
+    w.footer = small_label(scr, 6, 111, 228, "", c->text);
+    w.footer_keys = small_label(scr, 6, 121, 228, "", c->accent);
 
     /* Games take the whole body; every other page keeps the footer visible. */
     const bool game_full = s_app.shell.page == OGUZ_SHELL_GAMES && s_app.game_active;
     if (game_full) lv_obj_add_flag(w.footer, LV_OBJ_FLAG_HIDDEN);
     if (game_full) lv_obj_add_flag(w.footer_keys, LV_OBJ_FLAG_HIDDEN);
-    w.body = box(scr, game_full ? 0 : 3, 24, game_full ? 240 : 234, game_full ? 108 : 88, c->bg, c->bg, 0, 0);
+    w.body = box(scr, game_full ? 0 : 3, 24, game_full ? 240 : 234, game_full ? 108 : 86, c->bg, c->bg, 0, 0);
     lv_obj_set_style_bg_opa(w.body, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(w.body, 0, 0);
 }
@@ -409,7 +408,7 @@ static void refresh_chrome(void) {
     const bool toast = s_app.toast[0] && now_ms() < s_app.toast_until_ms;
     set_label(w.footer, toast ? s_app.toast : s_footer_hint);
     lv_obj_set_style_text_color(w.footer, lv_color_hex(toast ? c->accent : c->text), 0);
-    set_label(w.footer_keys, "<^v> Seç · ENTER Aç");
+    set_label(w.footer_keys, "←↑↓→ Seç · [ENTER] Aç · CARDPUTER ADV");
 }
 
 /* --------------------------------------------------------------------------
@@ -681,7 +680,7 @@ static void build_home(void) {
     const palette_t *c = pal();
     for (uint8_t i = 0; i < OGUZ_SHELL_HOME_ITEM_COUNT; ++i) {
         const int x = 6 + (i % 3u) * 76;
-        const int y = 2 + (i / 3u) * 38;
+        const int y = 6 + (i / 3u) * 38;
         w.tiles[i] = box(w.body, x, y, 70, 36, c->panel, c->border, 1, 1);
         lv_obj_add_event_cb(w.tiles[i],draw_tile_bevel_cb,LV_EVENT_DRAW_MAIN_END,(void *)(uintptr_t)i);
         lv_obj_add_event_cb(w.tiles[i],draw_home_icon_cb,LV_EVENT_DRAW_MAIN_END,(void *)(uintptr_t)i);

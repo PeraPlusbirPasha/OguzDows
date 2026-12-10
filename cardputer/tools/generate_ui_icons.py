@@ -419,10 +419,10 @@ def render_preview(path):
     text('96% / 4.1V', 231, 12, PREVIEW[ACCENT], anchor='ra')
 
     # Footer plate.
-    fill(3, 113, W - 4, H - 4, PREVIEW[PLATE])
-    box(3, 113, W - 4, 113, PREVIEW[METAL_D])
-    text('MEDYA: SD karttan MP3/WAV çal veya oynat…', 7, 114, PREVIEW[TEXT], f=small)
-    text('<^v> Seç · [ENTER] Aç · CARDPUTER ADV', 7, 123, PREVIEW[ACCENT], f=small)
+    fill(3, 110, W - 4, H - 4, PREVIEW[PLATE])
+    box(3, 110, W - 4, 110, PREVIEW[METAL_D])
+    text('MEDYA: SD karttan MP3/WAV çal veya oynat...', 7, 111, PREVIEW[TEXT], f=small)
+    text('←↑↓→ Seç · [ENTER] Aç · CARDPUTER ADV', 7, 121, PREVIEW[ACCENT], f=small)
     img.save(path)
     img.resize((W * 3, H * 3), Image.NEAREST).save(path.with_name('cardputer-adv-screen-preview.png'))
     img.resize((W * 2, H * 2), Image.NEAREST).save(path.with_name('cardputer-adv-screen-actual.png'))
