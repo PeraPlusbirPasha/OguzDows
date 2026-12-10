@@ -18,7 +18,7 @@ class Rc29Site(unittest.TestCase):
  def test_current_rc40_firmware(self):
   s=(ROOT/'docs/cardputer/index.html').read_text(encoding='utf-8')
   data=base64.b64decode(re.search('id="fw-b64">(.*?)</script>',s,re.S)[1])
-  self.assertEqual(hashlib.sha256(data).hexdigest(),'48c127ed2f5ec2c978907bda8276b038f3b057d35ef82b46dfed438331792ae8')
+  self.assertEqual(hashlib.sha256(data).hexdigest(),'5ae926c8da6221449335f882b49d57544ec0f35e41f55075eec24b8f64bdd0c3')
   self.assertIn('Cardputer ADV’ye rc40 yükle',s)
   # The flasher script's integrity constant must equal the blob the page
   # embeds, otherwise the browser refuses the image before it can flash it.
