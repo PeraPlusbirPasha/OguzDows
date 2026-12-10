@@ -603,7 +603,7 @@ static void run_radio_job(const net_request_t *req) {
         esp_http_client_cleanup(client);client=NULL;err=ESP_ERR_NOT_SUPPORTED;
     }
     if(err==ESP_OK && !s_radio_abort){
-        const size_t sizes[] = {12u*1024u,8u*1024u};
+        const size_t sizes[] = {8u*1024u,4u*1024u};
         for (size_t i = 0; i < sizeof(sizes)/sizeof(sizes[0]) && !session->ring; ++i) {
             session->ring = xRingbufferCreateWithCaps(sizes[i], RINGBUF_TYPE_BYTEBUF, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
             if (!session->ring) session->ring = xRingbufferCreateWithCaps(sizes[i], RINGBUF_TYPE_BYTEBUF, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
