@@ -1861,7 +1861,7 @@ static void process_event(const ui_event_t *ev) {
                 oguz_rss_parser_t *ready=s_pending_news;s_pending_news=NULL;
                 taskEXIT_CRITICAL(&s_news_lock);
                 if(ready){s_app.news=*ready;free(ready);}
-                show_toast("TRT Haber başlıkları güncellendi");
+                show_toast("Haber başlıkları güncellendi");
             } else {
                 char failure[96];
                 snprintf(failure,sizeof(failure),"RSS alınamadı: %s",esp_err_to_name(ev->result));

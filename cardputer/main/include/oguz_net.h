@@ -10,7 +10,9 @@
 #define OGUZ_NET_MAX_APS 10
 #define OGUZ_SSID_BYTES 33
 #define OGUZ_PASS_BYTES 65
-#define OGUZ_TRT_NEWS_URL "https://www.trthaber.com/sondakika_articles.rss"
+/* Anadolu Ajansı gündem: rc36'ya kadar kullanılan TRT adresleri 200 dışında
+ * yanıt veriyordu (cihazda "RSS ESP_FAIL"). */
+#define OGUZ_TRT_NEWS_URL "https://www.aa.com.tr/tr/rss/default?cat=guncel"
 
 typedef enum {
     OGUZ_WIFI_OFF = 0,

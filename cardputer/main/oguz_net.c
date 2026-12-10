@@ -276,8 +276,8 @@ static esp_err_t open_https(const char *url, esp_http_client_handle_t *out_clien
             .url = final_url,
             .crt_bundle_attach = esp_crt_bundle_attach,
             .timeout_ms = 10000,
-            .buffer_size = 2048,
-            .buffer_size_tx = 1024,
+            .buffer_size = 1024,
+            .buffer_size_tx = 512,
             .disable_auto_redirect = true,
             .max_authorization_retries = 0,
             .keep_alive_enable = false,
@@ -331,11 +331,11 @@ static esp_err_t open_https(const char *url, esp_http_client_handle_t *out_clien
 }
 
 static const char *const NEWS_URLS[OGUZ_NEWS_SOURCES] = {
-    OGUZ_TRT_NEWS_URL, "https://www.trthaber.com/gundem_articles.rss",
-    "https://www.trthaber.com/ekonomi_articles.rss", "https://www.trthaber.com/spor_articles.rss"
+    OGUZ_TRT_NEWS_URL, "https://www.cnnturk.com/feed/rss/turkiye",
+    "https://feeds.bbci.co.uk/turkce/rss.xml", "https://www.haberturk.com/rss"
 };
 const char *oguz_net_news_source_name(uint8_t source) {
-    static const char *const names[]={"TRT Son Dakika","TRT Gündem","TRT Ekonomi","TRT Spor"};
+    static const char *const names[]={"AA Gündem","CNN Türk","BBC Türkçe","Habertürk"};
     return names[source<OGUZ_NEWS_SOURCES?source:0];
 }
 /* Mutually exclusive network jobs share workspace on the no-PSRAM board.
@@ -348,7 +348,7 @@ static net_workspace_t *s_net_workspace = &s_workspace_pool;
 #define s_hls_manifest s_net_workspace->manifest
 static void run_news_job(uint8_t source) {
     set_job(OGUZ_NET_JOB_NEWS, "RSS INDIRILIYOR");
-    notify_user("TRT Haber RSS indiriliyor...");
+    notify_user("Haber RSS indiriliyor...");
     if (!wait_for_wifi(12000)) {
         set_job(OGUZ_NET_JOB_NONE, "WIFI YOK");
         if (s_news_cb) s_news_cb(NULL, ESP_ERR_INVALID_STATE, s_cb_ctx);
