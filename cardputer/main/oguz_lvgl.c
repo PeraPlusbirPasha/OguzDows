@@ -935,6 +935,12 @@ static void run_diagnostics(void) {
     } else {
         snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " Wi-Fi: kapalı/bağlı değil (%d)", (int)net.wifi);
     }
+    snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " En büyük blok: %lu B",
+             (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+    oguz_audio_status_t au;
+    oguz_audio_get_status(&au);
+    snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " Ses modu: %d · %.26s", (int)au.mode, au.detail);
+    snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " Ağ işi: %d · %.26s", (int)net.job, net.message);
     snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " Çalışma süresi: %lu sn", (unsigned long)(esp_timer_get_time() / 1000000LL));
     s_app.diag_count = n;
 }

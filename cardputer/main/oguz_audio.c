@@ -150,6 +150,16 @@ static esp_err_t set_i2s_rate(uint32_t sample_rate, bool enable_tx, bool enable_
     return err;
 }
 
+/* The ES8311 has no MCLK line on this board: its PLL locks onto BCLK. The bit
+ * clock must run before the codec registers are written, or the DAC stays
+ * silent while I2S happily consumes samples. */
+static esp_err_t codec_start(uint32_t rate) {
+    esp_err_t err = set_i2s_rate(rate, true, false);
+    if (err != ESP_OK) return err;
+    vTaskDelay(pdMS_TO_TICKS(5));
+    return codec_speaker_on();
+}
+
 /* Linear volume. The old square-law curve gave 2.5x gain at 50 %, so every
  * track clipped into distortion and sounded like it was not playing. */
 static inline int32_t apply_gain(int32_t sample) {
@@ -246,7 +256,7 @@ static void play_tone(uint32_t freq_hz, uint32_t duration_ms) {
     if (!s_codec_present || s_volume == 0 || freq_hz < 40 || freq_hz > 12000) return;
     duration_ms = duration_ms > 600 ? 600 : duration_ms;
     s_abort = false;
-    if (codec_speaker_on() != ESP_OK || set_i2s_rate(48000, true, false) != ESP_OK) return;
+    if (codec_start(48000) != ESP_OK) return;
     publish_mode(OGUZ_AUDIO_TONE, 48000, 2, duration_ms, "TON");
     const uint32_t total_frames = 48u * duration_ms;
     const uint32_t phase_step = (uint32_t)(((uint64_t)freq_hz << 32) / 48000ull);
@@ -571,8 +581,7 @@ static void record_wav(const char *path, uint32_t max_seconds) {
     (void)fwrite(hdr, 1, 44, f);
     fclose(f);
     (void)i2s_channel_disable(s_rx);
-    (void)codec_speaker_on();
-    (void)set_i2s_rate(48000, true, false);
+    (void)codec_start(48000);
     publish_mode(OGUZ_AUDIO_IDLE, 0, 0, 0, data_bytes ? "KAYIT KAYDEDILDI" : "BOS KAYIT");
 }
 
@@ -596,7 +605,7 @@ static void audio_task(void *arg) {
             case CMD_FILE: {
                 FILE *f = fopen(cmd.text, "rb");
                 if (!f) { publish_mode(OGUZ_AUDIO_IDLE, 0, 0, 0, "DOSYA ACILAMADI"); break; }
-                if (codec_speaker_on() != ESP_OK) { fclose(f); break; }
+                if (codec_start(48000) != ESP_OK) { fclose(f); break; }
                 char base[64];
                 oguz_path_basename(cmd.text, base, sizeof(base));
                 if (oguz_path_has_ext(cmd.text, ".wav")) {
@@ -612,7 +621,7 @@ static void audio_task(void *arg) {
                 break;
             }
             case CMD_STREAM:
-                if (codec_speaker_on() == ESP_OK && cmd.session) {
+                if (codec_start(48000) == ESP_OK && cmd.session) {
                     pump_mp3_decoder(cmd.text, cmd.session, NULL, 0);
                 }
                 if (cmd.session) cmd.session->consumer_done = true;
@@ -665,10 +674,11 @@ esp_err_t oguz_audio_init(void) {
     if ((err = i2s_channel_init_std_mode(s_tx, &std_cfg)) != ESP_OK) return err;
     if ((err = i2s_channel_init_std_mode(s_rx, &std_cfg)) != ESP_OK) return err;
     s_i2s_ready = true;
-    if ((err = codec_speaker_on()) != ESP_OK) {
+    if ((err = codec_start(48000)) != ESP_OK) {
         ESP_LOGW(TAG, "ES8311 playback register setup failed: %s", esp_err_to_name(err));
         return err;
     }
+    (void)i2s_channel_disable(s_tx);
     s_codec_present = true;
     s_status.codec_present = true;
     if (xTaskCreate(audio_task, "oguz_audio", 6144, NULL, 4, NULL) != pdPASS) return ESP_ERR_NO_MEM;
