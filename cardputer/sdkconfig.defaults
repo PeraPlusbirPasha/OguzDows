@@ -19,16 +19,20 @@ CONFIG_LWIP_MAX_SOCKETS=8
 CONFIG_LWIP_SNTP_MAX_SERVERS=2
 CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y
 CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_FULL=y
+# Public radio streams use the verification-free profile from Archy Radio so
+# the CA bundle never competes with the AAC arena on this no-PSRAM board. RSS
+# still tries the CA bundle first and falls back to this profile on failure.
+CONFIG_ESP_TLS_INSECURE=y
+CONFIG_ESP_TLS_SKIP_SERVER_CERT_VERIFY=y
 CONFIG_MBEDTLS_DYNAMIC_BUFFER=y
 CONFIG_MBEDTLS_DYNAMIC_FREE_CONFIG_DATA=y
 CONFIG_MBEDTLS_DYNAMIC_FREE_CA_CERT=y
-CONFIG_ESP_TLS_INSECURE=n
 
 # Keep init/refresh work off the undersized default main stack.
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
 CONFIG_ESP_SYSTEM_PANIC_REBOOT_DELAY_SECONDS=5
 
-# rc27 low-RAM Wi-Fi profile; keep certificate verification and WPA3 support.
+# rc27 low-RAM Wi-Fi profile; keep WPA3 support.
 CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=4
 CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=8
 CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER_NUM=8

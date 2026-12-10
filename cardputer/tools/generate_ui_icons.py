@@ -20,24 +20,27 @@ ICON_W, ICON_H = 46, 22
 # Palette roles shared with oguz_lvgl.c.
 TRANSPARENT, INK, METAL_D, METAL, METAL_L, PLATE, ACCENT, TEXT, OK = range(9)
 
-# Preview palette (RGB) for each role, matching the default "Gece · retro" theme.
+# Preview palette (RGB) for each role, matching the default "Gündüz · açık" theme.
 PREVIEW = {
-    INK: (14, 20, 26),
-    METAL_D: (74, 85, 96),
-    METAL: (110, 122, 114),
-    METAL_L: (138, 150, 137),
-    PLATE: (10, 15, 20),
-    ACCENT: (232, 169, 58),
-    TEXT: (242, 240, 230),
-    OK: (111, 211, 162),
+    INK: (42, 41, 35),
+    METAL_D: (154, 147, 126),
+    METAL: (207, 200, 179),
+    METAL_L: (222, 215, 195),
+    PLATE: (247, 243, 232),
+    ACCENT: (178, 107, 31),
+    TEXT: (42, 41, 35),
+    OK: (62, 125, 82),
 }
+# Icons sit on the lighter stone tile, so their body/shadow need more contrast
+# than the frame metal used by the rest of the preview.
+ICON_PREVIEW = {**PREVIEW, METAL_D: (124, 117, 100), METAL: (179, 170, 148)}
 
-SLATE = (27, 37, 48)
-OLIVE = (92, 107, 87)
-OLIVE_L = (121, 135, 111)
-AMBER_D = (138, 95, 22)
+SLATE = (236, 230, 215)
+OLIVE = (222, 215, 195)
+OLIVE_L = (207, 200, 179)
+AMBER_D = (178, 107, 31)
 GOLD_L = (255, 208, 112)
-DIM = (147, 160, 168)
+DIM = (111, 106, 92)
 
 FONT = {
     'N': '#.#/##./###/.##/#.#', 'E': '###/#../##./#../###',
@@ -310,7 +313,7 @@ def draw_icon(img, grid, x0, y0):
         for x in range(grid.w):
             role = grid.px[y][x]
             if role:
-                img.putpixel((x0 + x, y0 + y), PREVIEW[role])
+                img.putpixel((x0 + x, y0 + y), ICON_PREVIEW[role])
 
 
 def render_preview(path):
@@ -372,6 +375,9 @@ def render_preview(path):
     box(211, 7, 223, 13, PREVIEW[METAL_L])
     fill(224, 9, 224, 11, PREVIEW[METAL_L])
     fill(213, 9, 221, 11, PREVIEW[OK])
+
+    # Light working surface between the status bar and the footer.
+    fill(3, 22, W - 4, 109, SLATE)
 
     # Tiles.
     tile_w, tile_h, gap_x, gap_y = 70, 38, 6, 4

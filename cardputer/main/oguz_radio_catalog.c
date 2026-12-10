@@ -2,7 +2,7 @@
 static const oguz_radio_preset_t presets[OGUZ_RADIO_PRESET_COUNT]={
     {{"TRT Haber","https://trt.radyotvonline.net/trt_haber.aac"},"Haber",128},
     {{"TRT Radyo 1","https://trt.radyotvonline.net/trt_1.aac"},"Haber / kültür",128},
-    {{"NTV Radyo","https://dygmaster.radyotvonline.net/ntvradyo/playlist.m3u8"},"Haber",128},
+    {{"NTV Radyo","http://ntvrdwmp.radyotvonline.com/"},"Haber",224},
     {{"TRT FM","https://trt.radyotvonline.net/trt_fm.aac"},"Türkçe pop",128},
     {{"Alem FM","https://turkmedya.radyotvonline.net/alemfmaac"},"Türkçe pop",128},
     {{"Süper FM","https://playerservices.streamtheworld.com/api/livestream-redirect/SUPER_FM.mp3"},"Türkçe pop",64},

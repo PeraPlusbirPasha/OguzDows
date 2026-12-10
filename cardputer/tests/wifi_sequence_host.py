@@ -4,7 +4,7 @@ Tests sequencing only, not RF/ESP32 hardware behavior. Run from any cwd.
 from pathlib import Path
 import subprocess,tempfile
 r=Path(__file__).resolve().parents[1]
-s=(r/'main/oguz_net.c').read_text();a=s.index('static bool wait_for_wifi(');b=s.index('/* Follow at most',a);body=s[a:b]
+s=(r/'main/oguz_net.c').read_text();a=s.index('static bool wait_for_wifi(');b=s.index('/* One HTTP GET',a);body=s[a:b]
 stubs=r'''
 #include <assert.h>
 #include <stdbool.h>

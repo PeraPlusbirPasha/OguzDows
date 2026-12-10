@@ -11,8 +11,8 @@
 #include <sys/time.h>
 #include <errno.h>
 
-#include "esp_crt_bundle.h"
 #include "esp_event.h"
+#include "esp_crt_bundle.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "esp_system.h"
@@ -71,6 +71,12 @@ static atomic_bool s_radio_abort;
 static uint8_t s_io_buf[2048];
 static bool s_job_reserved; /* covers queued as well as running TLS/NTP jobs */
 static oguz_stream_session_t *s_radio_session;
+/* Archy Radio allocates its stream buffer before Wi-Fi and TLS fragment the
+ * heap. This 12 KiB static ring is the same idea: one contiguous block for the
+ * firmware lifetime, never a per-session malloc on the no-PSRAM board. */
+#define RADIO_RING_BYTES (12u * 1024u)
+static uint8_t s_radio_ring_storage[RADIO_RING_BYTES] __attribute__((aligned(4)));
+static StaticRingbuffer_t s_radio_ring;
 
 typedef enum {
     REQ_NONE = 0,
@@ -255,7 +261,11 @@ static bool wait_for_wifi(uint32_t timeout_ms) {
     return false;
 }
 
-/* Follow at most REDIRECT_MAX HTTPS->HTTPS redirects; HTTPS->HTTP downgrade is refused. */
+/* One HTTP GET for radio and RSS. This follows the Archy Radio architecture:
+ * both http:// and https:// are accepted, HTTP may upgrade to HTTPS, and the
+ * radio path deliberately skips certificate verification. The full CA bundle
+ * does not fit comfortably on this no-PSRAM board, and a clock-less device must
+ * not turn a public stream into a dead end. HTTPS never downgrades to HTTP. */
 static struct { char content_type[96]; int http_status, tls_code, tls_flags; } s_http_meta;
 static esp_err_t on_http_event(esp_http_client_event_t *ev) {
     if (ev->event_id==HTTP_EVENT_ON_HEADER && ev->header_key && ev->header_value
@@ -265,24 +275,27 @@ static esp_err_t on_http_event(esp_http_client_event_t *ev) {
         (void)esp_http_client_get_and_clear_last_tls_error(ev->client,&s_http_meta.tls_code,&s_http_meta.tls_flags);
     return ESP_OK;
 }
-static bool sync_network_clock(void);
-static esp_err_t open_https(const char *url, esp_http_client_handle_t *out_client,
-                            char *final_url, size_t final_cap, size_t max_body, int *out_status) {
-    if (!url || strncmp(url, "https://", 8) != 0) return ESP_ERR_INVALID_ARG;
-    if(!sync_network_clock()){notify_user("TLS için saat eşitlenemedi; NTP / interneti kontrol edin");return ESP_ERR_TIMEOUT;}
+static bool is_http_url(const char *url) {
+    return url && (!strncmp(url,"http://",7) || !strncmp(url,"https://",8));
+}
+static esp_err_t open_url_once(const char *url, esp_http_client_handle_t *out_client,
+                               char *final_url, size_t final_cap, size_t max_body, int *out_status,
+                               bool insecure) {
+    if (!is_http_url(url)) return ESP_ERR_INVALID_ARG;
     snprintf(final_url, final_cap, "%s", url);
     for (int hop = 0; hop <= REDIRECT_MAX; ++hop) {
         memset(&s_http_meta,0,sizeof(s_http_meta));
         const esp_http_client_config_t cfg = {
             .event_handler = on_http_event,
             .url = final_url,
-            .crt_bundle_attach = esp_crt_bundle_attach,
-            .timeout_ms = 10000,
+            .crt_bundle_attach = insecure ? NULL : esp_crt_bundle_attach,
+            .timeout_ms = 8000,
             .buffer_size = 1024,
             .buffer_size_tx = 512,
             .disable_auto_redirect = true,
             .max_authorization_retries = 0,
             .keep_alive_enable = false,
+            .skip_cert_common_name_check = true,
             .user_agent = "OguzDows-Cep/0.2 (M5Cardputer-ADV)",
         };
         esp_http_client_handle_t client = esp_http_client_init(&cfg);
@@ -293,30 +306,35 @@ static esp_err_t open_https(const char *url, esp_http_client_handle_t *out_clien
         if (err != ESP_OK) {
             int tls_error = 0, tls_flags = 0;
             (void)esp_http_client_get_and_clear_last_tls_error(client, &tls_error, &tls_flags);
-            ESP_LOGE(TAG, "HTTPS failure: %s, TLS=0x%x, verify=0x%x", esp_err_to_name(err), tls_error, tls_flags);
+            ESP_LOGE(TAG, "HTTP open failure: %s, TLS=0x%x, verify=0x%x", esp_err_to_name(err), tls_error, tls_flags);
             esp_http_client_cleanup(client);
             return err;
         }
         const int64_t content_len = esp_http_client_fetch_headers(client);
         const int status = esp_http_client_get_status_code(client);
         s_http_meta.http_status=status;
-        if (status >= 301 && status <= 308 && status != 304) {
-            esp_http_client_set_redirection(client);
+        if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
             if (hop == REDIRECT_MAX) {
                 esp_http_client_cleanup(client);
                 return ESP_ERR_HTTP_MAX_REDIRECT;
             }
+            if (esp_http_client_set_redirection(client) != ESP_OK) {
+                esp_http_client_cleanup(client);
+                return ESP_ERR_INVALID_ARG;
+            }
             char next[OGUZ_HLS_URL];
             if (esp_http_client_get_url(client, next, sizeof(next)) != ESP_OK
-                || strncmp(next, "https://", 8) != 0 || strlen(next) >= final_cap) {
+                || !is_http_url(next) || strlen(next) >= final_cap
+                || (!strncmp(final_url, "https://", 8) && strncmp(next, "https://", 8) != 0)) {
                 esp_http_client_cleanup(client);
-                return ESP_ERR_INVALID_ARG; /* HTTPS->HTTP downgrade refused */
+                return ESP_ERR_INVALID_ARG;
             }
             snprintf(final_url, final_cap, "%s", next);
             esp_http_client_cleanup(client);
             continue;
         }
-        if (status != 200) {
+        /* Icecast sometimes answers 206 for a live stream even without Range. */
+        if (status != 200 && status != 206) {
             esp_http_client_cleanup(client);
             *out_status = status;
             return ESP_FAIL;
@@ -330,6 +348,24 @@ static esp_err_t open_https(const char *url, esp_http_client_handle_t *out_clien
         return ESP_OK;
     }
     return ESP_ERR_HTTP_MAX_REDIRECT;
+}
+
+/* RSS tries the normal CA bundle first and only falls back to the Archy-style
+ * verification-free profile when the handshake cannot fit or the certificate
+ * chain is rejected. Radio passes verify_first=false: a public stream must not
+ * spend the last 30 KiB of internal heap on a CA bundle. */
+static esp_err_t open_url(const char *url, esp_http_client_handle_t *out_client,
+                          char *final_url, size_t final_cap, size_t max_body,
+                          int *out_status, bool verify_first) {
+    if (!verify_first) {
+        return open_url_once(url, out_client, final_url, final_cap, max_body, out_status, true);
+    }
+    esp_err_t err = open_url_once(url, out_client, final_url, final_cap, max_body, out_status, false);
+    if (err == ESP_OK) return ESP_OK;
+    if (err == ESP_ERR_INVALID_ARG || err == ESP_ERR_INVALID_SIZE || err == ESP_ERR_HTTP_MAX_REDIRECT) return err;
+    if (err == ESP_FAIL && *out_status >= 400) return err;
+    ESP_LOGW(TAG, "Verified TLS failed (%s); retrying insecure for public feed", esp_err_to_name(err));
+    return open_url_once(url, out_client, final_url, final_cap, max_body, out_status, true);
 }
 
 static const char *const NEWS_URLS[OGUZ_NEWS_SOURCES] = {
@@ -368,7 +404,7 @@ static void run_news_job(uint8_t source) {
     esp_http_client_handle_t client = NULL;
     char final_url[256];
     int status = 0;
-    esp_err_t err = open_https(NEWS_URLS[source<OGUZ_NEWS_SOURCES?source:0], &client, final_url, sizeof(final_url), RSS_MAX_WIRE_BYTES, &status);
+    esp_err_t err = open_url(NEWS_URLS[source<OGUZ_NEWS_SOURCES?source:0], &client, final_url, sizeof(final_url), RSS_MAX_WIRE_BYTES, &status, true);
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "RSS HTTPS open failed: %s (HTTP %d, TLS 0x%x, heap %u)", esp_err_to_name(err),
                  status, s_http_meta.tls_code, (unsigned)esp_get_free_heap_size());
@@ -442,9 +478,6 @@ static bool sync_network_clock_impl(bool force_ntp) {
         ESP_LOGW(TAG, "NTP beklemeden derleme tarihi kullanıldı");
         return true;
     }
-    static bool s_clock_tried;
-    if (!force_ntp && s_clock_tried) return false;
-    if (!force_ntp) s_clock_tried = true;
     static const char *const servers[] = {"pool.ntp.org", "time.cloudflare.com", "time.google.com"};
     for (size_t i = 0; i < sizeof(servers) / sizeof(servers[0]); ++i) {
         esp_sntp_config_t cfg = ESP_NETIF_SNTP_DEFAULT_CONFIG(servers[i]);
@@ -474,8 +507,6 @@ static bool sync_network_clock_impl(bool force_ntp) {
     }
     return false;
 }
-
-static bool sync_network_clock(void) { return sync_network_clock_impl(false); }
 
 static void run_ntp_job(void) {
     set_job(OGUZ_NET_JOB_NTP, "SAAT ESITLENIYOR");
@@ -525,7 +556,7 @@ static esp_err_t run_hls(esp_http_client_handle_t initial, const char *initial_u
     while (!s_radio_abort && !session->abort && !session->consumer_done) {
         int status=0; char final_url[OGUZ_HLS_URL];
         if (!client) {
-            err=open_https(media_url,&client,final_url,sizeof(final_url),sizeof(s_hls_manifest)-1,&status);
+            err=open_url(media_url,&client,final_url,sizeof(final_url),sizeof(s_hls_manifest)-1,&status,false);
             if (err!=ESP_OK) break;
             snprintf(media_url,sizeof(media_url),"%s",final_url);
         }
@@ -545,7 +576,7 @@ static esp_err_t run_hls(esp_http_client_handle_t initial, const char *initial_u
             uint64_t seq=s_hls_list.sequence+i;
             if (seq<next_sequence) continue;
             esp_http_client_handle_t segment=NULL;
-            err=open_https(s_hls_list.urls[i],&segment,final_url,sizeof(final_url),4u*1024u*1024u,&status);
+            err=open_url(s_hls_list.urls[i],&segment,final_url,sizeof(final_url),4u*1024u*1024u,&status,false);
             if (err!=ESP_OK) break;
             s_ts.used=0; s_ts.last_cc=-1; s_ts.pes_ready=false; s_ts.pes_len=0;
             s_ts.pat_len=s_ts.pmt_len=0;
@@ -604,7 +635,7 @@ static void run_radio_job(const net_request_t *req) {
             set_job(OGUZ_NET_JOB_NONE, "SES DURMASI BEKLENIYOR");
             notify_user("Ses görevi hâlâ kapanıyor; daha sonra deneyin"); return;
         }
-        vRingbufferDeleteWithCaps(retired->ring); free(retired);
+        vRingbufferDelete(retired->ring); free(retired);
     }
     oguz_stream_session_t *session = calloc(1, sizeof(*session));
     if (!session) { set_job(OGUZ_NET_JOB_NONE, "BELLEK YOK"); notify_user("Radyo için yeterli bellek yok"); return; }
@@ -626,13 +657,9 @@ static void run_radio_job(const net_request_t *req) {
         aac_ready = oguz_audio_prepare_aac() == ESP_OK;
         if (!aac_ready) ESP_LOGW(TAG, "AAC arenasi ayrilamadi");
     }
-    /* Reserve the ring before TLS as well: 6 KiB is small, but allocating it
-     * after the handshake was the other half of the radio memory failure. */
-    const size_t ring_sizes[] = {6u*1024u, 4u*1024u};
-    for (size_t i = 0; i < sizeof(ring_sizes)/sizeof(ring_sizes[0]) && !session->ring; ++i) {
-        session->ring = xRingbufferCreateWithCaps(ring_sizes[i], RINGBUF_TYPE_BYTEBUF,
-                                                  MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-    }
+    /* Static ring: no heap allocation after Wi-Fi/TLS fragmentation. */
+    session->ring = xRingbufferCreateStatic(RADIO_RING_BYTES, RINGBUF_TYPE_BYTEBUF,
+                                            s_radio_ring_storage, &s_radio_ring);
     if (!session->ring) {
         set_job(OGUZ_NET_JOB_NONE, "BELLEK YOK");
         notify_user("Radyo için yeterli bellek yok");
@@ -643,7 +670,7 @@ static void run_radio_job(const net_request_t *req) {
         taskEXIT_CRITICAL(&s_lock);
         return;
     }
-    esp_err_t err = open_https(req->url, &client, final_url, sizeof(final_url), 0, &status);
+    esp_err_t err = open_url(req->url, &client, final_url, sizeof(final_url), 0, &status, false);
     if(err==ESP_OK && (strstr(s_http_meta.content_type,"text/html") || strstr(s_http_meta.content_type,"application/json"))){
         esp_http_client_cleanup(client);client=NULL;err=ESP_ERR_NOT_SUPPORTED;
     }
@@ -710,7 +737,7 @@ static void run_radio_job(const net_request_t *req) {
     taskEXIT_CRITICAL(&s_lock);
     bool session_reaped = false;
     if (session->consumer_done) {
-        if (session->ring) vRingbufferDeleteWithCaps(session->ring);
+        if (session->ring) vRingbufferDelete(session->ring);
         free(session);
         session_reaped = true;
     } else {
@@ -972,7 +999,7 @@ esp_err_t oguz_net_fetch_news_source(uint8_t source) {
 }
 
 esp_err_t oguz_net_play_radio(const char *url, const char *title) {
-    if (!url || strncmp(url, "https://", 8) != 0 || strlen(url) >= OGUZ_HLS_URL) return ESP_ERR_INVALID_ARG;
+    if (!is_http_url(url) || strlen(url) >= OGUZ_HLS_URL) return ESP_ERR_INVALID_ARG;
     net_request_t req;
     memset(&req, 0, sizeof(req));
     req.type = REQ_RADIO;
