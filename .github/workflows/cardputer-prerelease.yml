@@ -69,7 +69,8 @@ jobs:
 
           **Deneysel ön sürümdür.** İki temiz ESP-IDF 5.4.2 derlemesi bayt-bayt aynı
           doğrulanmıştır; ancak fiziksel donanım kabulü tamamlanmamıştır ve bu paket
-          Ed25519 ile imzalanmamıştır. Sitedeki resmî otomatik kurulumu açmaz.
+          Ed25519 ile imzalanmamıştır. Sitedeki rc40 yükleyicisi bu deneysel imajı gömülü
+          olarak sunar; resmî imzalı kararlı yayın değildir.
 
           ## Nasıl yüklenir (M5Burner tarzı)
           1. \`oguzdows-cep-cardputer-adv.bin\` ve \`SHA256SUMS\` dosyasını indirin; özeti doğrulayın.
@@ -84,7 +85,7 @@ jobs:
           ## Sınırlar
           Bluetooth kapalıdır, emülasyon yoktur. 37 Türk radyosu MP3, AAC/AAC+
           Icecast ve HLS olarak çalınır; HE-AAC/SBR, fMP4 ve DRM desteklenmez.
-          SD karta `/oguz/radyo.m3u` ile ek HTTPS/HTTP akışları eklenebilir.
+          SD karta \`/oguz/radyo.m3u\` ile ek HTTPS/HTTP akışları eklenebilir.
           Wi-Fi parolası yalnız RAM'de tutulur ve açılışta Wi-Fi kapalıdır.
           EOF
           echo "revision=$REVISION" >> "$GITHUB_OUTPUT"
