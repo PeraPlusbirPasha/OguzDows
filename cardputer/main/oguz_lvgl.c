@@ -57,10 +57,18 @@ typedef struct {
     uint32_t bg, panel, border, accent, text, muted, danger, ok;
 } palette_t;
 
+/* Every theme in oguz_shell_theme_t needs a real entry: the table used to hold
+ * three palettes for nine themes, so themes 3..8 rendered black. */
 static const palette_t PALETTES[OGUZ_THEME_COUNT] = {
-    {0x101d1b, 0x1c3029, 0x355044, 0xb7efb1, 0xe4eed8, 0x93af98, 0xed8674, 0x82c6c2}, /* Gece */
+    {0x121a22, 0x5c6b57, 0x8a9689, 0xe8a93a, 0xf2f0e6, 0x93a0a8, 0xed8674, 0x6fd3a2}, /* Gece · sanayi */
     {0xf3e9ce, 0xe4d3a8, 0x72522e, 0x613d1f, 0x233440, 0x536675, 0xb3261e, 0x2e6b3a}, /* Parşömen */
     {0x21120b, 0x3a2114, 0xe08a4c, 0xffb877, 0xfbe9d9, 0xcfa186, 0xff6f61, 0x8ce99a}, /* Bakır */
+    {0x0b0f1a, 0x141c2e, 0x2b3a5c, 0x39ff14, 0xe6f7ff, 0x7f93b0, 0xff4d6d, 0x39ff14}, /* Dark Neon */
+    {0x1a1206, 0x2b1e0a, 0x6b4a12, 0xffb000, 0xffe9b0, 0xb08a4a, 0xff6b3d, 0x9bd44a}, /* Retro Amber */
+    {0x07120a, 0x0f2415, 0x2f6b3a, 0x7dff8a, 0xd8ffd8, 0x6fa87a, 0xff7a7a, 0x7dff8a}, /* Retro Green */
+    {0x061018, 0x0d2230, 0x1f5f7a, 0x22e0ff, 0xe0fbff, 0x6fa8bd, 0xff5c8a, 0x22e0ff}, /* Cyber Cyan */
+    {0x1a0f14, 0x2e1620, 0x7a2f45, 0xff7a4d, 0xffe3d6, 0xc08a92, 0xff3d5a, 0xffc14d}, /* Sunset */
+    {0x000000, 0x101010, 0xffffff, 0xffff00, 0xffffff, 0xc0c0c0, 0xff0000, 0x00ff00}, /* High Contrast */
     {0x080912, 0x171329, 0x7542ac, 0x36f9cc, 0xf4f4ff, 0xb2a3cf, 0xff517d, 0x6bffb0}, /* Dark Neon */
     {0x100b00, 0x241900, 0x9a6500, 0xffb000, 0xffd580, 0xcba65a, 0xff6655, 0xb8df65}, /* Retro Amber */
     {0x021006, 0x082510, 0x26703a, 0x39ff70, 0xc0ffd0, 0x7fc992, 0xff6767, 0x72ffa0}, /* Retro Green */
@@ -586,12 +594,40 @@ static void draw_home_icon_cb(lv_event_t *e){
         fill_rect(layer,o.x1+31+x,o.y1+3+y,o.x1+31+x,o.y1+3+y,color,0);
 }
 
+/* Metal plate look: lit top/left edge, shadowed bottom/right edge, dark label
+ * strip and small corner crosses, as in the rc33 screen design. */
+static void draw_tile_bevel_cb(lv_event_t *e) {
+    lv_layer_t *layer = lv_event_get_param(e);
+    lv_obj_t *obj = lv_event_get_current_target(e);
+    lv_area_t o;
+    lv_obj_get_coords(obj, &o);
+    const palette_t *c = pal();
+    const unsigned index = (unsigned)(uintptr_t)lv_event_get_user_data(e);
+    const bool sel = index == s_app.shell.home_selection;
+    const uint32_t lit = sel ? c->accent : c->border;
+    const uint32_t dark = sel ? 0x8a5f16 : c->muted;
+    fill_rect(layer, o.x1 + 1, o.y1 + 1, o.x2 - 1, o.y1 + 1, lit, 0);
+    fill_rect(layer, o.x1 + 1, o.y1 + 1, o.x1 + 1, o.y2 - 1, lit, 0);
+    fill_rect(layer, o.x1 + 1, o.y2 - 1, o.x2 - 1, o.y2 - 1, dark, 0);
+    fill_rect(layer, o.x2 - 1, o.y1 + 1, o.x2 - 1, o.y2 - 1, dark, 0);
+    fill_rect(layer, o.x1 + 2, o.y1 + 17, o.x2 - 2, o.y2 - 2, 0x0a0f14, 0);
+    for (int cx = 0; cx < 2; ++cx) {
+        for (int cy = 0; cy < 2; ++cy) {
+            const int mx = cx ? o.x2 - 4 : o.x1 + 4;
+            const int my = cy ? o.y2 - 4 : o.y1 + 4;
+            fill_rect(layer, mx - 1, my, mx + 1, my, c->muted, 0);
+            fill_rect(layer, mx, my - 1, mx, my + 1, c->muted, 0);
+        }
+    }
+}
+
 static void build_home(void) {
     const palette_t *c = pal();
     for (uint8_t i = 0; i < OGUZ_SHELL_HOME_ITEM_COUNT; ++i) {
         const int x = 3 + (i % 3u) * 79;
         const int y = 2 + (i / 3u) * 39;
-        w.tiles[i] = box(w.body, x, y, 75, 36, c->panel, c->border, 1, 4);
+        w.tiles[i] = box(w.body, x, y, 75, 36, c->panel, c->border, 1, 3);
+        lv_obj_add_event_cb(w.tiles[i],draw_tile_bevel_cb,LV_EVENT_DRAW_MAIN_END,(void *)(uintptr_t)i);
         lv_obj_add_event_cb(w.tiles[i],draw_home_icon_cb,LV_EVENT_DRAW_MAIN_END,(void *)(uintptr_t)i);
         w.tile_lbl[i] = label(w.tiles[i], 3, 18, 69, oguz_shell_home_item(i), c->text);
         lv_obj_set_style_text_align(w.tile_lbl[i], LV_TEXT_ALIGN_CENTER, 0);
@@ -607,6 +643,7 @@ static void refresh_home(void) {
         lv_obj_set_style_border_width(w.tiles[i], i == sel ? 2 : 1, 0);
         lv_obj_set_style_border_color(w.tiles[i], lv_color_hex(i == sel ? c->accent : c->border), 0);
         lv_obj_set_style_text_color(w.tile_lbl[i], lv_color_hex(i == sel ? c->accent : c->text), 0);
+        lv_obj_invalidate(w.tiles[i]); /* bevel and label strip follow the selection */
     }
     set_label(w.detail, oguz_shell_home_detail(sel));
 }
@@ -1576,6 +1613,12 @@ static void handle_nav_key(oguz_shell_key_t key) {
         s_app.prefs.last_news_feed=(uint8_t)((s_app.prefs.last_news_feed + (key==OGUZ_SHELL_KEY_RIGHT?1:OGUZ_NEWS_SOURCES-1))%OGUZ_NEWS_SOURCES);
         memset(&s_app.news,0,sizeof(s_app.news)); s->cursor=0;s->scroll=0;mark_prefs_dirty();
         sync_list_count(); rebuild_screen(); show_toast("Enter: seçili haber kaynağını yenile"); return;
+    }
+    /* Stop the file player on the spot. The queued MEDIA_STOP action stays as a
+     * second path, but the speaker must go quiet even if that action is lost. */
+    if (s->page == OGUZ_SHELL_MEDIA && s->view == OGUZ_VIEW_PLAYER && key == OGUZ_SHELL_KEY_BACK) {
+        oguz_audio_stop();
+        show_toast("Durduruldu");
     }
     if(s->page==OGUZ_SHELL_RADIO && s->view==OGUZ_VIEW_PLAYER){
         if(key==OGUZ_SHELL_KEY_ENTER){s->view=OGUZ_VIEW_ROOT;rebuild_screen();return;}

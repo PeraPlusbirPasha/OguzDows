@@ -815,7 +815,9 @@ esp_err_t oguz_net_init(oguz_net_news_cb_t news_cb, oguz_net_event_cb_t event_cb
     /* Deliberately do not esp_wifi_start(): zero RF and zero DHCP at boot. */
     s_req_queue = xQueueCreate(2, sizeof(net_request_t));
     if (!s_req_queue) return ESP_ERR_NO_MEM;
-    if (xTaskCreatePinnedToCore(net_task, "oguz_net", 12288, s_req_queue, 4, &s_net_task, 0) != pdPASS) return ESP_ERR_NO_MEM;
+    /* TLS handshake plus HTTP parsing runs on this task; 12 KiB left too little
+     * headroom for mbedTLS on a board without PSRAM. */
+    if (xTaskCreatePinnedToCore(net_task, "oguz_net", 16384, s_req_queue, 4, &s_net_task, 0) != pdPASS) return ESP_ERR_NO_MEM;
     s_inited = true;
     return ESP_OK;
 }
