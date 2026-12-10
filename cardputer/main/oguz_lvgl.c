@@ -1534,6 +1534,8 @@ static void execute_actions(void) {
                     oguz_net_stop_radio();
                     show_toast("Radyo durduruldu");
                 } else if (s_app.shell.cursor >= 2 && s_app.shell.cursor - 2u < s_app.radio_count) {
+                    oguz_net_status_t net; oguz_net_get_status(&net);
+                    if (net.wifi != OGUZ_WIFI_CONNECTED) { show_toast("Önce Ayarlar > Wi-Fi ile bağlanın"); break; }
                     s_pending_station=(int)(s_app.shell.cursor-2u);
                     s_station_deadline=now_ms()+20000;
                     oguz_net_stop_radio();
@@ -1546,10 +1548,13 @@ static void execute_actions(void) {
                 s_pending_station=-1;
                 oguz_net_stop_radio();
                 break;
-            case OGUZ_ACTION_NEWS_FETCH:
+            case OGUZ_ACTION_NEWS_FETCH: {
+                oguz_net_status_t net; oguz_net_get_status(&net);
+                if (net.wifi != OGUZ_WIFI_CONNECTED) { show_toast("Önce Ayarlar > Wi-Fi ile bağlanın"); break; }
                 if (oguz_net_fetch_news_source(s_app.prefs.last_news_feed) != ESP_OK) show_toast("Ağ meşgul veya hazır değil");
                 else { s_app.news_loading=true; show_toast("Seçili haber kaynağı yenileniyor..."); }
                 break;
+            }
             case OGUZ_ACTION_WIFI_SCAN:
                 s_app.ap_count = (uint8_t)oguz_net_get_aps(s_app.aps, OGUZ_NET_MAX_APS);
                 if (oguz_net_wifi_scan() != ESP_OK) show_toast("Wi-Fi taraması başlatılamadı");
@@ -1656,7 +1661,10 @@ static void navigate(oguz_shell_key_t key) {
     if (prev_theme != s_app.shell.theme) {
         full_repaint();
     } else if (prev_page != s_app.shell.page) {
-        full_repaint();
+        /* The status bar and footer do not depend on the page; rebuilding only
+         * the body avoids a full-screen clean/create on every menu transition. */
+        if (prev_page == OGUZ_SHELL_GAMES || s_app.shell.page == OGUZ_SHELL_GAMES) full_repaint();
+        else rebuild_screen();
     } else if (prev_view != s_app.shell.view) {
         rebuild_screen();
     } else if (prev_cursor != s_app.shell.cursor || key == OGUZ_SHELL_KEY_LEFT || key == OGUZ_SHELL_KEY_RIGHT

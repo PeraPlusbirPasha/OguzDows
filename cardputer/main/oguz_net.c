@@ -351,6 +351,15 @@ static net_workspace_t *s_net_workspace = &s_workspace_pool;
 static void run_news_job(uint8_t source) {
     set_job(OGUZ_NET_JOB_NEWS, "RSS INDIRILIYOR");
     notify_user("Haber RSS indiriliyor...");
+    taskENTER_CRITICAL(&s_lock);
+    const bool have_target = s_target_ssid[0] != '\0';
+    taskEXIT_CRITICAL(&s_lock);
+    if (!have_target) {
+        set_job(OGUZ_NET_JOB_NONE, "WIFI BAGLI DEGIL");
+        notify_user("Önce Ayarlar > Wi-Fi ile bağlanın");
+        if (s_news_cb) s_news_cb(NULL, ESP_ERR_INVALID_STATE, s_cb_ctx);
+        return;
+    }
     if (!wait_for_wifi(12000)) {
         set_job(OGUZ_NET_JOB_NONE, "WIFI YOK");
         if (s_news_cb) s_news_cb(NULL, ESP_ERR_INVALID_STATE, s_cb_ctx);
@@ -422,18 +431,20 @@ static bool set_build_time(void) {
     return settimeofday(&tv, NULL) == 0;
 }
 
-/* HTTPS needs a plausible clock for certificate dates. Older code used
- * wait_for_sync=true and then waited again, so a network that drops NTP could
- * block the shared network task and no radio or RSS request ever started. */
-static bool sync_network_clock(void) {
+/* HTTPS needs a plausible clock for certificate dates. The build date is
+ * enough for certificate validity, so use it before NTP: waiting 12 s for
+ * blocked NTP servers made the first RSS/radio request look dead. */
+static bool sync_network_clock_impl(bool force_ntp) {
     setenv("TZ", "<+03>-3", 1); /* Türkiye: sabit UTC+3 */
     tzset();
-    if (time(NULL) > 1735689600) return true;
-    /* One NTP round per boot. Three servers x 9 s used to hold every radio and
-     * RSS request for 27 s before the first byte was even asked for. */
+    if (!force_ntp && time(NULL) > 1735689600) return true;
+    if (!force_ntp && set_build_time()) {
+        ESP_LOGW(TAG, "NTP beklemeden derleme tarihi kullanıldı");
+        return true;
+    }
     static bool s_clock_tried;
-    if (s_clock_tried) return set_build_time();
-    s_clock_tried = true;
+    if (!force_ntp && s_clock_tried) return false;
+    if (!force_ntp) s_clock_tried = true;
     static const char *const servers[] = {"pool.ntp.org", "time.cloudflare.com", "time.google.com"};
     for (size_t i = 0; i < sizeof(servers) / sizeof(servers[0]); ++i) {
         esp_sntp_config_t cfg = ESP_NETIF_SNTP_DEFAULT_CONFIG(servers[i]);
@@ -461,12 +472,10 @@ static bool sync_network_clock(void) {
         }
         ESP_LOGW(TAG, "SNTP %s failed: %s", servers[i], esp_err_to_name(err));
     }
-    if (set_build_time()) {
-        ESP_LOGW(TAG, "NTP unreachable; using build date for TLS certificate dates");
-        return true;
-    }
     return false;
 }
+
+static bool sync_network_clock(void) { return sync_network_clock_impl(false); }
 
 static void run_ntp_job(void) {
     set_job(OGUZ_NET_JOB_NTP, "SAAT ESITLENIYOR");
@@ -476,7 +485,7 @@ static void run_ntp_job(void) {
         notify_user("NTP için Wi-Fi gerekli");
         return;
     }
-    const bool ok=sync_network_clock();
+    const bool ok=sync_network_clock_impl(true);
     set_job(OGUZ_NET_JOB_NONE, ok ? "SAAT ESITLENDI" : "NTP ZAMAN ASIMI");
     notify_user(ok ? "Saat Türkiye (UTC+3) eşitlendi" : "NTP eşitleme başarısız");
 }
@@ -569,6 +578,15 @@ static esp_err_t run_hls(esp_http_client_handle_t initial, const char *initial_u
 static void run_radio_job(const net_request_t *req) {
     set_job(OGUZ_NET_JOB_RADIO, "RADYO BAGLANIYOR");
     notify_user("Radyo akışına bağlanılıyor...");
+    bool need_aac = false;
+    taskENTER_CRITICAL(&s_lock);
+    const bool have_target = s_target_ssid[0] != '\0';
+    taskEXIT_CRITICAL(&s_lock);
+    if (!have_target) {
+        set_job(OGUZ_NET_JOB_NONE, "WIFI BAGLI DEGIL");
+        notify_user("Önce Ayarlar > Wi-Fi ile bağlanın");
+        return;
+    }
     /* Clear the previous Stop only once, at the start of this job. Resetting it
      * after wait_for_wifi used to swallow a Stop pressed while joining. */
     s_radio_abort = false;
@@ -601,25 +619,52 @@ static void run_radio_job(const net_request_t *req) {
     esp_http_client_handle_t client = NULL;
     char final_url[OGUZ_HLS_URL];
     int status = 0;
-    /* TLS first: on this no-PSRAM board the handshake and a 12 KiB audio ring
-     * do not fit together, and the ring is useless if TLS fails. */
+    /* Reserve the AAC arena before TLS. Two separate mallocs after the
+     * handshake failed on the fragmented internal heap, leaving radio silent. */
+    bool aac_ready = false;
+    if (strstr(req->url, ".aac") || strstr(req->url, ".m3u8")) {
+        aac_ready = oguz_audio_prepare_aac() == ESP_OK;
+        if (!aac_ready) ESP_LOGW(TAG, "AAC arenasi ayrilamadi");
+    }
+    /* Reserve the ring before TLS as well: 6 KiB is small, but allocating it
+     * after the handshake was the other half of the radio memory failure. */
+    const size_t ring_sizes[] = {6u*1024u, 4u*1024u};
+    for (size_t i = 0; i < sizeof(ring_sizes)/sizeof(ring_sizes[0]) && !session->ring; ++i) {
+        session->ring = xRingbufferCreateWithCaps(ring_sizes[i], RINGBUF_TYPE_BYTEBUF,
+                                                  MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    }
+    if (!session->ring) {
+        set_job(OGUZ_NET_JOB_NONE, "BELLEK YOK");
+        notify_user("Radyo için yeterli bellek yok");
+        oguz_audio_release_aac();
+        free(session);
+        taskENTER_CRITICAL(&s_lock);
+        s_radio_session = NULL;
+        taskEXIT_CRITICAL(&s_lock);
+        return;
+    }
     esp_err_t err = open_https(req->url, &client, final_url, sizeof(final_url), 0, &status);
     if(err==ESP_OK && (strstr(s_http_meta.content_type,"text/html") || strstr(s_http_meta.content_type,"application/json"))){
         esp_http_client_cleanup(client);client=NULL;err=ESP_ERR_NOT_SUPPORTED;
     }
+    if (err == ESP_OK) {
+        const char *ctype = s_http_meta.content_type;
+        need_aac = strstr(final_url, ".m3u8") || (ctype && (strstr(ctype, "mpegurl") || strstr(ctype, "vnd.apple")))
+                   || (ctype && strstr(ctype, "aac")) || strstr(final_url, ".aac");
+        /* One contiguous 21 KiB arena must be reserved before the ring and the
+         * TLS buffers fragment the internal heap; AACInitDecoder's two mallocs
+         * otherwise fail on this no-PSRAM board. */
+        if (need_aac && !aac_ready) {
+            aac_ready = oguz_audio_prepare_aac() == ESP_OK;
+            if (!aac_ready) {
+                esp_http_client_cleanup(client); client = NULL; err = ESP_ERR_NO_MEM;
+            }
+        }
+    }
     if(err==ESP_OK && !s_radio_abort){
-        /* No PSRAM on this board: never ask for SPIRAM first. 6 KiB is ~0.4 s
-         * at 128 kbps and leaves the AAC decoder its 21 KiB. */
-        const size_t sizes[] = {6u*1024u,4u*1024u};
-        for (size_t i = 0; i < sizeof(sizes)/sizeof(sizes[0]) && !session->ring; ++i) {
-            session->ring = xRingbufferCreateWithCaps(sizes[i], RINGBUF_TYPE_BYTEBUF, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-        }
-        if(!session->ring){esp_http_client_cleanup(client);client=NULL;err=ESP_ERR_NO_MEM;}
-        else {
-            session->consumer_done=false;
-            esp_err_t ae=oguz_audio_play_stream(session,req->title);
-            if(ae!=ESP_OK){session->consumer_done=true;esp_http_client_cleanup(client);client=NULL;err=ae;}
-        }
+        session->consumer_done=false;
+        esp_err_t ae=oguz_audio_play_stream(session,req->title);
+        if(ae!=ESP_OK){session->consumer_done=true;esp_http_client_cleanup(client);client=NULL;err=ae;}
     }else if(err==ESP_OK){esp_http_client_cleanup(client);client=NULL;err=ESP_ERR_INVALID_STATE;}
     if (err == ESP_OK) {
         const char *ctype=s_http_meta.content_type;
@@ -663,14 +708,17 @@ static void run_radio_job(const net_request_t *req) {
     taskENTER_CRITICAL(&s_lock);
     if (session->consumer_done) s_radio_session = NULL;
     taskEXIT_CRITICAL(&s_lock);
+    bool session_reaped = false;
     if (session->consumer_done) {
         if (session->ring) vRingbufferDeleteWithCaps(session->ring);
         free(session);
+        session_reaped = true;
     } else {
         /* Retain ownership rather than freeing memory still used by audio.
          * A later explicit radio start reaps it once acknowledgement arrives. */
         ESP_LOGE(TAG, "Audio stop acknowledgement timed out; retaining stream buffers");
     }
+    if (need_aac && session_reaped) oguz_audio_release_aac();
     set_job(OGUZ_NET_JOB_NONE, err == ESP_OK ? "RADYO DURDU" : "RADYO AKIS HATASI");
     if (err == ESP_ERR_NOT_SUPPORTED) notify_user("Yayın biçimi desteklenmiyor; başka kanal seçin");
     else if (err != ESP_OK) {
@@ -828,7 +876,7 @@ esp_err_t oguz_net_init(oguz_net_news_cb_t news_cb, oguz_net_event_cb_t event_cb
     if (!s_req_queue) return ESP_ERR_NO_MEM;
     /* 12 KiB: this board has 512 KiB SRAM and no PSRAM, so a bigger stack takes
      * heap away from TLS buffers. */
-    if (xTaskCreatePinnedToCore(net_task, "oguz_net", 12288, s_req_queue, 4, &s_net_task, 0) != pdPASS) return ESP_ERR_NO_MEM;
+    if (xTaskCreatePinnedToCore(net_task, "oguz_net", 16384, s_req_queue, 4, &s_net_task, 0) != pdPASS) return ESP_ERR_NO_MEM;
     s_inited = true;
     return ESP_OK;
 }
