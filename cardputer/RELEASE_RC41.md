@@ -52,3 +52,7 @@ gh release view cardputer-v0.2.0-rc41
 - [ ] OğuzKöprü canlı aktarımı ve 2.1/2.2/2.3 ISO ile karşılıklı test
 - [ ] `oguz_kopru_cert.h` içindeki herkese açık özel anahtarın döndürülmesi / cihaz başına anahtar
 - [ ] Sohbete sızan eski PAT'in iptali
+
+## 6. Bellek regresyonu kaynak düzeltmesi (yayınlanmadı)
+
+`d2db91d` sonrası `cardputer.yml` statik DIRAM kapısı 58.261 < 60.000 B ile kırmızıydı; kullanıcı ayrıca cihazda her işlemin "Bellek yetersiz" ile reddedildiğini bildirdi. Kaynakta `oguz_session` çift bellek kapısı (orijinal bütçeler + 8 KiB rezerv korunarak), ana bilgisayar nesne dosyalarında ölçülen 9.456 B BSS küçültmesi ve hafif/akıcı tema düzeltmeleri yapıldı. 60 KiB CI kapısı ve orijinal bütçeler **gevşetilmedi**. Bu kaynak commit'i henüz push, GitHub Release veya siteye yayınlanmadı; ESP-IDF/CI derlemesi ile fiziksel Cardputer ADV doğrulaması bekliyor. Yayındaki rc41 `.bin` hâlâ eski sürümdür.

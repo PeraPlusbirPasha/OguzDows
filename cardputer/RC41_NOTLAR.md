@@ -10,12 +10,12 @@
 
 | Tür | Kanallar | Gerekçe |
 | --- | --- | --- |
-| HLS `.m3u8` (6) | TRT Türkü, TRT Nağme, Kral FM, Kral Pop, Best FM, Pal FM | Her parça ayrı TLS bağlantısı + 6 KiB manifest + 12 KiB halka + 21 KiB AAC arena. Segmentler ID3 önekli ham ADTS; kod yolu çalışır ama PSRAM'siz kartta en pahalı ve en kırılgan yoldur. |
+| HLS `.m3u8` (6) | TRT Türkü, TRT Nağme, Kral FM, Kral Pop, Best FM, Pal FM | Her parça ayrı TLS bağlantısı + 2 KiB ortak manifest + 12 KiB halka + 21 KiB AAC arena. Segmentler ID3 önekli ham ADTS; kod yolu çalışır ama PSRAM'siz kartta en pahalı ve en kırılgan yoldur. |
 | Düz `http://` (5) | NTV Radyo, Radyo Trafik, Show Radyo, Radyo 7, Slow Türk | Şifresiz taşıma; birçok ağda 80. port engelli; `open_url_once` HTTPS→HTTP düşürmeyi zaten reddediyor. |
 
 Kalan 26 kanal: doğrudan HTTPS, MP3 veya AAC-LC ADTS, 64–256 kbps, 22.05–48 kHz. `OGUZ_RADIO_PRESET_COUNT 26`. Katalog JSON'u (`catalog/radios.tr.json`) da aynı 26 kaydı ve çıkarma gerekçelerini taşır; `tools/validate_catalog.py` yeni `host_verified_pending_device` durumunu doğrular.
 
-`oguz_hls.c` / `run_hls()` silinmedi: kod korunur, yalnızca yerleşik katalogdan HLS adresleri kaldırıldı. Kullanıcı kendi `radyo.m3u` listesine isterse HLS ekleyebilir; sorumluluk kullanıcıdadır.
+`oguz_hls.c` / `run_hls()` silinmedi: kod korunur, yalnızca yerleşik katalogdan HLS adresleri kaldırıldı. HLS playlist/TS çalışma alanı RSS ayrıştırıcısıyla aynı `union` içine alındı; 6 KiB ayrı manifest tamponu kaldırılıp mevcut 2 KiB `s_io_buf` kullanıldı. Kullanıcı kendi `radyo.m3u` listesine isterse HLS ekleyebilir; sorumluluk kullanıcıdadır.
 
 ## 2. Haberlerin gelmemesi
 
@@ -54,13 +54,21 @@ Donanım haritası **doğru**: M5Stack resmî Cardputer ADV PinMap microSD için
 
 ## 5. Bellek ve çakışma: `oguz_session`
 
-Yeni `oguz_session.c/.h`: her kullanıcı işi tek bir oturumdur. `oguz_session_begin(kind)` diğer bütün oturumların kayıtlı `stop` fonksiyonlarını çağırır (radyo → `oguz_net_stop_radio()+oguz_audio_stop()`, medya → `oguz_audio_stop()`, kayıt → `oguz_audio_record_stop()`, Köprü → `oguz_kopru_stop()`, oyun → durdur), sonra iş için gereken **en büyük bitişik boş blok** bütçesini doğrular. Yetersizse hiçbir oturum açık kalmaz ve ekrana "Bellek yetersiz" yazılır.
+Yeni `oguz_session.c/.h`: her kullanıcı işi tek bir oturumdur. `oguz_session_begin(kind)` diğer bütün oturumların kayıtlı `stop` fonksiyonlarını çağırır (radyo → `oguz_net_stop_radio()+oguz_audio_stop()`, medya → `oguz_audio_stop()`, kayıt → `oguz_audio_record_stop()`, Köprü → `oguz_kopru_stop()`, oyun → durdur), sonra bellek kapısını doğrular. Yetersizse hiçbir oturum açık kalmaz.
 
-Bütçeler: Dosyalar 4 KiB, Medya 8 KiB, Radyo 45 KiB, Haber 40 KiB, Köprü 40 KiB, Kayıt 8 KiB, Wi-Fi 12 KiB. Bunlar toplam heap değil, mbedTLS/AAC/FATFS'ın tek parça istediği bloklardır.
+**Yayın sonrası bulunan regresyon:** ilk kapı `BUDGETS[kind]` değerini `heap_caps_get_largest_free_block()` ile karşılaştırıyordu. 45 KiB radyo / 40 KiB haber–Köprü bütçesi aslında işin *toplamda* ayıracağı heap idi; tek bitişik blok olarak istenince Wi-Fi, LVGL, FATFS ve mbedTLS açıldıktan sonra **bütün işlemler** "Bellek yetersiz" ile reddediliyordu. 12 KiB radyo halkası, 21 KiB AAC arena ve 8 KiB MP3 tamponu zaten statik BSS'te ayrılmış olduğu için bu ölçü hem yanlış hem gereksizdi. Eskiden çalışan sürümlerde bu kapı yoktu.
+
+Düzeltme **kapıyı gevşetmedi**:
+
+- Orijinal bütçeler aynen korundu: Dosyalar 4 KiB, Medya 8 KiB, Radyo 45 KiB, Haber 40 KiB, Köprü 40 KiB, Kayıt 8 KiB, Wi-Fi 12 KiB.
+- Üstüne **8 KiB zorunlu sistem rezervi** eklendi. `oguz_session_begin()` artık `toplam boş heap >= bütçe + rezerv` **ve** `en büyük bitişik iç blok >= MIN_BLOCK[kind]` koşullarını birlikte doğrular. `MIN_BLOCK`: TLS işleri 16 KiB, medya/kayıt/Wi-Fi 8 KiB, dosyalar 4 KiB, oyun/tanılama 0.
+- Başarısız `begin()` hiçbir oturum açık bırakmaz; alt çubuktaki toast artık `boş / istenen / blok` KB değerlerini gösterir. `oguz_session_last_*()` ölçümleri tanılama ekranına da yazılır.
+- `.github/workflows/cardputer.yml` içindeki **60 KiB statik DIRAM CI kapısı değiştirilmedi**. Ona yer açmak için kalıcı BSS küçültüldü: RSS `summary` 256→160, `link` 192→128 (iki parser kopyası ≈3,2 KiB); HLS playlist + TS demuxer, RSS parser ile aynı `union` içine alındı ve 6 KiB manifest tamponu kaldırılıp mevcut 2 KiB `s_io_buf` kullanıldı (≈6 KiB). Ana bilgisayar nesne dosyalarında ölçülen toplam **9.456 B** BSS azalması (`oguz_net.o` −6.280 B, `oguz_lvgl.o` −3.200 B, `oguz_session.o` +24 B) ESP-IDF DIRAM raporuyla birebir olmayabilir; yine de son CI raporundaki 58.261 B'yi ≈67.717 B'ye taşır ve 60 KiB eşiği korunarak aşılır.
+- Tema hafifletildi: küçük köşe yarıçapları düzleştirildi (yalnız logo daireleri yuvarlak), sıfır kenarlıkta gereksiz stil yazımı atlandı, karo başına onlarca `fill_rect` yapan hatch/köşe artıları kaldırıldı, `refresh_home()` içindeki ikinci `lv_obj_invalidate()` silindi. `CONFIG_LV_THEME_DEFAULT_TRANSITION_TIME=0`, 10 Hz canlı yenileme ve 100 Hz UI döngüsü korundu.
 
 `oguz_kopru_start()` artık `refresh_chrome()` içinden **çıkarıldı** — bu, Wi-Fi bağlıyken sürekli açık kalan TLS sunucusunun radyo/RSS/SD ile çakışmasını ortadan kaldıran en önemli bellek düzeltmesidir.
 
-Ana bilgisayar testi: `cardputer/tools/run_session_tests.sh` (ASan/UBSan). Mevcut `run_host_tests.sh` de geçer (92.562 doğrulama).
+Ana bilgisayar testi: `cardputer/tools/run_session_tests.sh` (ASan/UBSan) bütçelerin azaltılmadığını, 8 KiB rezervi ve iki bağımsız koşulu doğrular. Mevcut `run_host_tests.sh` de geçer (92.562 doğrulama). ESP-IDF/CI derlemesi ve fiziksel cihaz kabulü bu kaynak düzeltmesi için henüz yapılmadı.
 
 ## 6. OğuzKöprü ve güncel ISO'lar
 

@@ -5,9 +5,9 @@
  *
  * Kural: yalnızca doğrudan HTTPS akışları; MP3 (MPEG Layer III) veya
  * AAC-LC ADTS (profile=1). HLS/.m3u8, düz http:// ve codec zinciri
- * doğrulanamayan adresler kaldırıldı. HLS yolu 6 KiB manifest + 12 KiB
- * halka + 21 KiB AAC arena + her parça için ayrı TLS bağlantısı istediği
- * için PSRAM'siz kartta en sık "kanal açılmıyor" kaynağıdır.
+ * doğrulanamayan adresler kaldırıldı. HLS yolu 2 KiB ortak manifest +
+ * 12 KiB halka + 21 KiB AAC arena + her parça için ayrı TLS bağlantısı
+ * istediği için PSRAM'siz kartta en sık "kanal açılmıyor" kaynağıdır.
  *
  * 37 adayın tamamı canlı olarak 200/206 + geçerli ses çerçevesi döndürdü;
  * 11'i taşıma/şema politikası nedeniyle çıkarıldı: 6 HLS, 5 düz HTTP.

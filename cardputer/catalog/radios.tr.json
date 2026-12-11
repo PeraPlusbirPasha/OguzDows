@@ -8,7 +8,7 @@
     "not_a_complete_directory": true,
     "admission_rule": "HTTPS + doğrudan akış + MP3 Layer III veya AAC-LC (ADTS profile=1) + 3 ardışık geçerli çerçeve",
     "excluded": [
-      "HLS/.m3u8 (6 KiB manifest + 12 KiB ring + 21 KiB AAC + parça başına TLS)",
+      "HLS/.m3u8 (2 KiB ortak manifest + 12 KiB ring + 21 KiB AAC + parça başına TLS)",
       "düz http://",
       "doğrulanamayan codec"
     ],

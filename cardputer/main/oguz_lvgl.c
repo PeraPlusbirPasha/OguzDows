@@ -149,7 +149,7 @@ static int s_pending_station=-1;
 static int64_t s_station_deadline;
 static lv_obj_t *s_idle_overlay;
 static lv_obj_t *s_idle_clock;
-/* The completed feed is ~6 KiB. Copying it through a task-stack temporary
+/* The completed feed is ~5 KiB. Copying it through a task-stack temporary
  * overflowed the 12 KiB UI stack on the no-PSRAM board, so one mutex-protected
  * static buffer hands it over without a stack copy. */
 static SemaphoreHandle_t s_news_mutex;
@@ -231,6 +231,10 @@ static void tick_cb(void *arg) {
 }
 
 static lv_obj_t *box(lv_obj_t *parent, int x, int y, int wdt, int hgt, uint32_t bg, uint32_t border, int bw, int radius) {
+    /* rc41 hafif tema: yalnız logo daireleri yuvarlak kalır; küçük köşe
+     * yarıçapları düzleştirilir, sıfır kenarlıkta gereksiz stil yazımı
+     * atlanır. Her yeniden çizimde daha az LVGL stili ve hesabı. */
+    if (radius > 0 && radius != LV_RADIUS_CIRCLE) radius = 0;
     lv_obj_t *o = lv_obj_create(parent);
     lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_pos(o, x, y);
@@ -239,8 +243,8 @@ static lv_obj_t *box(lv_obj_t *parent, int x, int y, int wdt, int hgt, uint32_t 
     lv_obj_set_style_radius(o, radius, 0);
     lv_obj_set_style_bg_color(o, lv_color_hex(bg), 0);
     lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_color(o, lv_color_hex(border), 0);
     lv_obj_set_style_border_width(o, bw, 0);
+    if (bw) lv_obj_set_style_border_color(o, lv_color_hex(border), 0);
     return o;
 }
 
@@ -720,26 +724,14 @@ static void draw_tile_bevel_cb(lv_event_t *e) {
     const unsigned index = (unsigned)(uintptr_t)lv_event_get_user_data(e);
     const bool sel = index == s_app.shell.home_selection;
     const uint32_t dark = shade(c->metal, 2, 3);
-    /* Fine machined hatch on the top and bottom rails, as in the reference. */
-    for (int x = o.x1 + 2; x < o.x2 - 2; x += 4) {
-        fill_rect(layer, x, o.y1 + 2, x + 1, o.y1 + 2, dark, 0);
-        fill_rect(layer, x + 2, o.y2 - 13, x + 3, o.y2 - 13, dark, 0);
-    }
+    /* rc41 hafif tema: her karo yeniden çiziminde onlarca fill_rect yapan
+     * ince hatch ve köşe artıları kaldırıldı. Etiket plakası, iç gölge ve
+     * seçim köşebentleri korunur; menü geçişi belirgin şekilde akıcı. */
     /* Label plate at the bottom of the tile. */
     fill_rect(layer, o.x1 + 1, o.y2 - 12, o.x2 - 1, o.y2 - 1, c->ink, 0);
     fill_rect(layer, o.x1 + 1, o.y2 - 12, o.x2 - 1, o.y2 - 12, sel ? c->accent : c->border, 0);
     /* Inner shadow under the top bevel. */
     fill_rect(layer, o.x1 + 1, o.y1 + 1, o.x2 - 1, o.y1 + 1, dark, 0);
-    /* Corner crosses. */
-    for (int cx = 0; cx < 2; ++cx) {
-        for (int cy = 0; cy < 2; ++cy) {
-            const int mx = cx ? o.x2 - 4 : o.x1 + 4;
-            const int my = cy ? o.y2 - 4 : o.y1 + 4;
-            const uint32_t col = cy ? c->border : dark;
-            fill_rect(layer, mx - 1, my, mx + 1, my, col, 0);
-            fill_rect(layer, mx, my - 1, mx, my + 1, col, 0);
-        }
-    }
     if (!sel) return;
     /* Amber corner brackets, as in the reference screen. */
     const int L = 5;
@@ -776,7 +768,7 @@ static void refresh_home(void) {
         lv_obj_set_style_border_color(w.tiles[i], lv_color_hex(i == sel ? c->accent : c->border), 0);
         lv_obj_set_style_bg_color(w.tiles[i], lv_color_hex(i == sel ? shade(c->panel, 4, 5) : c->panel), 0);
         lv_obj_set_style_text_color(w.tile_lbl[i], lv_color_hex(i == sel ? c->accent : c->text), 0);
-        lv_obj_invalidate(w.tiles[i]); /* bevel, icon and label follow the selection */
+        /* Stil değişimi LVGL tarafından zaten invalidate edilir. */
     }
     set_footer(oguz_shell_home_detail(sel));
 }
@@ -1082,9 +1074,12 @@ static void fill_context_help_lines(void) {
     }
     copy_str(s_app.diag[n++], sizeof(s_app.diag[0]), "TEK GÖREV: yeni iş başlarken radyo, MP3,");
     copy_str(s_app.diag[n++], sizeof(s_app.diag[0]), "haber, kayıt ve Köprü otomatik kapanır.");
-    snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), "Oturum: %.14s · boş blok %lu KB",
+    snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), "Oturum: %.9s · blok %luK",
              oguz_session_name(oguz_session_current()),
-             (unsigned long)(oguz_session_largest_free_block() / 1024u));
+             (unsigned long)(oguz_session_min_block(oguz_session_current()) / 1024u));
+    snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), "Kapı: %luK toplam + %luK rezerv",
+             (unsigned long)(oguz_session_required(oguz_session_current()) / 1024u),
+             (unsigned long)(oguz_session_reserve() / 1024u));
     snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), "%.40s", oguz_storage_last_error_text());
     copy_str(s_app.diag[n++], sizeof(s_app.diag[0]), "` / Geri: bu ekrandan çık.");
     s_app.diag_count = n;
@@ -1128,7 +1123,10 @@ static void run_diagnostics(void) {
         snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " Wi-Fi: kapalı/bağlı değil (%d)", (int)net.wifi);
     }
     snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " En büyük blok: %lu B",
-             (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+             (unsigned long)oguz_session_largest_free_block());
+    snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " Kapı: blok >= %lu B, rezerv %lu B",
+             (unsigned long)oguz_session_min_block(oguz_session_current()),
+             (unsigned long)oguz_session_reserve());
     oguz_audio_status_t au;
     oguz_audio_get_status(&au);
     snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " Ses modu: %d · %.26s", (int)au.mode, au.detail);
@@ -1754,7 +1752,12 @@ static bool session_gate(oguz_session_kind_t kind) {
         s_session_since_ms = now_ms();
         return true;
     }
-    show_toast("Bellek yetersiz; diğer işler kapatıldı");
+    char msg[OGUZ_SHELL_STATUS_BYTES];
+    snprintf(msg, sizeof(msg), "Bellek yetersiz %lu/%luK blok %luK",
+             (unsigned long)(oguz_session_last_available() / 1024u),
+             (unsigned long)(oguz_session_last_required() / 1024u),
+             (unsigned long)(oguz_session_last_largest() / 1024u));
+    show_toast(msg);
     return false;
 }
 
@@ -2328,7 +2331,7 @@ static void process_key(const oguz_key_output_t *ev) {
 static void on_news_done(const oguz_rss_parser_t *feed, esp_err_t result, void *ctx) {
     (void)ctx;
     /* Network jobs are exclusive, so only one pending feed exists at a time.
-     * The mutex, not a critical section, covers the 6 KiB copy. */
+     * The mutex, not a critical section, covers the 5 KiB copy. */
     if (!s_news_mutex) return;
     xSemaphoreTake(s_news_mutex, portMAX_DELAY);
     if (feed && result == ESP_OK) {
