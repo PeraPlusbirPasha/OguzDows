@@ -601,7 +601,7 @@ static esp_err_t run_hls(esp_http_client_handle_t initial, const char *initial_u
         if (!oguz_hls_parse((const char *)s_io_buf,media_url,&s_hls_list)) { err=ESP_ERR_NOT_SUPPORTED; break; }
         if (s_hls_list.master) {
             if (++master_hops>3) { err=ESP_ERR_HTTP_MAX_REDIRECT; break; }
-            snprintf(media_url,sizeof(media_url),"%s",s_hls_list.urls[0]); continue;
+            snprintf(media_url,sizeof(media_url),"%.*s",(int)(OGUZ_HLS_URL-1),s_hls_list.urls[0]); continue;
         }
         bool downloaded=false;
         if (!have_sequence) { /* begin close to live edge, not minutes behind */
