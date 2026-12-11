@@ -393,11 +393,12 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
         }
     }
 
-    if (!s_mp3_buf) s_mp3_buf = malloc(MP3_BUF_BYTES);
-    if (!s_mp3_buf || !s_mp3_workspace) {
+    if (!s_mp3_workspace) s_mp3_workspace = malloc(sizeof(mp3dec_scratch_t) + MP3_BUF_BYTES);
+    if (!s_mp3_workspace) {
         publish_mode(OGUZ_AUDIO_IDLE, 0, 0, 0, "BELLEK YETERSIZ");
         goto decoder_done;
     }
+    s_mp3_buf = ((uint8_t *)s_mp3_workspace) + sizeof(mp3dec_scratch_t);
     int64_t last_pcm=esp_timer_get_time();
     while (!s_abort && !(session && session->abort)) {
         wait_if_paused();
@@ -545,10 +546,9 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
     }
 decoder_done:
     if (aac && aac_owned) AACFreeDecoder(aac);
-    free(s_mp3_buf);
-    s_mp3_buf = NULL;
     free(s_mp3_workspace);
     s_mp3_workspace = NULL;
+    s_mp3_buf = NULL;
 }
 
 static void record_wav(const char *path, uint32_t max_seconds) {
