@@ -373,10 +373,17 @@ static void refresh_chrome(void) {
         time_t now = time(NULL);
         struct tm tmv;
         localtime_r(&now, &tmv);
+        /* ESP-IDF -Werror=format-truncation: tm alanları int'tir; işaretsiz
+         * ve sınırlanmış değerlerle en uzun çıktı 19 bayt + NUL olur. */
         char stamp[32];
-        snprintf(stamp, sizeof(stamp), "%02d.%02d.%04d  %02d:%02d",
-                 tmv.tm_mday, tmv.tm_mon + 1, tmv.tm_year + 1900,
-                 tmv.tm_hour, tmv.tm_min);
+        const unsigned day = (unsigned)(tmv.tm_mday < 1 || tmv.tm_mday > 31 ? 0 : tmv.tm_mday);
+        const unsigned month = (unsigned)(tmv.tm_mon < 0 || tmv.tm_mon > 11 ? 0 : tmv.tm_mon + 1);
+        const unsigned year = (unsigned)(tmv.tm_year + 1900 < 0 || tmv.tm_year + 1900 > 9999
+                                         ? 0 : tmv.tm_year + 1900);
+        const unsigned hour = (unsigned)(tmv.tm_hour < 0 || tmv.tm_hour > 23 ? 0 : tmv.tm_hour);
+        const unsigned minute = (unsigned)(tmv.tm_min < 0 || tmv.tm_min > 59 ? 0 : tmv.tm_min);
+        snprintf(stamp, sizeof(stamp), "%02u.%02u.%04u  %02u:%02u",
+                 day, month, year, hour, minute);
         set_label(w.date, stamp);
     } else {
         set_label(w.date, "--.--.----  --:--");
@@ -1556,10 +1563,14 @@ static bool media_dir_has_parent(void) {
 }
 
 static void media_parent_path(char *out, size_t cap) {
-    snprintf(out, cap, "%s", s_app.media_dir);
-    char *slash = strrchr(out, '/');
-    if (slash && slash > out + strlen(OGUZ_SD_MOUNT_POINT)) *slash = '\0';
-    else snprintf(out, cap, "%s", OGUZ_SD_MOUNT_POINT);
+    /* out çoğu çağrıda s_app.media_dir'in kendisidir: snprintf kaynak/hedef
+     * çakışması -Werror=restrict üretir. Önce yerel kopyada kırp. */
+    char current[OGUZ_STORAGE_PATH_BYTES];
+    snprintf(current, sizeof(current), "%s", s_app.media_dir);
+    char *slash = strrchr(current, '/');
+    if (slash && slash > current + strlen(OGUZ_SD_MOUNT_POINT)) *slash = '\0';
+    else snprintf(current, sizeof(current), "%s", OGUZ_SD_MOUNT_POINT);
+    snprintf(out, cap, "%s", current);
 }
 
 static bool play_media_index(unsigned index) {
@@ -1793,10 +1804,12 @@ static void reap_sessions(void) {
     }
 }
 static void files_parent_path(char *out, size_t cap) {
-    snprintf(out, cap, "%s", s_app.files_dir);
-    char *slash = strrchr(out, '/');
-    if (slash && slash > out + strlen(OGUZ_SD_MOUNT_POINT)) *slash = '\0';
-    else snprintf(out, cap, "%s", OGUZ_SD_MOUNT_POINT);
+    char current[OGUZ_STORAGE_PATH_BYTES];
+    snprintf(current, sizeof(current), "%s", s_app.files_dir);
+    char *slash = strrchr(current, '/');
+    if (slash && slash > current + strlen(OGUZ_SD_MOUNT_POINT)) *slash = '\0';
+    else snprintf(current, sizeof(current), "%s", OGUZ_SD_MOUNT_POINT);
+    snprintf(out, cap, "%s", current);
 }
 
 static void execute_actions(void) {
