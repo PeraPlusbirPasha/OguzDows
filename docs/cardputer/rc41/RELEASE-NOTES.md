@@ -12,6 +12,15 @@
 - **Bellek / çakışma:** Yeni `oguz_session` yöneticisi her iş başlarken diğer oturumları kapatır, en büyük bitişik heap bloğunu doğrular, tamamlanan oturumları serbest bırakır. Köprü artık Wi-Fi bağlanır bağlanmaz değil, yalnızca kendi ekranında açılır.
 - **OğuzKöprü:** Protokol 2 uyumluluğu korunur; 2.1 / 2.2 / 2.3 ISO'ları ile kaynak düzeyinde alıp gönderebilir, 2.0 ile uyumsuzdur.
 
+## rc41 bellek kapısı düzeltmesi
+
+İlk rc41 imajında `oguz_session` iş bütçeleri (radyo 45 KiB, haber/Köprü 40 KiB) yanlışlıkla **tek bitişik heap bloğu** olarak isteniyordu; Wi-Fi/LVGL/FATFS/mbedTLS açıldıktan sonra hiçbir işlem açılamıyordu. Bu imajda bütçeler azaltılmadı; üstüne 8 KiB sistem rezervi ve ayrı bir bitişik-blok kontrolü eklendi. ~9 KiB kalıcı BSS geri alındı, tema hafifletildi. 60 KiB statik DIRAM CI kapısı korundu.
+
+- Kaynak commit: `580851eb6033f5799a6c4a0c12c84d07cd55e6bb`
+- ESP-IDF CI: https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/48794972324
+- Yeni SHA-256: `7b24df10f7f4fe5ce3205e84ee0d34c99e3b0c23cf0aa144f16020f12704de22`
+- İmaj boyutu: 1.529.248 bayt
+
 ## Açık sınırlar
 
 - Fiziksel cihazda SD mount, MP3 dinleme, cihaz TLS/CA, radyo ve Köprü aktarımı test edilmedi.
@@ -21,6 +30,6 @@
 
 ## Doğrulama
 
-`run_host_tests.sh` (92.562 doğrulama + NVS), `run_session_tests.sh` (ASan/UBSan), `run_lcd_hal_tests.sh`, `run_radio_sample_tests.sh`, `validate_catalog.py` ve değişen C dosyaları için sözdizimi denetimi geçti. GitHub Actions içinde ESP-IDF 5.4.2 ile iki temiz derleme bayt-bayt aynı çıktı; SHA-256 `4fed1a6d0e3fa27046270122b004a4564c73487863c126609ba8a07ae6408a4f`. `run_stream_tests.sh` ortamda `ffmpeg` bulunmadığı için koşulamadı.
+`run_host_tests.sh` (92.562 doğrulama + NVS), `run_session_tests.sh` (ASan/UBSan), `run_lcd_hal_tests.sh`, `run_radio_sample_tests.sh`, `validate_catalog.py` ve değişen C dosyaları için sözdizimi denetimi geçti. GitHub Actions içinde ESP-IDF 5.4.2 ile iki temiz derleme bayt-bayt aynı çıktı; SHA-256 `7b24df10f7f4fe5ce3205e84ee0d34c99e3b0c23cf0aa144f16020f12704de22`. `run_stream_tests.sh` ortamda `ffmpeg` bulunmadığı için koşulamadı.
 
 Ayrıntılar: `cardputer/RC41_NOTLAR.md`, `cardputer/OGUZDOWS_CARDPUTER_ANALIZ_RAPORU.md`.

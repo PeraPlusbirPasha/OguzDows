@@ -116,9 +116,9 @@ BIN=$(find "$TMP/artifact" -type f -name 'oguzdows-cep-cardputer-adv.bin' | head
 EVID=$(find "$TMP/artifact" -type f -name 'build-evidence.json' | head -1)
 SUMS=$(find "$TMP/artifact" -type f -name 'SHA256SUMS' | head -1)
 [ -n "$BIN" ] && [ -n "$EVID" ] && [ -n "$SUMS" ] || { printf 'Incomplete candidate artifact\n' >&2; exit 1; }
-cp "$SUMS" "$(dirname "$BIN")/SHA256SUMS"
-(cd "$(dirname "$BIN")" && sha256sum -c SHA256SUMS)
+WANT_SHA=$(awk '{print $1; exit}' "$SUMS")
 SHA=$(sha256sum "$BIN" | cut -d' ' -f1)
+[ "$SHA" = "$WANT_SHA" ] || { printf 'SHA mismatch: %s != %s\n' "$SHA" "$WANT_SHA" >&2; exit 1; }
 SIZE=$(stat -c%s "$BIN")
 printf 'New firmware: %s bytes, SHA-256 %s\n' "$SIZE" "$SHA"
 

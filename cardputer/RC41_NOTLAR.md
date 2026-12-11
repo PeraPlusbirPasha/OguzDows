@@ -68,7 +68,7 @@ Düzeltme **kapıyı gevşetmedi**:
 
 `oguz_kopru_start()` artık `refresh_chrome()` içinden **çıkarıldı** — bu, Wi-Fi bağlıyken sürekli açık kalan TLS sunucusunun radyo/RSS/SD ile çakışmasını ortadan kaldıran en önemli bellek düzeltmesidir.
 
-Ana bilgisayar testi: `cardputer/tools/run_session_tests.sh` (ASan/UBSan) bütçelerin azaltılmadığını, 8 KiB rezervi ve iki bağımsız koşulu doğrular. Mevcut `run_host_tests.sh` de geçer (92.562 doğrulama). ESP-IDF/CI derlemesi ve fiziksel cihaz kabulü bu kaynak düzeltmesi için henüz yapılmadı.
+Ana bilgisayar testi: `cardputer/tools/run_session_tests.sh` (ASan/UBSan) bütçelerin azaltılmadığını, 8 KiB rezervi ve iki bağımsız koşulu doğrular. Mevcut `run_host_tests.sh` de geçer (92.562 doğrulama). ESP-IDF/CI derlemesi bu kaynak düzeltmesi için geçti (https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/48794972324); fiziksel cihaz kabulü hâlâ yapılmadı. Yeni imaj SHA-256 `7b24df10f7f4fe5ce3205e84ee0d34c99e3b0c23cf0aa144f16020f12704de22`.
 
 ## 6. OğuzKöprü ve güncel ISO'lar
 
