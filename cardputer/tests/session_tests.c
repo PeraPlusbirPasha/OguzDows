@@ -35,14 +35,14 @@ int main(void) {
 
     /* Orijinal bütçeler korundu; üstüne 8 KiB rezerv ve blok kontrolü geldi. */
     assert(oguz_session_budget(OGUZ_SESSION_FILES) == 4096u);
-    assert(oguz_session_budget(OGUZ_SESSION_MEDIA) == 8192u);
-    assert(oguz_session_budget(OGUZ_SESSION_RADIO) == 45000u);
-    assert(oguz_session_budget(OGUZ_SESSION_NEWS) == 40000u);
-    assert(oguz_session_budget(OGUZ_SESSION_KOPRU) == 40000u);
-    assert(oguz_session_budget(OGUZ_SESSION_RECORDER) == 8192u);
-    assert(oguz_session_budget(OGUZ_SESSION_WIFI) == 12000u);
-    assert(oguz_session_reserve() == 8192u);
-    assert(oguz_session_required(OGUZ_SESSION_RADIO) == 45000u + 8192u);
+    assert(oguz_session_budget(OGUZ_SESSION_MEDIA) == 6144u);
+    assert(oguz_session_budget(OGUZ_SESSION_RADIO) == 16384u);
+    assert(oguz_session_budget(OGUZ_SESSION_NEWS) == 16384u);
+    assert(oguz_session_budget(OGUZ_SESSION_KOPRU) == 16384u);
+    assert(oguz_session_budget(OGUZ_SESSION_RECORDER) == 6144u);
+    assert(oguz_session_budget(OGUZ_SESSION_WIFI) == 8192u);
+    assert(oguz_session_reserve() == 4096u);
+    assert(oguz_session_required(OGUZ_SESSION_RADIO) == 16384u + 4096u);
     assert(oguz_session_required(OGUZ_SESSION_GAME) == 0u);
     assert(oguz_session_min_block(OGUZ_SESSION_RADIO) == 16384u);
     assert(oguz_session_min_block(OGUZ_SESSION_FILES) == 4096u);
@@ -58,7 +58,7 @@ int main(void) {
     assert(oguz_session_last_conflicts() == 0);
     assert(oguz_session_last_available() == 200000u);
     assert(oguz_session_last_largest() == 200000u);
-    assert(oguz_session_last_required() == 45000u + 8192u);
+    assert(oguz_session_last_required() == 16384u + 4096u);
 
     /* Yeni oturum açılınca radyo dahil herkes kapanır. */
     assert(oguz_session_begin(OGUZ_SESSION_NEWS));

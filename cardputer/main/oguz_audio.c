@@ -478,9 +478,9 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
             }
             size_t frames=(size_t)ai.outputSamps/(size_t)ai.nChans;
             if (ai.nChans == 1) {
-                static int16_t stereo_aac[2048];
-                for (size_t i=0; i<frames && i<1024; ++i) stereo_aac[2*i]=stereo_aac[2*i+1]=s_pcm[i];
-                write_stereo_frames(stereo_aac,0,frames);
+                size_t n = frames < 1024 ? frames : 1024;
+                for (size_t i = n; i-- > 0;) { int16_t v = s_pcm[i]; s_pcm[2*i] = v; s_pcm[2*i+1] = v; }
+                write_stereo_frames(s_pcm,0,n);
             } else write_stereo_frames(s_pcm,0,frames);
             last_pcm=esp_timer_get_time();
             duration_ms+=(uint32_t)((frames*1000u)/active_rate);

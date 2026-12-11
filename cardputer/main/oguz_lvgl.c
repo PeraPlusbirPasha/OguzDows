@@ -160,7 +160,6 @@ static esp_err_t s_news_result;
 
 static char s_pass_storage[OGUZ_PASS_BYTES];
 static char s_note_storage[OGUZ_NOTE_MAX_BYTES + 1];
-static char s_m3u_text[4096];
 
 /* Persistent widget references; screens are rebuilt only on structural change. */
 static struct {
@@ -1674,8 +1673,14 @@ static void refresh_sd_lists(void) {
     }
 
     size_t m3u_len=0;s_app.radio_custom_count=0;
-    if(s_app.shell.sd_mounted && oguz_storage_read_m3u(s_m3u_text,sizeof(s_m3u_text),&m3u_len)==ESP_OK)
-        s_app.radio_custom_count=(uint8_t)oguz_m3u_parse(s_m3u_text,m3u_len,s_app.radios,OGUZ_M3U_MAX_ENTRIES);
+    if(s_app.shell.sd_mounted){
+        char *m3u_buf=malloc(4096);
+        if(m3u_buf){
+            if(oguz_storage_read_m3u(m3u_buf,4096,&m3u_len)==ESP_OK)
+                s_app.radio_custom_count=(uint8_t)oguz_m3u_parse(m3u_buf,m3u_len,s_app.radios,OGUZ_M3U_MAX_ENTRIES);
+            free(m3u_buf);
+        }
+    }
     s_app.radio_count=OGUZ_RADIO_PRESET_COUNT+s_app.radio_custom_count;
     s_app.radio_from_m3u = true;
 
@@ -2627,7 +2632,7 @@ esp_err_t oguz_lvgl_init(const oguz_preferences_t *preferences) {
         || (err = esp_timer_start_periodic(timer, 2000)) != ESP_OK) return err;
     oguz_power_set_brightness(s_app.prefs.brightness);
 
-    if (xTaskCreatePinnedToCore(lvgl_task, "oguz_lvgl", 12288, NULL, 5, NULL, 1) != pdPASS) return ESP_ERR_NO_MEM;
+    if (xTaskCreatePinnedToCore(lvgl_task, "oguz_lvgl", 8192, NULL, 5, NULL, 1) != pdPASS) return ESP_ERR_NO_MEM;
     ESP_LOGI(TAG, "LVGL shell: reconstructed rc19 Bruce SPI HAL, polling flush, 12KiB UI stack");
     return ESP_OK;
 }

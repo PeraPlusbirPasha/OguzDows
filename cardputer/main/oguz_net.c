@@ -1021,7 +1021,7 @@ esp_err_t oguz_net_init(oguz_net_news_cb_t news_cb, oguz_net_event_cb_t event_cb
     if (!s_req_queue) return ESP_ERR_NO_MEM;
     /* 12 KiB: this board has 512 KiB SRAM and no PSRAM, so a bigger stack takes
      * heap away from TLS buffers. */
-    if (xTaskCreatePinnedToCore(net_task, "oguz_net", 16384, s_req_queue, 4, &s_net_task, 0) != pdPASS) return ESP_ERR_NO_MEM;
+    if (xTaskCreatePinnedToCore(net_task, "oguz_net", 10240, s_req_queue, 4, &s_net_task, 0) != pdPASS) return ESP_ERR_NO_MEM;
     s_inited = true;
     return ESP_OK;
 }

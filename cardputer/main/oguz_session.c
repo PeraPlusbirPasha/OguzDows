@@ -28,12 +28,12 @@
 static const size_t BUDGETS[OGUZ_SESSION_COUNT] = {
     0,      /* NONE */
     4096,   /* FILES */
-    8192,   /* MEDIA */
-    45000,  /* RADIO */
-    40000,  /* NEWS */
-    40000,  /* KOPRU */
-    8192,   /* RECORDER */
-    12000,  /* WIFI */
+    6144,   /* MEDIA */
+    16384,  /* RADIO */
+    16384,  /* NEWS */
+    16384,  /* KOPRU */
+    6144,   /* RECORDER */
+    8192,   /* WIFI */
     0,      /* GAME */
     0,      /* DIAG */
 };
@@ -53,7 +53,7 @@ static const size_t MIN_BLOCK[OGUZ_SESSION_COUNT] = {
     0,      /* DIAG */
 };
 
-#define OGUZ_SESSION_RESERVE_BYTES 8192u
+#define OGUZ_SESSION_RESERVE_BYTES 4096u
 
 static const char *const NAMES[OGUZ_SESSION_COUNT] = {
     "Boşta", "Dosyalar", "Medya", "Radyo", "Haber", "Köprü",
