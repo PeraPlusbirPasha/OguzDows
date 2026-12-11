@@ -13,7 +13,7 @@ import json
 import re
 from pathlib import Path
 
-OLD_SHA = "4fed1a6d0e3fa27046270122b004a4564c73487863c126609ba8a07ae6408a4f"
+OLD_SHA = "7b24df10f7f4fe5ce3205e84ee0d34c99e3b0c23cf0aa144f16020f12704de22"
 OLD_SIZE_TEXT = "1.529.024 bayt"
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -81,12 +81,12 @@ def main() -> None:
     )
 
     # 3. Explain the memory fix in the generated page's source and rc41 notes.
-    replace(
+    replace_all(
         "website/cardputer_install.py",
         "26 doğrudan HTTPS radyo, SD dosya yöneticisi, haber önbelleği ve tek-görev oturum yöneticisi.",
         "26 doğrudan HTTPS radyo, SD dosya yöneticisi, haber önbelleği, düzeltilmiş bellek kapısı, hafif tema ve tek-görev oturum yöneticisi.",
     )
-    replace(
+    replace_all(
         "website/cardputer_install.py",
         "cihazda açılış/ses/radyo testi yoktur.",
         "cihazda açılış/ses/radyo testi yoktur. Bu imaj yanlış bellek kapısı regresyonunu ve hafif tema düzeltmesini içerir.",
@@ -127,7 +127,7 @@ def main() -> None:
 """
         release.write_text(rtext, encoding="utf-8")
 
-    replace(
+    replace_all(
         "cardputer/RC41_NOTLAR.md",
         "ESP-IDF/CI derlemesi ve fiziksel cihaz kabulü bu kaynak düzeltmesi için henüz yapılmadı.",
         f"ESP-IDF/CI derlemesi bu kaynak düzeltmesi için geçti ({args.run_url}); fiziksel cihaz kabulü hâlâ yapılmadı. Yeni imaj SHA-256 `{sha}`.",
