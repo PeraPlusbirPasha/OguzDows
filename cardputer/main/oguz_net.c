@@ -515,7 +515,7 @@ static bool sync_network_clock_impl(bool force_ntp) {
         ESP_LOGW(TAG, "NTP beklemeden derleme tarihi kullanıldı");
         return true;
     }
-    static const char *const servers[] = {"pool.ntp.org", "time.cloudflare.com", "time.google.com"};
+    static const char *const servers[] = {"tr.pool.ntp.org", "pool.ntp.org", "time.cloudflare.com", "time.google.com"};
     for (size_t i = 0; i < sizeof(servers) / sizeof(servers[0]); ++i) {
         esp_sntp_config_t cfg = ESP_NETIF_SNTP_DEFAULT_CONFIG(servers[i]);
         cfg.start = false;
@@ -528,7 +528,7 @@ static bool sync_network_clock_impl(bool force_ntp) {
         esp_err_t err = ESP_FAIL;
         if (esp_netif_sntp_start() == ESP_OK) {
             s_sntp_pending = true;
-            err = esp_netif_sntp_sync_wait(pdMS_TO_TICKS(4000));
+            err = esp_netif_sntp_sync_wait(pdMS_TO_TICKS(7000));
         }
         esp_netif_sntp_deinit();
         s_sntp_started = false;

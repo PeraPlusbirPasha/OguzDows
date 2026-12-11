@@ -44,9 +44,9 @@ static const size_t MIN_BLOCK[OGUZ_SESSION_COUNT] = {
     0,      /* NONE */
     4096,   /* FILES · FATFS */
     8192,   /* MEDIA · I2S DMA */
-    16384,  /* RADIO · TLS */
-    16384,  /* NEWS · TLS + CA */
-    16384,  /* KOPRU · TLS sunucusu */
+    8192,   /* RADIO · TLS (4 KiB dynamic) */
+    8192,   /* NEWS · TLS + CA */
+    8192,   /* KOPRU · TLS sunucusu */
     8192,   /* RECORDER */
     8192,   /* WIFI */
     0,      /* GAME */
