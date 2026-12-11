@@ -13,7 +13,7 @@ import json
 import re
 from pathlib import Path
 
-OLD_SHA = "843f04ac63962b21ae84ec96ef01d3b688a5bfa6ea1894c6f5c5bf501c7adf2b"
+OLD_SHA = "5fb7665ad0a6887339ba35fe9deb47febb5da767c83a3c1aeb2586d134e62f63"
 OLD_SIZE_TEXT = "1.529.024 bayt"
 
 ROOT = Path(__file__).resolve().parents[2]

@@ -88,7 +88,6 @@ static uint32_t s_stop_at;
  * Archy Radio's preallocated codec block, so a radio session never depends on
  * a late 21 KiB heap allocation. */
 #define AAC_ARENA_BYTES 21000
-static uint8_t s_aac_arena_storage[AAC_ARENA_BYTES] __attribute__((aligned(8)));
 static void *s_aac_arena;
 static HAACDecoder s_aac;
 /* Last PCM level that reached the DAC; a hard I2S stop leaves it in the
@@ -101,7 +100,7 @@ static mp3dec_t s_mp3;
 static int16_t s_pcm[MINIMP3_MAX_SAMPLES_PER_FRAME];
 static int16_t s_out_stereo[IO_FRAMES * 2];
 static uint8_t s_io_buf[2048];
-static uint8_t s_mp3_buf[MP3_BUF_BYTES];
+static uint8_t *s_mp3_buf;
 static uint16_t s_sine_lut[256];
 
 static esp_err_t codec_write(uint8_t reg, uint8_t value) {
@@ -394,6 +393,11 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
         }
     }
 
+    if (!s_mp3_buf) s_mp3_buf = malloc(MP3_BUF_BYTES);
+    if (!s_mp3_buf || !s_mp3_workspace) {
+        publish_mode(OGUZ_AUDIO_IDLE, 0, 0, 0, "BELLEK YETERSIZ");
+        goto decoder_done;
+    }
     int64_t last_pcm=esp_timer_get_time();
     while (!s_abort && !(session && session->abort)) {
         wait_if_paused();
@@ -517,10 +521,13 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
             }
             const size_t frames = (size_t)samples; /* minimp3 returns samples per channel */
             if (info.channels == 1) {
-                static int16_t stereo[1152 * 2];
                 const size_t n = frames > 1152 ? 1152 : frames;
-                for (size_t i = 0; i < n; ++i) { stereo[i * 2] = s_pcm[i]; stereo[i * 2 + 1] = s_pcm[i]; }
-                write_stereo_frames(stereo, 0, n);
+                for (size_t i = n; i-- > 0; ) {
+                    const int16_t v = s_pcm[i];
+                    s_pcm[i * 2] = v;
+                    s_pcm[i * 2 + 1] = v;
+                }
+                write_stereo_frames(s_pcm, 0, n);
             } else {
                 write_stereo_frames(s_pcm, 0, frames);
             }
@@ -538,6 +545,10 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
     }
 decoder_done:
     if (aac && aac_owned) AACFreeDecoder(aac);
+    free(s_mp3_buf);
+    s_mp3_buf = NULL;
+    free(s_mp3_workspace);
+    s_mp3_workspace = NULL;
 }
 
 static void record_wav(const char *path, uint32_t max_seconds) {
@@ -720,14 +731,21 @@ esp_err_t oguz_audio_init(void) {
 }
 
 esp_err_t oguz_audio_prepare_aac(void) {
-    s_aac_arena = s_aac_arena_storage;
+    if (!s_aac_arena) s_aac_arena = malloc(AAC_ARENA_BYTES);
+    if (!s_aac_arena) return ESP_ERR_NO_MEM;
     s_aac = AACInitDecoderPre(s_aac_arena, AAC_ARENA_BYTES);
-    return s_aac ? ESP_OK : ESP_ERR_NO_MEM;
+    if (!s_aac) {
+        free(s_aac_arena);
+        s_aac_arena = NULL;
+        return ESP_ERR_NO_MEM;
+    }
+    return ESP_OK;
 }
 
 void oguz_audio_release_aac(void) {
-    /* The arena is static BSS; only the decoder handle is dropped. */
     s_aac = NULL;
+    free(s_aac_arena);
+    s_aac_arena = NULL;
 }
 
 bool oguz_audio_present(void) {

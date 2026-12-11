@@ -75,8 +75,7 @@ static oguz_stream_session_t *s_radio_session;
  * heap. This 12 KiB static ring is the same idea: one contiguous block for the
  * firmware lifetime, never a per-session malloc on the no-PSRAM board. */
 #define RADIO_RING_BYTES (12u * 1024u)
-static uint8_t s_radio_ring_storage[RADIO_RING_BYTES] __attribute__((aligned(4)));
-static StaticRingbuffer_t s_radio_ring;
+
 /* One session object for the firmware lifetime. It is only reused after the
  * audio task acknowledged the previous consumer_done, so no heap calloc/free
  * is needed for each station change. */
@@ -507,6 +506,61 @@ static bool set_build_time(void) {
 /* HTTPS needs a plausible clock for certificate dates. The build date is
  * enough for certificate validity, so use it before NTP: waiting 12 s for
  * blocked NTP servers made the first RSS/radio request look dead. */
+static esp_err_t on_http_date_event(esp_http_client_event_t *evt) {
+    if (evt->event_id == HTTP_EVENT_ON_HEADER && evt->user_data && evt->header_key && evt->header_value) {
+        if ((evt->header_key[0] == 'D' || evt->header_key[0] == 'd') &&
+            (evt->header_key[1] == 'A' || evt->header_key[1] == 'a') &&
+            (evt->header_key[2] == 'T' || evt->header_key[2] == 't') &&
+            (evt->header_key[3] == 'E' || evt->header_key[3] == 'e') &&
+            evt->header_key[4] == '\0') {
+            snprintf((char *)evt->user_data, 48, "%s", evt->header_value);
+        }
+    }
+    return ESP_OK;
+}
+
+static bool sync_clock_via_http_date(void) {
+    char date_hdr[48] = {0};
+    const esp_http_client_config_t cfg = {
+        .url = "http://connectivitycheck.gstatic.com/generate_204",
+        .method = HTTP_METHOD_HEAD,
+        .event_handler = on_http_date_event,
+        .user_data = date_hdr,
+        .timeout_ms = 4000,
+        .buffer_size = 512,
+        .buffer_size_tx = 256,
+        .keep_alive_enable = false,
+    };
+    esp_http_client_handle_t c = esp_http_client_init(&cfg);
+    if (!c) return false;
+    const esp_err_t err = esp_http_client_perform(c);
+    esp_http_client_cleanup(c);
+    if (err != ESP_OK || !date_hdr[0]) return false;
+
+    char mon[4] = {0};
+    int day = 0, year = 0, hh = 0, mm = 0, ss = 0;
+    if (sscanf(date_hdr, "%*[^,], %d %3s %d %d:%d:%d", &day, mon, &year, &hh, &mm, &ss) != 6) return false;
+    static const char *const mnames = "JanFebMarAprMayJunJulAugSepOctNovDec";
+    const char *mpos = strstr(mnames, mon);
+    if (!mpos || year < 2025) return false;
+    const int m = (int)((mpos - mnames) / 3) + 1;
+    int y = year - (m <= 2 ? 1 : 0);
+    const int era = (y >= 0 ? y : y - 399) / 400;
+    const unsigned yoe = (unsigned)(y - era * 400);
+    const unsigned doy = (153u * (unsigned)(m + (m > 2 ? -3 : 9)) + 2u) / 5u + (unsigned)day - 1u;
+    const unsigned doe = yoe * 365u + yoe / 4u - yoe / 100u + doy;
+    const int64_t days = (int64_t)era * 146097 + (int64_t)doe - 719468;
+    const time_t epoch = (time_t)(days * 86400LL + hh * 3600LL + mm * 60LL + ss);
+    if (epoch <= 1735689600) return false;
+    const struct timeval tv = {.tv_sec = epoch, .tv_usec = 0};
+    settimeofday(&tv, NULL);
+    taskENTER_CRITICAL(&s_lock);
+    s_status.clock_synced = true;
+    taskEXIT_CRITICAL(&s_lock);
+    ESP_LOGI(TAG, "HTTP Date sync ok: %s", date_hdr);
+    return true;
+}
+
 static bool sync_network_clock_impl(bool force_ntp) {
     setenv("TZ", "<+03>-3", 1); /* Türkiye: sabit UTC+3 */
     tzset();
@@ -542,7 +596,7 @@ static bool sync_network_clock_impl(bool force_ntp) {
         }
         ESP_LOGW(TAG, "SNTP %s failed: %s", servers[i], esp_err_to_name(err));
     }
-    return false;
+    return sync_clock_via_http_date();
 }
 
 static void run_ntp_job(void) {
@@ -705,8 +759,7 @@ static void run_radio_job(const net_request_t *req) {
         aac_ready = oguz_audio_prepare_aac() == ESP_OK;
         if (!aac_ready) ESP_LOGW(TAG, "AAC arenasi ayrilamadi");
     }
-    session->ring = xRingbufferCreateStatic(RADIO_RING_BYTES, RINGBUF_TYPE_BYTEBUF,
-                                            s_radio_ring_storage, &s_radio_ring);
+    session->ring = xRingbufferCreate(RADIO_RING_BYTES, RINGBUF_TYPE_BYTEBUF);
     if (!session->ring) {
         set_job(OGUZ_NET_JOB_NONE, "BELLEK YOK");
         notify_user("Radyo için yeterli bellek yok");
