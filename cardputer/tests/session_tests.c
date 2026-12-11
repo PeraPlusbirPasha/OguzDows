@@ -1,4 +1,5 @@
-/* rc41 tek-görev oturum yöneticisi için ana bilgisayar sözleşme testi. */
+/* rc41 tek-görev oturum yöneticisi için ana bilgisayar sözleşme testi.
+ * Bütçelerin azaltılmadığını ve iki bağımsız bellek koşulunu doğrular. */
 #include "oguz_session.h"
 
 #include <assert.h>
@@ -32,6 +33,21 @@ int main(void) {
     assert(!oguz_session_begin(OGUZ_SESSION_NONE));
     assert(!oguz_session_begin(OGUZ_SESSION_COUNT));
 
+    /* Orijinal bütçeler korundu; üstüne 8 KiB rezerv ve blok kontrolü geldi. */
+    assert(oguz_session_budget(OGUZ_SESSION_FILES) == 4096u);
+    assert(oguz_session_budget(OGUZ_SESSION_MEDIA) == 8192u);
+    assert(oguz_session_budget(OGUZ_SESSION_RADIO) == 45000u);
+    assert(oguz_session_budget(OGUZ_SESSION_NEWS) == 40000u);
+    assert(oguz_session_budget(OGUZ_SESSION_KOPRU) == 40000u);
+    assert(oguz_session_budget(OGUZ_SESSION_RECORDER) == 8192u);
+    assert(oguz_session_budget(OGUZ_SESSION_WIFI) == 12000u);
+    assert(oguz_session_reserve() == 8192u);
+    assert(oguz_session_required(OGUZ_SESSION_RADIO) == 45000u + 8192u);
+    assert(oguz_session_required(OGUZ_SESSION_GAME) == 0u);
+    assert(oguz_session_min_block(OGUZ_SESSION_RADIO) == 16384u);
+    assert(oguz_session_min_block(OGUZ_SESSION_FILES) == 4096u);
+    assert(oguz_session_budget(OGUZ_SESSION_RADIO) > oguz_session_budget(OGUZ_SESSION_FILES));
+
     oguz_session_test_set_free(200000);
     assert(oguz_session_begin(OGUZ_SESSION_RADIO));
     assert(oguz_session_current() == OGUZ_SESSION_RADIO);
@@ -40,6 +56,9 @@ int main(void) {
     assert(s_calls[OGUZ_SESSION_MEDIA] == 1);
     assert(s_calls[OGUZ_SESSION_NEWS] == 1);
     assert(oguz_session_last_conflicts() == 0);
+    assert(oguz_session_last_available() == 200000u);
+    assert(oguz_session_last_largest() == 200000u);
+    assert(oguz_session_last_required() == 45000u + 8192u);
 
     /* Yeni oturum açılınca radyo dahil herkes kapanır. */
     assert(oguz_session_begin(OGUZ_SESSION_NEWS));
@@ -51,15 +70,28 @@ int main(void) {
     oguz_session_end(OGUZ_SESSION_NEWS);
     assert(oguz_session_current() == OGUZ_SESSION_NONE);
 
-    /* Bellek bütçesi yetersizse hiçbir oturum açık kalmaz. */
+    /* Parçalı heap: toplam bol olsa bile tek blok yetersizse reddedilir. */
     oguz_session_test_set_free(1000);
+    oguz_session_test_set_total_free(200000);
     assert(!oguz_session_begin(OGUZ_SESSION_KOPRU));
     assert(oguz_session_current() == OGUZ_SESSION_NONE);
+    assert(oguz_session_last_available() == 200000u);
+    assert(oguz_session_last_largest() == 1000u);
+
+    /* Toplam yetersizse büyük tek blok kurtarmaz; eski yanlış ölçü burada
+     * yanlışlıkla izin verirdi. */
+    oguz_session_test_set_free(200000);
+    oguz_session_test_set_total_free(1000);
+    assert(!oguz_session_begin(OGUZ_SESSION_KOPRU));
+    assert(oguz_session_current() == OGUZ_SESSION_NONE);
+    assert(oguz_session_last_available() == 1000u);
+    assert(oguz_session_last_largest() == 200000u);
+
     oguz_session_test_set_free(200000);
     assert(oguz_session_begin(OGUZ_SESSION_GAME)); /* bütçe 0 */
-    assert(oguz_session_budget(OGUZ_SESSION_RADIO) > oguz_session_budget(OGUZ_SESSION_FILES));
     assert(oguz_session_name(OGUZ_SESSION_RADIO) && strcmp(oguz_session_name(OGUZ_SESSION_RADIO), "Radyo") == 0);
     assert(oguz_session_largest_free_block() == 200000);
-    puts("PASS: rc41 oturum yöneticisi · tek görev, diğerlerini kapat, bellek kapısı, yanlış end güvenli");
+    assert(oguz_session_free_heap() == 200000);
+    puts("PASS: rc41 oturum yöneticisi · bütçeler maximum, toplam + bitişik blok çift kapısı, yanlış end güvenli");
     return 0;
 }

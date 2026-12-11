@@ -16,8 +16,9 @@
 typedef struct {
     char title[OGUZ_RSS_TITLE_BYTES];
     char date[OGUZ_RSS_DATE_BYTES];
-    char summary[256];
-    char link[192];
+    /* rc41 hafif bellek profili: iki parser kopyası BSS'te duruyor. */
+    char summary[160];
+    char link[128];
 } oguz_rss_item_t;
 
 typedef enum {

@@ -15,7 +15,7 @@
 | SD | `main/oguz_storage.c` | SDSPI 20→10→0,4 MHz, FATFS, atomik `tmp+rename+fsync`, 1536 B/not, sınırlı listeler |
 | Kabuk | `main/oguz_shell.c` | 7 araç, 12 sabit satır, sayfa/eylem kuyruğu, tema + NVS tercihleri |
 
-Darboğaz toplam RAM değil **en büyük bitişik blok**: TLS el sıkışması 30–40 KiB, AAC arenası 21 KiB, radyo ringi 12 KiB, HLS manifesti 6 KiB. Bu yüzden rc41 HLS kanallarını kaldırıp bütün ağır işleri tek oturuma bağladı.
+Darboğaz hem **toplam boş heap** hem **en büyük bitişik blok**: TLS el sıkışması 30–40 KiB, AAC arenası 21 KiB, radyo ringi 12 KiB, HLS manifesti 2 KiB. rc41 HLS kanallarını kaldırıp bütün ağır işleri tek oturuma bağladı; ilk sürümde bu iki ölçünün karıştırılması tüm işlemleri "Bellek yetersiz" ile reddediyordu, son düzeltmede çift kapıya ayrıldı.
 
 ## 2. OğuzKöprü protokolü
 

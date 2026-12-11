@@ -67,7 +67,7 @@ static bool s_sntp_started;
 static bool s_sntp_pending;
 static atomic_bool s_radio_abort;
 /* Shared read buffer. Keeping 2 KiB off the 12 KiB net-task stack leaves room
- * for the mbedTLS handshake on the no-PSRAM board. */
+ * for the mbedTLS handshake on the no-PSRAM board; also holds HLS manifests. */
 static uint8_t s_io_buf[2048];
 static bool s_job_reserved; /* covers queued as well as running TLS/NTP jobs */
 static oguz_stream_session_t *s_radio_session;
@@ -381,14 +381,23 @@ const char *oguz_net_news_source_name(uint8_t source) {
     static const char *const names[]={"TRT Gündem","TRT Ekonomi","TRT Spor","TRT Teknoloji"};
     return names[source<OGUZ_NEWS_SOURCES?source:0];
 }
-/* Mutually exclusive network jobs share workspace on the no-PSRAM board.
- * Static, because a malloc failure here silently disabled RSS and HLS while
- * TLS had already taken most of the internal heap. */
-typedef union {oguz_rss_parser_t rss;char manifest[6144];} net_workspace_t;
+/* Mutually exclusive network jobs share ONE static workspace on the no-PSRAM
+ * board. RSS parsing and the HLS playlist/TS demuxer are never live together;
+ * the 2 KiB manifest uses the existing s_io_buf instead of a second 6 KiB BSS
+ * allocation. This returns ~6 KiB of permanently reserved DIRAM to the heap. */
+typedef struct {
+    oguz_hls_playlist_t list;
+    oguz_ts_t ts;
+} hls_workspace_t;
+typedef union {
+    oguz_rss_parser_t rss;
+    hls_workspace_t hls;
+} net_workspace_t;
 static net_workspace_t s_workspace_pool;
 static net_workspace_t *s_net_workspace = &s_workspace_pool;
 #define s_rss_parser s_net_workspace->rss
-#define s_hls_manifest s_net_workspace->manifest
+#define s_hls_list s_net_workspace->hls.list
+#define s_ts s_net_workspace->hls.ts
 /* rc41: tek bir feed'in açılması + akışlı ayrıştırılması. Kategori boş
  * dönerse run_news_job() aynı iş alanını (union) yeniden kullanarak Son Dakika
  * akışını dener; ikinci bir RSS ayrıştırıcısı için heap ayrılmaz. */
@@ -549,9 +558,7 @@ static void run_ntp_job(void) {
     notify_user(ok ? "Saat Türkiye (UTC+3) eşitlendi" : "NTP eşitleme başarısız");
 }
 
-/* One network task owns these bounded workspaces; no per-segment heap copies. */
-static oguz_hls_playlist_t s_hls_list;
-static oguz_ts_t s_ts;
+/* HLS çalışma alanı yukarıdaki union'da; görev yığınına ek yük yok. */
 static bool ring_emit(const uint8_t *data, size_t size, void *ctx) {
     oguz_stream_session_t *session=ctx;
     const int64_t deadline=esp_timer_get_time()+5000000;
@@ -561,14 +568,15 @@ static bool ring_emit(const uint8_t *data, size_t size, void *ctx) {
     }
     return false;
 }
+/* 2 KiB ortak okuma tamponu: manifest artık ayrı 6 KiB BSS tutmuyor. */
 static esp_err_t read_manifest(esp_http_client_handle_t client) {
     size_t used=0;
-    while (used+1<sizeof(s_hls_manifest) && !s_radio_abort) {
-        int n=esp_http_client_read(client,s_hls_manifest+used,(int)(sizeof(s_hls_manifest)-used-1));
+    while (used+1<sizeof(s_io_buf) && !s_radio_abort) {
+        int n=esp_http_client_read(client,(char *)s_io_buf+used,(int)(sizeof(s_io_buf)-used-1));
         if (n<0) return ESP_FAIL;
         if (!n) {
             if (!esp_http_client_is_complete_data_received(client)) return ESP_ERR_TIMEOUT;
-            s_hls_manifest[used]=0; return ESP_OK;
+            s_io_buf[used]=0; return ESP_OK;
         }
         used+=(size_t)n;
     }
@@ -584,16 +592,16 @@ static esp_err_t run_hls(esp_http_client_handle_t initial, const char *initial_u
     while (!s_radio_abort && !session->abort && !session->consumer_done) {
         int status=0; char final_url[OGUZ_HLS_URL];
         if (!client) {
-            err=open_url(media_url,&client,final_url,sizeof(final_url),sizeof(s_hls_manifest)-1,&status,false);
+            err=open_url(media_url,&client,final_url,sizeof(final_url),sizeof(s_io_buf)-1,&status,false);
             if (err!=ESP_OK) break;
             snprintf(media_url,sizeof(media_url),"%s",final_url);
         }
         err=read_manifest(client); esp_http_client_cleanup(client); client=NULL;
         if (err!=ESP_OK) break;
-        if (!oguz_hls_parse(s_hls_manifest,media_url,&s_hls_list)) { err=ESP_ERR_NOT_SUPPORTED; break; }
+        if (!oguz_hls_parse((const char *)s_io_buf,media_url,&s_hls_list)) { err=ESP_ERR_NOT_SUPPORTED; break; }
         if (s_hls_list.master) {
             if (++master_hops>3) { err=ESP_ERR_HTTP_MAX_REDIRECT; break; }
-            snprintf(media_url,sizeof(media_url),"%s",s_hls_list.urls[0]); continue;
+            snprintf(media_url,sizeof(media_url),"%.*s",(int)(OGUZ_HLS_URL-1),s_hls_list.urls[0]); continue;
         }
         bool downloaded=false;
         if (!have_sequence) { /* begin close to live edge, not minutes behind */
