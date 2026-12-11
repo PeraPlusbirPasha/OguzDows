@@ -5,7 +5,7 @@ class Rc29Site(unittest.TestCase):
  def test_frozen_installer(self):
   p=ROOT/'website/assets/rc29-installer.html';s=p.read_text();b=base64.b64decode(re.search('id="fw-b64">(.*?)</script>',s,re.S)[1]);self.assertEqual(hashlib.sha256(b).hexdigest(),'55f519fd63eedd219000c82a4fc04d8313838ad82459a0ab888eae84d9bb6b56');self.assertIn('id="consent"',s);self.assertIn('Fiziksel Cardputer testi yok',s)
  def test_integrated_installer(self):
-  s=(ROOT/'docs/cardputer/index.html').read_text(encoding='utf-8');self.assertIn('id="rc40"',s);self.assertIn('id="flashBtn"',s);self.assertIn('id="fw-b64"',s);self.assertIn('id="consent"',s);self.assertNotIn('data-local-flasher',s);self.assertNotIn('Otomatik doğrulanmış kurulum',s);self.assertNotIn('<iframe',s)
+  s=(ROOT/'docs/cardputer/index.html').read_text(encoding='utf-8');self.assertIn('id="rc41"',s);self.assertIn('id="flashBtn"',s);self.assertIn('id="fw-b64"',s);self.assertIn('id="consent"',s);self.assertNotIn('data-local-flasher',s);self.assertNotIn('Otomatik doğrulanmış kurulum',s);self.assertNotIn('<iframe',s)
  def test_one_install_target_everywhere(self):
   page=(ROOT/'docs/cardputer/index.html').read_text(encoding='utf-8')
   self.assertEqual(page.count('id="flashBtn"'),1);self.assertEqual(page.count('id="kurulum"'),1)
@@ -15,14 +15,18 @@ class Rc29Site(unittest.TestCase):
   for name in ['index.html','indir/index.html','pc/index.html','raspberry-pi/index.html','telefon/index.html','oguzkopru/index.html','sss/index.html']:
    html=(ROOT/'docs'/name).read_text(encoding='utf-8');self.assertIn('aria-label="Cihaza göre indirme"',html);self.assertIn('/OguzDows/cardputer/#kurulum',html)
   self.assertEqual((ROOT/'docs/indir/index.html').read_text(encoding='utf-8').count('data-cardputer-download'),1)
- def test_current_rc40_firmware(self):
+ def test_current_rc41_firmware(self):
   s=(ROOT/'docs/cardputer/index.html').read_text(encoding='utf-8')
   data=base64.b64decode(re.search('id="fw-b64">(.*?)</script>',s,re.S)[1])
-  self.assertEqual(hashlib.sha256(data).hexdigest(),'5ae926c8da6221449335f882b49d57544ec0f35e41f55075eec24b8f64bdd0c3')
-  self.assertIn('Cardputer ADV’ye rc40 yükle',s)
+  self.assertEqual(hashlib.sha256(data).hexdigest(),'4fed1a6d0e3fa27046270122b004a4564c73487863c126609ba8a07ae6408a4f')
+  self.assertIn('Cardputer ADV’ye rc41 yükle',s)
+  self.assertIn('Tek adımda indir + kur',s)
+  self.assertNotIn('id="source-b64"',s)
+  asset=(ROOT/'website/assets/rc41-installer.html').read_text(encoding='utf-8')
+  self.assertEqual(hashlib.sha256(base64.b64decode(re.search('id="fw-b64">(.*?)</script>',asset,re.S)[1])).hexdigest(),hashlib.sha256(data).hexdigest())
   # The flasher script's integrity constant must equal the blob the page
   # embeds, otherwise the browser refuses the image before it can flash it.
-  js=(ROOT/'docs/web/rc40-integrated.js').read_text(encoding='utf-8')
+  js=(ROOT/'docs/web/rc41-integrated.js').read_text(encoding='utf-8')
   fw_sha=re.search(r'const FW_SHA = "([0-9a-f]{64})"',js)[1]
   self.assertEqual(fw_sha,hashlib.sha256(data).hexdigest())
   self.assertNotIn('fwBytes.length !== ',js)

@@ -1,0 +1,109 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>rc41 — Kurulum ve tüm tuşlar | OğuzDows Cep</title><style>body{font:17px/1.7 system-ui,sans-serif;color:#202d35;background:#faf8f3;margin:0}main{max-width:920px;margin:auto;padding:32px 22px}h1,h2,h3{line-height:1.25;scroll-margin-top:24px}h2{margin-top:2.6em;border-top:1px solid #d5d1c7;padding-top:1em}a{color:#804322}code,pre{font-family:ui-monospace,monospace;background:#ece8df;overflow-wrap:anywhere}pre{padding:18px;white-space:pre-wrap}table{border-collapse:collapse;width:100%;font-size:.93em}th,td{padding:10px;border:1px solid #cdc7bb;text-align:left;vertical-align:top}blockquote{margin:20px 0;border-left:5px solid #ad673c;padding:1px 20px;background:#f1e5d6}nav{display:flex;gap:24px;flex-wrap:wrap}button,.button{display:inline-block;background:#754129;color:white;padding:12px 20px;border-radius:8px;text-decoration:none}@media(max-width:600px){main{padding:20px 14px}table{font-size:.8em}th,td{padding:5px}}</style></head><body><main><nav><a href="../">← Cardputer</a><a href="/OguzDows/cardputer/#kurulum" class="button">Portu seç ve rc41 yükle</a><a href="RELEASE-NOTES.md">Sürüm notları</a></nav><aside><strong>rc41:</strong> Sade üst panel, tek <code>? Nedir?</code> tuşu, SD dosya yöneticisi, 26 doğrudan HTTPS radyo, haber önbelleği ve tek-görev oturum yöneticisi. Fiziksel cihaz testi yapılmadı.</aside><h1>OğuzDows Cep rc41 — Cardputer ADV kurulum ve tuş rehberi</h1>
+<h2 id="rc41-yenilikleri">rc41 yenilikleri</h2>
+<ul>
+<li><strong>Radyo:</strong> 37 aday akış canlı olarak denendi; 6 HLS ve 5 düz <code>http://</code> kanalı bellek/taşıma politikası nedeniyle çıkarıldı. Yerleşik katalogda <strong>26 doğrudan HTTPS MP3 / AAC-LC ADTS</strong> kanalı kaldı.</li>
+<li><strong>SD dosya yöneticisi:</strong> Araçlar'da ilk sırada. Tüm dosya türlerini tek klasör seviyesinde listeler; MP3/WAV başlığını doğrulayıp çalar. AAC-LC yalnız canlı radyoda çözülür, SD'deki <code>.aac</code> oynatılmaz.</li>
+<li><strong>SD dayanıklılığı:</strong> SPI bus her hız denemesinde sıfırlanır, başarısız denemede serbest bırakılır; kart sonradan takılırsa 5 saniyede bir yeniden denenir.</li>
+<li><strong>Haber:</strong> Sayfa açılınca otomatik tek yenileme, boş/erişilemez kategoride TRT Son Dakika yedeği, <code>/sdcard/oguz/haber.onbellek</code> çevrimdışı önbelleği.</li>
+<li><strong>Arayüz:</strong> Üstte sol logo + <code>OĞUZDOWS</code>, ortada <code>gg.aa.yyyy ss:dd</code>, sağda SD / 4 çubuk Wi-Fi / pil. Sürüm, CAPS, REC ve pil yüzdesi metinleri kaldırıldı. Altta yalnızca tek <code>? Nedir?</code> tuşu var.</li>
+<li><strong>Tek görev:</strong> <code>oguz_session</code> yeni iş başlarken diğer oturumları kapatır, gerekli en büyük bitişik heap bloğunu doğrular, biten oturumu serbest bırakır. Köprü artık Wi-Fi bağlanır bağlanmaz değil, yalnızca kendi ekranında açılır.</li>
+</ul>
+<blockquote>
+<p><strong>Yalnız M5Stack Cardputer ADV / ESP32-S3 / 8 MiB flash.</strong> Bu, Debian ISO'su veya PC kurulumu değildir. Normal Cardputer ve başka kartlar için onay değildir. <strong>Ön sürüm / fiziksel cihaz testi yapılmadı.</strong> ESP-IDF 5.4.2 ile iki temiz derleme bayt-bayt aynı çıktı; bu cihazda açılış, ses, Wi-Fi RF veya reset olmayacağı garantisi değildir. İmzalı kararlı yayın da değildir. Çalışan düzenini değiştirmeden yedek al.</p>
+</blockquote>
+<h2 id="1-tek-adimda-kurulum">1. Tek adımda indir + kur</h2>
+<p>Firmware <strong>bu sayfanın içine gömülüdür</strong>: ayrı <code>.bin</code> indirmek, dosya seçmek veya M5Burner kurmak gerekmez. Aşağıdaki tek kurulum alanı yazılımı indirir, SHA-256 ile doğrular, yazar, cihazdan geri okuyup tekrar doğrular ve resetler.</p>
+<ol>
+<li>Masaüstü <strong>Chrome veya Edge</strong> kullan; USB veri taşıyan bir USB-C kablo hazırla. Sadece şarj kablosu çalışmaz. Firefox/Safari ve telefon tarayıcısı önerilmez. Uygulama içi önizleme/iframe kullanma.</li>
+<li>Cardputer ADV'yi USB-C ile bağla. Açılan pencerede <b>USB JTAG/serial debug unit</b> (veya <code>ttyACM</code> / <code>COM</code>) portunu seç.</li>
+<li>Sayfadaki gömülü imajın <strong>SHA-256 bütünlük kontrolünün geçtiğini</strong> bekle; ardından <b>tüm flash'ın silineceğini</b> anladığına dair onay kutusunu işaretle.</li>
+<li><strong>Portu seç ve rc41 yükle</strong> düğmesine bas. Tarayıcının port seçicisini bir site sessizce atlayamaz; seçimi sen yaparsın.</li>
+<li>Yazma ve <strong>tam geri-okuma SHA-256 doğrulaması</strong> bitene kadar kabloyu çıkarma; birkaç dakika sürebilir. Başarısız doğrulamayı başarılı kurulum sayma.</li>
+<li>Otomatik reset uygulanır; ilk 6 saniyelik açılış logu sayfada görünür. Açılmazsa bir kez normal reset/yeniden açmayı dene.</li>
+<li>Bağlantı kurulamıyorsa <strong>G0 kurtarma</strong>: cihazı kapat/USB'yi ayır, <strong>G0 basılıyken USB'yi tak</strong>, port göründüğünde bırak ve tekrar seç. Tanınmıyorsa kablo, port, tarayıcı izni ve işletim sistemi USB sürücüsünü kontrol et.</li>
+</ol>
+<p>İstersen aynı imajı <a href="https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/cardputer-v0.2.0-rc41">GitHub Release</a> sayfasından da indirebilirsin. Dosya <code>oguzdows-cep-cardputer-adv.bin</code>, 1.529.024 bayt, SHA-256 <code>4fed1a6d0e3fa27046270122b004a4564c73487863c126609ba8a07ae6408a4f</code>. Bu özet bütünlük kontrolüdür; imza/kimlik belgesi değildir.</p>
+<h2 id="2-hazirlik-ve-veri-kaybi">2. Hazırlık ve veri kaybı uyarısı</h2>
+<ol>
+<li>Önemli ayarları not et ve mevcut firmware'in yedeğini kendi aracınla al.</li>
+<li><strong>Tam flash silinir:</strong> Launcher/Bruce/eski firmware ve NVS/Wi-Fi ayarları kaybolur. Bu bir launcher içine uygulama ekleme işlemi değildir.</li>
+<li>SD kart dosyaları silinmez. Yine de önemli SD dosyalarını yedekle.</li>
+<li>Seri monitör, M5Burner ve aynı USB portunu kullanan diğer araçları kapat.</li>
+</ol>
+<p><strong>İleri seviye esptool örneği:</strong> doğru portu kendin belirle. İlk komut <strong>tüm flash'ı siler</strong>.</p>
+<pre><code class="language-sh">python -m esptool --chip esp32s3 --port PORT erase_flash
+python -m esptool --chip esp32s3 --port PORT write_flash --flash_mode dio --flash_freq 80m --flash_size 8MB 0x0 oguzdows-cep-cardputer-adv.bin
+</code></pre>
+<p>Bu örnek, site yükleyicisinin yaptığı tam geri-okuma hash karşılaştırmasının yerine geçmez. İmaj <code>0x0</code>'dan başlar; factory uygulama bölümü içeride <code>0x10000</code>'dedir.</p>
+<h2 id="3-genel-tuslar">3. Genel tuşlar — Fn kullanmadan</h2>
+<table>
+<thead><tr><th>İşlem</th><th>Tuş</th></tr></thead>
+<tbody>
+<tr><td>Yukarı / aşağı / sol / sağ</td><td><code>;</code> / <code>.</code> üzerindeki oklar veya <code>W</code> / <code>S</code> / <code>A</code> / <code>D</code></td></tr>
+<tr><td>Seç / aç</td><td><code>Enter</code></td></tr>
+<tr><td>Geri / ana ekrana dön</td><td>Sol üstteki ters tırnak <strong>`</strong> tuşu, metin dışında</td></tr>
+<tr><td>Sonraki / önceki liste satırı</td><td><code>Tab</code> / <code>Shift+Tab</code></td></tr>
+<tr><td>Metin alanından iptal / geri</td><td><code>Ctrl+Q</code> veya <code>Ctrl+</code> sol üst ters tırnak</td></tr>
+<tr><td>Harf büyüt / sembol</td><td><code>Shift</code> (ör. <code>Shift+8</code> → <code>*</code>)</td></tr>
+<tr><td>Bu ekranın yardımı</td><td><code>? Nedir?</code> düğmesi veya <code>Shift+/</code></td></tr>
+</tbody>
+</table>
+<p><strong>Fn ve Fn'li kombinasyonlar bilinçli olarak kapalıdır.</strong> Bluetooth/BLE/HID ve uzaktan kumanda yoktur. Tuş sesi açılışta açıktır; ses oynarken tuş bipleri araya karışmaz. Uyuyan ekranda ilk tuş yalnız uyandırır.</p>
+<h2 id="4-wi-fi">4. Wi-Fi'ye bağlanma</h2>
+<ol>
+<li>Ana ekrandan <strong>Ayarlar → Wi-Fi ağı</strong> bölümünü aç, taramanın bitmesini bekle.</li>
+<li><strong>2,4 GHz</strong> ağını seç; <code>Enter</code> bas. 5 GHz desteklenmez. Parolayı yaz, <code>Enter</code> ile bağlan; iptal <code>Ctrl+Q</code>.</li>
+<li>İlk HTTPS isteğinde saat geçersizse tek seferlik NTP/saat eşitlemesi gerekir. NTP bitince istemci kapanır.</li>
+<li>Wi-Fi bağlanınca 26 kanal topluca indirilmez; yalnız seçtiğin kanal açılır. Radyo/RSS/saat işi sürerken ikinci ağ işi veya tarama reddedilebilir; önce yayını durdur.</li>
+</ol>
+<p>Açık Wi-Fi desteklenir. WEP, WPA2-Enterprise, captive portal ve her modem düzeni destekleniyor diye kabul etme. İnternet/NTP engelliyse sertifika kontrolü atlanmaz; bağlantı hata verebilir. Parola yalnız RAM'de tutulur, açılışta Wi-Fi kapalıdır.</p>
+<h2 id="5-sd-dosya-yoneticisi">5. SD dosya yöneticisi ve medya</h2>
+<ul>
+<li><strong>Araçlar → Dosyalar</strong>: tüm normal dosyalar (0 bayt olanlar dahil) tek klasör seviyesinde, sabit 12 satır halinde listelenir. Üst klasöre <code>Geri</code> ile dönülür.</li>
+<li>Bir <code>.mp3</code> veya <code>.wav</code> seçip <code>Enter</code> ile çal. Başlık doğrulanır; MP3 <code>minimp3</code>, WAV PCM yoluyla çözülür.</li>
+<li><code>.aac</code> / ADTS dosyaları listelenir ama <strong>çalınmaz</strong>; AAC-LC yalnız canlı radyo akışı içindir. Başka ses formatlarının desteklendiği iddia edilmez.</li>
+<li>Medya oynatıcıda <code>Enter</code> duraklat/devam olabilir; radyodaki Enter davranışıyla karıştırma. Ses açıkken yeni bir radyo/haber/Köprü işi eski oturumu kapatır.</li>
+</ul>
+<h2 id="6-radyo">6. Radyo — seç, dinle, değiştir, durdur</h2>
+<ol>
+<li>Ana ekrandan <strong>Radyo</strong> bölümüne gir; SD takılı olmasa da 26 hazır kanal var.</li>
+<li><code>;</code> / <code>.</code> ile kanal seç; alt satırda tür ve yaklaşık bit hızı görünür. <code>Enter</code> ile <strong>yalnız seçili kanalı</strong> başlat; TLS/ilk saat eşitlemesi birkaç saniye sürebilir.</li>
+<li>Oynatıcı açıkken <code>,</code> / <code>/</code> önceki/sonraki istasyon, <code>;</code> / <code>.</code> sesi artırır/azaltır.</li>
+<li><code>Enter</code> listeye döndürür; <strong>geri tuşu yayını durdurur</strong>. Listedeki <strong>Radyo durdur</strong> satırı da durdurur.</li>
+</ol>
+<p>Hazır listede doğrudan HTTPS MP3 veya AAC-LC ADTS akışları vardır. HLS parçaları, fMP4, HE-AAC/SBR, DRM ve HTTP'ye düşen yönlendirmeler desteklenmez; PSRAM'sız kartta HLS için gereken manifest + segment tamponu ayrılmadı. SD kartta <code>/oguz/radyo.m3u</code> ile en fazla 8 ek HTTPS akışı eklenebilir; liste yenileme bu adresleri test etmez. Yayıncının sürekli erişilebilirliği, sıfır gecikme veya kayıpsız ses garanti edilmez.</p>
+<h2 id="7-haberler">7. Haberler</h2>
+<ul>
+<li>Haber sayfası açıldığında seçili kategori bir kez otomatik yenilenir. Sol/sağ ile kaynak değiştirilebilir.</li>
+<li>Kategori boş/erişilemezse TRT Son Dakika akışı yedeğe düşer. Başarılı sonuç <code>/sdcard/oguz/haber.onbellek</code> dosyasına yazılır; SD yoksa veya ağ kapalıysa önbellek okunur.</li>
+<li>Başlığı <code>Enter</code> ile aç, yukarı/aşağı ile kaydır, geri ile çık. Radyo aktifken önce durdur; aynı anda ikinci ağ işi kabul edilmez.</li>
+</ul>
+<h2 id="8-notlar-hesap-ve-oyunlar">8. Notlar, hesap makinesi, oyunlar</h2>
+<ul>
+<li><strong>Notlar:</strong> <code>Ctrl+S</code> kaydeder, <code>Ctrl+Q</code> çıkar. RAM taslağı güç kesilince kaybolur; kalıcı kayıt için SD gerekir. İmleç için Ctrl'li ok tuşları, Türkçe karakterler için <code>Alt</code>/<code>Opt</code> + <code>c/g/i/o/s/u</code>.</li>
+<li><strong>Hesap makinesi:</strong> <code>(2+3)*4/2</code> → <code>10</code>. <code>Ctrl+Backspace</code> temizler. Cebir/simgesel hesap değildir.</li>
+<li><strong>Oyunlar:</strong> yılan/platform/Tetris/yarış deneysel basit oyunlardır; masaüstü sürümü değildir. Ok/WASD yön komutları oyuna gider, geri seçiciye döner.</li>
+<li><strong>Kronometre:</strong> Enter başlat/durdur, sağ tuş çalışırken tur, dururken sıfırlama.</li>
+</ul>
+<h2 id="9-oguzkopru">9. OğuzKöprü uyumluluğu</h2>
+<table>
+<thead><tr><th>Karşı sürüm</th><th>Protokol</th><th>rc41 ile</th></tr></thead>
+<tbody>
+<tr><td>2.0</td><td>1</td><td><strong>Hayır</strong> — farklı keşif / uç noktalar</td></tr>
+<tr><td>2.1 / 2.2 / 2.3</td><td>2</td><td>Evet, kaynak düzeyinde</td></tr>
+</tbody>
+</table>
+<p>Keşif <code>239.255.79.71:49771</code>, TLS ≥ 1.2, dosya başına alıcı onayı ve <code>/v2/transfers</code> korunur. Cihaz tarafında dosya başına 64 MiB sınırı vardır. <code>oguz_kopru_cert.h</code> içindeki sertifika ve özel anahtar herkese açıktır; pin cihazı değil derlemeyi tanımlar, cihaz başına anahtar/TOFU gerekir. ISO önyüklemesi ve canlı aktarım test edilmedi.</p>
+<h2 id="10-sorun-giderme">10. Reset / sessizlik / bağlantı sorunu</h2>
+<ol>
+<li>Hangi sürüm, hangi kanal, Wi-Fi'den kaç saniye sonra ve hangi tuşta olduğunu not et. Sesi sıfırdan yukarı çıkar; başka düşük bit hızlı kanal dene.</li>
+<li>Kurulum alanındaki <strong>Açılış Logunu Oku</strong> aracıyla cihazı bir kez resetle ve logu al.</li>
+<li><code>reset_reason</code>, <code>Guru Meditation</code>, <code>Stack canary</code>, <code>Backtrace</code>, <code>heap</code> geçen bölümleri sakla. Parola/SSID/MAC gibi özel verileri herkese açık issue'ya göndermeden gizle. Firmware dosyasını değil logu paylaş.</li>
+<li><a href="https://github.com/PeraPlusbirPasha/OguzDows/issues">GitHub Issues</a> üzerinden raporla. Log olmadan belirli bir fiziksel resetin nedeninin çözüldüğü iddia edilmez.</li>
+</ol>
+<h2 id="11-durust-sinirlar">11. Teknik özeti ve dürüst sınırlar</h2>
+<ul>
+<li><strong>Yapıldı:</strong> ESP-IDF 5.4.2 içinde iki temiz derleme bayt-bayt aynı; 92.562 host doğrulaması + NVS göç testleri; oturum yöneticisi ASan/UBSan; LCD HAL; 26 radyo örneği; katalog sözleşmesi; 37 akışta HTTP + codec çerçeve zinciri; 5 TRT RSS endpoint'i HTTPS 200/UTF-8.</li>
+<li><strong>Yapılmadı:</strong> fiziksel Cardputer ADV'de SD mount, MP3/WAV dinleme, radyo, cihaz TLS/CA, Wi-Fi RF, uzun süreli kararlılık; ISO önyükleme; canlı OğuzKöprü aktarımı; imzalı kararlı yayın. <code>ffmpeg</code> bulunmadığı için Helix/HLS akış testi koşulamadı.</li>
+<li>Host testleri FreeRTOS cihaz açılışı, I2S hoparlör veya fiziksel bellek ölçümü değildir. Ön sürüm, kabulden geçmiş kararlı yayın diye sunulmaz; PC/Pi/Android 2.x yayınlarının "latest" işareti değiştirilmez.</li>
+</ul><hr><p>Bu sayfa yerel bir kopyaysa yayınlanmış olduğu anlamına gelmez. Canlı GitHub Pages ve Release durumunu ayrıca kontrol et.</p></main></body></html>

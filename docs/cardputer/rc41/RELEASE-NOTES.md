@@ -1,6 +1,6 @@
 # OğuzDows Cep rc41 · Cardputer ADV
 
-**Kaynak düzeyinde test ön sürümü.** Fiziksel Cardputer ADV kabulü, ESP-IDF 5.4.2 ile temiz derleme ve imzalı kararlı yayın henüz tamamlanmadı. Bu notlar, GitHub Release ve site duyurusu için hazırlanmıştır; indirilebilir `.bin` üretimi GitHub Actions içindeki iki tekrarlı derleme adımına bırakılmıştır.
+**İmzasız test ön sürümü.** ESP-IDF 5.4.2 içinde iki temiz derleme bayt-bayt aynı doğrulandı; `.bin`, `SHA256SUMS` ve build kanıtı `cardputer-v0.2.0-rc41` GitHub Pre-release’inde yayınlandı. Fiziksel Cardputer ADV kabulü ve imzalı kararlı yayın henüz tamamlanmadı.
 
 ## Öne çıkanlar
 
@@ -17,10 +17,10 @@
 - Fiziksel cihazda SD mount, MP3 dinleme, cihaz TLS/CA, radyo ve Köprü aktarımı test edilmedi.
 - ISO önyükleme ve canlı OğuzKöprü dosya aktarımı yapılmadı.
 - `oguz_kopru_cert.h` içindeki sertifika + özel anahtar herkese açıktır; pin cihazı değil derlemeyi tanımlar. Cihaz başına anahtar / TOFU önerilir.
-- Sitedeki mevcut yükleyici hâlâ rc40 imajını gömer; rc41 için Release'ten indirilen `.bin` seçilmelidir.
+- Sitenin `/cardputer/` sayfası artık rc41 imajını gömer: ayrı `.bin` indirmeden tek düğmeyle kurulum yapılır. Release’ten indirilen `.bin` yalnız M5Burner/esptool kullananlar içindir.
 
 ## Doğrulama
 
-`run_host_tests.sh` (92.562 doğrulama + NVS), `run_session_tests.sh` (ASan/UBSan), `run_lcd_hal_tests.sh`, `run_radio_sample_tests.sh`, `validate_catalog.py` ve değişen C dosyaları için sözdizimi denetimi geçti. `run_stream_tests.sh` ortamda `ffmpeg` bulunmadığı için koşulamadı.
+`run_host_tests.sh` (92.562 doğrulama + NVS), `run_session_tests.sh` (ASan/UBSan), `run_lcd_hal_tests.sh`, `run_radio_sample_tests.sh`, `validate_catalog.py` ve değişen C dosyaları için sözdizimi denetimi geçti. GitHub Actions içinde ESP-IDF 5.4.2 ile iki temiz derleme bayt-bayt aynı çıktı; SHA-256 `4fed1a6d0e3fa27046270122b004a4564c73487863c126609ba8a07ae6408a4f`. `run_stream_tests.sh` ortamda `ffmpeg` bulunmadığı için koşulamadı.
 
 Ayrıntılar: `cardputer/RC41_NOTLAR.md`, `cardputer/OGUZDOWS_CARDPUTER_ANALIZ_RAPORU.md`.

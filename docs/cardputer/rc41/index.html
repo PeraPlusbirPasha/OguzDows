@@ -45,7 +45,7 @@ code{background:var(--panel);padding:2px 5px;border-radius:4px;font-size:13px}
 <nav aria-label="Bağlantılar">
 <a href="https://github.com/PeraPlusbirPasha/OguzDows">GitHub deposu ↗</a>
 <a href="https://github.com/PeraPlusbirPasha/OguzDows/releases">Release'ler ↗</a>
-<a href="https://peraplusbirpasha.github.io/OguzDows/cardputer/">Mevcut rc40 yükleyici ↗</a>
+<a href="https://peraplusbirpasha.github.io/OguzDows/cardputer/#kurulum">rc41 · tek adımda indir + kur ↗</a>
 </nav>
 </div></header>
 
@@ -57,9 +57,11 @@ code{background:var(--panel);padding:2px 5px;border-radius:4px;font-size:13px}
 <div class="badges">
 <span class="badge">ESP32-S3FN8 · PSRAM yok</span><span class="badge">LVGL 9.2.2</span><span class="badge">ESP-IDF 5.4.2</span><span class="badge">26 HTTPS akış</span><span class="badge">Fiziksel test bekliyor</span>
 </div>
+<p style="margin-top:26px"><a class="btn" href="https://peraplusbirpasha.github.io/OguzDows/cardputer/#kurulum">Tek adımda indir + kur ↓</a><a class="btn secondary" href="https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/cardputer-v0.2.0-rc41">Release ve SHA-256 ↗</a></p>
+<p style="font-size:14px;color:var(--muted);margin:0">Firmware siteye gömülüdür: ayrı <code>.bin</code> indirme, dosya seçme veya M5Burner gerekmez.</p>
 </section>
 
-<div class="notice"><strong>Dürüst sınır:</strong> Bu sayfa bir kaynak/ana bilgisayar doğrulamasıdır. Fiziksel Cardputer ADV'de SD, MP3, Wi-Fi/TLS, radyo ve OğuzKöprü uçtan uca test edilmedi; ESP-IDF ile temiz <code>.bin</code> derlemesi ve imzalı kararlı yayın henüz yok. Sitedeki mevcut yükleyici hâlâ rc40 imajını gömer.</div>
+<div class="notice"><strong>Dürüst sınır:</strong> ESP-IDF 5.4.2 ile iki temiz derleme bayt-bayt aynı çıktı ve imzasız test ön sürümü yayınlandı. Site artık <a href="https://peraplusbirpasha.github.io/OguzDows/cardputer/#kurulum">rc41 imajını gömer</a>; ancak fiziksel Cardputer ADV'de SD, MP3, Wi-Fi/TLS, radyo ve OğuzKöprü uçtan uca test edilmedi. İmzalı kararlı yayın yoktur.</div>
 
 <section>
 <h2>Ne değişti?</h2>
@@ -107,14 +109,17 @@ code{background:var(--panel);padding:2px 5px;border-radius:4px;font-size:13px}
 <li class="ok">92.562 ana bilgisayar doğrulaması + NVS göç testleri</li>
 <li class="ok">Oturum yöneticisi ASan/UBSan, LCD HAL, radyo örneği ve katalog sözleşmesi</li>
 <li class="ok">37 akışta HTTP + codec çerçeve zinciri; 5 TRT RSS endpoint'i HTTPS 200/UTF-8</li>
-<li class="warn">ESP-IDF derlemesi, fiziksel cihaz, cihaz TLS/CA, ISO boot, canlı Köprü aktarımı: yapılmadı</li>
+<li class="ok">ESP-IDF 5.4.2 içinde iki temiz derleme bayt-bayt aynı; <code>cardputer-v0.2.0-rc41</code> imzasız test ön sürümü ve SHA256SUMS yayınlandı</li>
+<li class="warn">Fiziksel cihaz, cihaz TLS/CA, ISO boot, canlı Köprü aktarımı: yapılmadı</li>
 <li class="warn"><code>ffmpeg</code> olmadığı için Helix/HLS akış testi koşulamadı</li>
 </ul>
 </section>
 
 <section>
 <h2>Bağlantılar</h2>
-<a class="btn" href="https://github.com/PeraPlusbirPasha/OguzDows">Kaynak kodu ↗</a>
+<a class="btn" href="https://peraplusbirpasha.github.io/OguzDows/cardputer/#kurulum">Tek adımda indir + kur ↗</a>
+<a class="btn secondary" href="https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/cardputer-v0.2.0-rc41">rc41 Release ↗</a>
+<a class="btn secondary" href="https://github.com/PeraPlusbirPasha/OguzDows">Kaynak kodu ↗</a>
 <a class="btn secondary" href="https://github.com/PeraPlusbirPasha/OguzDows/releases">GitHub Release'ler ↗</a>
 <a class="btn secondary" href="https://github.com/PeraPlusbirPasha/OguzDows/blob/main/cardputer/RC41_NOTLAR.md">Teknik notlar ↗</a>
 </section>

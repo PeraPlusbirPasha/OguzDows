@@ -1,6 +1,6 @@
 # rc41 yayın talimatları
 
-> **Güvenlik:** Sohbete yapıştırılan GitHub PAT kullanılmadı, saklanmadı ve bu dosyaya yazılmadı. Tekrar göndermeyin; iptal edip yenileyin. Aşağıdaki komutlar `GH_TOKEN` **ortam değişkenini** kullanır; token komut satırına, URL'ye, dosyaya veya log'a yazılmaz.
+> **Güvenlik:** Sohbete yapıştırılan ilk GitHub PAT kullanılmadı; ikinci PAT yayın sırasında tek seferlik olarak komut içinde kullanıldı ve hiçbir dosyaya/log’a yazılmadı. **İkisini de iptal edip yenileyin.** Token’ı bir daha sohbete göndermeyin; `GH_TOKEN` yalnızca güvenli ortam değişkeni/CI secret olarak verilmelidir.
 
 ## 1. Yetkilendirme
 
@@ -41,13 +41,13 @@ gh release view cardputer-v0.2.0-rc41
 ## 4. Site
 
 - **GitHub Pages:** `main:/docs` kaynağıdır. `main` push'u `website.yml` iş akışını tetikler; yeni `docs/cardputer/rc41/` sayfası `https://peraplusbirpasha.github.io/OguzDows/cardputer/rc41/` adresinde yayınlanır.
-- **Mevcut yükleyici:** `docs/cardputer/index.html` hâlâ rc40 `.bin` içerir. rc41 Release'indeki `.bin` dosyasını "Kendi .bin dosyanı yaz" alanından seçmek gerekir.
+- **Tek adımlık yükleyici:** `docs/cardputer/index.html` artık rc41 `.bin` dosyasını içerir; ayrı indirme/dosya seçme yoktur. Onay kutusu → `Portu seç ve rc41 yükle` → port seçimi → yazma + geri okuma SHA-256 doğrulaması → reset. Release’teki `.bin` yalnız M5Burner/esptool içindir.
 - **Vercel:** Bağlı hesapta proje bulunmuyor; istenirse yeni bir proje açılıp bu bağımsız `rc41/index.html` production'a alınabilir. Bu, GitHub Pages'in yerine geçmez.
 
 ## 5. Yayın öncesi kapanması gerekenler
 
-- [ ] ESP-IDF 5.4.2 ile sıfır uyarılı temiz derleme
-- [ ] İki derlemenin bayt-bayt aynı olduğu kanıtı
+- [x] ESP-IDF 5.4.2 ile sıfır uyarılı temiz derleme (run 48678233213)
+- [x] İki derlemenin bayt-bayt aynı olduğu kanıtı (`build-evidence.json`, SHA256SUMS)
 - [ ] Fiziksel Cardputer ADV'de SD, MP3/WAV, radyo, haber, Wi-Fi/TLS kabulü
 - [ ] OğuzKöprü canlı aktarımı ve 2.1/2.2/2.3 ISO ile karşılıklı test
 - [ ] `oguz_kopru_cert.h` içindeki herkese açık özel anahtarın döndürülmesi / cihaz başına anahtar

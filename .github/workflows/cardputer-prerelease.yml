@@ -69,17 +69,17 @@ jobs:
 
           **Deneysel ön sürümdür.** İki temiz ESP-IDF 5.4.2 derlemesi bayt-bayt aynı
           doğrulanmıştır; ancak fiziksel donanım kabulü tamamlanmamıştır ve bu paket
-          Ed25519 ile imzalanmamıştır. Sitedeki mevcut yükleyici hâlâ rc40 imajını
-          gömer; rc41 için bu Release'ten indirilen .bin dosyasını seçin. Resmî
-          imzalı kararlı yayın değildir.
+          Ed25519 ile imzalanmamıştır. Sitenin Cardputer sayfası bu rc41 imajını
+          gömer; ayrı .bin indirmeye gerek yoktur. Resmî imzalı kararlı yayın değildir.
 
-          ## Nasıl yüklenir (M5Burner tarzı)
-          1. \`oguzdows-cep-cardputer-adv.bin\` ve \`SHA256SUMS\` dosyasını indirin; özeti doğrulayın.
-          2. Masaüstü Chrome/Edge'de https://peraplusbirpasha.github.io/OguzDows/cardputer/ sayfasını açın.
-          3. **Kendi .bin dosyanı yaz** kartında indirdiğiniz \`.bin\` dosyasını seçin.
-          4. Cardputer ADV'nin yan anahtarını **OFF** yapın, **G0** basılı tutarken USB-C veri kablosunu takın ve G0'ı bırakın.
-          5. **Cardputer portunu seç** → onay kutusunu işaretleyin → **CİHAZA YAZ**.
-          6. Yazma ve geri-okuma SHA-256 doğrulaması bitince yan anahtarı **ON** yapın.
+          ## Nasıl yüklenir (tek adım)
+          1. Masaüstü Chrome/Edge'de https://peraplusbirpasha.github.io/OguzDows/cardputer/#kurulum adresini açın.
+          2. Firmware sayfaya gömülüdür; dosya seçmeyin. Sayfa SHA-256 bütünlüğünü kendisi doğrular.
+          3. Cardputer ADV'yi USB-C veri kablosuyla bağlayın; silme onay kutusunu işaretleyin.
+          4. **Portu seç ve rc41 yükle** düğmesine basıp **USB JTAG/serial debug unit** portunu seçin.
+          5. Yazma + tam geri-okuma SHA-256 doğrulaması bitene kadar kabloyu çıkarmayın; otomatik reset uygulanır.
+          6. Bağlantı kurulamazsa G0 kurtarma: cihazı kapatın, **G0 basılıyken** USB'yi takın, port görününce bırakın.
+          7. M5Burner/esptool kullananlar \`oguzdows-cep-cardputer-adv.bin\` ve \`SHA256SUMS\` dosyalarını bu Release'ten indirip 0x0 adresine yazabilir.
 
           Kaynak commit: \`$REVISION\`
 

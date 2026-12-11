@@ -120,26 +120,34 @@ class CardputerSourceTests(unittest.TestCase):
                                capture_output=True, text=True)
         self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
 
-    def test_turkey_first_catalog_keeps_only_provenanced_non_playable_candidates_until_device_checks_exist(self):
+    def test_turkey_first_catalog_keeps_only_host_verified_direct_https_streams_until_device_checks_exist(self):
         radio = json.loads((ROOT / 'cardputer/catalog/radios.tr.json').read_text())
         news = json.loads((ROOT / 'cardputer/catalog/news.tr.json').read_text())
         for data in (radio, news):
             self.assertEqual(data['schema_version'], 1)
             self.assertTrue(data['policy']['remove_when'])
             self.assertTrue(data['policy']['report_url'].startswith('https://github.com/'))
-        self.assertEqual([item['id'] for item in radio['stations']], ['trt-radyo-1', 'trt-fm'])
+        # rc41: 37 adaydan 6 HLS + 5 duz HTTP cikarildi; 26 dogrudan HTTPS akis kaldi.
+        self.assertEqual(len(radio['stations']), 26)
+        self.assertEqual(len({item['id'] for item in radio['stations']}), 26)
         for item in radio['stations']:
-            self.assertEqual(item['status'], 'pending_direct_stream_validation')
-            self.assertIsNone(item['stream_url'])
-            self.assertIsNone(item['codec'])
-            self.assertEqual(item['device_compatibility'], 'unverified')
-            self.assertFalse(item['observed_delivery']['device_decodes'])
-            self.assertTrue(item['publisher_page_url'].startswith('https://www.trtdinle.com/'))
-        self.assertEqual(news['feeds'][0]['id'], 'trt-haber-son-dakika')
-        self.assertEqual(news['feeds'][0]['status'], 'pending_device_tls_parser_acceptance')
-        self.assertEqual(news['feeds'][0]['feed_format'], 'rss')
-        self.assertEqual(news['feeds'][0]['host_verification']['captured_fields'], ['title', 'pubDate'])
-        self.assertTrue(news['feeds'][0]['publisher_page_url'].startswith('https://www.trthaber.com/'))
+            self.assertEqual(item['status'], 'host_verified_pending_device')
+            self.assertTrue(item['stream_url'].startswith('https://'))
+            self.assertNotIn('.m3u8', item['stream_url'])
+            self.assertIn(item['codec'], ('MP3 (MPEG Layer III)', 'AAC-LC'))
+            self.assertEqual(item['device_compatibility'], 'host_verified')
+            self.assertEqual(item['observed_delivery']['protocol'], 'https-direct')
+            self.assertIn(item['observed_delivery']['http_status'], (200, 206))
+            self.assertEqual(item['last_checked_at'], '2026-12-10T22:53:00Z')
+        self.assertEqual([feed['id'] for feed in news['feeds']],
+                         ['trt-haber-gundem', 'trt-haber-ekonomi', 'trt-haber-spor', 'trt-haber-teknoloji'])
+        for feed in news['feeds']:
+            self.assertEqual(feed['status'], 'host_verified_pending_device')
+            self.assertEqual(feed['feed_format'], 'rss')
+            self.assertTrue(feed['feed_url'].startswith('https://www.trthaber.com/'))
+            self.assertEqual(feed['last_checked_at'], '2026-12-10T22:53:00Z')
+        self.assertIn('sondakika_articles.rss', news['policy']['fallback'])
+        self.assertIn('/sdcard/oguz/haber.onbellek', news['policy']['offline_cache'])
         check = subprocess.run([str(ROOT / 'cardputer/tools/validate_catalog.py')], capture_output=True, text=True)
         self.assertEqual(check.returncode, 0, check.stderr)
 
