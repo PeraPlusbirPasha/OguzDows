@@ -73,6 +73,7 @@ jobs:
       - name: Pocket armhf imajını derle
         run: sudo bash pocket/build-image.sh armhf
       - name: İmaj ve günlüğü yükle
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: OguzDows-Pocket-armhf-${{ github.sha }}
@@ -83,6 +84,6 @@ jobs:
             pocket/build-pocket-armhf/pi-upstream-audit.json
             pocket/build-pocket-armhf/pi-apt-adaptation.json
             pocket/build-pocket-armhf/configuration/pi-gen.lock.json
-          if-no-files-found: error
+          if-no-files-found: warn
           compression-level: 0
           retention-days: 7
