@@ -104,18 +104,19 @@ jobs:
           from pathlib import Path
           device = os.environ['DEVICE']
           root = Path(os.environ['DEVICE_DIR'])
-          info = json.loads((root / 'usr/share/oguzdows/build-info.json').read_text())
+          # build-info.json ve device.json katmanın içindedir (output/overlay/...).
+          overlay = root / 'overlay'
+          info = json.loads((overlay / 'usr/share/oguzdows/build-info.json').read_text())
           assert info['platform'] == 'arm' and info['arch'] == 'arm64', info
           assert info['device_profile'] == device, info
           assert info['status'] == 'experimental-overlay-not-boot-image', info
-          declared = json.loads((root / 'etc/oguzdows/device.json').read_text())
+          declared = json.loads((overlay / 'etc/oguzdows/device.json').read_text())
           assert declared == {'schema': 1, 'profile': device}, declared
           packages = [line for line in (root / 'packages.list').read_text().splitlines() if line]
           assert packages, 'packages.list boş'
           assert not any('calamares' in name.lower() for name in packages), 'ARM katmanında Calamares olmamalı'
           profile = json.loads((root / 'device-profile.json').read_text())
           assert profile['id'] == device and profile['arch'] == 'arm64', profile
-          overlay = root / 'overlay'
           assert (overlay / 'usr/share/oguzdows').is_dir(), 'masaüstü dosyaları yok'
           assert (overlay / 'etc/oguzdows/resources.conf').is_file(), 'ortak kaynak kararı yok'
           wants = overlay / 'etc/systemd/system/multi-user.target.wants/oguzdows-resource-tune.service'
