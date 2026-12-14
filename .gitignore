@@ -27,3 +27,7 @@ __pycache__/
 /cardputer/build/
 /cardputer/sdkconfig
 /cardputer/sdkconfig.old
+
+# OğuzDows Cep (Pocket) çalışma alanı ve SD imajları
+/pocket/build-pocket-*/
+/pocket/OguzDows-Pocket-*.img*

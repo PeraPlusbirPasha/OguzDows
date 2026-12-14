@@ -1,0 +1,88 @@
+name: OğuzDows Cep · deneysel Pi imajı
+
+# Manual and opt-in: a full armhf pi-gen build runs for hours under QEMU.
+# The normal pocket.yml workflow keeps pull requests fast. This workflow only
+# builds an image when explicitly dispatched with build=image.
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: Yalnız doğrula veya gerçek armhf imajı derle
+        type: choice
+        options: [verify, image]
+        default: verify
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oguzdows-pocket-image-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Pocket imaj yapılandırmasını doğrula
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Kabuk betiği söz dizimi
+        run: |
+          sh -n pocket/run-pocket.sh
+          sh -n pocket/install.sh
+          bash -n pocket/build-image.sh
+          bash -n pocket/pi-gen/stage-pocket/prerun.sh
+          bash -n pocket/pi-gen/stage-pocket/00-shell/01-run.sh
+      - name: pi-gen yapılandırmasını oluştur (root yok, derleme yok)
+        run: |
+          python pocket/tools/compose-image.py --arch armhf --work "$RUNNER_TEMP/pocket-config"
+          test -f "$RUNNER_TEMP/pocket-config/configuration/config"
+          test -f "$RUNNER_TEMP/pocket-config/configuration/stage-pocket/00-shell/files/pocket/app.py"
+          grep -q 'stage-pocket' "$RUNNER_TEMP/pocket-config/configuration/config"
+
+  image:
+    name: Pi Zero armhf imajı (deneysel)
+    needs: verify
+    if: ${{ inputs.build == 'image' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Geçici runner disk alanını hazırla
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+          df -h .
+      - name: pi-gen ve ARM çalıştırma araçları
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            quilt parted coreutils qemu-user-static debootstrap zerofree zip dosfstools \
+            e2fsprogs libcap2-bin rsync grep udev xz-utils curl xxd file kmod bc gpg pigz \
+            arch-test binfmt-support ca-certificates fdisk git
+          sudo bash scripts/prepare-pi-binfmt.sh armhf
+      - name: Pocket armhf imajını derle
+        run: sudo bash pocket/build-image.sh armhf
+      - name: İmaj ve günlüğü yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: OguzDows-Pocket-armhf-${{ github.sha }}
+          path: |
+            pocket/OguzDows-Pocket-armhf.img.xz
+            pocket/OguzDows-Pocket-armhf.img.xz.sha256
+            pocket/build-pocket-armhf/build.log
+            pocket/build-pocket-armhf/pi-upstream-audit.json
+            pocket/build-pocket-armhf/pi-apt-adaptation.json
+            pocket/build-pocket-armhf/configuration/pi-gen.lock.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
