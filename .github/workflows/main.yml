@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: PC ISO, test/kanıt, release taslağı veya Raspberry Pi imajları
+        description: PC ISO, test/kanıt, release taslağı, ARM katmanları veya Raspberry Pi imajları
         type: choice
-        options: [pc, pc-tests, pc-diagnostics, pc-release, arm-release, raspberrypi]
+        options: [pc, pc-tests, pc-diagnostics, pc-release, arm, arm-release, raspberrypi]
         default: pc
       evidence_run:
         description: pc-diagnostics için tamamlanmış; pc-release için başarılı PC çalışması
@@ -52,7 +52,7 @@ concurrency:
 
 jobs:
   verify:
-    if: github.event.inputs.target != 'raspberrypi' && github.event.inputs.target != 'pc-diagnostics' && github.event.inputs.target != 'pc-release' && github.event.inputs.target != 'arm-release'
+    if: github.event.inputs.target != 'raspberrypi' && github.event.inputs.target != 'pc-diagnostics' && github.event.inputs.target != 'pc-release' && github.event.inputs.target != 'arm-release' && github.event.inputs.target != 'arm'
     name: Yapılandırma ve GTK · ${{ matrix.suite }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -400,7 +400,7 @@ jobs:
 
   installed-boot:
     name: Firmware → GRUB · ${{ matrix.suite }}
-    if: github.event.inputs.target != 'raspberrypi' && github.event.inputs.target != 'pc-diagnostics' && github.event.inputs.target != 'pc-release' && github.event.inputs.target != 'arm-release'
+    if: github.event.inputs.target != 'raspberrypi' && github.event.inputs.target != 'pc-diagnostics' && github.event.inputs.target != 'pc-release' && github.event.inputs.target != 'arm-release' && github.event.inputs.target != 'arm'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -447,7 +447,7 @@ jobs:
   build:
     name: ISO · ${{ matrix.arch }}
     needs: [verify, installed-boot]
-    if: github.event_name != 'pull_request' && github.event.inputs.target != 'raspberrypi' && github.event.inputs.target != 'pc-tests' && github.event.inputs.target != 'pc-diagnostics' && github.event.inputs.target != 'pc-release' && github.event.inputs.target != 'arm-release'
+    if: github.event_name != 'pull_request' && github.event.inputs.target != 'raspberrypi' && github.event.inputs.target != 'pc-tests' && github.event.inputs.target != 'pc-diagnostics' && github.event.inputs.target != 'pc-release' && github.event.inputs.target != 'arm-release' && github.event.inputs.target != 'arm'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
@@ -875,6 +875,11 @@ jobs:
           python3 scripts/ci-run.py --title 'ARM bağımsız yeniden indirme denetimi' -- \
             python3 scripts/release-arm-refresh.py --audit --read-grant .cache/arm-read-access/grant.json \
               --run "$SOURCE_RUN" --release-id "$RELEASE_ID" --tag "$RELEASE_TAG"
+
+  arm:
+    name: ARM64 masaüstü katmanları
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.target == 'arm'
+    uses: ./.github/workflows/arm.yml
 
   raspberrypi:
     name: Raspberry Pi

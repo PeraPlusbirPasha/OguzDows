@@ -1,0 +1,156 @@
+name: OğuzDows ARM
+
+# ARM64 cihaz katmanlarını üretir. Çıktı önyüklenebilir imaj / ROM değildir:
+# cihazın kendi çekirdeği, DTB'si ve çalışan trixie ARM64 kullanıcı alanı gerekir.
+on:
+  workflow_dispatch:
+    inputs:
+      device:
+        description: Üretilecek ARM64 cihaz katmanı
+        type: choice
+        options: [all, arm64-uefi, pinephone, pinephone-pro, rockpro64]
+        default: all
+  workflow_call:
+    inputs:
+      device:
+        description: all, arm64-uefi, pinephone, pinephone-pro veya rockpro64
+        type: string
+        default: all
+  push:
+    branches: [main]
+    paths:
+      - 'system/**'
+      - 'native/**'
+      - 'assets/**'
+      - 'boot/**'
+      - 'docs/**'
+      - 'packages/**'
+      - 'scripts/configure-arm.py'
+      - 'scripts/configure-pi.py'
+      - 'scripts/configure.py'
+      - 'tests/test_resource_policy.py'
+      - '.github/workflows/arm.yml'
+  pull_request:
+    paths:
+      - 'system/usr/lib/oguzdows/device_support.py'
+      - 'scripts/configure-arm.py'
+      - 'tests/test_resource_policy.py'
+      - '.github/workflows/arm.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  # Aynı kaynak ve cihaz için yinelenen çalışma kuyruğa girer; süren iş iptal edilmez.
+  group: oguzdows-arm-${{ github.ref }}-${{ inputs.device || 'all' }}
+  cancel-in-progress: false
+
+jobs:
+  contracts:
+    name: ARM kaynak sözleşmeleri (host, kart değil)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Yalnız sözleşme testi araçları
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3 python3-yaml python3-pil python3-pyflakes
+      - name: Kaynak denetimi ve ortak kaynak politikası testleri
+        run: |
+          python3 -m pyflakes scripts/configure-arm.py system/usr/lib/oguzdows/device_support.py \
+            tests/test_resource_policy.py
+          # configure-arm.py ve device_support.py bu testte birlikte yüklenir.
+          python3 scripts/ci-run.py --title 'ARM kaynak sözleşmeleri' -- \
+            python3 -W error::ResourceWarning -m unittest discover -s tests -p 'test_resource_policy.py' -v
+      - name: Tanınmayan cihaz adı sessizce yok sayılmaz
+        run: |
+          if python3 scripts/configure-arm.py --device 'rastgele-kart' --output /tmp/arm-not-known; then
+            echo 'Bilinmeyen cihaz adı kabul edildi.' >&2
+            exit 1
+          fi
+
+  overlay:
+    name: Katman · ${{ matrix.device }} (önyüklenebilir imaj değildir)
+    needs: contracts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        device: ${{ fromJSON((inputs.device == '' || inputs.device == 'all') && '["arm64-uefi","pinephone","pinephone-pro","rockpro64"]' || format('["{0}"]', inputs.device)) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Yalnız çevrimdışı katman araçları
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3 python3-yaml python3-pil xz-utils
+      - name: Cihaz katmanını üret
+        run: |
+          python3 scripts/ci-run.py --title 'ARM katmanı ${{ matrix.device }}' -- \
+            python3 scripts/configure-arm.py --device '${{ matrix.device }}' --output 'dist/${{ matrix.device }}'
+      - name: Katman sözleşmesini salt okunur doğrula
+        env:
+          DEVICE: ${{ matrix.device }}
+          DEVICE_DIR: dist/${{ matrix.device }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          device = os.environ['DEVICE']
+          root = Path(os.environ['DEVICE_DIR'])
+          info = json.loads((root / 'usr/share/oguzdows/build-info.json').read_text())
+          assert info['platform'] == 'arm' and info['arch'] == 'arm64', info
+          assert info['device_profile'] == device, info
+          assert info['status'] == 'experimental-overlay-not-boot-image', info
+          declared = json.loads((root / 'etc/oguzdows/device.json').read_text())
+          assert declared == {'schema': 1, 'profile': device}, declared
+          packages = [line for line in (root / 'packages.list').read_text().splitlines() if line]
+          assert packages, 'packages.list boş'
+          assert not any('calamares' in name.lower() for name in packages), 'ARM katmanında Calamares olmamalı'
+          profile = json.loads((root / 'device-profile.json').read_text())
+          assert profile['id'] == device and profile['arch'] == 'arm64', profile
+          overlay = root / 'overlay'
+          assert (overlay / 'usr/share/oguzdows').is_dir(), 'masaüstü dosyaları yok'
+          assert (overlay / 'etc/oguzdows/resources.conf').is_file(), 'ortak kaynak kararı yok'
+          wants = overlay / 'etc/systemd/system/multi-user.target.wants/oguzdows-resource-tune.service'
+          assert wants.is_symlink(), 'kaynak ayarı servisi bağlanmamış'
+          assert os.access(overlay / 'usr/share/oguzdows/scripts/build-native.sh', os.X_OK), 'derleme betiği çalıştırılabilir değil'
+          assert 'önyüklenebilir ISO' in (root / 'OKU-BENI.md').read_text(), 'uyarı metni yok'
+          print('Katman sözleşmesi doğru:', device, len(packages), 'paket')
+          PY
+      - name: Arşivle ve SHA-256 yaz
+        run: |
+          name='OguzDows-arm-${{ matrix.device }}.tar.xz'
+          tar -cJf "$name" --owner=0 --group=0 -C 'dist/${{ matrix.device }}' .
+          sha256sum "$name" > "$name.sha256"
+          cat "$name.sha256"
+      - name: Cihaz katmanı ve SHA-256 dosyaları
+        uses: actions/upload-artifact@v4
+        with:
+          name: OguzDows-arm-${{ matrix.device }}
+          path: |
+            OguzDows-arm-${{ matrix.device }}.tar.xz
+            OguzDows-arm-${{ matrix.device }}.tar.xz.sha256
+            dist/${{ matrix.device }}/device-profile.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+      - name: Katman kimliğini kontrol notuna yaz
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          device = '${{ matrix.device }}'
+          digest = Path(f'OguzDows-arm-{device}.tar.xz.sha256').read_text().split()[0]
+          profile = json.loads(Path(f'dist/{device}/device-profile.json').read_text())
+          text = json.dumps({'device': device, 'arch': profile['arch'], 'suite': profile['suite'],
+              'tier': profile['tier'], 'physical_verified': profile['physical_verified'],
+              'sha256': digest, 'bootable_image': False}, ensure_ascii=False, separators=(',', ':'))
+          print('::notice title=ARM katmanı (önyüklenebilir imaj değildir)::' + text.replace('%', '%25'))
+          PY
