@@ -3,6 +3,7 @@ name: OğuzDows Cep · doğrula ve paketle
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     paths:
       - 'pocket/**'
       - '.github/workflows/pocket.yml'
