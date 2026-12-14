@@ -15,22 +15,21 @@ chmod 0644 "${ROOTFS_DIR}/etc/systemd/system/oguzdows-pocket.service"
 
 on_chroot <<'EOF'
 set -e
+id oguz >/dev/null 2>&1 || { echo 'pi-gen did not create the oguz account' >&2; exit 1; }
 if ! getent group oguz >/dev/null 2>&1; then
     groupadd --system oguz
 fi
-if id oguz >/dev/null 2>&1; then
-    usermod -aG video,render,audio,input oguz 2>/dev/null || usermod -aG video,audio,input oguz 2>/dev/null || true
-    passwd -l oguz >/dev/null 2>&1 || true
-fi
+usermod -aG video,render,audio,input oguz 2>/dev/null || usermod -aG video,audio,input oguz
+passwd -l oguz
 rm -f /etc/sudoers.d/010_pi-nopasswd /etc/sudoers.d/010_oguz-nopasswd /etc/sudoers.d/oguz
-systemctl daemon-reload
-systemctl enable oguzdows-pocket.service 2>/dev/null || true
+# Offline systemctl: enable/mask/set-default work in the pi-gen chroot; daemon-reload does not.
+systemctl enable oguzdows-pocket.service
 systemctl disable getty@tty1.service 2>/dev/null || true
-systemctl mask getty@tty1.service 2>/dev/null || true
+systemctl mask getty@tty1.service
 for display_manager in lightdm gdm3 sddm; do
     systemctl disable "${display_manager}.service" 2>/dev/null || true
 done
-systemctl set-default multi-user.target 2>/dev/null || true
+systemctl set-default multi-user.target
 if [ -f /etc/systemd/system/userconfig.service ]; then
     systemctl disable userconfig.service 2>/dev/null || true
 fi
