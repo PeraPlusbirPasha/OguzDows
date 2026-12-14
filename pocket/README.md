@@ -1,6 +1,6 @@
 # OğuzDows Cep — Pi Zero WH için doğrudan açılan kabuk
 
-> **Durum: 0.2.0 kaynak sürümü; tam SD imajı deneysel, fiziksel donanım kabulü yapılmadı.** Bu klasör ayrı bir ürün koludur; mevcut PC/Pi/Cardputer sürümlerinin dosyalarını değiştirmez. Hedef **Raspberry Pi Zero WH (512 MB, ARMv6/armhf)** ve benzeri düşük bellekli kartlardır.
+> **Durum: 0.2.0 kaynak sürümü; armhf imajı QEMU'da başarıyla derlendi, fiziksel donanım kabulü yapılmadı** (bkz. [IMAGE-EVIDENCE.md](IMAGE-EVIDENCE.md)). Bu klasör ayrı bir ürün koludur; mevcut PC/Pi/Cardputer sürümlerinin dosyalarını değiştirmez. Hedef **Raspberry Pi Zero WH (512 MB, ARMv6/armhf)** ve benzeri düşük bellekli kartlardır.
 
 OğuzDows Cep, bir masaüstü ortamı değildir. **Xorg, XFCE, LightDM veya başka bir masaüstü oturumu açmaz.** Cihaz açıldığında tty1 üzerinde doğrudan kendi tam ekran kabuğunu başlatır; SDL önce **KMS/DRM** video arka ucunu dener. Arayüz dili, M5Stack Cardputer ADV çalışmasının geliştirilmiş halidir: koyu zeytin zemin, metal çerçeve, iki satırlı durum çubuğu, gölge/parlaklık yerine düz renk, amber seçim köşeleri ve tek görevli oturum.
 
@@ -13,7 +13,7 @@ OğuzDows Cep, bir masaüstü ortamı değildir. **Xorg, XFCE, LightDM veya baş
 - **Araçlar:** not defteri, hesap makinesi (kısıtlı AST, `eval` yok), 25 dakikalık Pomodoro, dosya gezgini/önizleme, MP3/OGG/WAV çalma, `nmcli` ağ özeti, RAM/SD/model bilgisi, BBC Türkçe RSS önbelleği, GPIO pin rehberi, ekran görüntüsü.
 - **Oyunlar:** Yılan, Pong, Hafıza ve 2048; klavye veya dokunma.
 - **Doğrudan açılış:** `run-pocket.sh` + `systemd/oguzdows-pocket.service.in`; tty1 getty'si yerine kabuk. Masaüstü yöneticisi (lightdm/gdm3/sddm) kapatılırsa cihaz hiçbir masaüstüne düşmez.
-- **Deneysel imaj akışı:** `pi-gen/stage-pocket` ve `build-image.sh` ile armhf Lite tabanlı SD imajı. `.github/workflows/pocket-image.yml` yalnız elle `build=image` seçilince çalışır.
+- **Deneysel imaj akışı:** `pi-gen/stage-pocket` ve `build-image.sh` ile armhf Lite tabanlı SD imajı. `.github/workflows/pocket-image.yml` yalnız elle `build=image` seçilince çalışır. İlk deneysel armhf derlemesi 14 Aralık 2026'da QEMU'da **başarılı** oldu (55 dk, sıkıştırılmış ~647 MB, SHA-256 `ad7f5c2f…`); ayrıntı ve sınırlar [IMAGE-EVIDENCE.md](IMAGE-EVIDENCE.md).
 
 Veriler `~/.local/share/oguzdows-pocket/` altında tutulur (`notes.txt`, `events.json`, `weather.json`, `news.json`, `screenshots/`). Ağ parolası, açık port, uzaktan kabuk, telemetri veya otomatik dosya çalıştırma yoktur. Hava/haber isteği yalnız ilgili yenileme eyleminde yapılır.
 
@@ -57,7 +57,7 @@ OGUZDOWS_POCKET_WINDOWED=1 python3 app.py   # masaüstünde pencere
 sudo ./pocket/build-image.sh armhf
 ```
 
-Çıktı `pocket/OguzDows-Pocket-armhf.img.xz` ve `.sha256` olur. 16 GB+ SD/USB karta Raspberry Pi Imager → özel imaj ile yaz. **Imager kullanıcı/SSH özelleştirmesi uygulama.** İmaj ilk açılışta kilitli `oguz` hesabıyla tty1'e doğrudan kabuğu açar; SSH kapalıdır. Fiziksel Pi, ekran, Wi-Fi, ses ve 512 MB bellek kabulü bu depoda yapılmadı.
+Çıktı `pocket/OguzDows-Pocket-armhf.img.xz` ve `.sha256` olur. 16 GB+ SD/USB karta Raspberry Pi Imager → özel imaj ile yaz. **Imager kullanıcı/SSH özelleştirmesi uygulama.** İmaj ilk açılışta kilitli `oguz` hesabıyla tty1'e doğrudan kabuğu açar; SSH kapalıdır. Fiziksel Pi, ekran, Wi-Fi, ses ve 512 MB bellek kabulü bu depoda yapılmadı. Başarılı ilk host/QEMU derlemesinin çalışma bağlantısı, günlük bulguları ve checksum'ı [IMAGE-EVIDENCE.md](IMAGE-EVIDENCE.md) dosyasındadır; GitHub artifact'ı 7 gün saklanır.
 
 ## Ekran / driver politikası
 

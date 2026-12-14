@@ -28,7 +28,7 @@ Zero WH 512 MiB RAM'in tamamı kullanıcı alanına açık değildir. Hedef, bo�
 ## Sürüm kapıları
 
 - **MVP (bu dal):** arayüz iskeleti, Cardputer ADV dilinde ana menü, ay ızgaralı takvim, 3 günlük hava tahmini, veri çekirdeği testleri, başsız SDL render smoke, doğrudan açılış birimi, pi-gen aşaması.
-- **Pocket 0.2 imajı:** ayrı pi-gen armhf Lite imajı, kilitli hesap, tty1 kabuğu, checksum. Yalnız HDMI/DSI profilinde fiziksel kabul.
+- **Pocket 0.2 imajı:** ayrı pi-gen armhf Lite imajı, kilitli hesap, tty1 kabuğu, checksum. **Host/QEMU derlemesi başarılı** (55 dk, `ad7f5c2f…`, [IMAGE-EVIDENCE.md](IMAGE-EVIDENCE.md)); yalnız HDMI/DSI profilinde fiziksel kabul hâlâ bekliyor.
 - **Pocket 0.3 ekran profilleri:** resmi DSI ve test edilecek SPI modelleri; model/driver/overlay matrisi, rotasyon ve dokunmatik kabul kaydı.
 - **Donanım kabulü:** gerçek Zero WH/Zero 2 W, seçilen ekran, Wi-Fi, ses, SD çıkarma/elektrik kesintisi, idle/oyun RAM-FPS, 30 dakika boot/stabilite. Uygun cihaz yoksa “fiziksel test yapılmadı” açıkça kalır.
 
