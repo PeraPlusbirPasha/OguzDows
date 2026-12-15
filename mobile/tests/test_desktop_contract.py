@@ -59,9 +59,11 @@ class DesktopSourceContracts(unittest.TestCase):
         launcher = (JAVA / 'LauncherActivity.kt').read_text()
         for token in ('DesktopDisplayService.addListener(desktopStateListener)', 'desktopMirror',
                       'DesktopScreen(0, "Telefon ekranı · yansıtma", wallpaper)',
-                      'DesktopDisplayService.removeListener(desktopStateListener)'):
+                      'DesktopDisplayService.removeListener(desktopStateListener)', 'NativeLauncherScreen(state, model, widgets'):
             self.assertIn(token, launcher)
         self.assertNotIn('TYPE_APPLICATION_OVERLAY', launcher)
+        self.assertNotIn('bringDesktopHome', service)
+        self.assertNotIn('bringDesktopHome', launcher)
         display_activity = (JAVA / 'DesktopActivity.kt').read_text()
         for token in ('EXTRA_DESKTOP_ON_DISPLAY', 'DesktopDisplayService.activityOpened(',
                       'DesktopDisplayService.activityClosed(', 'DesktopScreen(desktopDisplayId, desktopLabel, wallpaper)',

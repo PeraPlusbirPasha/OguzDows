@@ -49,8 +49,6 @@ class DesktopDisplayService : Service(), DisplayManager.DisplayListener {
     private val presentations = mutableMapOf<Int, DesktopPresentation>()
     private val launchAttempts = mutableMapOf<Int, Long>()
     private var events: BroadcastReceiver? = null
-    private var wasMirrorFallback = false
-    private var lastHomeAttempt = 0L
     @Volatile private var snapshotState = Snapshot()
 
     private val audioCallback = object : AudioDeviceCallback() {
@@ -149,8 +147,6 @@ class DesktopDisplayService : Service(), DisplayManager.DisplayListener {
         )
         snapshotState = snapshot
         listeners.forEach { runCatching { it(snapshot) } }
-        if (fallback && !wasMirrorFallback) bringDesktopHome()
-        wasMirrorFallback = fallback
         try { getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, buildNotification(snapshot)) }
         catch (_: Exception) { }
     }
@@ -190,21 +186,6 @@ class DesktopDisplayService : Service(), DisplayManager.DisplayListener {
         launchAttempts[id] = now
         if (!launchDesktop(this, id, display.name ?: DesktopTopology.label(display))) {
             lastError = "Harici ekran Activity başlatılamadı"
-        }
-    }
-
-    /** On mirror-only devices, bring the OğuzDows HOME surface forward; it switches itself to desktop. */
-    private fun bringDesktopHome() {
-        val now = SystemClock.uptimeMillis()
-        if (now - lastHomeAttempt < 5000L) return
-        lastHomeAttempt = now
-        try {
-            startActivity(
-                Intent(this, LauncherActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            )
-        } catch (error: Exception) {
-            Log.w(TAG, "Mirror desktop HOME could not be brought forward", error)
         }
     }
 

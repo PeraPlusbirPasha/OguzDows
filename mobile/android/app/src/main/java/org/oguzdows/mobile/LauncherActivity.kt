@@ -21,6 +21,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
@@ -82,13 +86,19 @@ class LauncherActivity : ComponentActivity() {
         DesktopDisplayService.addListener(desktopStateListener)
         widgets = LauncherWidgets(this, { model.ui.value.widgetIds }, model::widgets, ::report)
         setContent {
-            if (desktopMirror) {
-                val wallpaper = remember { LauncherStore(this).wallpaper() }
-                DesktopScreen(0, "Telefon ekranı · yansıtma", wallpaper)
-            } else {
+            Box(Modifier.fillMaxSize()) {
                 val state by model.ui.collectAsStateWithLifecycle()
                 NativeLauncherScreen(state, model, widgets, homeSignal, ::openRoute, ::openEntry, ::requestRole, ::systemPanel, ::report,
                     brightness = { value -> window.attributes = window.attributes.apply { screenBrightness = value.coerceIn(.08f, 1f) } })
+                if (desktopMirror) {
+                    val wallpaper = remember { LauncherStore(this).wallpaper() }
+                    // Mirror fallback covers this HOME window; stop pointer events reaching the launcher below.
+                    Box(Modifier.fillMaxSize().pointerInput(Unit) {
+                        awaitPointerEventScope { while (true) { awaitPointerEvent() } }
+                    }) {
+                        DesktopScreen(0, "Telefon ekranı · yansıtma", wallpaper)
+                    }
+                }
             }
         }
     }
