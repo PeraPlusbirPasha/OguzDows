@@ -24,7 +24,7 @@ object DesktopTopology {
         }
         try { manager.getDisplays(DEX_DISPLAY_CATEGORY).forEach(::add) } catch (_: Exception) { }
         try { manager.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION).forEach(::add) } catch (_: Exception) { }
-        try { manager.displays.forEach(::add) } catch (_: Exception) { }
+        try { manager.displays.forEach { display -> if (display.displayId != Display.DEFAULT_DISPLAY) add(display) } } catch (_: Exception) { }
         return found.values.sortedBy { it.displayId }
     }
 
