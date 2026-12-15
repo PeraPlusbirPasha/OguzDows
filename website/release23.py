@@ -139,7 +139,7 @@ def outputs(root, source, config, receipt, tools):
     callout, intro, actions = tools['callout'], tools['page_intro'], tools['action_row']
     doc = lambda path, text: link(repo + '/blob/' + config['source_branch'] + '/' + path, text)
     get = lambda name, text, cls='button primary': link(files[name]['url'], text, cls)
-    entries = [('indir/', 'İndir'), ('pc/', 'PC'), ('raspberry-pi/', 'Raspberry Pi'), ('telefon/', 'Telefon'), ('cardputer/', 'Cep'), ('oguzkopru/', 'OğuzKöprü'), ('sss/', 'SSS')]
+    entries = [('indir/', 'İndir'), ('pc/', 'PC'), ('raspberry-pi/', 'Raspberry Pi'), ('telefon/', 'Telefon'), ('masaustu/', 'Masaüstü'), ('cardputer/', 'Cep'), ('oguzkopru/', 'OğuzKöprü'), ('sss/', 'SSS')]
     limits = callout('Önce yedek, sonra deneme.', 'USB/SD/hedef diske imaj yazmak verileri siler. Fiziksel PC/Pi/telefon kabulü yoktur. Pi imajı evrensel ARM/telefon ROM’u değildir; Zero siyah ekran bildirimi açıktır.', 'warning')
     proof = (f'<p class="release-note">Dört imaj ve APK 2.3 için aynı kaynak <code>{revision[:7]}</code> ile yeniden derlendi. '
              + link(release_url, '26 dosyanın yayın / kabul kaydı ↗') + '. Tarihsel 2.0 / ARM düzeltmeleri değiştirilmedi.</p>')
