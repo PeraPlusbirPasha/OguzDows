@@ -13,6 +13,7 @@
     <uses-permission android:name="android.permission.WRITE_CONTACTS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.CALL_PHONE" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
@@ -72,6 +73,16 @@
         <activity android:name=".BridgeActivity" android:exported="false" android:launchMode="singleTask"
             android:taskAffinity="org.oguzdows.mobile.bridge" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".LockActivity" android:exported="false" android:showWhenLocked="true" />
+        <activity android:name=".DesktopActivity" android:exported="true" android:launchMode="singleTop"
+            android:label="OğuzDows Masaüstü" android:theme="@style/AppThemeDark" android:configChanges="orientation|screenSize|keyboardHidden|uiMode">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <service android:name=".DesktopDisplayService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="desktop mode on connected HDMI, USB-C and wireless displays" />
+        </service>
         <service android:name=".BridgeMirrorService" android:exported="false" android:foregroundServiceType="mediaProjection" />
         <activity android:name=".InstalledAppsActivity" android:exported="false" />
         <!-- This plain platform-view review needs no GPU effects. Avoid allocating another

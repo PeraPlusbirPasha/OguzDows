@@ -1,0 +1,84 @@
+name: OğuzDows Masaüstü · APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'mobile/android/**'
+      - 'mobile/preview/src/**'
+      - 'mobile/preview/public/**'
+      - 'mobile/preview/package*.json'
+      - 'mobile/tests/test_native_contract.py'
+      - 'system/usr/share/oguzdows/product.json'
+      - '.github/workflows/desktop-apk.yml'
+  pull_request:
+    paths:
+      - 'mobile/android/**'
+      - 'mobile/preview/src/**'
+      - 'mobile/preview/public/**'
+      - 'mobile/preview/package*.json'
+      - 'mobile/tests/test_native_contract.py'
+      - 'system/usr/share/oguzdows/product.json'
+      - '.github/workflows/desktop-apk.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oguzdows-desktop-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    name: Masaüstü modu · web paketi · APK ve birim testleri
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: mobile/preview/package-lock.json
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+      - name: Paketlenmiş arayüz ve kaynak sözleşmeleri
+        working-directory: mobile/preview
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          python3 -W error::ResourceWarning -m unittest discover -s ../tests -p 'test_native_contract.py' -v
+      - name: Android SDK 35 ve APK
+        working-directory: mobile/android
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
+          python3 ../scripts/ci-command.py -- ./gradlew --no-daemon --max-workers=2 :app:assembleDebug :app:testDebugUnitTest
+      - name: APK paketini adlandır ve özetle
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          name="OguzDows-Desktop-${GITHUB_RUN_NUMBER}-debug.apk"
+          cp mobile/android/app/build/outputs/apk/debug/app-debug.apk "dist/$name"
+          (cd dist && sha256sum "$name" > "$name.sha256" && cat "$name.sha256")
+          echo "APK_NAME=$name" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: oguzdows-desktop-apk-${{ github.run_id }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Özet
+        run: |
+          echo '### OğuzDows Masaüstü APK' >> "$GITHUB_STEP_SUMMARY"
+          echo "Dosya: \`$APK_NAME\`" >> "$GITHUB_STEP_SUMMARY"
+          echo '' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Debug imzalı normal APK; ROM değildir. HDMI/kablosuz harici ekran davranışı fiziksel cihazda test edilmedi.' >> "$GITHUB_STEP_SUMMARY"
