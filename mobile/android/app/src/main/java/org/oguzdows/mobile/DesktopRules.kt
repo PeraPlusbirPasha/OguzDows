@@ -21,13 +21,29 @@ object DesktopRules {
     private const val FLAG_PRIVATE = 4
     private const val STATE_OFF = 1
 
-    /** Public secondary display with a presentation surface: HDMI, USB-C DP, Wi-Fi Display. */
+    /** Public presentation display: HDMI, USB-C DP, Wi-Fi Display. */
     fun externalDisplay(displayId: Int, flags: Int, state: Int): Boolean {
         if (displayId == DEFAULT_DISPLAY) return false
         if (flags and FLAG_PRIVATE != 0) return false
         if (state == STATE_OFF) return false
         return flags and FLAG_PRESENTATION != 0
     }
+
+    /** Any public secondary display, including Samsung DeX desktop displays without the presentation flag. */
+    fun publicSecondaryDisplay(displayId: Int, flags: Int, state: Int): Boolean {
+        if (displayId == DEFAULT_DISPLAY) return false
+        if (flags and FLAG_PRIVATE != 0) return false
+        if (state == STATE_OFF) return false
+        return true
+    }
+
+    // AudioDeviceInfo.TYPE_HDMI=9, TYPE_HDMI_ARC=10, TYPE_HDMI_EARC=29 (public values).
+    private const val HDMI_AUDIO = 9
+    private const val HDMI_ARC_AUDIO = 10
+    private const val HDMI_EARC_AUDIO = 29
+
+    /** HDMI audio output also disappears when the cable is unplugged on mirror-only devices. */
+    fun hdmiAudio(type: Int): Boolean = type == HDMI_AUDIO || type == HDMI_ARC_AUDIO || type == HDMI_EARC_AUDIO
 
     /** Wi-Fi Display / Miracast produces display type 3 (TYPE_WIFI); its name also carries a wireless hint. */
     fun wirelessDisplay(type: Int, name: String): Boolean = type == 3 || wirelessDisplay(name)

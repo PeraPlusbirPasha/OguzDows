@@ -33,7 +33,11 @@ class DesktopPresentation(
         requestWindowFeature(Window.FEATURE_NO_TITLE)
         window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.BLACK))
-            addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            addFlags(
+                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
+                    WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+            )
         }
         setOnDismissListener { owner.destroy() }
         val view = ComposeView(context)

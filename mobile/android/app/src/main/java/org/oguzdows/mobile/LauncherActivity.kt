@@ -18,7 +18,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
@@ -28,6 +34,11 @@ class LauncherActivity : ComponentActivity() {
     lateinit var widgets: LauncherWidgets
         private set
     private var homeSignal by mutableIntStateOf(0)
+    private var desktopMirror by mutableStateOf(false)
+    private val desktopStateListener: (DesktopDisplayService.Snapshot) -> Unit = { snapshot ->
+        val apply = { if (desktopMirror != snapshot.mirrorFallback) { desktopMirror = snapshot.mirrorFallback; shellFullscreen(desktopMirror || model.ui.value.fullscreen) } }
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) apply() else runOnUiThread { apply() }
+    }
     private val roleResult = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { model.refreshSystem() }
 
     private var desktopRoleOk: ((Any?) -> Unit)? = null
@@ -72,19 +83,31 @@ class LauncherActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         DesktopHost.attach(this)
         DesktopDisplayService.start(this)
+        DesktopDisplayService.addListener(desktopStateListener)
         widgets = LauncherWidgets(this, { model.ui.value.widgetIds }, model::widgets, ::report)
         setContent {
-            val state by model.ui.collectAsStateWithLifecycle()
-            NativeLauncherScreen(state, model, widgets, homeSignal, ::openRoute, ::openEntry, ::requestRole, ::systemPanel, ::report,
-                brightness = { value -> window.attributes = window.attributes.apply { screenBrightness = value.coerceIn(.08f, 1f) } })
+            Box(Modifier.fillMaxSize()) {
+                val state by model.ui.collectAsStateWithLifecycle()
+                NativeLauncherScreen(state, model, widgets, homeSignal, ::openRoute, ::openEntry, ::requestRole, ::systemPanel, ::report,
+                    brightness = { value -> window.attributes = window.attributes.apply { screenBrightness = value.coerceIn(.08f, 1f) } })
+                if (desktopMirror) {
+                    val wallpaper = remember { LauncherStore(this@LauncherActivity).wallpaper() }
+                    // Mirror fallback covers this HOME window; stop pointer events reaching the launcher below.
+                    Box(Modifier.fillMaxSize().pointerInput(Unit) {
+                        awaitPointerEventScope { while (true) { awaitPointerEvent() } }
+                    }) {
+                        DesktopScreen(0, "Telefon ekranı · yansıtma", wallpaper)
+                    }
+                }
+            }
         }
     }
     override fun onStart() { super.onStart(); model.start(); widgets.start() }
-    override fun onResume() { super.onResume(); model.refreshSystem(); shellFullscreen(model.ui.value.fullscreen) }
-    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if(hasFocus) shellFullscreen(model.ui.value.fullscreen) }
+    override fun onResume() { super.onResume(); model.refreshSystem(); shellFullscreen(desktopMirror || model.ui.value.fullscreen) }
+    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if(hasFocus) shellFullscreen(desktopMirror || model.ui.value.fullscreen) }
     override fun onStop() { widgets.stop(); model.stop(); super.onStop() }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); homeSignal++ }
-    override fun onDestroy() { DesktopHost.detach(this); super.onDestroy() }
+    override fun onDestroy() { DesktopDisplayService.removeListener(desktopStateListener); DesktopHost.detach(this); super.onDestroy() }
     private fun report(message: String) { Toast.makeText(this, message, Toast.LENGTH_LONG).show() }
     private fun openEntry(key: String) {
         val entry = model.ui.value.entries.find { it.key == key }

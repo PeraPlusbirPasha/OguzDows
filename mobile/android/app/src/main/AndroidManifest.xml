@@ -33,7 +33,7 @@
         <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="https" /></intent>
     </queries>
     <application android:label="OğuzDows Mobile" android:icon="@drawable/nazar"
-        android:allowBackup="false" android:usesCleartextTraffic="false"
+        android:allowBackup="false" android:usesCleartextTraffic="false" android:resizeableActivity="true"
         android:theme="@style/AppTheme" android:supportsRtl="true">
         <activity android:name=".LauncherActivity" android:exported="true" android:launchMode="singleTask"
             android:taskAffinity="org.oguzdows.mobile.home"
@@ -74,7 +74,8 @@
             android:taskAffinity="org.oguzdows.mobile.bridge" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".LockActivity" android:exported="false" android:showWhenLocked="true" />
         <activity android:name=".DesktopActivity" android:exported="true" android:launchMode="singleTop"
-            android:label="OğuzDows Masaüstü" android:theme="@style/AppThemeDark" android:configChanges="orientation|screenSize|keyboardHidden|uiMode">
+            android:label="OğuzDows Masaüstü" android:theme="@style/AppThemeDark"
+            android:configChanges="orientation|screenSize|smallestScreenSize|density|screenLayout|uiMode|keyboard|keyboardHidden|navigation">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
