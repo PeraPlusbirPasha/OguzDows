@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OğuzDows Masaüstü — HDMI ve kablosuz ekranda DeX tarzı masaüstü</title>
+<meta name="description" content="OğuzDows Masaüstü: HDMI, USB-C veya kablosuz ekran bağlanınca açılan DeX tarzı masaüstü. 20 OğuzDows uygulaması pencerelerde, Başlat menüsü ve görev çubuğu.">
+<meta name="robots" content="index,follow">
+<meta name="theme-color" content="#0b181d">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="OğuzDows">
+<meta property="og:locale" content="tr_TR">
+<meta property="og:title" content="OğuzDows Masaüstü — HDMI ve kablosuz ekranda DeX tarzı masaüstü">
+<meta property="og:description" content="HDMI, USB-C veya kablosuz ekran bağlanınca açılan modern OğuzDows masaüstü. 20 uygulama pencerelerde; Başlat menüsü, görev çubuğu ve sürüklenebilir pencereler.">
+<meta property="og:url" content="https://peraplusbirpasha.github.io/OguzDows/masaustu/">
+<meta property="og:image" content="https://peraplusbirpasha.github.io/OguzDows/web/oguzdows-akinci.jpg">
+<link rel="icon" type="image/svg+xml" href="/OguzDows/web/logo.svg">
+<link rel="stylesheet" href="/OguzDows/web/site.css?v=25cfd1e99705">
+<style>
+  body{background:#0b181d;color:#e9f3f0;margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.6}
+  .dex-nav{display:flex;flex-wrap:wrap;gap:14px;max-width:1100px;margin:0 auto;padding:18px 20px;align-items:center}
+  .dex-nav a{color:#cfe1dc;text-decoration:none;font-size:14px}
+  .dex-nav a:hover,.dex-nav a[aria-current]{color:#fff;text-decoration:underline}
+  .dex-nav .brand{font-weight:700;color:#fff;margin-right:auto;font-size:17px}
+  .dex-wrap{max-width:1100px;margin:0 auto;padding:24px 20px 60px}
+  .dex-hero{padding:34px 0 18px;border-bottom:1px solid rgba(255,255,255,.12)}
+  .dex-eyebrow{letter-spacing:.16em;font-size:11px;font-weight:700;color:#a0d9d6;margin:0 0 8px}
+  .dex-hero h1{font-size:clamp(32px,6vw,58px);line-height:1.05;margin:0 0 14px;color:#fff}
+  .dex-hero h1 em{font-style:normal;color:#f1c89e}
+  .dex-lead{font-size:17px;color:#a7bfb8;max-width:760px;margin:0 0 22px}
+  .dex-actions{display:flex;flex-wrap:wrap;gap:12px;margin:18px 0 8px}
+  .dex-btn{display:inline-block;padding:14px 20px;border-radius:14px;font-weight:700;text-decoration:none;font-size:15px}
+  .dex-btn.primary{background:#a0d9d6;color:#0b1e22}
+  .dex-btn.secondary{background:rgba(255,255,255,.1);color:#e9f3f0;border:1px solid rgba(255,255,255,.2)}
+  .dex-meta{font-size:12px;color:#8fa8a2;word-break:break-all}
+  .dex-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:26px 0}
+  .dex-card{background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:18px}
+  .dex-card h2{margin:0 0 6px;font-size:16px;color:#fff}
+  .dex-card p{margin:0;font-size:13px;color:#a7bfb8}
+  .dex-section{margin-top:34px}
+  .dex-section h2{font-size:24px;color:#fff;margin:0 0 10px}
+  .dex-steps{padding-left:20px;color:#cfe0db}
+  .dex-steps li{margin:8px 0}
+  .dex-warn{margin-top:22px;padding:16px 18px;border-radius:16px;background:rgba(241,200,158,.12);border:1px solid rgba(241,200,158,.35);color:#f6dfc7;font-size:13px}
+  .dex-list{color:#cfe0db;font-size:14px;padding-left:20px}
+  .dex-foot{border-top:1px solid rgba(255,255,255,.12);max-width:1100px;margin:0 auto;padding:22px 20px 40px;color:#8fa8a2;font-size:12px}
+  .dex-foot a{color:#cfe1dc}
+  code{background:rgba(255,255,255,.1);padding:2px 6px;border-radius:6px;font-size:12px}
+</style>
+</head>
+<body>
+<nav class="dex-nav" aria-label="Ana menü">
+  <a class="brand" href="/OguzDows/">OğuzDows</a>
+  <a href="/OguzDows/indir/">İndir</a>
+  <a href="/OguzDows/pc/">PC</a>
+  <a href="/OguzDows/raspberry-pi/">Raspberry Pi</a>
+  <a href="/OguzDows/telefon/">Telefon</a>
+  <a href="/OguzDows/masaustu/" aria-current="page">Masaüstü</a>
+  <a href="/OguzDows/cardputer/#kurulum">Cardputer</a>
+  <a href="/OguzDows/oguzkopru/">OğuzKöprü</a>
+  <a href="/OguzDows/sss/">SSS</a>
+</nav>
+<main class="dex-wrap">
+  <header class="dex-hero">
+    <p class="dex-eyebrow">OĞUZDOWS MASAÜSTÜ · DENEYSEL · DEX TARZI</p>
+    <h1>Kabloyu tak.<br><em>Masaüstü gelsin.</em></h1>
+    <p class="dex-lead">HDMI, USB-C ekran kablosu veya kablosuz ekran bağlanınca harici ekranda modern bir OğuzDows masaüstü açılır. 20 OğuzDows uygulaması pencerelerde çalışır; Başlat menüsü, görev çubuğu ve masaüstü kısayolları hazırdır. Telefon ekranı kullanılabilir kalır.</p>
+    <div class="dex-actions">
+      <a class="dex-btn primary" href="https://github.com/PeraPlusbirPasha/OguzDows/releases/download/desktop-v1.0/OguzDows-Desktop-2.3-Akinci-debug.apk">APK’yı indir (23,7 MiB)</a>
+      <a class="dex-btn secondary" href="https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/desktop-v1.0">Sürüm notları</a>
+      <a class="dex-btn secondary" href="https://github.com/PeraPlusbirPasha/OguzDows/blob/main/docs/MASAUSTU-MODU.md">Kullanım rehberi</a>
+    </div>
+    <p class="dex-meta">Dosya: <code>OguzDows-Desktop-2.3-Akinci-debug.apk</code><br>SHA-256: <code>7cd0ef42dbe5724591d242ee80a6d469268986025c939d3d45c70c813e093462</code></p>
+    <p class="dex-meta">Debug imzalı normal APK · API 35 · ROM/OTA değildir · Fiziksel HDMI/kablosuz donanım kabulü yapılmadı.</p>
+  </header>
+
+  <section class="dex-grid" aria-label="Özellikler">
+    <article class="dex-card"><h2>Otomatik ekran geçişi</h2><p>HDMI, USB-C DisplayPort ve Miracast / Wi-Fi Display gibi genel ikincil ekranlar izlenir. Ekran bağlanınca masaüstü açılır, çıkınca kapanır.</p></article>
+    <article class="dex-card"><h2>20 OğuzDows uygulaması</h2><p>Mağaza, Atölye, Haber, Koleksiyon, Dosyalar, Telefon, Mesajlar, Kişiler, Takvim, Saat, Müzik, Tarayıcı, Galeri, Hesap, Defter, Günüm, Ayarlar, Rıfkı ve daha fazlası ayrı pencerelerde.</p></article>
+    <article class="dex-card"><h2>Modern masaüstü</h2><p>Manzara duvar kâğıdı, üst durum çubuğu, masaüstü kısayolları, aranabilir Başlat menüsü ve görev çubuğu.</p></article>
+    <article class="dex-card"><h2>Pencereler</h2><p>Başlıktan sürükle, küçült, büyüt veya kapat. Her uygulama kendi penceresinde açılır.</p></article>
+    <article class="dex-card"><h2>Kurulu uygulamalar</h2><p>Telefondaki Android uygulamaları Başlat menüsünde görünür ve bağlı ekranda açılmayı dener.</p></article>
+    <article class="dex-card"><h2>Güvenli onaylar</h2><p>SMS gönderimi, arama, rol ve izin istekleri ile dosya seçimi telefon ekranındaki gerçek sistem onayıyla tamamlanır.</p></article>
+  </section>
+
+  <section class="dex-section">
+    <h2>Kurulum ve bağlantı</h2>
+    <ol class="dex-steps">
+      <li>APK’yı indir ve telefona kur. Gerekirse “bilinmeyen kaynaklardan yükleme” iznini yalnız bu kurulum için ver.</li>
+      <li>Uygulama çekmecesinde <strong>OğuzDows Masaüstü</strong> simgesini aç. Bağlı harici ekranlar burada listelenir.</li>
+      <li><strong>Kablo ile:</strong> HDMI veya USB-C → HDMI/DisplayPort kablosunu tak, ekranın doğru girişe geçtiğinden emin ol. Masaüstü birkaç saniye içinde kendiliğinden gelir.</li>
+      <li><strong>Kablosuz:</strong> TV/monitörde Kablosuz ekran / Miracast özelliğini aç. Telefonda <em>Kablosuz ekran ayarlarını aç</em> düğmesine basıp ekranı seç.</li>
+      <li>Telefonda denemek için <em>Masaüstünü bu telefonda dene</em> düğmesini kullan.</li>
+    </ol>
+    <div class="dex-warn"><strong>Açık sınırlar:</strong> Bu deneysel bir masaüstü kabuğudur. Fiziksel HDMI/USB-C/Miracast donanımıyla kabul testi yapılmadı; bazı TV ve üretici Android sürümleri ikincil ekrana uygulama çizilmesine izin vermeyebilir. Google Cast aynalama ayrı ekran değildir. SMS/arama onayları telefon ekranında görünür. MMS/RCS, bulut AI ve GMS/Play bu APK’da yoktur.</div>
+  </section>
+
+  <section class="dex-section">
+    <h2>Doğrulama ve kaynak</h2>
+    <ul class="dex-list">
+      <li>APK, GitHub Actions “OğuzDows Masaüstü · APK” işinde web paketi, kaynak sözleşmeleri, Gradle derlemesi ve JVM testleriyle üretilir.</li>
+      <li>Kaynak: <a href="https://github.com/PeraPlusbirPasha/OguzDows/pull/21">Masaüstü modu PR #21</a> · <a href="https://github.com/PeraPlusbirPasha/OguzDows/blob/main/docs/MASAUSTU-MODU.md">docs/MASAUSTU-MODU.md</a></li>
+      <li>Diğer paketler: <a href="/OguzDows/indir/">OğuzDows 2.3 indirme sayfası</a> · <a href="/OguzDows/telefon/">Telefon launcher’ı</a></li>
+    </ul>
+  </section>
+</main>
+<footer class="dex-foot">
+  <p>OğuzDows Masaüstü deneysel bir normal Android APK’sıdır; ROM, OTA veya GSI değildir. Android adları ilgili sahiplerine aittir; resmî Samsung DeX ortaklığı veya sertifikası iddia edilmez.</p>
+  <p><a href="/OguzDows/">Ana sayfa</a> · <a href="/OguzDows/sss/">SSS</a></p>
+</footer>
+</body>
+</html>
