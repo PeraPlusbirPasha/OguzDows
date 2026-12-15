@@ -91,7 +91,7 @@ class LauncherActivity : ComponentActivity() {
                 NativeLauncherScreen(state, model, widgets, homeSignal, ::openRoute, ::openEntry, ::requestRole, ::systemPanel, ::report,
                     brightness = { value -> window.attributes = window.attributes.apply { screenBrightness = value.coerceIn(.08f, 1f) } })
                 if (desktopMirror) {
-                    val wallpaper = remember { LauncherStore(this).wallpaper() }
+                    val wallpaper = remember { LauncherStore(this@LauncherActivity).wallpaper() }
                     // Mirror fallback covers this HOME window; stop pointer events reaching the launcher below.
                     Box(Modifier.fillMaxSize().pointerInput(Unit) {
                         awaitPointerEventScope { while (true) { awaitPointerEvent() } }
