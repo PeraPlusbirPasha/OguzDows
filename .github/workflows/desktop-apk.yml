@@ -10,6 +10,7 @@ on:
       - 'mobile/preview/public/**'
       - 'mobile/preview/package*.json'
       - 'mobile/tests/test_native_contract.py'
+      - 'mobile/tests/test_desktop_contract.py'
       - 'system/usr/share/oguzdows/product.json'
       - '.github/workflows/desktop-apk.yml'
   pull_request:
@@ -19,6 +20,7 @@ on:
       - 'mobile/preview/public/**'
       - 'mobile/preview/package*.json'
       - 'mobile/tests/test_native_contract.py'
+      - 'mobile/tests/test_desktop_contract.py'
       - 'system/usr/share/oguzdows/product.json'
       - '.github/workflows/desktop-apk.yml'
 
@@ -57,6 +59,7 @@ jobs:
           npm ci --no-audit --no-fund
           npm run build
           python3 -W error::ResourceWarning -m unittest discover -s ../tests -p 'test_native_contract.py' -v
+          python3 -W error::ResourceWarning -m unittest discover -s ../tests -p 'test_desktop_contract.py' -v
       - name: Android SDK 35 ve APK
         working-directory: mobile/android
         run: |
