@@ -28,7 +28,7 @@
 static const size_t BUDGETS[OGUZ_SESSION_COUNT] = {
     0,      /* NONE */
     4096,   /* FILES */
-    6144,   /* MEDIA */
+    8192,   /* MEDIA (matches 8 KiB s_mp3_buf) */
     16384,  /* RADIO */
     16384,  /* NEWS */
     16384,  /* KOPRU */

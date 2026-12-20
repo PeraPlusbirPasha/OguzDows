@@ -35,7 +35,7 @@ int main(void) {
 
     /* Orijinal bütçeler korundu; üstüne 8 KiB rezerv ve blok kontrolü geldi. */
     assert(oguz_session_budget(OGUZ_SESSION_FILES) == 4096u);
-    assert(oguz_session_budget(OGUZ_SESSION_MEDIA) == 6144u);
+    assert(oguz_session_budget(OGUZ_SESSION_MEDIA) == 8192u);
     assert(oguz_session_budget(OGUZ_SESSION_RADIO) == 16384u);
     assert(oguz_session_budget(OGUZ_SESSION_NEWS) == 16384u);
     assert(oguz_session_budget(OGUZ_SESSION_KOPRU) == 16384u);

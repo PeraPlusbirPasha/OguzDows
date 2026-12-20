@@ -44,7 +44,7 @@ static const char *const TOOL_LABELS[OGUZ_SHELL_TOOLS_COUNT] = {
     "Hareket / BMI270 IMU",
     "Klavye ve Türkçe kılavuzu",
     "Köprü · yakındaki cihaz",
-    "Çevrimdışı asistan",
+    "Oğuz AI (yerel + web)",
 };
 
 static bool valid_theme(oguz_shell_theme_t theme) {
@@ -475,7 +475,7 @@ const char *oguz_shell_page_title(const oguz_shell_state_t *s) {
     if (s->view == OGUZ_VIEW_NEWS_ITEM) return "Haber Özeti";
     if (s->view == OGUZ_VIEW_KOPRU) return "OğuzKöprü";
     if (s->view == OGUZ_VIEW_FILES) return "SD Dosya Yöneticisi";
-    if (s->view == OGUZ_VIEW_AI) return "Çevrimdışı Asistan";
+    if (s->view == OGUZ_VIEW_AI) return "Oğuz AI";
     if (s->view == OGUZ_VIEW_CONTEXT_HELP) return "Nedir? / Bu ekran";
     switch (s->page) {
         case OGUZ_SHELL_HOME: return "OğuzDows Cep";

@@ -1,4 +1,5 @@
 #include "oguz_net.h"
+#include "oguz_ai.h"
 #include "oguz_audio.h"
 #include "oguz_hls.h"
 #include "oguz_wifi_flow.h"
@@ -62,6 +63,7 @@ static char s_target_ssid[OGUZ_SSID_BYTES];
 static char s_target_pass[OGUZ_PASS_BYTES];
 static oguz_net_news_cb_t s_news_cb;
 static oguz_net_event_cb_t s_event_cb;
+static oguz_net_ai_cb_t s_ai_cb;
 static void *s_cb_ctx;
 static bool s_sntp_started;
 static bool s_sntp_pending;
@@ -90,6 +92,7 @@ typedef enum {
     REQ_NEWS,
     REQ_RADIO,
     REQ_NTP,
+    REQ_AI_WEB,
 } net_request_type_t;
 
 typedef struct {
@@ -476,6 +479,65 @@ static void run_news_job(uint8_t source) {
     if (parser->count == 0) err = ESP_ERR_NOT_FOUND;
     if (s_news_cb) s_news_cb(parser, err, s_cb_ctx);
     notify_user(err == ESP_OK ? "Haberler güncellendi" : "Haber akışı okunamadı");
+}
+
+static void run_ai_web_job(const char *question) {
+    if (s_status.wifi != OGUZ_WIFI_CONNECTED) {
+        if (s_ai_cb) s_ai_cb(NULL, NULL, ESP_ERR_INVALID_STATE, s_cb_ctx);
+        return;
+    }
+    char url[OGUZ_HLS_URL];
+    if (!oguz_ai_build_wiki_url(question, url, sizeof(url))) {
+        if (s_ai_cb) s_ai_cb(NULL, NULL, ESP_ERR_INVALID_ARG, s_cb_ctx);
+        return;
+    }
+    set_job(OGUZ_NET_JOB_AI, "AI WEB ARANIYOR");
+    esp_http_client_config_t cfg = {
+        .url = url,
+        .method = HTTP_METHOD_GET,
+        .timeout_ms = 5000,
+        .buffer_size = 1024,
+        .buffer_size_tx = 512,
+        .crt_bundle_attach = esp_crt_bundle_attach,
+        .user_agent = "OguzDows-Cardputer/1.0",
+    };
+    esp_http_client_handle_t c = esp_http_client_init(&cfg);
+    if (!c) {
+        set_job(OGUZ_NET_JOB_NONE, "AI BELLEK YOK");
+        if (s_ai_cb) s_ai_cb(NULL, NULL, ESP_ERR_NO_MEM, s_cb_ctx);
+        return;
+    }
+    esp_err_t err = esp_http_client_open(c, 0);
+    size_t total = 0;
+    int status = 0;
+    if (err == ESP_OK) {
+        (void)esp_http_client_fetch_headers(c);
+        status = esp_http_client_get_status_code(c);
+        if (status == 200) {
+            while (total + 1u < sizeof(s_io_buf)) {
+                const int n = esp_http_client_read(c, (char *)s_io_buf + total, (int)(sizeof(s_io_buf) - 1u - total));
+                if (n <= 0) break;
+                total += (size_t)n;
+            }
+            s_io_buf[total] = '\0';
+        } else {
+            err = status == 404 ? ESP_ERR_NOT_FOUND : ESP_FAIL;
+        }
+    }
+    esp_http_client_close(c);
+    esp_http_client_cleanup(c);
+    set_job(OGUZ_NET_JOB_NONE, "HAZIR");
+
+    if (err != ESP_OK || total == 0) {
+        if (s_ai_cb) s_ai_cb(NULL, NULL, err != ESP_OK ? err : ESP_ERR_NOT_FOUND, s_cb_ctx);
+        return;
+    }
+    oguz_ai_result_t res;
+    if (oguz_ai_parse_wiki_json((const char *)s_io_buf, total, &res)) {
+        if (s_ai_cb) s_ai_cb(res.title, res.answer, ESP_OK, s_cb_ctx);
+    } else {
+        if (s_ai_cb) s_ai_cb(NULL, NULL, ESP_ERR_NOT_FOUND, s_cb_ctx);
+    }
 }
 
 /* Last resort when every NTP server is unreachable: a build-date clock keeps
@@ -1042,6 +1104,12 @@ static void net_task(void *arg) {
                 s_job_reserved = false;
                 taskEXIT_CRITICAL(&s_lock);
                 break;
+            case REQ_AI_WEB:
+                run_ai_web_job(req.title);
+                taskENTER_CRITICAL(&s_lock);
+                s_job_reserved = false;
+                taskEXIT_CRITICAL(&s_lock);
+                break;
             default: break;
         }
     }
@@ -1189,5 +1257,18 @@ void oguz_net_stop_radio(void) {
 
 esp_err_t oguz_net_sync_time(void) {
     const net_request_t req = {.type = REQ_NTP};
+    return enqueue_exclusive(&req);
+}
+
+void oguz_net_set_ai_cb(oguz_net_ai_cb_t ai_cb) {
+    s_ai_cb = ai_cb;
+}
+
+esp_err_t oguz_net_ai_query(const char *question) {
+    if (!question || !question[0]) return ESP_ERR_INVALID_ARG;
+    net_request_t req;
+    memset(&req, 0, sizeof(req));
+    req.type = REQ_AI_WEB;
+    snprintf(req.title, sizeof(req.title), "%s", question);
     return enqueue_exclusive(&req);
 }
