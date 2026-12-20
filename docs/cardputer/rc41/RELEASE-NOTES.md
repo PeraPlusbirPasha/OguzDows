@@ -18,8 +18,8 @@
 
 - Kaynak commit: `580851eb6033f5799a6c4a0c12c84d07cd55e6bb`
 - ESP-IDF CI: https://github.com/PeraPlusbirPasha/OguzDows/actions/runs/48794972324
-- Yeni SHA-256: `7a9845df5f1d5b09162916cff52f6715fa12a5bbfde4a7cb7ebd9392be6ae1d5`
-- İmaj boyutu: 1.529.248 bayt
+- Yeni SHA-256: `52deeb6dc3d8d54485ff7ffd8e865da3c04ace9215ef47fb379f4dcc78090c6b`
+- İmaj boyutu: 1.544.416 bayt
 
 ## Açık sınırlar
 
@@ -30,6 +30,6 @@
 
 ## Doğrulama
 
-`run_host_tests.sh` (92.562 doğrulama + NVS), `run_session_tests.sh` (ASan/UBSan), `run_lcd_hal_tests.sh`, `run_radio_sample_tests.sh`, `validate_catalog.py` ve değişen C dosyaları için sözdizimi denetimi geçti. GitHub Actions içinde ESP-IDF 5.4.2 ile iki temiz derleme bayt-bayt aynı çıktı; SHA-256 `7a9845df5f1d5b09162916cff52f6715fa12a5bbfde4a7cb7ebd9392be6ae1d5`. `run_stream_tests.sh` ortamda `ffmpeg` bulunmadığı için koşulamadı.
+`run_host_tests.sh` (92.562 doğrulama + NVS), `run_session_tests.sh` (ASan/UBSan), `run_lcd_hal_tests.sh`, `run_radio_sample_tests.sh`, `validate_catalog.py` ve değişen C dosyaları için sözdizimi denetimi geçti. GitHub Actions içinde ESP-IDF 5.4.2 ile iki temiz derleme bayt-bayt aynı çıktı; SHA-256 `52deeb6dc3d8d54485ff7ffd8e865da3c04ace9215ef47fb379f4dcc78090c6b`. `run_stream_tests.sh` ortamda `ffmpeg` bulunmadığı için koşulamadı.
 
 Ayrıntılar: `cardputer/RC41_NOTLAR.md`, `cardputer/OGUZDOWS_CARDPUTER_ANALIZ_RAPORU.md`.
