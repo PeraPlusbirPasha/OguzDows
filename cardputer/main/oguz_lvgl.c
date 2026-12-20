@@ -2333,7 +2333,7 @@ static void process_key(const oguz_key_output_t *ev) {
             }
             return;
         }
-        if (ev->action == OGUZ_KEY_ACTION_ENTER) {
+        if (ev->action == OGUZ_KEY_ACTION_NAV && ev->nav == OGUZ_SHELL_KEY_ENTER) {
             if (!oguz_storage_is_mounted()) {
                 snprintf(s_ai_answer, sizeof(s_ai_answer), "%s", "SD kart takılı değil.");
             } else {
