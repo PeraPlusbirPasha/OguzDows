@@ -428,7 +428,7 @@ static void refresh_chrome(void) {
  * List data providers
  * -------------------------------------------------------------------------- */
 static char s_ai_query[96];
-static char s_ai_answer[OGUZ_AI_MAX_TITLE_BYTES + OGUZ_AI_MAX_ANSWER_BYTES + 4u] = "Soru yazıp Enter'a basın. Kaynak: /sdcard/oguz/ai/bilgi.txt";
+static char s_ai_answer[OGUZ_AI_MAX_TITLE_BYTES + OGUZ_AI_MAX_ANSWER_BYTES + 4u] = "Hazır! Soru yazıp Enter'a basın (SD kart gerekmez).";
 
 static const char *TOOL_HINTS[OGUZ_SHELL_TOOLS_COUNT] = {
     "SD kartın içindeki her klasör ve dosya · Enter: aç/çal.",
@@ -438,7 +438,7 @@ static const char *TOOL_HINTS[OGUZ_SHELL_TOOLS_COUNT] = {
     "İvme, jiroskop ve eğim baloncuğu (I2C 0x68).",
     "Fn kapalı; WASD ve Ctrl ile gezinme.",
     "Yalnız bu ekranda açılır; kapanınca TLS uç noktası kapanır.",
-    "SD /oguz/ai/bilgi.txt içinde internetsiz arama · Enter: sor.",
+    "Gömülü Türkçe bilgi bankası + SD destekli · Enter: sor.",
 };
 
 static void fmt_size(uint32_t bytes, char *out, size_t cap) {
@@ -2339,14 +2339,13 @@ static void process_key(const oguz_key_output_t *ev) {
             return;
         }
         if (ev->action == OGUZ_KEY_ACTION_NAV && ev->nav == OGUZ_SHELL_KEY_ENTER) {
-            if (!oguz_storage_is_mounted()) {
-                snprintf(s_ai_answer, sizeof(s_ai_answer), "%s", "SD kart takılı değil.");
-            } else {
+            {
                 oguz_ai_result_t res;
-                if (oguz_ai_query_file(OGUZ_AI_DEFAULT_KB_PATH, s_ai_query, &res)) {
+                const char *kb = oguz_storage_is_mounted() ? OGUZ_AI_DEFAULT_KB_PATH : NULL;
+                if (oguz_ai_query(kb, s_ai_query, &res)) {
                     snprintf(s_ai_answer, sizeof(s_ai_answer), "%s: %s", res.title, res.answer);
                 } else {
-                    snprintf(s_ai_answer, sizeof(s_ai_answer), "%s", "Eşleşme bulunamadı veya bilgi.txt yok.");
+                    snprintf(s_ai_answer, sizeof(s_ai_answer), "%s", "Eşleşme bulunamadı. Başka bir anahtar kelime deneyin.");
                 }
             }
             set_label(w.big, s_ai_answer);

@@ -15,6 +15,9 @@ typedef struct {
     bool found;
 } oguz_ai_result_t;
 
-/* SD karttaki Konu|anahtar|Cevap biçimli bilgi bankasını satır satır tarar.
- * Sıfır statik RAM ve sıfır heap kullanır; ESP32-S3FN8 DIRAM bütçesini etkilemez. */
+/* Önce firmware içindeki gömülü bilgi bankasını (Flash rodata, 0 bayt RAM) arar.
+ * kb_path NULL değilse ve dosya varsa onu da tarayıp en yüksek puanlı sonucu döndürür. */
+bool oguz_ai_query(const char *kb_path, const char *question, oguz_ai_result_t *out);
+
+/* Sadece belirtilen SD dosyasını tarar (host testleri ve doğrudan kullanım için). */
 bool oguz_ai_query_file(const char *kb_path, const char *question, oguz_ai_result_t *out);
