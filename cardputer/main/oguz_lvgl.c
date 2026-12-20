@@ -1277,7 +1277,7 @@ static void build_ai(void) {
     w.detail = lv_label_create(w.article);
     lv_obj_set_width(w.detail, 218);
     lv_label_set_long_mode(w.detail, LV_LABEL_LONG_WRAP);
-    lv_obj_set_style_text_font(w.detail, &oguz_font_small, 0);
+    lv_obj_set_style_text_font(w.detail, &oguz_font_tr_10, 0);
     lv_obj_set_style_text_color(w.detail, lv_color_hex(c->text), 0);
     lv_label_set_text(w.detail, s_ai_answer);
 
