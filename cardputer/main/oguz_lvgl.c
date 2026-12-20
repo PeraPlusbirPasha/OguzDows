@@ -429,7 +429,7 @@ static void refresh_chrome(void) {
  * List data providers
  * -------------------------------------------------------------------------- */
 static char s_ai_query[96];
-static char s_ai_answer[OGUZ_AI_MAX_ANSWER_BYTES] = "Soru yazıp Enter'a basın. Kaynak: /sdcard/oguz/ai/bilgi.txt";
+static char s_ai_answer[OGUZ_AI_MAX_TITLE_BYTES + OGUZ_AI_MAX_ANSWER_BYTES + 4u] = "Soru yazıp Enter'a basın. Kaynak: /sdcard/oguz/ai/bilgi.txt";
 
 static const char *TOOL_HINTS[OGUZ_SHELL_TOOLS_COUNT] = {
     "SD kartın içindeki her klasör ve dosya · Enter: aç/çal.",
