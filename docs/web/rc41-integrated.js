@@ -2,7 +2,7 @@
 (() => {
   "use strict";
   const FW_NAME = "oguzdows-cep-cardputer-adv.bin (rc41, 0x0)";
-  const FW_SHA = "52deeb6dc3d8d54485ff7ffd8e865da3c04ace9215ef47fb379f4dcc78090c6b";
+  const FW_SHA = "a4f529ac92c9a451621317a28fd542c4eb5486aab74e687d2a29b35e91bddddc";
   const MAX_BYTES = 8 * 1024 * 1024;
   const $ = (id) => document.getElementById(id);
   const statusEl = $("status"), logEl = $("log"), prog = $("prog"), pct = $("pct");
