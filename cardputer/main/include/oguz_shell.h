@@ -63,6 +63,7 @@ typedef enum {
     OGUZ_VIEW_KOPRU,
     OGUZ_VIEW_FILES,          /* rc41: SD dosya yöneticisi */
     OGUZ_VIEW_CONTEXT_HELP,   /* rc41: alt çubuktaki tek "? Nedir?" tuşu */
+    OGUZ_VIEW_AI,             /* SD tabanlı çevrimdışı Türkçe asistan */
 } oguz_shell_view_t;
 
 typedef enum {
@@ -99,7 +100,7 @@ typedef enum {
 
 #define OGUZ_SHELL_HOME_ITEM_COUNT 6
 #define OGUZ_SHELL_SETTINGS_COUNT 8
-#define OGUZ_SHELL_TOOLS_COUNT 7
+#define OGUZ_SHELL_TOOLS_COUNT 8
 #define OGUZ_SHELL_MAX_LIST 32
 #define OGUZ_SHELL_STATUS_BYTES 48
 
@@ -122,6 +123,7 @@ typedef enum {
     OGUZ_TOOL_IMU,
     OGUZ_TOOL_HELP,
     OGUZ_TOOL_KOPRU,
+    OGUZ_TOOL_AI,
 } oguz_tool_id_t;
 
 typedef struct {

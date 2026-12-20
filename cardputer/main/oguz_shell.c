@@ -44,6 +44,7 @@ static const char *const TOOL_LABELS[OGUZ_SHELL_TOOLS_COUNT] = {
     "Hareket / BMI270 IMU",
     "Klavye ve Türkçe kılavuzu",
     "Köprü · yakındaki cihaz",
+    "Çevrimdışı asistan",
 };
 
 static bool valid_theme(oguz_shell_theme_t theme) {
@@ -230,6 +231,7 @@ static void activate_root(oguz_shell_state_t *s) {
                 case OGUZ_TOOL_CALC: s->view = OGUZ_VIEW_CALC; break;
                 case OGUZ_TOOL_HELP: s->view = OGUZ_VIEW_HELP; break;
                 case OGUZ_TOOL_KOPRU: s->view = OGUZ_VIEW_KOPRU; s->cursor = 0; s->list_count = 1; break;
+                case OGUZ_TOOL_AI: s->view = OGUZ_VIEW_AI; s->cursor = 0; s->scroll = 0; break;
                 default: break;
             }
             break;
@@ -361,6 +363,15 @@ bool oguz_shell_handle_key(oguz_shell_state_t *s, oguz_shell_key_t key) {
         }
         return true;
     }
+    if (s->view == OGUZ_VIEW_AI) {
+        if (key == OGUZ_SHELL_KEY_BACK) {
+            s->page = OGUZ_SHELL_TOOLS;
+            s->view = OGUZ_VIEW_ROOT;
+            s->cursor = OGUZ_TOOL_AI;
+            s->scroll = 0;
+        }
+        return true;
+    }
     if (s->view == OGUZ_VIEW_NOTE_LIST) {
         if (key == OGUZ_SHELL_KEY_UP || key == OGUZ_SHELL_KEY_LEFT) move_cursor(s, -1);
         else if (key == OGUZ_SHELL_KEY_DOWN || key == OGUZ_SHELL_KEY_RIGHT) move_cursor(s, 1);
@@ -464,6 +475,7 @@ const char *oguz_shell_page_title(const oguz_shell_state_t *s) {
     if (s->view == OGUZ_VIEW_NEWS_ITEM) return "Haber Özeti";
     if (s->view == OGUZ_VIEW_KOPRU) return "OğuzKöprü";
     if (s->view == OGUZ_VIEW_FILES) return "SD Dosya Yöneticisi";
+    if (s->view == OGUZ_VIEW_AI) return "Çevrimdışı Asistan";
     if (s->view == OGUZ_VIEW_CONTEXT_HELP) return "Nedir? / Bu ekran";
     switch (s->page) {
         case OGUZ_SHELL_HOME: return "OğuzDows Cep";
