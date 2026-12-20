@@ -548,8 +548,9 @@ decoder_done:
     if (aac && aac_owned) AACFreeDecoder(aac);
     free(s_mp3_buf);
     s_mp3_buf = NULL;
-    free(s_mp3_workspace);
-    s_mp3_workspace = NULL;
+    /* Keep s_mp3_workspace alive for the firmware lifetime so subsequent MP3
+     * playbacks never fail to re-allocate a contiguous scratch block after
+     * Wi-Fi/TLS/LVGL fragment the PSRAM-less heap. */
 }
 
 static void record_wav(const char *path, uint32_t max_seconds) {

@@ -427,8 +427,29 @@ static void refresh_chrome(void) {
 /* --------------------------------------------------------------------------
  * List data providers
  * -------------------------------------------------------------------------- */
-static char s_ai_query[96];
-static char s_ai_answer[OGUZ_AI_MAX_TITLE_BYTES + OGUZ_AI_MAX_ANSWER_BYTES + 4u] = "Hazır! Soru yazıp Enter'a basın (SD kart gerekmez).";
+static char s_ai_query[OGUZ_AI_MAX_QUERY_BYTES];
+static char s_ai_answer[OGUZ_AI_MAX_TITLE_BYTES + OGUZ_AI_MAX_ANSWER_BYTES + 4u] = "Hazır! Soru, işlem (ör: 25*4) veya birim (ör: 10 km) yazıp Enter'a basın.";
+static const char *s_ai_src = "HAZIR";
+static volatile bool s_ai_web_busy;
+static volatile bool s_ai_web_dirty;
+
+static void on_ai_web_done(const char *title, const char *answer, esp_err_t result, void *ctx) {
+    (void)ctx;
+    xSemaphoreTake(s_news_mutex, portMAX_DELAY);
+    s_ai_web_busy = false;
+    if (result == ESP_OK && answer && answer[0]) {
+        s_ai_src = "WEB";
+        snprintf(s_ai_answer, sizeof(s_ai_answer), "%s: %s", (title && title[0]) ? title : "Web", answer);
+    } else {
+        s_ai_src = "YEREL";
+        snprintf(s_ai_answer, sizeof(s_ai_answer), "%s",
+                 result == ESP_ERR_NOT_FOUND
+                     ? "Web'de özet bulunamadı. Daha kısa bir terim deneyin."
+                     : "Web bağlantısı kurulamadı. Çevrimdışı yanıtları kullanın.");
+    }
+    s_ai_web_dirty = true;
+    xSemaphoreGive(s_news_mutex);
+}
 
 static const char *TOOL_HINTS[OGUZ_SHELL_TOOLS_COUNT] = {
     "SD kartın içindeki her klasör ve dosya · Enter: aç/çal.",
@@ -438,7 +459,7 @@ static const char *TOOL_HINTS[OGUZ_SHELL_TOOLS_COUNT] = {
     "İvme, jiroskop ve eğim baloncuğu (I2C 0x68).",
     "Fn kapalı; WASD ve Ctrl ile gezinme.",
     "Yalnız bu ekranda açılır; kapanınca TLS uç noktası kapanır.",
-    "Gömülü Türkçe bilgi bankası + SD destekli · Enter: sor.",
+    "Mantık matrisi + hesap/birim + Wi-Fi web özeti · Enter: sor.",
 };
 
 static void fmt_size(uint32_t bytes, char *out, size_t cap) {
@@ -1216,6 +1237,54 @@ static void build_calculator(void){
             set_footer("Del sil · Ctrl+Back temizle · Ctrl+Q çık");
 }
 
+static void format_ai_badge(char *out, size_t cap) {
+    const bool wifi = s_app.shell.wifi_connected;
+    snprintf(out, cap, "OĞUZ AI · %s · %s", s_ai_web_busy ? "ARANIYOR" : s_ai_src, wifi ? "WI-FI" : "YEREL");
+}
+
+static void refresh_ai(void) {
+    char badge[48];
+    format_ai_badge(badge, sizeof(badge));
+    set_label(w.sub, badge);
+    char prompt[OGUZ_AI_MAX_QUERY_BYTES + 4u];
+    snprintf(prompt, sizeof(prompt), "> %s", s_ai_query[0] ? s_ai_query : "Soru yaz...");
+    set_label(w.heading, prompt);
+    set_label(w.detail, s_ai_answer);
+}
+
+static void build_ai(void) {
+    const palette_t *c = pal();
+    char badge[48];
+    format_ai_badge(badge, sizeof(badge));
+    w.sub = small_label(w.body, 4, 0, 228, badge, c->accent);
+
+    /* Üst giriş satırı */
+    box(w.body, 4, 13, 230, 17, c->panel, c->accent, 1, 3);
+    w.heading = small_label(w.body, 8, 16, 222, "> Soru yaz...", c->text);
+
+    /* Alt kaydırılabilir, satır sarımlı yanıt kutusu */
+    w.article = lv_obj_create(w.body);
+    lv_obj_set_pos(w.article, 4, 33);
+    lv_obj_set_size(w.article, 230, 61);
+    lv_obj_set_style_bg_color(w.article, lv_color_hex(c->panel), 0);
+    lv_obj_set_style_bg_opa(w.article, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(w.article, lv_color_hex(c->border), 0);
+    lv_obj_set_style_border_width(w.article, 1, 0);
+    lv_obj_set_style_radius(w.article, 3, 0);
+    lv_obj_set_style_pad_all(w.article, 4, 0);
+    lv_obj_set_scrollbar_mode(w.article, LV_SCROLLBAR_MODE_AUTO);
+
+    w.detail = lv_label_create(w.article);
+    lv_obj_set_width(w.detail, 218);
+    lv_label_set_long_mode(w.detail, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_font(w.detail, &oguz_font_tr_10, 0);
+    lv_obj_set_style_text_color(w.detail, lv_color_hex(c->text), 0);
+    lv_label_set_text(w.detail, s_ai_answer);
+
+    refresh_ai();
+    set_footer("Enter: sor · Yuk/Aş: kaydır · Ctrl+Del: sil · `: geri");
+}
+
 static void rebuild_screen(void) {
     const palette_t *c = pal();
     lv_obj_scroll_to_y(w.body,0,LV_ANIM_OFF);
@@ -1271,9 +1340,7 @@ static void rebuild_screen(void) {
             build_calculator();
             return;
         case OGUZ_VIEW_AI:
-            build_calculator();
-            set_label(w.heading, s_ai_query[0] ? s_ai_query : "Soru yaz...");
-            set_label(w.big, s_ai_answer);
+            build_ai();
             return;
         case OGUZ_VIEW_KOPRU: {
             oguz_kopru_status_t kopru;
@@ -1536,8 +1603,7 @@ static void refresh_live(void) {
         case OGUZ_VIEW_CALC:
             set_label(w.heading, s_app.calc_text); set_label(w.big, s_app.calc_result); break;
         case OGUZ_VIEW_AI:
-            set_label(w.heading, s_ai_query[0] ? s_ai_query : "Soru yaz...");
-            set_label(w.big, s_ai_answer); break;
+            refresh_ai(); break;
         case OGUZ_VIEW_PLAYER: refresh_player(); break;
         case OGUZ_VIEW_RECORDER: refresh_recorder(); break;
         case OGUZ_VIEW_WIFI_PASS: refresh_pass(); break;
@@ -2314,41 +2380,69 @@ static void process_key(const oguz_key_output_t *ev) {
     }
     if (s->view == OGUZ_VIEW_AI) {
         size_t len = strlen(s_ai_query);
-        if (ev->action == OGUZ_KEY_ACTION_NAV && ev->nav == OGUZ_SHELL_KEY_BACK) {
-            handle_nav_key(ev->nav);
+        if (ev->action == OGUZ_KEY_ACTION_NAV) {
+            if (ev->nav == OGUZ_SHELL_KEY_BACK) {
+                handle_nav_key(ev->nav);
+                return;
+            }
+            if (ev->nav == OGUZ_SHELL_KEY_UP && w.article) {
+                lv_obj_scroll_by(w.article, 0, 18, LV_ANIM_OFF);
+                return;
+            }
+            if (ev->nav == OGUZ_SHELL_KEY_DOWN && w.article) {
+                lv_obj_scroll_by(w.article, 0, -18, LV_ANIM_OFF);
+                return;
+            }
+            if (ev->nav == OGUZ_SHELL_KEY_ENTER) {
+                if (!s_ai_query[0]) return;
+                oguz_ai_result_t res;
+                const char *kb = oguz_storage_is_mounted() ? OGUZ_AI_DEFAULT_KB_PATH : NULL;
+                const bool matched = oguz_ai_query(kb, s_ai_query, &res);
+                if (matched) {
+                    s_ai_src = oguz_ai_source_label(res.source);
+                    snprintf(s_ai_answer, sizeof(s_ai_answer), "%s: %s", res.title, res.answer);
+                }
+                if (s_app.shell.wifi_connected && (!matched || res.needs_web)) {
+                    if (oguz_net_ai_query(s_ai_query) == ESP_OK) {
+                        s_ai_web_busy = true;
+                        if (!matched) {
+                            s_ai_src = "WEB";
+                            snprintf(s_ai_answer, sizeof(s_ai_answer), "%s", "Wi-Fi üzerinden özet aranıyor...");
+                        }
+                    } else if (!matched) {
+                        s_ai_src = "YEREL";
+                        snprintf(s_ai_answer, sizeof(s_ai_answer), "%s", "Ağ meşgul. Biraz sonra tekrar deneyin.");
+                    }
+                } else if (!matched) {
+                    s_ai_src = "YEREL";
+                    snprintf(s_ai_answer, sizeof(s_ai_answer), "%s", "Eşleşme yok. Wi-Fi bağlarsanız internetten özet çekerim.");
+                }
+                if (w.article) lv_obj_scroll_to_y(w.article, 0, LV_ANIM_OFF);
+                refresh_ai();
+                return;
+            }
             return;
         }
         if (ev->action == OGUZ_KEY_ACTION_BACKSPACE && (ev->modifiers & OGUZ_MOD_CTRL)) {
             s_ai_query[0] = '\0';
+            s_ai_src = "HAZIR";
+            s_ai_web_busy = false;
             snprintf(s_ai_answer, sizeof(s_ai_answer), "%s", "Soru temizlendi.");
-            set_label(w.heading, "Soru yaz...");
-            set_label(w.big, s_ai_answer);
+            if (w.article) lv_obj_scroll_to_y(w.article, 0, LV_ANIM_OFF);
+            refresh_ai();
             return;
         }
         if (ev->action == OGUZ_KEY_ACTION_BACKSPACE && len > 0) {
             s_ai_query[len - 1u] = '\0';
-            set_label(w.heading, s_ai_query[0] ? s_ai_query : "Soru yaz...");
+            refresh_ai();
             return;
         }
         if (ev->action == OGUZ_KEY_ACTION_TEXT && ev->text[0]) {
             size_t tlen = strlen(ev->text);
             if (len + tlen < sizeof(s_ai_query)) {
                 memcpy(s_ai_query + len, ev->text, tlen + 1u);
-                set_label(w.heading, s_ai_query);
+                refresh_ai();
             }
-            return;
-        }
-        if (ev->action == OGUZ_KEY_ACTION_NAV && ev->nav == OGUZ_SHELL_KEY_ENTER) {
-            {
-                oguz_ai_result_t res;
-                const char *kb = oguz_storage_is_mounted() ? OGUZ_AI_DEFAULT_KB_PATH : NULL;
-                if (oguz_ai_query(kb, s_ai_query, &res)) {
-                    snprintf(s_ai_answer, sizeof(s_ai_answer), "%s: %s", res.title, res.answer);
-                } else {
-                    snprintf(s_ai_answer, sizeof(s_ai_answer), "%s", "Eşleşme bulunamadı. Başka bir anahtar kelime deneyin.");
-                }
-            }
-            set_label(w.big, s_ai_answer);
             return;
         }
         return;
@@ -2538,10 +2632,16 @@ static void lvgl_task(void *arg) {
         }
         xSemaphoreTake(s_news_mutex, portMAX_DELAY);
         bool ready=s_news_ready; esp_err_t news_result=s_news_result; s_news_ready=false;
+        bool ai_dirty=s_ai_web_dirty; s_ai_web_dirty=false;
         xSemaphoreGive(s_news_mutex);
         if (ready) {
             memset(&ev,0,sizeof(ev)); ev.type=EV_NEWS_DONE; ev.result=news_result;
             process_event(&ev); structural=true;
+        }
+        if (ai_dirty && s_app.shell.view == OGUZ_VIEW_AI) {
+            if (w.article) lv_obj_scroll_to_y(w.article, 0, LV_ANIM_OFF);
+            refresh_ai();
+            structural = true;
         }
         for (unsigned i = 0; i < 8 && xQueueReceive(s_events, &ev, 0) == pdTRUE; ++i) {
             process_event(&ev);
@@ -2665,6 +2765,7 @@ static void lvgl_task(void *arg) {
  * Public API
  * -------------------------------------------------------------------------- */
 static esp_err_t net_init_hook(void) {
+    oguz_net_set_ai_cb(on_ai_web_done);
     return oguz_net_init(on_news_done, on_net_message, NULL);
 }
 
