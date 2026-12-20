@@ -255,13 +255,69 @@ size_t oguz_storage_list_dir(const char *dir, oguz_file_entry_t *out, size_t max
     return count;
 }
 
+static size_t scan_dir_page(const char *dir, int kind, oguz_file_entry_t *out,
+                            size_t max_items, size_t offset, size_t *total_out,
+                            bool include_dirs) {
+    DIR *d = opendir(dir);
+    if (!d) {
+        if (total_out) *total_out = 0;
+        return 0;
+    }
+    size_t count = 0;
+    size_t total = 0;
+    struct dirent *ent;
+    while ((ent = readdir(d)) != NULL) {
+        if (!ent->d_name[0] || ent->d_name[0] == '.') continue;
+        if (!oguz_path_is_safe_name(ent->d_name)) continue;
+        if (strlen(ent->d_name) >= OGUZ_STORAGE_NAME_BYTES) continue;
+
+        char full[OGUZ_STORAGE_PATH_BYTES];
+        if (!oguz_path_join(full, sizeof(full), dir, ent->d_name)) continue;
+        struct stat st;
+        if (stat(full, &st) != 0) continue;
+
+        if (S_ISDIR(st.st_mode)) {
+            if (!include_dirs) continue;
+            if (total >= offset && count < max_items && !already_listed(out, count, full)) {
+                oguz_file_entry_t *slot = &out[count++];
+                memset(slot, 0, sizeof(*slot));
+                memcpy(slot->name, ent->d_name, strlen(ent->d_name) + 1u);
+                snprintf(slot->path, sizeof(slot->path), "%s", full);
+                slot->is_dir = true;
+            }
+            ++total;
+            continue;
+        }
+        if (!S_ISREG(st.st_mode) || (kind != 2 && st.st_size <= 0)) continue;
+        if (kind == 0 && !oguz_path_has_ext(ent->d_name, ".wav") && !oguz_path_has_ext(ent->d_name, ".mp3")) continue;
+        if (kind == 1 && !oguz_path_has_ext(ent->d_name, ".txt")) continue;
+        if (total >= offset && count < max_items && !already_listed(out, count, full)) {
+            oguz_file_entry_t *slot = &out[count++];
+            memset(slot, 0, sizeof(*slot));
+            memcpy(slot->name, ent->d_name, strlen(ent->d_name) + 1u);
+            snprintf(slot->path, sizeof(slot->path), "%s", full);
+            slot->size_bytes = (uint32_t)st.st_size;
+        }
+        ++total;
+    }
+    closedir(d);
+    if (total_out) *total_out = total;
+    return count;
+}
+
 size_t oguz_storage_list_all(const char *dir, oguz_file_entry_t *out, size_t max_items) {
+    return oguz_storage_list_all_page(dir, out, max_items, 0, NULL);
+}
+
+size_t oguz_storage_list_all_page(const char *dir, oguz_file_entry_t *out,
+                                  size_t max_items, size_t offset, size_t *total_out) {
+    if (total_out) *total_out = 0;
     if (!out || max_items == 0 || !s_mounted || !dir) return 0;
     const size_t root_len = strlen(OGUZ_SD_MOUNT_POINT);
     if (strncmp(dir, OGUZ_SD_MOUNT_POINT, root_len) != 0) return 0;
     if (dir[root_len] && dir[root_len] != '/') return 0;
     if (strstr(dir, "..") || strlen(dir) >= OGUZ_STORAGE_PATH_BYTES) return 0;
-    size_t count = scan_dir(dir, 2, out, 0, max_items, 0, true, false);
+    size_t count = scan_dir_page(dir, 2, out, max_items, offset, total_out, true);
     qsort(out, count, sizeof(out[0]), compare_entries);
     return count;
 }

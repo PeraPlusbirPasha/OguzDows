@@ -56,6 +56,9 @@ size_t oguz_storage_list_audio(oguz_file_entry_t *out, size_t max_items);
 size_t oguz_storage_list_dir(const char *dir, oguz_file_entry_t *out, size_t max_items);
 /* Bütün dosya türleri, tek klasör seviyesi (Dosya yöneticisi). */
 size_t oguz_storage_list_all(const char *dir, oguz_file_entry_t *out, size_t max_items);
+/* Sayfalı listeleme: offset'ten itibaren max_items kadar öğe doldurur. */
+size_t oguz_storage_list_all_page(const char *dir, oguz_file_entry_t *out,
+                                  size_t max_items, size_t offset, size_t *total_out);
 /* MP3/WAV/AAC başlığını okur; playable yalnızca SD'den çalınabilen
  * MP3/WAV için true'dur. AAC-LC radyo codec'i olarak tanınır, dosya
  * oynatılmaz. Ses açmaz, hoparlöre dokunmaz. */

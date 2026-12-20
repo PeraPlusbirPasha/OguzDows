@@ -40,6 +40,7 @@
 #include "oguz_scene.h"
 #include "oguz_calc.h"
 #include "oguz_storage.h"
+#include "oguz_ai.h"
 #include "oguz_textbuf.h"
 #include "oguz_ui_icons.h"
 
@@ -99,6 +100,8 @@ typedef struct {
     /* rc41: araçlar > SD dosya yöneticisi (tüm dosya türleri). */
     oguz_file_entry_t files[OGUZ_STORAGE_MAX_ITEMS];
     uint8_t files_count;
+    uint16_t files_offset;
+    uint16_t files_total;
     char files_dir[OGUZ_STORAGE_PATH_BYTES];
     oguz_file_entry_t notes[OGUZ_STORAGE_MAX_ITEMS];
     uint8_t note_count;
@@ -424,6 +427,9 @@ static void refresh_chrome(void) {
 /* --------------------------------------------------------------------------
  * List data providers
  * -------------------------------------------------------------------------- */
+static char s_ai_query[96];
+static char s_ai_answer[OGUZ_AI_MAX_TITLE_BYTES + OGUZ_AI_MAX_ANSWER_BYTES + 4u] = "Soru yazıp Enter'a basın. Kaynak: /sdcard/oguz/ai/bilgi.txt";
+
 static const char *TOOL_HINTS[OGUZ_SHELL_TOOLS_COUNT] = {
     "SD kartın içindeki her klasör ve dosya · Enter: aç/çal.",
     "İşlem yaz · Enter: hesapla · Sol: temizle.",
@@ -432,6 +438,7 @@ static const char *TOOL_HINTS[OGUZ_SHELL_TOOLS_COUNT] = {
     "İvme, jiroskop ve eğim baloncuğu (I2C 0x68).",
     "Fn kapalı; WASD ve Ctrl ile gezinme.",
     "Yalnız bu ekranda açılır; kapanınca TLS uç noktası kapanır.",
+    "SD /oguz/ai/bilgi.txt içinde internetsiz arama · Enter: sor.",
 };
 
 static void fmt_size(uint32_t bytes, char *out, size_t cap) {
@@ -444,7 +451,11 @@ static uint8_t current_list_total(void) {
     const oguz_shell_state_t *s = &s_app.shell;
     if (s->view == OGUZ_VIEW_WIFI_LIST) return (uint8_t)(1u + s_app.ap_count);
     if (s->view == OGUZ_VIEW_NOTE_LIST) return (uint8_t)(1u + s_app.note_count);
-    if (s->view == OGUZ_VIEW_FILES) return (uint8_t)(2u + s_app.files_count);
+    if (s->view == OGUZ_VIEW_FILES) {
+        const size_t prev_row = s_app.files_offset > 0 ? 1u : 0u;
+        const size_t next_row = ((size_t)s_app.files_offset + s_app.files_count < (size_t)s_app.files_total) ? 1u : 0u;
+        return (uint8_t)(2u + s_app.files_count + prev_row + next_row);
+    }
     switch (s->page) {
         case OGUZ_SHELL_MEDIA: return (uint8_t)(2u + s_app.audio_count);
         case OGUZ_SHELL_RADIO: return s_app.radio_from_m3u ? (uint8_t)(2u + s_app.radio_count) : 3;
@@ -483,6 +494,8 @@ static void list_row_text(uint8_t index, char *out, size_t cap) {
         return;
     }
     if (s->view == OGUZ_VIEW_FILES) {
+        const size_t prev_row = s_app.files_offset > 0 ? 1u : 0u;
+        const size_t next_row = ((size_t)s_app.files_offset + s_app.files_count < (size_t)s_app.files_total) ? 1u : 0u;
         if (index == 0) copy_str(out, cap, "[SD kartı yenile / tak]");
         else if (index == 1) copy_str(out, cap, "[.. Üst klasör]");
         else if (index - 2u < s_app.files_count) {
@@ -492,6 +505,10 @@ static void list_row_text(uint8_t index, char *out, size_t cap) {
                 char sz[16]; fmt_size(e->size_bytes, sz, sizeof(sz));
                 snprintf(out, cap, "%s  %s", e->name, sz);
             }
+        } else if (prev_row && index == 2u + s_app.files_count) {
+            copy_str(out, cap, "[< Önceki sayfa]");
+        } else if (next_row && index == 2u + s_app.files_count + prev_row) {
+            copy_str(out, cap, "[Sonraki sayfa >]");
         }
         return;
     }
@@ -563,8 +580,10 @@ static void list_detail_text(uint8_t index, char *out, size_t cap) {
         } else if (index - 2u < s_app.files_count) {
             const oguz_file_entry_t *e = &s_app.files[index - 2u];
             if (e->is_dir) {
-                snprintf(out, cap, "Klasör · Enter: içine gir · %u öğeye kadar",
-                         (unsigned)OGUZ_STORAGE_MAX_ITEMS);
+                snprintf(out, cap, "Klasör · Toplam %u öğe · %u-%u",
+                         (unsigned)s_app.files_total,
+                         (unsigned)(s_app.files_total ? s_app.files_offset + 1u : 0u),
+                         (unsigned)(s_app.files_offset + s_app.files_count));
             } else {
                 oguz_media_probe_t probe;
                 char sz[16]; fmt_size(e->size_bytes, sz, sizeof(sz));
@@ -1251,6 +1270,11 @@ static void rebuild_screen(void) {
         case OGUZ_VIEW_CALC:
             build_calculator();
             return;
+        case OGUZ_VIEW_AI:
+            build_calculator();
+            set_label(w.heading, s_ai_query[0] ? s_ai_query : "Soru yaz...");
+            set_label(w.big, s_ai_answer);
+            return;
         case OGUZ_VIEW_KOPRU: {
             oguz_kopru_status_t kopru;
             oguz_kopru_get_status(&kopru);
@@ -1511,6 +1535,9 @@ static void refresh_live(void) {
     switch (s->view) {
         case OGUZ_VIEW_CALC:
             set_label(w.heading, s_app.calc_text); set_label(w.big, s_app.calc_result); break;
+        case OGUZ_VIEW_AI:
+            set_label(w.heading, s_ai_query[0] ? s_ai_query : "Soru yaz...");
+            set_label(w.big, s_ai_answer); break;
         case OGUZ_VIEW_PLAYER: refresh_player(); break;
         case OGUZ_VIEW_RECORDER: refresh_recorder(); break;
         case OGUZ_VIEW_WIFI_PASS: refresh_pass(); break;
@@ -1646,9 +1673,22 @@ static void refresh_sd_lists(void) {
     /* rc41: dosya yöneticisi bütün dosya türlerini, tek klasör seviyesinde
      * listeler; 12 satırlık sabit dizi karttaki dosya sayısından bağımsızdır. */
     if (!s_app.files_dir[0]) snprintf(s_app.files_dir, sizeof(s_app.files_dir), "%s", OGUZ_SD_MOUNT_POINT);
-    s_app.files_count = s_app.shell.sd_mounted
-        ? (uint8_t)oguz_storage_list_all(s_app.files_dir, s_app.files, OGUZ_STORAGE_MAX_ITEMS - 2u)
-        : 0;
+    if (s_app.shell.sd_mounted) {
+        size_t total = 0;
+        const size_t page_cap = OGUZ_STORAGE_MAX_ITEMS - 2u;
+        size_t got = oguz_storage_list_all_page(s_app.files_dir, s_app.files, page_cap,
+                                                (size_t)s_app.files_offset, &total);
+        if (s_app.files_offset > 0 && got == 0 && total > 0) {
+            s_app.files_offset = 0;
+            got = oguz_storage_list_all_page(s_app.files_dir, s_app.files, page_cap, 0, &total);
+        }
+        s_app.files_count = (uint8_t)got;
+        s_app.files_total = total > UINT16_MAX ? UINT16_MAX : (uint16_t)total;
+    } else {
+        s_app.files_count = 0;
+        s_app.files_offset = 0;
+        s_app.files_total = 0;
+    }
 
     /* Wi-Fi kapalıyken bile son başarılı RSS başlıkları görünsün. */
     static bool cache_loaded;
@@ -2009,6 +2049,7 @@ static void execute_actions(void) {
             case OGUZ_ACTION_FILES_UP: {
                 if (!session_gate(OGUZ_SESSION_FILES)) break;
                 files_parent_path(s_app.files_dir, sizeof(s_app.files_dir));
+                s_app.files_offset = 0;
                 s_app.shell.cursor = 2;
                 s_app.shell.scroll = 0;
                 refresh_sd_lists();
@@ -2016,11 +2057,26 @@ static void execute_actions(void) {
             }
             case OGUZ_ACTION_FILES_OPEN: {
                 if (!session_gate(OGUZ_SESSION_FILES)) break;
+                const size_t prev_row = s_app.files_offset > 0 ? 1u : 0u;
+                const size_t next_row = ((size_t)s_app.files_offset + s_app.files_count < (size_t)s_app.files_total) ? 1u : 0u;
+                const size_t page_cap = OGUZ_STORAGE_MAX_ITEMS - 2u;
                 if (s_app.shell.cursor == 0) {
                     refresh_sd_lists();
                     show_toast(s_app.shell.sd_mounted ? "SD kart listelendi" : oguz_storage_last_error_text());
                 } else if (s_app.shell.cursor == 1) {
                     files_parent_path(s_app.files_dir, sizeof(s_app.files_dir));
+                    s_app.files_offset = 0;
+                    s_app.shell.cursor = 2;
+                    s_app.shell.scroll = 0;
+                    refresh_sd_lists();
+                } else if (prev_row && s_app.shell.cursor == 2u + s_app.files_count) {
+                    s_app.files_offset = s_app.files_offset > page_cap
+                        ? (uint16_t)(s_app.files_offset - page_cap) : 0u;
+                    s_app.shell.cursor = 2;
+                    s_app.shell.scroll = 0;
+                    refresh_sd_lists();
+                } else if (next_row && s_app.shell.cursor == 2u + s_app.files_count + prev_row) {
+                    s_app.files_offset = (uint16_t)((size_t)s_app.files_offset + page_cap);
                     s_app.shell.cursor = 2;
                     s_app.shell.scroll = 0;
                     refresh_sd_lists();
@@ -2028,6 +2084,7 @@ static void execute_actions(void) {
                     const oguz_file_entry_t *e = &s_app.files[s_app.shell.cursor - 2u];
                     if (e->is_dir) {
                         snprintf(s_app.files_dir, sizeof(s_app.files_dir), "%s", e->path);
+                        s_app.files_offset = 0;
                         s_app.shell.cursor = 2;
                         s_app.shell.scroll = 0;
                         refresh_sd_lists();
@@ -2251,8 +2308,50 @@ static void process_key(const oguz_key_output_t *ev) {
     oguz_shell_state_t *s = &s_app.shell;
     if (ev->action == OGUZ_KEY_ACTION_TEXT && !strcmp(ev->text, "?")
         && s->view != OGUZ_VIEW_NOTE_EDIT && s->view != OGUZ_VIEW_WIFI_PASS
-        && s->view != OGUZ_VIEW_CONTEXT_HELP) {
+        && s->view != OGUZ_VIEW_CONTEXT_HELP && s->view != OGUZ_VIEW_AI) {
         open_context_help();
+        return;
+    }
+    if (s->view == OGUZ_VIEW_AI) {
+        size_t len = strlen(s_ai_query);
+        if (ev->action == OGUZ_KEY_ACTION_NAV && ev->nav == OGUZ_SHELL_KEY_BACK) {
+            handle_nav_key(ev->nav);
+            return;
+        }
+        if (ev->action == OGUZ_KEY_ACTION_BACKSPACE && (ev->modifiers & OGUZ_MOD_CTRL)) {
+            s_ai_query[0] = '\0';
+            snprintf(s_ai_answer, sizeof(s_ai_answer), "%s", "Soru temizlendi.");
+            set_label(w.heading, "Soru yaz...");
+            set_label(w.big, s_ai_answer);
+            return;
+        }
+        if (ev->action == OGUZ_KEY_ACTION_BACKSPACE && len > 0) {
+            s_ai_query[len - 1u] = '\0';
+            set_label(w.heading, s_ai_query[0] ? s_ai_query : "Soru yaz...");
+            return;
+        }
+        if (ev->action == OGUZ_KEY_ACTION_TEXT && ev->text[0]) {
+            size_t tlen = strlen(ev->text);
+            if (len + tlen < sizeof(s_ai_query)) {
+                memcpy(s_ai_query + len, ev->text, tlen + 1u);
+                set_label(w.heading, s_ai_query);
+            }
+            return;
+        }
+        if (ev->action == OGUZ_KEY_ACTION_NAV && ev->nav == OGUZ_SHELL_KEY_ENTER) {
+            if (!oguz_storage_is_mounted()) {
+                snprintf(s_ai_answer, sizeof(s_ai_answer), "%s", "SD kart takılı değil.");
+            } else {
+                oguz_ai_result_t res;
+                if (oguz_ai_query_file(OGUZ_AI_DEFAULT_KB_PATH, s_ai_query, &res)) {
+                    snprintf(s_ai_answer, sizeof(s_ai_answer), "%s: %s", res.title, res.answer);
+                } else {
+                    snprintf(s_ai_answer, sizeof(s_ai_answer), "%s", "Eşleşme bulunamadı veya bilgi.txt yok.");
+                }
+            }
+            set_label(w.big, s_ai_answer);
+            return;
+        }
         return;
     }
     if (s->view == OGUZ_VIEW_CALC) {
@@ -2660,5 +2759,5 @@ void oguz_lvgl_handle_input(const oguz_key_output_t *event, void *context) {
 
 bool oguz_lvgl_text_mode_query(void *context) {
     (void)context;
-    return s_app.shell.view == OGUZ_VIEW_CALC || s_app.shell.view == OGUZ_VIEW_WIFI_PASS || s_app.shell.view == OGUZ_VIEW_NOTE_EDIT;
+    return s_app.shell.view == OGUZ_VIEW_CALC || s_app.shell.view == OGUZ_VIEW_WIFI_PASS || s_app.shell.view == OGUZ_VIEW_NOTE_EDIT || s_app.shell.view == OGUZ_VIEW_AI;
 }
