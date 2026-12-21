@@ -393,7 +393,12 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
         }
     }
 
-    if (!s_mp3_buf) s_mp3_buf = malloc(MP3_BUF_BYTES);
+    size_t buf_bytes = ring ? MP3_BUF_BYTES : 4096u;
+    if (!s_mp3_buf) {
+        s_mp3_buf = malloc(buf_bytes);
+        if (!s_mp3_buf && buf_bytes > 4096u) { buf_bytes = 4096u; s_mp3_buf = malloc(buf_bytes); }
+        if (!s_mp3_buf && buf_bytes > 2048u) { buf_bytes = 2048u; s_mp3_buf = malloc(buf_bytes); }
+    }
     if (!s_mp3_buf) {
         publish_mode(OGUZ_AUDIO_IDLE, 0, 0, 0, "BELLEK YETERSIZ");
         goto decoder_done;
@@ -405,14 +410,14 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
             publish_mode(OGUZ_AUDIO_IDLE,0,0,0,"YAYIN COZULEMEDI");goto decoder_done;
         }
         if(!active_rate)vTaskDelay(pdMS_TO_TICKS(1));
-        if (avail < MP3_BUF_BYTES / 2 && !source_done) {
+        if (avail < buf_bytes / 2 && !source_done) {
             size_t got = 0;
             if (file) {
-                got = fread(s_mp3_buf + avail, 1, MP3_BUF_BYTES - avail, file);
+                got = fread(s_mp3_buf + avail, 1, buf_bytes - avail, file);
                 if (got == 0) source_done = true;
             } else if (ring) {
                 size_t item_size = 0;
-                void *item = xRingbufferReceiveUpTo(ring, &item_size, pdMS_TO_TICKS(120), MP3_BUF_BYTES - avail);
+                void *item = xRingbufferReceiveUpTo(ring, &item_size, pdMS_TO_TICKS(120), buf_bytes - avail);
                 if (item) {
                     memcpy(s_mp3_buf + avail, item, item_size);
                     got = item_size;
@@ -450,15 +455,15 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
             if (sync) { avail -= (size_t)sync; memmove(s_mp3_buf,s_mp3_buf+sync,avail); }
             if (avail < 7) { if (source_done) break; continue; }
             size_t frame_len = ((size_t)(s_mp3_buf[3]&3u)<<11) | ((size_t)s_mp3_buf[4]<<3) | (s_mp3_buf[5]>>5);
-            if (frame_len < 7 || frame_len > MP3_BUF_BYTES) {
+            if (frame_len < 7 || frame_len > buf_bytes) {
                 --avail; memmove(s_mp3_buf,s_mp3_buf+1,avail); continue;
             }
             if (avail < frame_len) {
                 if (source_done) break;
                 /* Refill even when a large AAC frame is over the usual half-buffer threshold. */
                 size_t n=0; void *item=NULL;
-                if (ring) item=xRingbufferReceiveUpTo(ring,&n,pdMS_TO_TICKS(120),MP3_BUF_BYTES-avail);
-                else if (file) { n=fread(s_mp3_buf+avail,1,MP3_BUF_BYTES-avail,file); if (!n) source_done=true; }
+                if (ring) item=xRingbufferReceiveUpTo(ring,&n,pdMS_TO_TICKS(120),buf_bytes-avail);
+                else if (file) { n=fread(s_mp3_buf+avail,1,buf_bytes-avail,file); if (!n) source_done=true; }
                 if (item) { memcpy(s_mp3_buf+avail,item,n); vRingbufferReturnItem(ring,item); }
                 if (n) { avail+=n; last_data=esp_timer_get_time(); }
                 else if (session && session->producer_done) source_done=true;
@@ -504,7 +509,7 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
         } else if (!source_done) {
             /* Malformed/incomplete payload must never spin on the same bytes.
              * Keep a bounded suffix for the next frame and yield to idle/WDT. */
-            if(avail>=MP3_BUF_BYTES/2){
+            if(avail>=buf_bytes/2){
                 const size_t keep=avail>4?4:avail;
                 memmove(s_mp3_buf,s_mp3_buf+avail-keep,keep);avail=keep;
             }
@@ -583,8 +588,9 @@ static void record_wav(const char *path, uint32_t max_seconds) {
     }
     publish_mode(OGUZ_AUDIO_RECORDING, 16000, 1, max_seconds * 1000u, "KAYIT SURUYOR");
 
-    int16_t stereo[IO_FRAMES * 2];
-    int16_t mono[IO_FRAMES];
+    int16_t *stereo = s_out_stereo;
+    int16_t *mono = (int16_t *)s_io_buf;
+    const size_t max_rec_bytes = IO_FRAMES * 4u;
     uint32_t data_bytes = 0;
     uint64_t sum_l = 0, sum_r = 0;
     uint32_t probe_frames = 0;
@@ -592,7 +598,7 @@ static void record_wav(const char *path, uint32_t max_seconds) {
     const uint32_t max_bytes = max_seconds * 16000u * 2u;
     while (!s_abort && data_bytes < max_bytes) {
         size_t got = 0;
-        if (i2s_channel_read(s_rx, stereo, sizeof(stereo), &got, pdMS_TO_TICKS(200)) != ESP_OK || got < 4) continue;
+        if (i2s_channel_read(s_rx, stereo, max_rec_bytes, &got, pdMS_TO_TICKS(200)) != ESP_OK || got < 4) continue;
         const size_t frames = got / 4;
         for (size_t i = 0; i < frames; ++i) {
             const int32_t l = stereo[i * 2], r = stereo[i * 2 + 1];

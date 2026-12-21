@@ -1,22 +1,22 @@
-> **OğuzDows 2.1 “Akıncı” yayında.** İki PC ISO’su, iki Pi imajı ve native launcher APK’sı aynı kaynaktan yeniden derlendi. **[Web sitesi →](https://peraplusbirpasha.github.io/OguzDows/)** · **[Ücretsiz indir →](https://peraplusbirpasha.github.io/OguzDows/indir/)** · [26 dosyalı tam yayın](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v2.1) · [Bağımsız yayın makbuzu](docs/releases/v2.1-release.json).
+> **OğuzDows 2.3 “Akıncı” yayında.** PC ISO’ları, Raspberry Pi imajları, Android native launcher APK’sı (`2.3.0-akinci` / kod 23) ve **Cardputer ADV** OğuzKöprü eşi birlikte güncellendi. **[Web sitesi →](https://peraplusbirpasha.github.io/OguzDows/)** · **[Ücretsiz indir →](https://peraplusbirpasha.github.io/OguzDows/indir/)** · [2.3 sürüm notları](docs/releases/v2.3.md) · [2.3 yayın makbuzu](docs/releases/v2.3-release.json) · [2.1 tam yayın makbuzu](docs/releases/v2.1-release.json).
 
-> **Güncel Cardputer ADV ön sürümü: rc40.** Koyu zeytin arayüz (metal çerçeve, iki satırlı durum çubuğu, 46×22 simgeler, amber seçim köşeleri), onaylı MP3/WAV Dur, 37 Türk radyosu ve TRT Haber RSS. rc38 radyo/haber bellek düzeltmeleri korunur. **[Tek indirme ve kurulum alanı](https://peraplusbirpasha.github.io/OguzDows/cardputer/#kurulum)** · [rc40 Release](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/cardputer-v0.2.0-rc40) · [Tuşlar ve kurulum](https://peraplusbirpasha.github.io/OguzDows/cardputer/rc40/rehber.html). Fiziksel test yapılmadı. Tam flash/NVS silinir, SD korunur. Fn/Bluetooth/IR yoktur.
+> **Güncel Cardputer ADV ön sürümü: rc44.** MP3 oynatma bellek düzeltmesi, ayrı kaydırılabilir **Oğuz AI** ekranı (Flash mantık matrisi + hesap/birim + hafif Wi-Fi Wikipedia TR özeti), 26 doğrulanmış doğrudan HTTPS radyo, TRT Haber RSS + SD önbelleği, sade üst panel ve tek-görev oturum yöneticisi. **[Tek indirme ve kurulum alanı](https://peraplusbirpasha.github.io/OguzDows/cardputer/#kurulum)** · SHA-256: `dbbf49392d765467dd9b64cd662a06f5d6443147bfed616b59e4352aca631adc`. Tam flash/NVS silinir, SD korunur. Fn/Bluetooth/IR yoktur.
 
 <p align="center">
-  <img src="docs/assets/oguzdows-banner.svg" width="100%" alt="OğuzDows 2.1 · Akıncı — PC, Raspberry Pi ve native launcher. Cihazını seç, dosyanı gönder.">
+  <img src="docs/assets/oguzdows-banner.svg" width="100%" alt="OğuzDows 2.3 · Akıncı — PC, Raspberry Pi, native launcher ve Cardputer ADV. Cihazını seç, dosyanı gönder.">
 </p>
 
-<h1 align="center">OğuzDows 2.1 · Akıncı</h1>
+<h1 align="center">OğuzDows 2.3 · Akıncı</h1>
 
 <p align="center">
   <b>Türkçe. Hafif. Birbirine yakın.</b><br>
-  PC ve Raspberry Pi’de Debian tabanlı Xfce; Android’de ayrı native launcher.<br>
+  PC ve Raspberry Pi’de Debian tabanlı Xfce; Android’de ayrı native launcher; Cardputer ADV’de ESP32-S3 cep kabuğu.<br>
   Aynı ağda cihazını adıyla gör. Dosyanı seç. Alıcı bir kez kabul etsin.
 </p>
 
 <p align="center">
-  <a href="https://peraplusbirpasha.github.io/OguzDows/indir/"><kbd>2.1 · Akıncı / tüm güncel paketler</kbd></a>
-  &nbsp; <kbd>PC · Pi · launcher APK</kbd> &nbsp; <kbd>OğuzKöprü 2</kbd> &nbsp; <kbd>Türkçe</kbd>
+  <a href="https://peraplusbirpasha.github.io/OguzDows/indir/"><kbd>2.3 · Akıncı / tüm güncel paketler</kbd></a>
+  &nbsp; <kbd>PC · Pi · launcher APK · Cardputer</kbd> &nbsp; <kbd>OğuzKöprü 2</kbd> &nbsp; <kbd>Türkçe</kbd>
 </p>
 
 <p align="center">
@@ -31,7 +31,13 @@
 
 ---
 
-## 2.1 · Akıncı — Cihazını seç, dosyanı gönder.
+## 2.3 · Akıncı — Cihazını seç, dosyanı gönder.
+
+- **Cardputer ADV OğuzKöprü eşi ve rc44:** cihaz yerel ağda `cardputer` türüyle görünür; kabulde TLS üzerinden SD karta dosya alır (64 MiB sınırı, PSRAM yok). ES8311 ses durdurma tıkırtısı giderildi (6 ms rampa + 12 ms sessizlik), MP3 çalışma alanı yaşam boyu tutulur.
+- **Oğuz AI (yerel + web):** hesap makinesi görünümünden ayrılıp 240×135 ekrana özel kaydırılabilir arayüze taşındı; Flash `.rodata` mantık matrisi (0 ek SRAM), doğrudan hesap/birim dönüşümü ve Wi-Fi bağlıyken hafif Wikipedia TR özet desteği içerir.
+- **Android Masaüstü Modu ve OğuzDows Pocket:** harici HDMI/kablosuz ekranlar için DeX benzeri masaüstü modu ve düşük bellekli Pi cihazları için doğrudan açılışlı Cep kabuğu eklendi.
+
+### 2.1 · Akıncı — Temel mimari ve yayın doğrulaması
 
 **Yeni OğuzKöprü 2 bağlantı mantığı tüm güncel dağıtımlarda:** aynı güvenilir yerel ağdaki uyumlu ve görünür cihazlar **kendi adları, OğuzDows sürümleri ve PC/Pi/Android varyantlarıyla otomatik görünür**. Davet, parola veya iki ekranda karşılaştırma kodu yoktur.
 

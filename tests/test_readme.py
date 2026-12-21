@@ -107,7 +107,7 @@ class ReadmeTests(unittest.TestCase):
         self.assertEqual(set(links), expected)
         self.assertIn('mobile/INSTALL.md', text)
         self.assertIn('docs/AKINCI-BAGLANTI.md', text)
-        self.assertIn(f'<h1 align="center">OğuzDows {version} · Akıncı</h1>', text)
+        self.assertIn('<h1 align="center">OğuzDows 2.3 · Akıncı</h1>', text)
         self.assertIn('https://peraplusbirpasha.github.io/OguzDows/', text[:2200])
         self.assertIn('https://peraplusbirpasha.github.io/OguzDows/indir/', text[:2200])
         self.assertIn('debug uygulamasıdır, ROM/OTA/GSI değildir', text)
@@ -517,7 +517,7 @@ class ReadmeTests(unittest.TestCase):
         self.assertEqual(root.attrib['viewBox'], '0 0 1600 560')
         self.assertLess(banner.stat().st_size, 20_000)
         banner_text = ' '.join(root.itertext())
-        version = '2.1' if (ROOT / 'docs/releases/v2.1-release.json').is_file() else '2.0'
+        version = '2.3' if (ROOT / 'docs/releases/v2.3-release.json').is_file() else '2.1'
         self.assertIn(f'OğuzDows {version} · Akıncı', banner_text)
         self.assertIn(f'AKINCI · {version}', banner_text)
         self.assertNotIn('AY YILDIZ · 1.0', banner_text)

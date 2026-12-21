@@ -414,36 +414,35 @@ static void search_file(const char *kb_path, const char *q_folded, oguz_ai_resul
     FILE *f = fopen(kb_path, "rb");
     if (!f) return;
 
-    char line[640];
-    char title_raw[OGUZ_AI_MAX_TITLE_BYTES];
-    char keys_raw[160];
-    char ans_raw[OGUZ_AI_MAX_ANSWER_BYTES];
-    char f_title[OGUZ_AI_MAX_TITLE_BYTES];
-    char f_keys[160];
-    char f_ans[OGUZ_AI_MAX_ANSWER_BYTES];
-
+    /* Single small stack buffer (avoids ~1.8 KiB stack spike on 12 KiB UI task). */
+    char line[512];
     while (fgets(line, sizeof(line), f)) {
         if (line[0] == '#' || line[0] == '\n' || line[0] == '\r' || line[0] == '\0') continue;
-        const char *sep1 = strchr(line, '|');
+        char *sep1 = strchr(line, '|');
         if (!sep1) continue;
-        const char *sep2 = strchr(sep1 + 1, '|');
+        char *sep2 = strchr(sep1 + 1, '|');
         if (!sep2) continue;
+        *sep1 = '\0';
+        *sep2 = '\0';
+        char *t_raw = line;
+        char *k_raw = sep1 + 1;
+        char *a_raw = sep2 + 1;
 
-        copy_trim(title_raw, sizeof(title_raw), line, (size_t)(sep1 - line));
-        copy_trim(keys_raw, sizeof(keys_raw), sep1 + 1, (size_t)(sep2 - (sep1 + 1)));
-        copy_trim(ans_raw, sizeof(ans_raw), sep2 + 1, strlen(sep2 + 1));
+        char f_tmp[OGUZ_AI_MAX_ANSWER_BYTES];
+        uint16_t sc = 0;
+        fold_string(t_raw, f_tmp, sizeof(f_tmp));
+        sc = (uint16_t)(sc + score_entry(q_folded, f_tmp, "", ""));
+        fold_string(k_raw, f_tmp, sizeof(f_tmp));
+        sc = (uint16_t)(sc + score_entry(q_folded, "", f_tmp, ""));
+        fold_string(a_raw, f_tmp, sizeof(f_tmp));
+        sc = (uint16_t)(sc + score_entry(q_folded, "", "", f_tmp));
 
-        fold_string(title_raw, f_title, sizeof(f_title));
-        fold_string(keys_raw, f_keys, sizeof(f_keys));
-        fold_string(ans_raw, f_ans, sizeof(f_ans));
-
-        const uint16_t sc = score_entry(q_folded, f_title, f_keys, f_ans);
         if (sc > out->score) {
             out->score = sc;
             out->found = true;
             out->source = OGUZ_AI_SRC_SD;
-            copy_trim(out->title, sizeof(out->title), title_raw, strlen(title_raw));
-            copy_trim(out->answer, sizeof(out->answer), ans_raw, strlen(ans_raw));
+            copy_trim(out->title, sizeof(out->title), t_raw, strlen(t_raw));
+            copy_trim(out->answer, sizeof(out->answer), a_raw, strlen(a_raw));
         }
     }
     fclose(f);
