@@ -1,6 +1,6 @@
 > **OğuzDows 2.3 “Akıncı” yayında.** PC ISO’ları, Raspberry Pi imajları, Android native launcher APK’sı (`2.3.0-akinci` / kod 23) ve **Cardputer ADV** OğuzKöprü eşi birlikte güncellendi. **[Web sitesi →](https://peraplusbirpasha.github.io/OguzDows/)** · **[Ücretsiz indir →](https://peraplusbirpasha.github.io/OguzDows/indir/)** · [2.3 sürüm notları](docs/releases/v2.3.md) · [2.3 yayın makbuzu](docs/releases/v2.3-release.json) · [2.1 tam yayın makbuzu](docs/releases/v2.1-release.json).
 
-> **Güncel Cardputer ADV ön sürümü: rc44.** MP3 oynatma bellek düzeltmesi, ayrı kaydırılabilir **Oğuz AI** ekranı (Flash mantık matrisi + hesap/birim + hafif Wi-Fi Wikipedia TR özeti), 26 doğrulanmış doğrudan HTTPS radyo, TRT Haber RSS + SD önbelleği, sade üst panel ve tek-görev oturum yöneticisi. **[Tek indirme ve kurulum alanı](https://peraplusbirpasha.github.io/OguzDows/cardputer/#kurulum)** · SHA-256: `dbbf49392d765467dd9b64cd662a06f5d6443147bfed616b59e4352aca631adc`. Tam flash/NVS silinir, SD korunur. Fn/Bluetooth/IR yoktur.
+> **Güncel Cardputer ADV ön sürümü: rc45.** MP3 oynatma bellek düzeltmesi, ayrı kaydırılabilir **Oğuz AI** ekranı (Flash mantık matrisi + hesap/birim + hafif Wi-Fi Wikipedia TR özeti), 26 doğrulanmış doğrudan HTTPS radyo, TRT Haber RSS + SD önbelleği, sade üst panel ve tek-görev oturum yöneticisi. **[Tek indirme ve kurulum alanı](https://peraplusbirpasha.github.io/OguzDows/cardputer/#kurulum)** · SHA-256: `e025874bef240d3e39af1cb24333d2a7e2b47d86f1144f29e4f32065c9ec40a5`. Tam flash/NVS silinir, SD korunur. Fn/Bluetooth/IR yoktur.
 
 <p align="center">
   <img src="docs/assets/oguzdows-banner.svg" width="100%" alt="OğuzDows 2.3 · Akıncı — PC, Raspberry Pi, native launcher ve Cardputer ADV. Cihazını seç, dosyanı gönder.">
@@ -33,7 +33,7 @@
 
 ## 2.3 · Akıncı — Cihazını seç, dosyanı gönder.
 
-- **Cardputer ADV OğuzKöprü eşi ve rc44:** cihaz yerel ağda `cardputer` türüyle görünür; kabulde TLS üzerinden SD karta dosya alır (64 MiB sınırı, PSRAM yok). ES8311 ses durdurma tıkırtısı giderildi (6 ms rampa + 12 ms sessizlik), MP3 çalışma alanı yaşam boyu tutulur.
+- **Cardputer ADV OğuzKöprü eşi ve rc45:** cihaz yerel ağda `cardputer` türüyle görünür; kabulde TLS üzerinden SD karta dosya alır (64 MiB sınırı, PSRAM yok). ES8311 ses durdurma tıkırtısı giderildi (6 ms rampa + 12 ms sessizlik), MP3 çalışma alanı yaşam boyu tutulur.
 - **Oğuz AI (yerel + web):** hesap makinesi görünümünden ayrılıp 240×135 ekrana özel kaydırılabilir arayüze taşındı; Flash `.rodata` mantık matrisi (0 ek SRAM), doğrudan hesap/birim dönüşümü ve Wi-Fi bağlıyken hafif Wikipedia TR özet desteği içerir.
 - **Android Masaüstü Modu ve OğuzDows Pocket:** harici HDMI/kablosuz ekranlar için DeX benzeri masaüstü modu ve düşük bellekli Pi cihazları için doğrudan açılışlı Cep kabuğu eklendi.
 
