@@ -1242,13 +1242,17 @@ static void format_ai_badge(char *out, size_t cap) {
     snprintf(out, cap, "OĞUZ AI · %s · %s", s_ai_web_busy ? "ARANIYOR" : s_ai_src, wifi ? "WI-FI" : "YEREL");
 }
 
+static void refresh_ai_prompt(void) {
+    char prompt[OGUZ_AI_MAX_QUERY_BYTES + 4u];
+    snprintf(prompt, sizeof(prompt), "> %s", s_ai_query[0] ? s_ai_query : "Soru yaz...");
+    set_label(w.heading, prompt);
+}
+
 static void refresh_ai(void) {
     char badge[48];
     format_ai_badge(badge, sizeof(badge));
     set_label(w.sub, badge);
-    char prompt[OGUZ_AI_MAX_QUERY_BYTES + 4u];
-    snprintf(prompt, sizeof(prompt), "> %s", s_ai_query[0] ? s_ai_query : "Soru yaz...");
-    set_label(w.heading, prompt);
+    refresh_ai_prompt();
     set_label(w.detail, s_ai_answer);
 }
 
@@ -1282,7 +1286,7 @@ static void build_ai(void) {
     lv_label_set_text(w.detail, s_ai_answer);
 
     refresh_ai();
-    set_footer("Enter: sor · Yuk/Aş: kaydır · Ctrl+Del: sil · `: geri");
+    set_footer("Enter: sor · Ctrl+I/K: kaydır · Ctrl+Q: çık");
 }
 
 static void rebuild_screen(void) {
@@ -1720,40 +1724,52 @@ static void refresh_sd_lists(void) {
     if (!oguz_storage_is_mounted()) (void)oguz_storage_mount();
     s_app.shell.sd_mounted = oguz_storage_is_mounted();
 
-    size_t audio_count = 0;
-    if (s_app.shell.sd_mounted) {
-        audio_count = oguz_storage_list_dir(s_app.media_dir, s_app.audio,
-                                            OGUZ_STORAGE_MAX_ITEMS - 2u);
-        if (media_dir_has_parent() && audio_count < OGUZ_STORAGE_MAX_ITEMS) {
-            memmove(&s_app.audio[1], &s_app.audio[0], audio_count * sizeof(s_app.audio[0]));
-            memset(&s_app.audio[0], 0, sizeof(s_app.audio[0]));
-            snprintf(s_app.audio[0].name, sizeof(s_app.audio[0].name), "..");
-            media_parent_path(s_app.audio[0].path, sizeof(s_app.audio[0].path));
-            s_app.audio[0].is_dir = true;
-            ++audio_count;
+    const bool in_media = (s_app.shell.page == OGUZ_SHELL_MEDIA && s_app.shell.view == OGUZ_VIEW_ROOT);
+    const bool in_files = (s_app.shell.view == OGUZ_VIEW_FILES);
+    const bool in_notes = (s_app.shell.view == OGUZ_VIEW_NOTE_LIST);
+    const bool scan_all = (!in_media && !in_files && !in_notes);
+
+    size_t audio_count = s_app.audio_count;
+    if (scan_all || in_media) {
+        audio_count = 0;
+        if (s_app.shell.sd_mounted) {
+            audio_count = oguz_storage_list_dir(s_app.media_dir, s_app.audio,
+                                                OGUZ_STORAGE_MAX_ITEMS - 2u);
+            if (media_dir_has_parent() && audio_count < OGUZ_STORAGE_MAX_ITEMS) {
+                memmove(&s_app.audio[1], &s_app.audio[0], audio_count * sizeof(s_app.audio[0]));
+                memset(&s_app.audio[0], 0, sizeof(s_app.audio[0]));
+                snprintf(s_app.audio[0].name, sizeof(s_app.audio[0].name), "..");
+                media_parent_path(s_app.audio[0].path, sizeof(s_app.audio[0].path));
+                s_app.audio[0].is_dir = true;
+                ++audio_count;
+            }
         }
+        s_app.audio_count = (uint8_t)audio_count;
     }
-    s_app.audio_count = (uint8_t)audio_count;
-    s_app.note_count = (uint8_t)oguz_storage_list_notes(s_app.notes, OGUZ_STORAGE_MAX_ITEMS - 1u);
+    if (scan_all || in_notes) {
+        s_app.note_count = (uint8_t)oguz_storage_list_notes(s_app.notes, OGUZ_STORAGE_MAX_ITEMS - 1u);
+    }
 
     /* rc41: dosya yöneticisi bütün dosya türlerini, tek klasör seviyesinde
      * listeler; 12 satırlık sabit dizi karttaki dosya sayısından bağımsızdır. */
     if (!s_app.files_dir[0]) snprintf(s_app.files_dir, sizeof(s_app.files_dir), "%s", OGUZ_SD_MOUNT_POINT);
-    if (s_app.shell.sd_mounted) {
-        size_t total = 0;
-        const size_t page_cap = OGUZ_STORAGE_MAX_ITEMS - 2u;
-        size_t got = oguz_storage_list_all_page(s_app.files_dir, s_app.files, page_cap,
-                                                (size_t)s_app.files_offset, &total);
-        if (s_app.files_offset > 0 && got == 0 && total > 0) {
+    if (scan_all || in_files) {
+        if (s_app.shell.sd_mounted) {
+            size_t total = 0;
+            const size_t page_cap = OGUZ_STORAGE_MAX_ITEMS - 2u;
+            size_t got = oguz_storage_list_all_page(s_app.files_dir, s_app.files, page_cap,
+                                                    (size_t)s_app.files_offset, &total);
+            if (s_app.files_offset > 0 && got == 0 && total > 0) {
+                s_app.files_offset = 0;
+                got = oguz_storage_list_all_page(s_app.files_dir, s_app.files, page_cap, 0, &total);
+            }
+            s_app.files_count = (uint8_t)got;
+            s_app.files_total = total > UINT16_MAX ? UINT16_MAX : (uint16_t)total;
+        } else {
+            s_app.files_count = 0;
             s_app.files_offset = 0;
-            got = oguz_storage_list_all_page(s_app.files_dir, s_app.files, page_cap, 0, &total);
+            s_app.files_total = 0;
         }
-        s_app.files_count = (uint8_t)got;
-        s_app.files_total = total > UINT16_MAX ? UINT16_MAX : (uint16_t)total;
-    } else {
-        s_app.files_count = 0;
-        s_app.files_offset = 0;
-        s_app.files_total = 0;
     }
 
     /* Wi-Fi kapalıyken bile son başarılı RSS başlıkları görünsün. */
@@ -2380,6 +2396,8 @@ static void process_key(const oguz_key_output_t *ev) {
     }
     if (s->view == OGUZ_VIEW_AI) {
         size_t len = strlen(s_ai_query);
+        const bool is_submit = (ev->action == OGUZ_KEY_ACTION_SUBMIT)
+            || (ev->action == OGUZ_KEY_ACTION_NAV && ev->nav == OGUZ_SHELL_KEY_ENTER);
         if (ev->action == OGUZ_KEY_ACTION_NAV) {
             if (ev->nav == OGUZ_SHELL_KEY_BACK) {
                 handle_nav_key(ev->nav);
@@ -2393,37 +2411,37 @@ static void process_key(const oguz_key_output_t *ev) {
                 lv_obj_scroll_by(w.article, 0, -18, LV_ANIM_OFF);
                 return;
             }
-            if (ev->nav == OGUZ_SHELL_KEY_ENTER) {
-                if (!s_ai_query[0]) return;
-                oguz_ai_result_t res;
-                const char *kb = oguz_storage_is_mounted() ? OGUZ_AI_DEFAULT_KB_PATH : NULL;
-                const bool matched = oguz_ai_query(kb, s_ai_query, &res);
-                if (matched) {
-                    s_ai_src = oguz_ai_source_label(res.source);
-                    snprintf(s_ai_answer, sizeof(s_ai_answer), "%s: %s", res.title, res.answer);
-                }
-                if (s_app.shell.wifi_connected && (!matched || res.needs_web)) {
-                    if (oguz_net_ai_query(s_ai_query) == ESP_OK) {
-                        s_ai_web_busy = true;
-                        if (!matched) {
-                            s_ai_src = "WEB";
-                            snprintf(s_ai_answer, sizeof(s_ai_answer), "%s", "Wi-Fi üzerinden özet aranıyor...");
-                        }
-                    } else if (!matched) {
-                        s_ai_src = "YEREL";
-                        snprintf(s_ai_answer, sizeof(s_ai_answer), "%s", "Ağ meşgul. Biraz sonra tekrar deneyin.");
+        }
+        if (is_submit) {
+            if (!s_ai_query[0]) return;
+            static oguz_ai_result_t res; /* off the 12 KiB UI task stack */
+            const char *kb = oguz_storage_is_mounted() ? OGUZ_AI_DEFAULT_KB_PATH : NULL;
+            const bool matched = oguz_ai_query(kb, s_ai_query, &res);
+            if (matched) {
+                s_ai_src = oguz_ai_source_label(res.source);
+                snprintf(s_ai_answer, sizeof(s_ai_answer), "%s: %s", res.title, res.answer);
+            }
+            if (s_app.shell.wifi_connected && (!matched || res.needs_web)) {
+                if (oguz_net_ai_query(s_ai_query) == ESP_OK) {
+                    s_ai_web_busy = true;
+                    if (!matched) {
+                        s_ai_src = "WEB";
+                        snprintf(s_ai_answer, sizeof(s_ai_answer), "%s", "Wi-Fi üzerinden özet aranıyor...");
                     }
                 } else if (!matched) {
                     s_ai_src = "YEREL";
-                    snprintf(s_ai_answer, sizeof(s_ai_answer), "%s", "Eşleşme yok. Wi-Fi bağlarsanız internetten özet çekerim.");
+                    snprintf(s_ai_answer, sizeof(s_ai_answer), "%s", "Ağ meşgul. Biraz sonra tekrar deneyin.");
                 }
-                if (w.article) lv_obj_scroll_to_y(w.article, 0, LV_ANIM_OFF);
-                refresh_ai();
-                return;
+            } else if (!matched) {
+                s_ai_src = "YEREL";
+                snprintf(s_ai_answer, sizeof(s_ai_answer), "%s", "Eşleşme yok. Wi-Fi bağlarsanız internetten özet çekerim.");
             }
+            if (w.article) lv_obj_scroll_to_y(w.article, 0, LV_ANIM_OFF);
+            refresh_ai();
             return;
         }
-        if (ev->action == OGUZ_KEY_ACTION_BACKSPACE && (ev->modifiers & OGUZ_MOD_CTRL)) {
+        if ((ev->action == OGUZ_KEY_ACTION_BACKSPACE || ev->action == OGUZ_KEY_ACTION_DELETE)
+            && (ev->modifiers & OGUZ_MOD_CTRL)) {
             s_ai_query[0] = '\0';
             s_ai_src = "HAZIR";
             s_ai_web_busy = false;
@@ -2432,16 +2450,16 @@ static void process_key(const oguz_key_output_t *ev) {
             refresh_ai();
             return;
         }
-        if (ev->action == OGUZ_KEY_ACTION_BACKSPACE && len > 0) {
+        if ((ev->action == OGUZ_KEY_ACTION_BACKSPACE || ev->action == OGUZ_KEY_ACTION_DELETE) && len > 0) {
             s_ai_query[len - 1u] = '\0';
-            refresh_ai();
+            refresh_ai_prompt();
             return;
         }
         if (ev->action == OGUZ_KEY_ACTION_TEXT && ev->text[0]) {
             size_t tlen = strlen(ev->text);
             if (len + tlen < sizeof(s_ai_query)) {
                 memcpy(s_ai_query + len, ev->text, tlen + 1u);
-                refresh_ai();
+                refresh_ai_prompt();
             }
             return;
         }
