@@ -476,7 +476,7 @@ static esp_err_t upload_handler(httpd_req_t *req) {
     snprintf(expected, sizeof(expected), "%s", s_rx.sha256);
     if (accepted) s_rx.state = RX_RECEIVING;
     xSemaphoreGive(s_lock);
-    if (!accepted) return reply(req, "{\"error\":10}", 12, "403 Forbidden");
+    if (!accepted) { status_text("ALIM REDDEDILDI/BOYUT"); return reply(req, "{\"error\":10}", 12, "403 Forbidden"); }
 
     (void)mkdir(OGUZ_SD_MOUNT_POINT "/oguz", 0777);
     (void)mkdir(KOPRU_DIR, 0777);
@@ -493,7 +493,7 @@ static esp_err_t upload_handler(httpd_req_t *req) {
         xSemaphoreGive(s_lock);
         return reply(req, "{\"error\":11}", 12, "507 Insufficient Storage");
     }
-    uint8_t buffer[1024];
+    static uint8_t buffer[1024];
     size_t remaining = req->content_len;
     size_t received = 0;
     bool failed = false;
@@ -814,8 +814,8 @@ static void send_task(void *arg) {
     status_text("BAGLANIYOR");
     bool done = false;
     if (tls_open(&job.peer)) {
-        char request[512];
-        char body[512];
+        static char request[512];
+        static char body[512];
         const int body_length = snprintf(body, sizeof(body),
                                          "{\"sender\":{\"id\":\"%s\",\"name\":\"OğuzDows Cep\","
                                          "\"os\":\"%s\",\"kind\":\"cardputer\"},"
@@ -825,7 +825,7 @@ static void send_task(void *arg) {
                                             "POST /v2/transfers HTTP/1.1\r\nHost: %s:%u\r\n"
                                             "Content-Length: %d\r\nConnection: close\r\n\r\n",
                                             job.peer.host, (unsigned)job.peer.port, body_length);
-        char response[KOPRU_HTTP_BODY];
+        static char response[KOPRU_HTTP_BODY];
         offer_t offer;
         if (request_length > 0 && tls_write_all(request, (size_t)request_length)
             && tls_write_all(body, (size_t)body_length) && tls_response(response, sizeof(response)) == 201
@@ -834,12 +834,12 @@ static void send_task(void *arg) {
             const uint32_t deadline = now_ms() + 120000u;
             bool approved = false;
             while ((int32_t)(now_ms() - deadline) < 0) {
-                char poll[256];
+                static char poll[256];
                 const int poll_length = snprintf(poll, sizeof(poll),
                                                  "GET /v2/transfers/%s HTTP/1.1\r\nHost: %s:%u\r\n"
                                                  "Authorization: Bearer %s\r\nConnection: close\r\n\r\n",
                                                  offer.id, job.peer.host, (unsigned)job.peer.port, offer.token);
-                if (poll_length <= 0 || !tls_write_all(poll, (size_t)poll_length)
+                tls_close(); if (poll_length <= 0 || !tls_open(&job.peer) || !tls_write_all(poll, (size_t)poll_length)
                     || tls_response(response, sizeof(response)) != 200) {
                     break;
                 }
@@ -852,16 +852,16 @@ static void send_task(void *arg) {
             }
             if (approved) {
                 FILE *file = fopen(job.path, "rb");
-                char header[256];
+                static char header[256];
                 const int header_length = snprintf(header, sizeof(header),
                                                    "PUT /v2/transfers/%s HTTP/1.1\r\nHost: %s:%u\r\n"
                                                    "Authorization: Bearer %s\r\nContent-Length: %lu\r\n"
                                                    "Connection: close\r\n\r\n",
                                                    offer.id, job.peer.host, (unsigned)job.peer.port, offer.token,
                                                    (unsigned long)info.st_size);
-                if (file && header_length > 0 && tls_write_all(header, (size_t)header_length)) {
+                tls_close(); if (file && header_length > 0 && tls_open(&job.peer) && tls_write_all(header, (size_t)header_length)) {
                     status_text("GONDERILIYOR");
-                    uint8_t buffer[1024];
+                    static uint8_t buffer[1024];
                     size_t sent_bytes = 0;
                     size_t chunk;
                     bool ok = true;
@@ -1028,7 +1028,7 @@ esp_err_t oguz_kopru_send(uint8_t peer_index, const char *path) {
         return ESP_ERR_INVALID_STATE;
     }
     snprintf(job->path, sizeof(job->path), "%s", path);
-    if (xTaskCreate(send_task, "oguz_kopru_send", 6144, job, 4, NULL) != pdPASS) {
+    if (xTaskCreate(send_task, "oguz_kopru_send", 12288, job, 4, NULL) != pdPASS) {
         free(job);
         xSemaphoreTake(s_lock, portMAX_DELAY);
         s_status.sending = false;

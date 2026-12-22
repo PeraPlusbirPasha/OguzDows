@@ -1184,8 +1184,8 @@ static void run_diagnostics(void) {
     s_app.diag_count = n;
 }
 
-static void build_kopru(void) {
-    build_lines_view(6, "Enter: kabul et / gönder · `: geri");
+static lv_obj_t *s_kopru_card = NULL, *s_kopru_bar = NULL; static void build_kopru(void) {
+    const palette_t *c=pal(); small_label(w.body,4,0,228,"OĞUZKÖPRÜ · YEREL AKTARIM",c->accent); s_kopru_card=box(w.body,4,12,230,28,c->panel,c->border,1,4); w.lines[0]=label(s_kopru_card,6,3,218,"Boşta",c->accent); s_kopru_bar=lv_bar_create(s_kopru_card); lv_obj_set_pos(s_kopru_bar,6,18); lv_obj_set_size(s_kopru_bar,218,5); lv_bar_set_range(s_kopru_bar,0,100); lv_bar_set_value(s_kopru_bar,0,LV_ANIM_OFF); lv_obj_set_style_bg_color(s_kopru_bar,lv_color_hex(c->border),LV_PART_MAIN); lv_obj_set_style_bg_color(s_kopru_bar,lv_color_hex(c->accent),LV_PART_INDICATOR); for(uint8_t i=0;i<5;++i){w.lines[i+1]=small_label(w.body,8,44+(int)i*12,224,"",c->text);} set_footer("↑↓: seç · Enter: kabul/gönder · `: geri");
 }
 
 static void refresh_kopru(void) {
@@ -1204,7 +1204,7 @@ static void refresh_kopru(void) {
         snprintf(line, sizeof(line), "Boşta · %.32s", k.status);
     }
     set_label(w.lines[0], line);
-    lv_obj_set_style_text_color(w.lines[0], lv_color_hex(k.request_pending ? c->danger : c->accent), 0);
+    lv_obj_set_style_text_color(w.lines[0], lv_color_hex(k.request_pending ? c->danger : c->accent), 0); if(s_kopru_card) lv_obj_set_style_border_color(s_kopru_card,lv_color_hex(k.request_pending?c->danger:c->border),0); if(s_kopru_bar) lv_bar_set_value(s_kopru_bar,k.progress,LV_ANIM_OFF);
     for (uint8_t i = 0; i < 5; ++i) {
         if (i < k.peer_count) {
             const oguz_kopru_peer_t *peer = &k.peers[i];

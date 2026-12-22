@@ -4,9 +4,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define OGUZ_AI_MAX_ANSWER_BYTES 384
+#define OGUZ_AI_MAX_ANSWER_BYTES 1024
 #define OGUZ_AI_MAX_TITLE_BYTES  64
-#define OGUZ_AI_MAX_QUERY_BYTES  96
+#define OGUZ_AI_MAX_QUERY_BYTES  192
 #define OGUZ_AI_DEFAULT_KB_PATH  "/sdcard/oguz/ai/bilgi.txt"
 /* Yerel eşleşme bu puanın altındaysa ve Wi-Fi bağlıysa internet özeti denenir. */
 #define OGUZ_AI_WEB_THRESHOLD    6u

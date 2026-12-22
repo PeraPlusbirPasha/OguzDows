@@ -415,7 +415,7 @@ static void search_file(const char *kb_path, const char *q_folded, oguz_ai_resul
     if (!f) return;
 
     /* Single small stack buffer (avoids ~1.8 KiB stack spike on 12 KiB UI task). */
-    char line[512];
+    char line[1024];
     while (fgets(line, sizeof(line), f)) {
         if (line[0] == '#' || line[0] == '\n' || line[0] == '\r' || line[0] == '\0') continue;
         char *sep1 = strchr(line, '|');
@@ -517,7 +517,7 @@ bool oguz_ai_build_wiki_url(const char *question, char *out_url, size_t cap) {
     while (qlen > 0 && (question[qlen - 1u] == ' ' || question[qlen - 1u] == '?')) --qlen;
     if (qlen == 0) return false;
 
-    const char *prefix = "https://tr.wikipedia.org/api/rest_v1/page/summary/";
+    const char *prefix = "https://tr.wikipedia.org/w/api.php?action=query&generator=search&gsrlimit=1&prop=extracts&exintro=1&explaintext=1&format=json&gsrsearch=";
     size_t pos = strlen(prefix);
     if (pos + 4 >= cap) return false;
     memcpy(out_url, prefix, pos);
