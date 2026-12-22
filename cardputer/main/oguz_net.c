@@ -70,7 +70,7 @@ static bool s_sntp_pending;
 static atomic_bool s_radio_abort;
 /* Shared read buffer. Keeping 2 KiB off the 12 KiB net-task stack leaves room
  * for the mbedTLS handshake on the no-PSRAM board; also holds HLS manifests. */
-static uint8_t s_io_buf[2048];
+static uint8_t s_io_buf[4096];
 static bool s_job_reserved; /* covers queued as well as running TLS/NTP jobs */
 static oguz_stream_session_t *s_radio_session;
 /* Archy Radio allocates its stream buffer before Wi-Fi and TLS fragment the
@@ -495,7 +495,7 @@ static void run_ai_web_job(const char *question) {
     esp_http_client_config_t cfg = {
         .url = url,
         .method = HTTP_METHOD_GET,
-        .timeout_ms = 5000,
+        .timeout_ms = 8000,
         .buffer_size = 1024,
         .buffer_size_tx = 512,
         .crt_bundle_attach = esp_crt_bundle_attach,
