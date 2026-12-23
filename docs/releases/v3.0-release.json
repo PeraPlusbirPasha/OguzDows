@@ -1,0 +1,603 @@
+{
+  "schema_version": 1,
+  "scope": "source-release-v3.0-devrim-inherits-verified-v2.3-binaries-no-v3.0-os-or-apk-assets",
+  "repository": "https://github.com/PeraPlusbirPasha/OguzDows",
+  "tag": "v3.0",
+  "product_version": "3.0",
+  "codename": "Devrim",
+  "release_kind": "source",
+  "published": false,
+  "v3_binary_assets_published": false,
+  "release_id": null,
+  "url": "https://github.com/PeraPlusbirPasha/OguzDows/blob/main/docs/releases/v3.0.md",
+  "generated_by": "tools/update_v30_receipt.py",
+  "generated_at": "2026-12-23",
+  "honesty": "3.0 Devrim bu makbuzda bir KAYNAK sürümüdür. GitHub’da v3.0 etiketli bir yayın, 3.0 PC ISO’su, Pi imajı veya APK’sı yoktur ve bu makbuz onları varmış gibi göstermez. `files` haritası, bağımsız denetlenmiş 2.3 Akıncı yayınının 26 dosyasını değiştirmeden taşır; site bu dosyaları 2.3 Akıncı olarak etiketler. Kaynak dosyaların hash’leri bu makbuz yazılırken çalışma ağacındaki gerçek baytlardan hesaplanmıştır.",
+  "inherited_downloads": {
+    "tag": "v2.3",
+    "product_version": "2.3",
+    "codename": "Akıncı",
+    "release_id": 475699589,
+    "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v2.3",
+    "source_revision": "a61b72dff95d00d49d7bc42ed1fc502be118af3d",
+    "receipt": "docs/releases/v2.3-release.json",
+    "receipt_sha256": "bc4e4454e4dc22cf4b336076929926f38ff7204138c7b96260b9e2d0ac6ff934",
+    "asset_count": 26,
+    "relabelled_as_3_0_binaries": false,
+    "note": "26 dosya 2.3 Akıncı ikilileridir; 3.0 derlemesi değildir ve yeniden etiketlenmez."
+  },
+  "v3_0_components": {
+    "cardputer_firmware": {
+      "tag": "cardputer-v0.2.0-rc47",
+      "source_revision": "50c454ccc91ea07627fd65f7d99268479b578ead",
+      "asset": "oguzdows-cep-cardputer-adv.bin",
+      "size": 1560720,
+      "sha256": "13cebc2bbe367992031d0bc10dc1655b4e7083ddf2519405c04bb013f376fe22",
+      "chip": "esp32s3",
+      "board": "m5stack-cardputer-adv",
+      "esp_idf_version": "ESP-IDF v5.4.2",
+      "embedded_in_site": true,
+      "physical_device_tested": false,
+      "note": "rc47, GitHub’da yayınlanmış test ön sürümüdür; siteye gömülü bayt bu hash ile doğrulanır."
+    },
+    "android": {
+      "minSdk": 21,
+      "minSdk_before": 29,
+      "targetSdk": 35,
+      "apk_rebuilt_for_3_0": false,
+      "emulator_api21_boot_tested": false,
+      "physical_device_tested": false,
+      "note": "minSdk 29 → 21 uyumluluk çalışması kaynakta; yayınlanan APK hâlâ 2.3 Akıncı debug derlemesidir."
+    },
+    "desktop_pi": {
+      "rebuilt_for_3_0": false,
+      "note": "PC ISO ve Pi imajları 3.0 için yeniden derlenmedi; 2.3 Akıncı ikilileri kullanılabilir."
+    }
+  },
+  "files": {
+    "APK-SIGNATURE.txt": {
+      "id": 856913922,
+      "size": 2976,
+      "sha256": "fcf042b3d3556d0aee78fd567f18212259894db5ff3d928e8ee3b40d1357f36c",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.3/APK-SIGNATURE.txt"
+    },
+    "BAGLANTI-REHBERI.md": {
+      "id": 856914001,
+      "size": 6631,
+      "sha256": "670f4d0ec893f6a98cad9ef2f064a605d50c21136ef1d56e0f712306f8a83929",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.3/BAGLANTI-REHBERI.md"
+    },
+    "INDIRME-REHBERI.md": {
+      "id": 856914102,
+      "size": 4531,
+      "sha256": "96284dbcaceea2f362da558f848f9aeaac4d5bd34ef7519ddd5500bdc100d9c6",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.3/INDIRME-REHBERI.md"
+    },
+    "MOBILE-BUILD.txt": {
+      "id": 856914202,
+      "size": 190,
+      "sha256": "7cb90145d3c558097196ac49df14322c92aac9205551d682870a614f3c1b275e",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.3/MOBILE-BUILD.txt"
+    },
+    "OguzDows-Mobile-2.3-Akinci-debug.apk": {
+      "id": 856914293,
+      "size": 24598976,
+      "sha256": "ba01b84d8d85495389ce5a846678c29d4ef4f56a032b8a3d42b4216053233ee5",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.3/OguzDows-Mobile-2.3-Akinci-debug.apk"
+    },
+    "OguzDows-Mobile-2.3-Akinci-debug.apk.sha256": {
+      "id": 856914467,
+      "size": 103,
+      "sha256": "d948f9458b9d6e0ed1aba60392777cf26ff3b256b1d200c022fa02a0db01b5cd",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.3/OguzDows-Mobile-2.3-Akinci-debug.apk.sha256"
+    },
+    "OguzDows-Mobile-2.3-Akinci-tests.apk": {
+      "id": 856914535,
+      "size": 1119403,
+      "sha256": "470b7e92b21204a135772dcd47bce562a6a8745e250f851de45442ec38ffc4f2",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.3/OguzDows-Mobile-2.3-Akinci-tests.apk"
+    },
+    "OguzDows-Web-2.3-Akinci.tar.gz": {
+      "id": 856914617,
+      "size": 548267,
+      "sha256": "9d3e3e93d85e675b3c68c0d3c561da264b8931ee0f713985a69ef3a30fc9baab",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.3/OguzDows-Web-2.3-Akinci.tar.gz"
+    },
+    "OguzDows-Web-2.3-Akinci.tar.gz.sha256": {
+      "id": 856914720,
+      "size": 97,
+      "sha256": "febceabed2cf61fd964cf939d45ad8ab505e2a33ca6cccc1a20a5dc826e30838",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.3/OguzDows-Web-2.3-Akinci.tar.gz.sha256"
+    },
+    "OguzDows-amd64.iso": {
+      "id": 856914859,
+      "size": 1782890496,
+      "sha256": "516218330a79bd50b73c07e913ec6bcf372d8681fcc674d6d1dc951086471972",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.3/OguzDows-amd64.iso"
+    },
+    "OguzDows-amd64.iso.sha256": {
+      "id": 856921542,
+      "size": 85,
+      "sha256": "a8f4fb0a2668e086529395908dfb242ded7a9ca2b2c82c18ea9bbd3fc730957b",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.3/OguzDows-amd64.iso.sha256"
+    },
+    "OguzDows-i386.iso": {
+      "id": 856921584,
+      "size": 1458192384,
+      "sha256": "44d7119910fad6688bcb821a7d923d430f93f5ddcd61034bbf591bd9f1483a2e",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.3/OguzDows-i386.iso"
+    },
+    "OguzDows-i386.iso.sha256": {
+      "id": 856925339,
+      "size": 84,
+      "sha256": "54ef3e09a6ca0e6042c994356d1543e04c41dfc656e948d3aea4aef2a189bbbe",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.3/OguzDows-i386.iso.sha256"
+    },
+    "OguzDows-inert-install-fixture.apk": {
+      "id": 856925424,
+      "size": 11512,
+      "sha256": "f3dcd88aa706bc4993d7fef11c287f8a334de2d45533595120208112ed6fce62",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.3/OguzDows-inert-install-fixture.apk"
+    },
+    "OguzDows-rpi-arm64.img.xz": {
+      "id": 856925526,
+      "size": 942966492,
+      "sha256": "7e27284661475162927c07069e386ca5c1d66eea2680ac105c9085a4e4df0892",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.3/OguzDows-rpi-arm64.img.xz"
+    },
+    "OguzDows-rpi-arm64.img.xz.sha256": {
+      "id": 856927673,
+      "size": 92,
+      "sha256": "9c4f40ac3118521d8b4253a32ade947b45bbbcb38396c485e017f4878ab8553f",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.3/OguzDows-rpi-arm64.img.xz.sha256"
+    },
+    "OguzDows-rpi-arm64.packages.txt": {
+      "id": 856927741,
+      "size": 179735,
+      "sha256": "6e7273586a2362ebbe5f5fd177d7e5b6dec58e8172182457ce0715a8049b38e3",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.3/OguzDows-rpi-arm64.packages.txt"
+    },
+    "OguzDows-rpi-armhf.img.xz": {
+      "id": 856927904,
+      "size": 983237948,
+      "sha256": "f0f29e02d2618c3c3af512969c6e3ee48b132cbb9b3da36090c8f78bfeaa707e",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.3/OguzDows-rpi-armhf.img.xz"
+    },
+    "OguzDows-rpi-armhf.img.xz.sha256": {
+      "id": 856930440,
+      "size": 92,
+      "sha256": "e4c321a77bcfbacfbae9f684842910b38f1b2af59bcbecf0111864ed44bdf5ff",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.3/OguzDows-rpi-armhf.img.xz.sha256"
+    },
+    "OguzDows-rpi-armhf.packages.txt": {
+      "id": 856930532,
+      "size": 178688,
+      "sha256": "efc5720db71f4a91e7c1ac18001a999ace47b2a512a1191aa43a6d9fb24a18cc",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.3/OguzDows-rpi-armhf.packages.txt"
+    },
+    "SHA256SUMS": {
+      "id": 856930621,
+      "size": 757,
+      "sha256": "687ca2fcc8f7044742a15cb178de0b2e2ebe5e7f18e36b2dd31b85ae7f6e534a",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.3/SHA256SUMS"
+    },
+    "desktop-idle-amd64.json": {
+      "id": 856930844,
+      "size": 22332,
+      "sha256": "40634a291126ddf06afb64a05bbb057bc9091c6d72f12a4b7c2a4fd0d6d37ddc",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.3/desktop-idle-amd64.json"
+    },
+    "desktop-idle-i386.json": {
+      "id": 856930943,
+      "size": 22444,
+      "sha256": "500759940b2fe9244dc8a944a8854090452667df0bd4ddf3574dde3132eb2cdd",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.3/desktop-idle-i386.json"
+    },
+    "pi-gen.lock.json": {
+      "id": 856931017,
+      "size": 1375,
+      "sha256": "cfcb91286ad0e894cb9d5fc2055751e83f2334c14110436670b07d40d24c03c1",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.3/pi-gen.lock.json"
+    },
+    "test-evidence.tar.gz": {
+      "id": 856931152,
+      "size": 37602,
+      "sha256": "2d5e8c344c91b5d487c4c26fabdb19ffb17f450fba974211381ace3e4265c38d",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.3/test-evidence.tar.gz"
+    },
+    "release-manifest.json": {
+      "id": 856931084,
+      "size": 76579,
+      "sha256": "e236dad6670c8a9e21c1f3007f8cc1731d65ff29db91f384cd920669117f1530",
+      "state": "uploaded",
+      "url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.3/release-manifest.json"
+    }
+  },
+  "source_manifest": {
+    ".github/workflows/website.yml": {
+      "sha256": "bf92401c869c551095007c07523d3b7d9d9b937c098e75fbea63f4b7636aaf0c",
+      "size": 5172
+    },
+    "README.md": {
+      "sha256": "513fff354af3a940844c2706ac098184e8a88b8df074db221ef547b3b3e08e49",
+      "size": 28939
+    },
+    "cardputer/main/include/oguz_games_v3.h": {
+      "sha256": "daa3829f24b33b4efbf5e5b38c249a2550351eeab0a002f472b7944cb3bc7402",
+      "size": 4668
+    },
+    "cardputer/main/include/oguz_scene.h": {
+      "sha256": "b8833d51b15096d691260e818fecfc63b964bbef869d82364641fbc1696e03b6",
+      "size": 697
+    },
+    "cardputer/main/include/oguz_shell.h": {
+      "sha256": "f9e1445b07c641fcd59a254becc1b104359b06f130e0439611fad8c7081beba7",
+      "size": 4940
+    },
+    "cardputer/main/oguz_games_v3.c": {
+      "sha256": "64bd05a9de9f6a495ce82cdfe2c739c6939aca6b39741d9a48db3fd7bdddc79f",
+      "size": 17799
+    },
+    "cardputer/main/oguz_kopru.c": {
+      "sha256": "7aac88ad7b43622153015e78f1b581bbfb257665a78f23baa8e4787cffc90dde",
+      "size": 45169
+    },
+    "cardputer/main/oguz_lvgl.c": {
+      "sha256": "343c5b2fa6909e99dad0cc392fb849b32379e2f8655a404aeac8228e3acd834d",
+      "size": 139130
+    },
+    "cardputer/main/oguz_scene.c": {
+      "sha256": "ef334739f19853a7c2c9ff88a83b731ae939882fcee5e38d87cbff2f1b42c857",
+      "size": 10040
+    },
+    "cardputer/main/oguz_shell.c": {
+      "sha256": "2294c4de0664bd465816234d7123e4527e797d7fb93737763ceaf13050ed3ff1",
+      "size": 22002
+    },
+    "cardputer/tests/host_tests_v3.c": {
+      "sha256": "d1a1f3447c23b6b0dbc6bb4bd29e75cb0bdf550ff9a867e6eb23f36809207498",
+      "size": 12870
+    },
+    "cardputer/tools/run_host_tests.sh": {
+      "sha256": "df4c418f71cd8250fa9aadf2c91f121ca8d4cf36bd447a042e699a6865cf4f8b",
+      "size": 2643
+    },
+    "docs/releases/v2.3-release.json": {
+      "sha256": "bc4e4454e4dc22cf4b336076929926f38ff7204138c7b96260b9e2d0ac6ff934",
+      "size": 13729
+    },
+    "docs/releases/v3.0.md": {
+      "sha256": "408121ab45bca1f1bbfa21136f354e5b9fbea1444ad5c471c5bf8b326862c525",
+      "size": 3087
+    },
+    "mobile/DEVRIM_3_0.md": {
+      "sha256": "6f84a42c78503d170b91996d48dabcfca1f80e616f66815a11ec9ff820219ba0",
+      "size": 1791
+    },
+    "mobile/android/app/build.gradle.kts": {
+      "sha256": "4fde3440287809b1a64fb8bab94b42ef4f0f4bc39912f0d094fcb197b8a8194e",
+      "size": 4116
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/AeroComponents.kt": {
+      "sha256": "f51188447e7b5b76a884ce45122902cd8c01fc50c99e1070b83b3b86885ecdfc",
+      "size": 8878
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/AppIcons.java": {
+      "sha256": "19052921b374308b711f530a7076aa10581329eb9d1f9ca8cbe61de9c83d8805",
+      "size": 2517
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/BridgeActivity.kt": {
+      "sha256": "54163ef00bf99c66ba4d348f34fc2fa1da3303516b760a384419451c724cc72f",
+      "size": 20429
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/BridgeClient.kt": {
+      "sha256": "19274e45838289da6691845c45edb6bcff6489a57d9261fc43ba3621ca1c2d7b",
+      "size": 10012
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/BridgeHost.kt": {
+      "sha256": "edec8bc5316f705adde371ecb4ff5b3309459ca7c761e85e37aca074c7af4afc",
+      "size": 10528
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/BridgeMirrorService.kt": {
+      "sha256": "0c54c5bf658a1b9d7e24353be53a4a575f27b8641559573f3d4693135cd567b3",
+      "size": 7929
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/BridgeProtocol.kt": {
+      "sha256": "919ed413f40765f370b22d83e63281dda38dcaaed9596c84eeae244341c74a8f",
+      "size": 2777
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/BridgeServer.kt": {
+      "sha256": "5cc50c2a7bfb1f39b112a0b37cbcee3f9e7f9a7ec04415bb6b8497a4f7889abe",
+      "size": 9769
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/BridgeViewModel.kt": {
+      "sha256": "013155133f7cac02e8077916e67eb3d935f1c4f4890577e01d629eaf099b4982",
+      "size": 11998
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/CallActivity.java": {
+      "sha256": "4f66e365f29f46d6f8bacf000c9e925a7246a7e241d93cd1825b6a6bcd8b6f09",
+      "size": 7922
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/CallController.java": {
+      "sha256": "467cf1b7199130b0b9f4f887670b3e43cc0008cb35a57c8ecb6eb866b13e5350",
+      "size": 6650
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/CatalogDb.java": {
+      "sha256": "dd3e5b7a9ca5ab54cf0910978fecf40569283284d9a7d5f940f8d13fcf9ddf3c",
+      "size": 12545
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/ConnectedTheme.kt": {
+      "sha256": "7108e08e309b172548ddfa8a3b5306f89887703ecde426f032a4a6dd6c909f1d",
+      "size": 3161
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/ContactsActivity.kt": {
+      "sha256": "509d1c695215acec84208aa45a8fab100a91d701e4e17c14f62434427ac41630",
+      "size": 10434
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/CuratedIcons.java": {
+      "sha256": "d4f20afccf59371031995c0aba871b8afb69b36b7f74df3afb9a58e22f142dcf",
+      "size": 2127
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/DesktopActivity.kt": {
+      "sha256": "95e5df46de689ea12c57e7f26cc699f308dce0d142d5ef1fbce3770ededb658c",
+      "size": 10353
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/DesktopBridge.kt": {
+      "sha256": "6fa8594bfd0fd3d820543e895becba7b86fc327fdbdff5a1b6639a366a5bd7a7",
+      "size": 7821
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/DesktopDisplayService.kt": {
+      "sha256": "1cb55462207b5d6d074de8f0461abf3598ba816c392e7465e5d9986004d19ecd",
+      "size": 5118
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/DesktopHost.kt": {
+      "sha256": "5cdc8b1e0d7a9eced207636a055f7fc62cb67cd303512d9fe906dde84a6c8042",
+      "size": 3853
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/DesktopPresentation.kt": {
+      "sha256": "746fe722d5224f522d2b60e6fdb4f68f8ffba7f8102c7aa0117d210165f19be8",
+      "size": 3228
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/DesktopRules.kt": {
+      "sha256": "6a4527c4272c0ee318d9d128992a0d294727e1d5148d434b80f917ef5e8d5d3d",
+      "size": 3656
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/DesktopScreen.kt": {
+      "sha256": "60294e18018ceeee834e83c409fce334bfdd470878cff86102455f1c6f0ef839",
+      "size": 22735
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/DesktopWeb.kt": {
+      "sha256": "5b7d84d9b01c391021ec79461d2a73eb55064aaac8e462fa4fb8306dde3a3e71",
+      "size": 5479
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/FdroidRepository.java": {
+      "sha256": "6fa642d8f3c6457635ab04e309d5a84b0a650149841d77250535d85ee7829518",
+      "size": 9099
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/HomeActivity.java": {
+      "sha256": "32c9f3ef8e5c5ef3d8822e6ef341727fe86cefa8fcb4b6b9d6cf4e43519c3621",
+      "size": 34019
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/InstallReviewActivity.java": {
+      "sha256": "898409657acc413f315617a9780249c58b5e9a80230553de1093007ebd6c3738",
+      "size": 14011
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/InstalledAppsActivity.java": {
+      "sha256": "f7f5e3779e90f8a090ebbc213194ba761fac8a607a5e7dd1d346b3b759019382",
+      "size": 5151
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/LauncherActivity.kt": {
+      "sha256": "e815d9ae66579174ed7f56a15d2831d34ab3d99c10c9cb84c366056d3087de10",
+      "size": 15188
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/LauncherPanels.kt": {
+      "sha256": "ee5fd5a905a4bf1e8e8004a65af6ea73674eaec37c43ff3276b96500686eda00",
+      "size": 26970
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/LauncherRepository.kt": {
+      "sha256": "58182f7cfe7c510bf10549ca1155a80a3e3b499eacad56ff2c4a8d0548a037e8",
+      "size": 4800
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/LauncherRules.kt": {
+      "sha256": "043521e843e3343e08bf97aedf6a084057f2b1daba069c77cb6f9115fefec03b",
+      "size": 6620
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/LauncherStore.kt": {
+      "sha256": "7911247c4fbf6e62e42bb39a1a74188b981a8e4d116490309af11228fc422d14",
+      "size": 2493
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/LauncherViewModel.kt": {
+      "sha256": "f2cb10f869ca5b1162cd4e991d1f997a39c5b60c8ec805683cad511089626f2a",
+      "size": 6979
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/LauncherWidgets.kt": {
+      "sha256": "aec09af2df402cd9c07d31b8860e38c7e47af0153de0f3db7508781cd4118222",
+      "size": 3545
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/LockActivity.kt": {
+      "sha256": "0feadfb74c0a1d9972bc17c86aca4265a4af831f1e0499b0447b04fd1be632e8",
+      "size": 5527
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/MessageNotifications.java": {
+      "sha256": "4fcb70bec3e8291bdcd51fa5e11cf36dc37e2e3886248d7b6c57ee03f58e0d2d",
+      "size": 1559
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/MmsDeliverReceiver.java": {
+      "sha256": "90e1a8e6505db5b78b247ada6fdcb3b1cc7ddfb03b069b60adf7db10dc63f588",
+      "size": 1085
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/NativeLauncherScreen.kt": {
+      "sha256": "5d7d146b9944f1e2a30a1d8e57bf15b1d8ec46fc362a094d77f53461e3515880",
+      "size": 19048
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/NativeUi.java": {
+      "sha256": "62507960f98f82165f598dfc7d62e3f4ef905aa3921495c7c1e84d83597402f9",
+      "size": 3362
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/NearbyActivity.kt": {
+      "sha256": "f17b938420842e069f6a701500fd4a452fc3801b08d71ad85891cebcad561dbf",
+      "size": 15815
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/NearbyClient.kt": {
+      "sha256": "26a58b2b1b4bc8cfbea4489cb9b682260e032566059819f77de5a3fb568fdbfe",
+      "size": 3162
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/NearbyDiscovery.kt": {
+      "sha256": "c41d147ad01cc4939fa876e001ae7009c270b0d46d083a10eaa08a2b71315634",
+      "size": 6633
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/NearbyHost.kt": {
+      "sha256": "89e3e4cc49de1e83bb79959b457103a11f4f9d8be1bc9b5ffe47b669ac4d38f3",
+      "size": 9482
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/NearbyProtocol.kt": {
+      "sha256": "d5cf7cbe1ad56d8c8e507e2c71691dfc7b678e9aa5ba73a7ef624fd7faacab57",
+      "size": 6815
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/NearbyService.kt": {
+      "sha256": "e33b9b0406fb603a51b34b2334377c42a66786f9d739875e9bc0d78185f2bf3f",
+      "size": 11879
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/OguzInCallService.java": {
+      "sha256": "ca4327367f81a4fada255a2d13ba8b6648b4ae86ddc8b835eea01492ce07ddf0",
+      "size": 4133
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/PlatformRules.java": {
+      "sha256": "737adc27d7748f4a60ee57149bfb76f3a34927f615257afa4d315be0835b99cc",
+      "size": 1308
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/PlatformState.java": {
+      "sha256": "87e73d23d0209404eb13a9d307cc49c18439e13d0946c554bf32d8ac90bfbec2",
+      "size": 6516
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/RespondViaMessageService.java": {
+      "sha256": "d9e8b550b2f512d62bdf1f8ff14dab9a4c26d124fe8338ca38323fa8e80dc338",
+      "size": 1191
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/RifkiRecognitionService.java": {
+      "sha256": "74a9f517657de448eb3f877b73f0a8c237bfc34481e19f75974104f0ac2d0acd",
+      "size": 879
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/RifkiSessionService.java": {
+      "sha256": "02003294320ee20ce047e2aa044727546c808055ec8322ad6a9dca7e1b87ee28",
+      "size": 3018
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/RifkiText.java": {
+      "sha256": "162fc92edbbeb1c18e47852ed6f831dae93568d1954262bcc29cf4db7aa81d28",
+      "size": 1713
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/RifkiVoiceService.java": {
+      "sha256": "6263630fb57929fd7dca5af1e738ceec93df4607cbb1654b5c32df4656f737b1",
+      "size": 575
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/ShellStyles.kt": {
+      "sha256": "7900c3b1ae8cdef9dcd0a4b53066e08464292a785e47de541f953e6adc32c13c",
+      "size": 1169
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/SmsController.java": {
+      "sha256": "cb046ffdf1c32f867b5bee487e812f4f03e08c903839733d3c80ec737bbeeb02",
+      "size": 7773
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/SmsDeliverReceiver.java": {
+      "sha256": "c1e77e259f129d99cc8fe92a16a9b77ccf169f9fba5d8a36eef927d01cf4bc53",
+      "size": 2604
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/SmsJournal.java": {
+      "sha256": "5f09515ce1b2503e7fe63ab5aa3d612da18e125d0f8a8be357ea1a9a993e19d0",
+      "size": 4705
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/SmsStatusReceiver.java": {
+      "sha256": "a6c4974e46824abb342f3455946825719347df0f543792118211a1ca2a1df85c",
+      "size": 1859
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/SourceStoreActivity.java": {
+      "sha256": "5908c67077fbfe329e1be3c2794e90d0f0a59e7143c451726b947f5361d3275b",
+      "size": 14418
+    },
+    "mobile/android/app/src/main/java/org/oguzdows/mobile/SystemContacts.kt": {
+      "sha256": "92c3f2695f087c4bba299817f984f50f7e46dbea9c19f49172839360cc47ae6e",
+      "size": 3733
+    },
+    "mobile/android/app/src/main/res/xml/apk_paths.xml": {
+      "sha256": "221e967233db747a1132a38a2a6057e6798584772253be5031a78913d064caaa",
+      "size": 259
+    },
+    "mobile/android/app/src/main/res/xml/rifki_voice.xml": {
+      "sha256": "824ba69d985198d433576fbe59d45281b2383eacdb22b7a5e68c597e841e1ff9",
+      "size": 411
+    },
+    "mobile/tests/test_native_contract.py": {
+      "sha256": "32bc5954d40273349b728c361b5692c42809281ba156389eadb29c739e4889e9",
+      "size": 23003
+    },
+    "tests/test_readme.py": {
+      "sha256": "e22cf1ffc68a7414ca3daa88a97ebe791d3649ae63db4a9a95e4863feb1ee2c7",
+      "size": 36946
+    },
+    "tests/test_website_v22.py": {
+      "sha256": "9d7bedfd1c94803445eca2dd7cf0838b73a5556307a6e162260bb6da667e713b",
+      "size": 3684
+    },
+    "tests/test_website_v30.py": {
+      "sha256": "8dd6584e794c08cbf82588a341bff4c0da2da7881fad04c0478abae52b7f2bc9",
+      "size": 4981
+    },
+    "tools/update_v30_receipt.py": {
+      "sha256": "11ef78da48071a0333f8245de327f5b728a1291c01b216d7b69fe1ba4845417e",
+      "size": 6889
+    },
+    "website/assets/rc41-installer.html": {
+      "sha256": "7e0b0eea959f9714c00b8e1c17930439f1b36fa05ef198b8b15ebb7b130e0320",
+      "size": 2494479
+    },
+    "website/build.py": {
+      "sha256": "ec2c5213c6028217990fbb01b9547a10498b3916242561000331d66cb9af2d6a",
+      "size": 55850
+    },
+    "website/cardputer_install.py": {
+      "sha256": "0a050b8c3c582269e605ec5a4d39ec0c2fc12bf9b8d072fe469281de849e45d3",
+      "size": 11088
+    },
+    "website/release23.py": {
+      "sha256": "80e821a17fee58d0ff3215b509684923bc1aa22c3ecd69c4f10f2e9a3d1b5258",
+      "size": 45961
+    },
+    "website/release30.py": {
+      "sha256": "a890e880e1b05fcd2c2deaf56af9072b7e4033fbb3447a1d3c6c0901f1b7432f",
+      "size": 20402
+    },
+    "website/site.json": {
+      "sha256": "80a939625184e19fbed15e8898913498e7ae969932c673ebca35c47601af7610",
+      "size": 257
+    },
+    "website/tests/browser.test.mjs": {
+      "sha256": "47a73aabd74cc6ca441d383f885a2304024d36c0074e620ba9f4b98a9ce361dd",
+      "size": 32171
+    }
+  }
+}

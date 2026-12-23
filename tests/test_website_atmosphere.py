@@ -47,7 +47,7 @@ class AtmosphereTests(unittest.TestCase):
         # never as current product-byte or physical-device proof.
         v21 = json.loads((ROOT / 'docs/releases/v2.1-release.json').read_text())
         self.assertEqual(record['runtime_matches_release_source'], v21['source_revision'])
-        self.assertNotEqual(record['runtime_matches_release_source'], site.FULL_RELEASE['source_revision'])
+        self.assertNotEqual(record['runtime_matches_release_source'], site.FULL_RELEASE['inherited_downloads']['source_revision'])
         self.assertEqual(set(record['runtime_sha256']), {'bridge.py', 'bridge_core.py', 'bridge_nearby.py', 'bridge_legacy.py'})
         with Image.open(screenshot) as image:
             self.assertEqual(list(image.size), record['preview_pixels'])

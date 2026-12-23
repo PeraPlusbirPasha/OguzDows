@@ -324,6 +324,14 @@ static void mines_reveal(oguz_mines_t *g, int x, int y) {
     }
 }
 
+void oguz_mines_set_flag(oguz_mines_t *g, bool flag) {
+    if (!g || g->over || g->won) { return; }
+    uint8_t *st = &g->state[g->cy][g->cx];
+    if (*st == 1) { return; }
+    if (flag && *st == 0) { *st = 2; ++g->flags; }
+    else if (!flag && *st == 2) { *st = 0; if (g->flags) { --g->flags; } }
+}
+
 void oguz_mines_input(oguz_mines_t *g, oguz_shell_key_t key, bool flag_action) {
     if (g->over || g->won) return;
     if (key == OGUZ_SHELL_KEY_LEFT && g->cx > 0) --g->cx;

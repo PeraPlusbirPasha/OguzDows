@@ -45,6 +45,7 @@ static const char *const TOOL_LABELS[OGUZ_SHELL_TOOLS_COUNT] = {
     "Klavye ve Türkçe kılavuzu",
     "Köprü · yakındaki cihaz",
     "Oğuz AI (yerel + web)",
+    "Dosya sunucusu (Wi-Fi acil)",
 };
 
 static bool valid_theme(oguz_shell_theme_t theme) {
@@ -232,6 +233,7 @@ static void activate_root(oguz_shell_state_t *s) {
                 case OGUZ_TOOL_HELP: s->view = OGUZ_VIEW_HELP; break;
                 case OGUZ_TOOL_KOPRU: s->view = OGUZ_VIEW_KOPRU; s->cursor = 0; s->list_count = 1; break;
                 case OGUZ_TOOL_AI: s->view = OGUZ_VIEW_AI; s->cursor = 0; s->scroll = 0; break;
+                case OGUZ_TOOL_FILESRV: s->view = OGUZ_VIEW_FILESRV; s->cursor = 0; s->scroll = 0; break;
                 default: break;
             }
             break;
@@ -267,6 +269,7 @@ bool oguz_shell_handle_key(oguz_shell_state_t *s, oguz_shell_key_t key) {
         return true;
     }
 
+    if (s->view == OGUZ_VIEW_FILESRV && key == OGUZ_SHELL_KEY_ENTER) { queue(s, OGUZ_ACTION_FILESRV_TOGGLE); return true; }
     /* Modal Wi-Fi password editor consumes Enter (connect) and Back (cancel). */
     if (s->view == OGUZ_VIEW_WIFI_PASS) {
         if (key == OGUZ_SHELL_KEY_ENTER) { queue(s, OGUZ_ACTION_WIFI_CONNECT); return true; }
@@ -288,7 +291,7 @@ bool oguz_shell_handle_key(oguz_shell_state_t *s, oguz_shell_key_t key) {
         if (s->view != OGUZ_VIEW_ROOT) {
             if (s->view == OGUZ_VIEW_NOTE_LIST || s->view == OGUZ_VIEW_STOPWATCH || s->view == OGUZ_VIEW_IMU
                 || s->view == OGUZ_VIEW_HELP || s->view == OGUZ_VIEW_CALC || s->view == OGUZ_VIEW_KOPRU
-                || s->view == OGUZ_VIEW_FILES) {
+                || s->view == OGUZ_VIEW_FILES || s->view == OGUZ_VIEW_FILESRV) {
                 s->page = OGUZ_SHELL_TOOLS;
                 s->cursor = 0;
             } else if (s->view == OGUZ_VIEW_WIFI_LIST || s->view == OGUZ_VIEW_DIAG) {
@@ -476,6 +479,7 @@ const char *oguz_shell_page_title(const oguz_shell_state_t *s) {
     if (s->view == OGUZ_VIEW_KOPRU) return "OğuzKöprü";
     if (s->view == OGUZ_VIEW_FILES) return "SD Dosya Yöneticisi";
     if (s->view == OGUZ_VIEW_AI) return "Oğuz AI";
+    if (s->view == OGUZ_VIEW_FILESRV) return "Dosya Sunucusu";
     if (s->view == OGUZ_VIEW_CONTEXT_HELP) return "Nedir? / Bu ekran";
     switch (s->page) {
         case OGUZ_SHELL_HOME: return "OğuzDows Cep";

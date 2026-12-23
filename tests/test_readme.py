@@ -107,7 +107,7 @@ class ReadmeTests(unittest.TestCase):
         self.assertEqual(set(links), expected)
         self.assertIn('mobile/INSTALL.md', text)
         self.assertIn('docs/AKINCI-BAGLANTI.md', text)
-        self.assertIn('<h1 align="center">OğuzDows 2.3 · Akıncı</h1>', text)
+        self.assertIn('<h1 align="center">OğuzDows 3.0 · Devrim</h1>', text)
         self.assertIn('https://peraplusbirpasha.github.io/OguzDows/', text[:2200])
         self.assertIn('https://peraplusbirpasha.github.io/OguzDows/indir/', text[:2200])
         self.assertIn('debug uygulamasıdır, ROM/OTA/GSI değildir', text)
@@ -517,9 +517,11 @@ class ReadmeTests(unittest.TestCase):
         self.assertEqual(root.attrib['viewBox'], '0 0 1600 560')
         self.assertLess(banner.stat().st_size, 20_000)
         banner_text = ' '.join(root.itertext())
-        version = '2.3' if (ROOT / 'docs/releases/v2.3-release.json').is_file() else '2.1'
-        self.assertIn(f'OğuzDows {version} · Akıncı', banner_text)
-        self.assertIn(f'AKINCI · {version}', banner_text)
+        version = '3.0' if (ROOT / 'docs/releases/v3.0-release.json').is_file() else '2.3' if (ROOT / 'docs/releases/v2.3-release.json').is_file() else '2.1'
+        codename = 'Devrim' if version == '3.0' else 'Akıncı'
+        self.assertIn(f'OğuzDows {version} · {codename}', banner_text)
+        tr_upper = ''.join({'i': 'İ', 'ı': 'I'}.get(ch, ch.upper()) for ch in codename)
+        self.assertIn(f'{tr_upper} · {version}', banner_text)
         self.assertNotIn('AY YILDIZ · 1.0', banner_text)
         for element in root.iter():
             self.assertNotIn(element.tag.rsplit('}', 1)[-1], ('script', 'foreignObject', 'image'))

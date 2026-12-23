@@ -38,11 +38,15 @@
 #include "oguz_snake.h"
 #include "oguz_arcade.h"
 #include "oguz_scene.h"
+#include "oguz_bt_notify.h"
+#include "oguz_fileserver.h"
 #include "oguz_calc.h"
 #include "oguz_storage.h"
 #include "oguz_ai.h"
 #include "oguz_textbuf.h"
 #include "oguz_ui_icons.h"
+
+static void refresh_filesrv_view(void);
 
 #define DRAW_LINES 8
 #define DRAW_PIXELS (OGUZ_LCD_WIDTH * DRAW_LINES)
@@ -123,6 +127,7 @@ typedef struct {
     int8_t media_index;
     oguz_snake_t snake;
     oguz_arcade_t arcade[3];
+    oguz_games_v3_t games_v3;
     uint8_t game_selection;
     bool game_active;
     char calc_text[96];
@@ -492,7 +497,7 @@ static void sync_list_count(void) {
 }
 
 static const oguz_m3u_entry_t *radio_station_at(unsigned index){
-    const oguz_radio_preset_t *p=oguz_radio_preset(index);
+    const oguz_radio_preset_t *p=oguz_radio_entry(index);
     if(p)return &p->stream;
     index-=OGUZ_RADIO_PRESET_COUNT;
     return index<s_app.radio_custom_count?&s_app.radios[index]:NULL;
@@ -697,7 +702,8 @@ static void scene_rect(void *ctx,int x,int y,int w,int h,uint32_t c){
 static void draw_snake_cb(lv_event_t *e){
     lv_area_t o;lv_obj_get_coords(lv_event_get_current_target(e),&o);
     scene_context_t p={lv_event_get_param(e),o.x1,o.y1};
-    if(s_app.game_selection)oguz_scene_arcade(&s_app.arcade[s_app.game_selection-1],true,scene_rect,&p);
+    if(s_app.game_selection>=4)oguz_scene_v3_games(&s_app.games_v3,(oguz_v3_game_id_t)(s_app.game_selection-4),scene_rect,&p);
+    else if(s_app.game_selection)oguz_scene_arcade(&s_app.arcade[s_app.game_selection-1],true,scene_rect,&p);
     else oguz_scene_snake(&s_app.snake,true,scene_rect,&p);
 }
 
@@ -1033,10 +1039,12 @@ static void build_imu(void) {
     set_footer("BMI270 100 Hz · ` geri");
 }
 
-static const char *const GAME_NAMES[] = {"Çay Molası / Yılan", "Platform", "Tetris", "Araba Yarışı"};
+#define OGUZ_GAME_COUNT_TOTAL 11u
+static const char *const GAME_NAMES[] = {"Çay Molası / Yılan", "Platform", "Tetris", "Araba Yarışı", "Pac-Man", "Doom 3D", "Solitaire", "Okey", "Mayın Tarlası", "Pinball", "Angry Birds"};
 static void build_game(void) {
     if (!s_app.game_active) {
-        for (uint8_t i = 0; i < 4; ++i) {
+        uint8_t page_base=(uint8_t)((s_app.game_selection/4u)*4u);
+        for (uint8_t pi=0;pi<4;++pi){uint8_t i=(uint8_t)(page_base+pi); if(i>=OGUZ_GAME_COUNT_TOTAL)break;
             char text[64];
             snprintf(text, sizeof(text), "%s %s", i == s_app.game_selection ? ">" : " ", GAME_NAMES[i]);
             w.lines[i] = label(w.body, 6, 4 + i*20, 228, text,
@@ -1359,6 +1367,8 @@ static void rebuild_screen(void) {
             refresh_kopru();
             return;
         }
+        case OGUZ_VIEW_FILESRV:
+            build_lines_view(6,"ENTER: baslat/durdur"); refresh_filesrv_view(); return;
         case OGUZ_VIEW_FILES:
             build_list("");
             break;
@@ -1615,6 +1625,7 @@ static void refresh_live(void) {
         case OGUZ_VIEW_STOPWATCH: refresh_stopwatch(); break;
         case OGUZ_VIEW_IMU: refresh_imu(); break;
         case OGUZ_VIEW_KOPRU: refresh_kopru(); break;
+        case OGUZ_VIEW_FILESRV: refresh_filesrv_view(); break;
         case OGUZ_VIEW_FILES: refresh_list(); break;
         case OGUZ_VIEW_DIAG:
         case OGUZ_VIEW_HELP:
@@ -1803,7 +1814,8 @@ static void refresh_sd_lists(void) {
             free(m3u_buf);
         }
     }
-    s_app.radio_count=OGUZ_RADIO_PRESET_COUNT+s_app.radio_custom_count;
+    (void)oguz_radio_load_custom_json(OGUZ_RADIO_CUSTOM_JSON_PATH);
+    s_app.radio_count=(uint8_t)oguz_radio_total_count();
     s_app.radio_from_m3u = true;
 
     oguz_net_status_t net;
@@ -1870,6 +1882,15 @@ static void stop_radio_session(void) { oguz_net_stop_radio(); oguz_audio_stop();
 static void stop_media_session(void) { oguz_audio_stop(); }
 static void stop_record_session(void) { oguz_audio_record_stop(); }
 static void stop_kopru_session(void) { oguz_kopru_stop(); }
+
+static void oguz_v3_key_dispatch(uint8_t sel, oguz_shell_key_t key){oguz_games_v3_t *g=&s_app.games_v3;
+ if(key==OGUZ_SHELL_KEY_PAGE_UP&&sel==8){oguz_mines_set_flag(&g->mines,true);lv_obj_invalidate(w.canvas);return;}
+ switch((oguz_v3_game_id_t)(sel-4u)){case OGUZ_V3_GAME_PACMAN:oguz_pacman_input(&g->pacman,key);break;case OGUZ_V3_GAME_DOOM:oguz_doom_input(&g->doom,key);break;case OGUZ_V3_GAME_SOLITAIRE:oguz_solitaire_input(&g->solitaire,key);break;case OGUZ_V3_GAME_OKEY:oguz_okey_input(&g->okey,key);break;case OGUZ_V3_GAME_MINESWEEPER:oguz_mines_input(&g->mines,key,false);break;case OGUZ_V3_GAME_PINBALL:oguz_pinball_input(&g->pinball,key);break;case OGUZ_V3_GAME_ANGRY_BIRDS:oguz_angry_input(&g->angry,key);break;default:break;}}
+static bool oguz_v3_tick_dispatch(int64_t now){static int64_t lp,lf;bool d=false;oguz_games_v3_t *g=&s_app.games_v3;
+ if(s_app.game_selection==4&&now-lp>=160){lp=now;oguz_pacman_step(&g->pacman);d=true;}
+ if((s_app.game_selection==9||s_app.game_selection==10)&&now-lf>=16){float dt=(float)(now-lf)/1000.0f;lf=now;if(dt>0.05f)dt=0.05f;if(s_app.game_selection==9)oguz_pinball_step(&g->pinball,dt);else oguz_angry_step(&g->angry,dt);d=true;}return d;}
+static void bt_tone_bridge(oguz_notif_tone_t t,void *c){(void)c;uint16_t f=0,d=0;uint8_t r=0;oguz_notif_tone_params(t,&f,&d,&r);for(uint8_t i=0;i<r;i++)(void)oguz_audio_beep(f,d);}
+static void refresh_filesrv_view(void){set_label(w.lines[0],oguz_filesrv_is_running()?"DOSYA SUNUCUSU ACIK":"Dosya sunucusu kapali");set_label(w.lines[1],"ENTER: baslat / durdur");set_label(w.lines[2],"Wi-Fi gerekli (port 8080)");set_label(w.lines[3],"http://<ip>:8080 adresinden erisin");set_label(w.lines[4],"");set_label(w.lines[5],"");}
 static void stop_game_session(void) {
     s_app.game_active = false;
     for (unsigned i = 0; i < 3; ++i) s_app.arcade[i].running = false;
@@ -1993,6 +2014,12 @@ static void execute_actions(void) {
                 oguz_audio_stop();
                 oguz_session_end(OGUZ_SESSION_MEDIA);
                 break;
+            case OGUZ_ACTION_FILESRV_TOGGLE: {
+                if(oguz_filesrv_is_running()){oguz_filesrv_stop();oguz_session_end(OGUZ_SESSION_FILES);show_toast("Dosya sunucusu durdu");}
+                else if(!s_app.shell.wifi_connected)show_toast("Önce Wi-Fi bağlayın");
+                else if(!session_gate(OGUZ_SESSION_FILES))show_toast("Bellek yok");
+                else{oguz_filesrv_cfg_t cfg={0};cfg.port=OGUZ_FILESRV_DEFAULT_PORT;snprintf(cfg.ssid,sizeof cfg.ssid,"%s",OGUZ_FILESRV_DEFAULT_SSID);show_toast(oguz_filesrv_start(&cfg)?"Dosya sunucusu açıldı (8080)":"Sunucu açılamadı");}
+                break;}
             case OGUZ_ACTION_KOPRU_ACCEPT:
                 if (!session_gate(OGUZ_SESSION_KOPRU)) break;
                 show_toast(oguz_kopru_accept() == ESP_OK ? "Aktarım kabul edildi" : "Bekleyen istek yok");
@@ -2282,9 +2309,9 @@ static void handle_nav_key(oguz_shell_key_t key) {
     if (s->page == OGUZ_SHELL_GAMES && s->view == OGUZ_VIEW_ROOT) {
         if (!s_app.game_active) {
             if (key == OGUZ_SHELL_KEY_UP || key == OGUZ_SHELL_KEY_LEFT)
-                s_app.game_selection = (uint8_t)((s_app.game_selection + 3u) % 4u);
+                s_app.game_selection = (uint8_t)((s_app.game_selection + OGUZ_GAME_COUNT_TOTAL - 1u) % OGUZ_GAME_COUNT_TOTAL);
             else if (key == OGUZ_SHELL_KEY_DOWN || key == OGUZ_SHELL_KEY_RIGHT)
-                s_app.game_selection = (uint8_t)((s_app.game_selection + 1u) % 4u);
+                s_app.game_selection = (uint8_t)((s_app.game_selection + 1u) % OGUZ_GAME_COUNT_TOTAL);
             else if (key == OGUZ_SHELL_KEY_ENTER) s_app.game_active = true;
             if (key != OGUZ_SHELL_KEY_BACK) { full_repaint(); return; }
         } else if (key == OGUZ_SHELL_KEY_BACK) {
@@ -2292,6 +2319,7 @@ static void handle_nav_key(oguz_shell_key_t key) {
             s_app.snake.status = OGUZ_SNAKE_PAUSED;
             for (unsigned i = 0; i < 3; ++i) s_app.arcade[i].running = false;
             mark_prefs_dirty(); flush_prefs_now(); full_repaint(); return;
+        } else if (s_app.game_selection >= 4) { oguz_v3_key_dispatch(s_app.game_selection,key); mark_prefs_dirty(); lv_obj_invalidate(w.canvas); refresh_chrome(); return;
         } else if (s_app.game_selection) {
             oguz_arcade_key(&s_app.arcade[s_app.game_selection-1], key);
             mark_prefs_dirty(); lv_obj_invalidate(w.canvas); refresh_chrome(); return;
@@ -2752,6 +2780,7 @@ static void lvgl_task(void *arg) {
                 lv_obj_invalidate(w.canvas); refresh_chrome();
             }
         }
+        if(s_app.shell.page==OGUZ_SHELL_GAMES&&s_app.game_active&&s_app.game_selection>=4){if(oguz_v3_tick_dispatch(ms)){lv_obj_invalidate(w.canvas);refresh_chrome();}}
         if (s_app.shell.page == OGUZ_SHELL_HOME
             && ms - s_last_input_ms >= (int64_t)s_app.prefs.idle_timeout_seconds * 1000) {
             if (!s_idle_overlay) {
@@ -2812,6 +2841,7 @@ esp_err_t oguz_lvgl_init(const oguz_preferences_t *preferences) {
     oguz_arcade_init(&s_app.arcade[0], OGUZ_GAME_PLATFORM, 12345, s_app.prefs.platform_high_score);
     oguz_arcade_init(&s_app.arcade[1], OGUZ_GAME_TETRIS, 67890, s_app.prefs.tetris_high_score);
     oguz_arcade_init(&s_app.arcade[2], OGUZ_GAME_RACE, 54321, s_app.prefs.race_high_score);
+    oguz_pacman_init(&s_app.games_v3.pacman,424242u);oguz_doom_init(&s_app.games_v3.doom);oguz_solitaire_init(&s_app.games_v3.solitaire,777u);oguz_okey_init(&s_app.games_v3.okey,31337u);oguz_mines_init(&s_app.games_v3.mines,999u);oguz_pinball_init(&s_app.games_v3.pinball);oguz_angry_init(&s_app.games_v3.angry);oguz_bt_notify_init(bt_tone_bridge,NULL);
 
     esp_err_t err=oguz_lcd_init();
     if(err!=ESP_OK)return err;

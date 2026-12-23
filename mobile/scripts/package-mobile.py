@@ -30,7 +30,7 @@ def package():
     if (len(elements) != 1 or elements[0]['versionCode'] != product['mobile_version_code']
             or elements[0]['versionName'] != product['mobile_version_name']
             or metadata['applicationId'] != 'org.oguzdows.mobile'):
-        raise ValueError('Real APK version/name does not match shared Akıncı identity')
+        raise ValueError('Real APK version/name does not match shared product identity')
     output = folder / 'package'
     output.mkdir(exist_ok=False)
     names = [product['mobile_apk'], product['mobile_tests_apk'], 'OguzDows-inert-install-fixture.apk']
@@ -56,7 +56,7 @@ def package():
         files.append({'file': name, 'bytes': target.stat().st_size, 'sha256': digest})
     (output / 'APK-SIGNATURE.txt').write_text('\n'.join(signatures))
     (output / 'SHA256SUMS').write_text(''.join(item['sha256'] + '  ' + item['file'] + '\n' for item in files))
-    (output / 'BUILD.txt').write_text('SOURCE_SHA=' + head + f'\nPRODUCT=OğuzDows {product["version"]} Akıncı\nDEBUG APK / API35 emulator acceptance; not a ROM, production signature, physical SIM or GMS certification.\n')
+    (output / 'BUILD.txt').write_text('SOURCE_SHA=' + head + f'\nPRODUCT=OğuzDows {product["version"]} {product["codename"]}\nDEBUG APK / API35 emulator acceptance; not a ROM, production signature, physical SIM or GMS certification.\n')
     web = ROOT / 'mobile/preview/dist'
     if not (web / 'index.html').is_file():
         raise ValueError('Actual built web assets required')

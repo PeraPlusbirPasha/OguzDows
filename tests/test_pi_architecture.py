@@ -42,15 +42,15 @@ def elf(expected, hard_float=True):
 class PiIdentityTests(unittest.TestCase):
     def test_current_2_2_product_version_preserves_both_pi_base_identities(self):
         product = identity.read_release(ROOT / 'system/usr/share/oguzdows/os-release')
-        self.assertEqual(product['VERSION_ID'], '2.3')
+        self.assertEqual(product['VERSION_ID'], '3.0')
         for native_id in ('raspbian', 'debian'):
             with self.subTest(native_id=native_id), tempfile.TemporaryDirectory() as directory:
                 base = {'ID': native_id, 'VERSION_ID': '12', 'VERSION_CODENAME': 'bookworm'}
                 expected = {'os_id': native_id, 'base_version_id': '12', 'suite': 'bookworm'}
                 path = write(Path(directory), 'os-release', identity.render(base, product, expected))
                 result = identity.read_release(path)
-                self.assertEqual(result['OGUZDOWS_VERSION_ID'], '2.3')
-                self.assertEqual(result['PRETTY_NAME'], 'OğuzDows 2.3 · Akıncı')
+                self.assertEqual(result['OGUZDOWS_VERSION_ID'], '3.0')
+                self.assertEqual(result['PRETTY_NAME'], 'OğuzDows 3.0 · Devrim')
                 for key, value in base.items():
                     self.assertEqual(result[key], value)
 
