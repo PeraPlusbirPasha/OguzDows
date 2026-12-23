@@ -60,3 +60,11 @@ bool oguz_ai_build_wiki_url(const char *question, char *out_url, size_t cap);
 
 /* Sınırlı JSON yanıtından "title" ve "extract" alanlarını sıfır heap ile ayıklar. */
 bool oguz_ai_parse_wiki_json(const char *json, size_t len, oguz_ai_result_t *out);
+
+/* HTTP chunked transfer encoding (hex boyut + CRLF) artıklarını güvenli şekilde temizler.
+ * Normal JSON ('{', '[' ile başlayan) yanıtlarını olduğu gibi geçirir. */
+size_t oguz_ai_strip_chunked(const char *src, size_t len, char *dst, size_t cap);
+
+/* Ekrana basmadan önce UTF-8 doğrulama, Türkçe karakter koruma, kontrol karakteri
+ * ve bozuk bayt temizliği uygular. Daima güvenli null-termination garantisi verir. */
+size_t oguz_ai_sanitize_utf8(const char *src, char *dst, size_t cap);
