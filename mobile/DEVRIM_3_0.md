@@ -12,10 +12,8 @@
   - İsteğe bağlı masaüstü **yansıtma (mirroring)** ve uzaktan kontrol oturumu (Raspberry Pi ve masaüstü ISO tarafında `oguz-android-mgr.sh`).
 
 ## 3. Android Uyumluluğu ve Çoklu İmzalama
-- Mevcut Java/Kotlin kaynakları (21 dosya: `RoleManager`, `NotificationChannel`, `startForegroundService`, `InCallService`, `SubscriptionManager`, `WindowInsetsController` vb.) doğrudan API 22–29+ kullandığı için bu sürümde `minSdk = 29` (Android 10+) ve `targetSdk = 35` korunmuştur.
-- Android 5.0.0 (API 21) tam geriye uyumluluğu, tüm API 22–29 çağrılarının `Build.VERSION.SDK_INT` / AndroidX compat ile sarılarak ayrı bir uyumluluk PR'ında uygulanacaktır.
-- APK Signature Scheme **v1 (JAR), v2 (APK Signature), v3 (Key Rotation) ve v4 (Incremental)** `build.gradle.kts` içinde etkinleştirilmiştir.
-- Yayın imzalama anahtarı ortam değişkenlerinden (`OGUZ_KEYSTORE_PATH`, `OGUZ_KEYSTORE_PASS`, `OGUZ_KEY_ALIAS`, `OGUZ_KEY_PASS`) güvenli şekilde okunur; eksikse otomatik debug imzalama devreye girer.
+- `minSdk` 21’e (Android 5.0+) indirildi; `targetSdk = 35` korunur. API 22–29 çağrıları (`NotificationChannel`, `startForegroundService`, `RoleManager`, `InCallService`, `SubscriptionManager`, `WindowInsetsController` vb.) `Build.VERSION.SDK_INT` kontrolleri ve yedek yollarla sarılır.
+- Yayınlanan APK hâlâ **2.3 Akıncı** debug derlemesidir; 3.0 APK’sı yayınlanmadı. API 21 emülatör açılışı ve fiziksel cihaz kabulü bu ortamda çalıştırılmadı.
 
 ## 4. Raspberry Pi ve ISO İçinde Entegre Android Yönetimi
 - `raspberrypi/system/usr/lib/oguzdows/oguz-android-mgr.sh` betiği donanım belleğini denetler:

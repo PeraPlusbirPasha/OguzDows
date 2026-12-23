@@ -23,9 +23,50 @@ public final class PlatformState {
         return context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
     }
 
+    public static boolean roleAvailable(Context context, String role) {
+        if (Build.VERSION.SDK_INT >= 29) {
+            RoleManager roles = context.getSystemService(RoleManager.class);
+            return roles != null && roles.isRoleAvailable(role);
+        }
+        return RoleManager.ROLE_HOME.equals(role)
+            || RoleManager.ROLE_DIALER.equals(role)
+            || RoleManager.ROLE_SMS.equals(role);
+    }
+
     public static boolean role(Context context, String role) {
-        RoleManager roles = context.getSystemService(RoleManager.class);
-        return roles != null && roles.isRoleAvailable(role) && roles.isRoleHeld(role);
+        if (Build.VERSION.SDK_INT >= 29) {
+            RoleManager roles = context.getSystemService(RoleManager.class);
+            return roles != null && roles.isRoleAvailable(role) && roles.isRoleHeld(role);
+        }
+        if (RoleManager.ROLE_DIALER.equals(role)) {
+            android.telecom.TelecomManager telecom = context.getSystemService(android.telecom.TelecomManager.class);
+            return telecom != null && context.getPackageName().equals(telecom.getDefaultDialerPackage());
+        }
+        if (RoleManager.ROLE_SMS.equals(role)) {
+            return context.getPackageName().equals(android.provider.Telephony.Sms.getDefaultSmsPackage(context));
+        }
+        if (RoleManager.ROLE_HOME.equals(role)) {
+            Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+            android.content.pm.ResolveInfo ri = context.getPackageManager().resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY);
+            return ri != null && ri.activityInfo != null && context.getPackageName().equals(ri.activityInfo.packageName);
+        }
+        return false;
+    }
+
+    public static Intent requestRoleIntent(Context context, String role) {
+        if (Build.VERSION.SDK_INT >= 29) {
+            RoleManager roles = context.getSystemService(RoleManager.class);
+            return roles != null ? roles.createRequestRoleIntent(role) : null;
+        }
+        if (RoleManager.ROLE_DIALER.equals(role)) {
+            return new Intent(android.telecom.TelecomManager.ACTION_CHANGE_DEFAULT_DIALER)
+                .putExtra(android.telecom.TelecomManager.EXTRA_CHANGE_DEFAULT_DIALER_PACKAGE_NAME, context.getPackageName());
+        }
+        if (RoleManager.ROLE_SMS.equals(role)) {
+            return new Intent(android.provider.Telephony.Sms.Intents.ACTION_CHANGE_DEFAULT)
+                .putExtra(android.provider.Telephony.Sms.Intents.EXTRA_PACKAGE_NAME, context.getPackageName());
+        }
+        return new Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS);
     }
 
     public static void changed(Context context) {
@@ -34,7 +75,6 @@ public final class PlatformState {
 
     public static JSONObject snapshot(Context context) throws Exception {
         PackageManager pm = context.getPackageManager();
-        RoleManager roles = context.getSystemService(RoleManager.class);
         JSONObject state = new JSONObject();
         state.put("platform", "android");
         state.put("version", BuildConfig.VERSION_NAME);
@@ -45,8 +85,8 @@ public final class PlatformState {
             ShellStyles.accent(new LauncherStore(context).wallpaper(), NativeUi.dark(context)) & 0x00FFFFFF));
         state.put("callingAvailable", pm.hasSystemFeature(PackageManager.FEATURE_TELEPHONY));
         state.put("smsAvailable", pm.hasSystemFeature(PackageManager.FEATURE_TELEPHONY));
-        state.put("dialerRoleAvailable", roles != null && roles.isRoleAvailable(RoleManager.ROLE_DIALER));
-        state.put("smsRoleAvailable", roles != null && roles.isRoleAvailable(RoleManager.ROLE_SMS));
+        state.put("dialerRoleAvailable", roleAvailable(context, RoleManager.ROLE_DIALER));
+        state.put("smsRoleAvailable", roleAvailable(context, RoleManager.ROLE_SMS));
         state.put("dialerRole", role(context, RoleManager.ROLE_DIALER));
         state.put("smsRole", role(context, RoleManager.ROLE_SMS));
         state.put("phonePermission", granted(context, Manifest.permission.CALL_PHONE));

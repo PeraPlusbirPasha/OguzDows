@@ -14,9 +14,8 @@ android {
     compileSdk = 35
     defaultConfig {
         applicationId = "org.oguzdows.mobile"
-        // APK v1-v4 imza şemaları etkin; mevcut Java/Kotlin kaynakları API 29+ (Android 10+)
-        // kullandığı için API 21 (Android 5.0+) geçişi ayrı bir uyumluluk PR'ında ele alınır.
-        minSdk = 29
+        // Android 8.0.0 (API 26) ve üzeri tam destek + v1/v2/v3/v4 imza şemaları
+        minSdk = 21
         targetSdk = 35
         versionCode = (product["mobile_version_code"] as Number).toInt()
         versionName = product["mobile_version_name"] as String

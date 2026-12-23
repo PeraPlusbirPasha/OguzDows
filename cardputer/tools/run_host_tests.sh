@@ -35,6 +35,19 @@ fi
     $SOURCES "$ROOT/cardputer/tests/host_tests.c" -o "$TMP/host_tests"
 "$TMP/host_tests"
 
+# OğuzDows 3.0 "Devrim": AI text sanitising/chunked decoding, 7 pixel-art
+# games, BLE/Köprü notification layer, Wi-Fi file server, radio catalogue and
+# the 9-entry Tools menu.
+# shellcheck disable=SC2086
+"$CC_BIN" -std=c11 -O1 -g -Wall -Wextra -Werror -Wshadow \
+    $SAN_FLAGS -I "$ROOT/cardputer/main/include" \
+    "$ROOT/cardputer/main/oguz_ai.c" "$ROOT/cardputer/main/oguz_calc.c" \
+    "$ROOT/cardputer/main/oguz_bt_notify.c" "$ROOT/cardputer/main/oguz_fileserver.c" \
+    "$ROOT/cardputer/main/oguz_radio_catalog.c" "$ROOT/cardputer/main/oguz_m3u.c" \
+    "$ROOT/cardputer/main/oguz_games_v3.c" "$ROOT/cardputer/main/oguz_shell.c" \
+    "$ROOT/cardputer/tests/host_tests_v3.c" -lm -o "$TMP/host_tests_v3"
+"$TMP/host_tests_v3"
+
 # Compile the real preferences implementation against a deterministic NVS stub.
 # shellcheck disable=SC2086
 "$CC_BIN" -std=c11 -O1 -g -Wall -Wextra -Werror -Wshadow -Wconversion \
