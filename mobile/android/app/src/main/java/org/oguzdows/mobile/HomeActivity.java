@@ -269,10 +269,11 @@ public final class HomeActivity extends Activity {
             case "assistant": role = RoleManager.ROLE_ASSISTANT; break;
             default: reply.error("Bilinmeyen rol."); return;
         }
-        RoleManager roles = getSystemService(RoleManager.class);
-        if (!roles.isRoleAvailable(role)) { reply.error("Bu sistem rolü cihazda sunulmuyor."); return; }
-        if (roles.isRoleHeld(role)) { try { reply.ok(PlatformState.snapshot(this)); } catch (Exception error) { reply.error("Durum okunamadı."); } return; }
-        Runnable open = () -> { pending = reply; startActivityForResult(roles.createRequestRoleIntent(role), ROLE_REQUEST); };
+        if (!PlatformState.roleAvailable(this, role)) { reply.error("Bu sistem rolü cihazda sunulmuyor."); return; }
+        if (PlatformState.role(this, role)) { try { reply.ok(PlatformState.snapshot(this)); } catch (Exception error) { reply.error("Durum okunamadı."); } return; }
+        Intent roleIntent = PlatformState.requestRoleIntent(this, role);
+        if (roleIntent == null) { reply.error("Bu sistem rolü seçilemiyor."); return; }
+        Runnable open = () -> { pending = reply; startActivityForResult(roleIntent, ROLE_REQUEST); };
         if (RoleManager.ROLE_SMS.equals(role)) {
             new AlertDialog.Builder(this).setTitle("Varsayılan SMS · emülatör aşaması")
                 .setMessage("OğuzDows düz SMS alır ve gönderir; SMS geçmişini sistem sağlayıcısında tutar. MMS, RCS, ekler, grup mesajı ve operatör özellikleri tamamlanmış değildir. Varsayılanı değiştirince eski uygulama MMS alamayabilir. Fiziksel günlük telefonunda eksiksiz mesajlaşma uygulamanı koru. Bu seçimi sistem Varsayılan uygulamalar ayarından geri alabilirsin.\n\nRol veya izin vermek, taslağı göndermez. Her SMS için ayrıca alıcı/ücret onayı istenir.")
@@ -298,7 +299,10 @@ public final class HomeActivity extends Activity {
         TelecomManager telecom = getSystemService(TelecomManager.class);
         TelephonyManager telephony = getSystemService(TelephonyManager.class);
         boolean emergency = "112".equals(number) || "911".equals(number);
-        try { emergency |= telephony != null && telephony.isEmergencyNumber(number); } catch (RuntimeException ignored) { }
+        try {
+            if (Build.VERSION.SDK_INT >= 29) emergency |= telephony != null && telephony.isEmergencyNumber(number);
+            else emergency |= android.telephony.PhoneNumberUtils.isEmergencyNumber(number);
+        } catch (RuntimeException ignored) { }
         if (emergency) {
             new AlertDialog.Builder(this).setTitle("Acil arama · sistem yolu")
                 .setMessage("Acil arama, cihazın ön yüklü sistem acil arayıcısında yapılmalıdır. Bu deneysel arayüzden acil çağrı başlatılmaz; emülatörde acil numara test edilmez.")

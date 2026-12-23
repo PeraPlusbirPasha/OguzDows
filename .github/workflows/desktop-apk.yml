@@ -64,15 +64,17 @@ jobs:
         working-directory: mobile/android
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
-          python3 ../scripts/ci-command.py -- ./gradlew --no-daemon --max-workers=2 :app:assembleDebug :app:testDebugUnitTest
+          python3 ../scripts/ci-command.py -- ./gradlew --no-daemon --max-workers=2 :app:assembleDebug :app:assembleRelease :app:testDebugUnitTest
       - name: APK paketini adlandır ve özetle
         run: |
           set -euo pipefail
           mkdir -p dist
           name="OguzDows-Desktop-${GITHUB_RUN_NUMBER}-debug.apk"
+          rel="OguzDows-Mobile-API26-${GITHUB_RUN_NUMBER}-test-signed-release.apk"
           cp mobile/android/app/build/outputs/apk/debug/app-debug.apk "dist/$name"
-          (cd dist && sha256sum "$name" > "$name.sha256" && cat "$name.sha256")
-          echo "APK_NAME=$name" >> "$GITHUB_ENV"
+          cp mobile/android/app/build/outputs/apk/release/app-release.apk "dist/$rel"
+          (cd dist && sha256sum "$name" "$rel" > "SHA256SUMS.txt" && cat "SHA256SUMS.txt")
+          echo "APK_NAME=$rel" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: oguzdows-desktop-apk-${{ github.run_id }}
