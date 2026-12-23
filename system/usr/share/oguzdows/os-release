@@ -1,9 +1,9 @@
 NAME="OğuzDows"
-PRETTY_NAME="OğuzDows 2.3 · Akıncı"
+PRETTY_NAME="OğuzDows 3.0 · Devrim"
 ID=oguzdows
-VERSION_ID="2.3"
-VERSION="2.3 (Akıncı)"
-VERSION_CODENAME=akinci
+VERSION_ID="3.0"
+VERSION="3.0 (Devrim)"
+VERSION_CODENAME=devrim
 HOME_URL="https://github.com/PeraPlusbirPasha/OguzDows"
 SUPPORT_URL="https://github.com/PeraPlusbirPasha/OguzDows/issues"
 BUG_REPORT_URL="https://github.com/PeraPlusbirPasha/OguzDows/issues"

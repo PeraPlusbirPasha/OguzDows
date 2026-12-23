@@ -27,6 +27,8 @@ on:
       - "tests/test_website*.py"
       - "docs/releases/v2.1-release.json"
       - "docs/releases/v2.2-release.json"
+      - "docs/releases/v3.0-release.json"
+      - "docs/releases/v3.0.md"
       - "docs/evidence/nearby-native-ui.json"
       - "docs/evidence/nearby-desktop-ui.json"
       - "tests/test_readme.py"
