@@ -320,7 +320,7 @@ class NativeSourceContracts(unittest.TestCase):
         nazar = ET.parse(ANDROID / 'res/drawable/nazar.xml').getroot()
         self.assertGreaterEqual(len(nazar.findall('path')), 5)
         gradle = (ROOT / 'android/app/build.gradle.kts').read_text()
-        self.assertRegex(gradle, r'minSdk\s*=\s*29')
+        self.assertRegex(gradle, r'minSdk\s*=\s*21')
         self.assertRegex(gradle, r'targetSdk\s*=\s*35')
         self.assertIn('generated/bundled-ui', gradle)
         self.assertIn('generated/test-assets', gradle)

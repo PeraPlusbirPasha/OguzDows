@@ -119,8 +119,9 @@ static esp_err_t handle_list(httpd_req_t *req) {
     bool first = true;
     while ((ent = readdir(d)) != NULL) {
         if (!strcmp(ent->d_name, ".") || !strcmp(ent->d_name, "..")) continue;
-        char full[256];
-        snprintf(full, sizeof(full), "%s/%s", abs, ent->d_name);
+        char full[512];
+        int fn = snprintf(full, sizeof(full), "%s/%s", abs, ent->d_name);
+        if (fn <= 0 || (size_t)fn >= sizeof(full)) continue;
         struct stat st;
         long sz = 0;
         bool is_dir = (ent->d_type == DT_DIR);
@@ -128,9 +129,10 @@ static esp_err_t handle_list(httpd_req_t *req) {
             sz = (long)st.st_size;
             is_dir = S_ISDIR(st.st_mode);
         }
-        char row[200];
-        snprintf(row, sizeof(row), "%s{\"name\":\"%s\",\"dir\":%s,\"size\":%ld}",
-                 first ? "" : ",", ent->d_name, is_dir ? "true" : "false", sz);
+        char row[384];
+        int rn = snprintf(row, sizeof(row), "%s{\"name\":\"%s\",\"dir\":%s,\"size\":%ld}",
+                          first ? "" : ",", ent->d_name, is_dir ? "true" : "false", sz);
+        if (rn <= 0 || (size_t)rn >= sizeof(row)) continue;
         httpd_resp_sendstr_chunk(req, row);
         first = false;
     }
