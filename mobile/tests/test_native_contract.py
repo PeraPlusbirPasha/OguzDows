@@ -47,7 +47,7 @@ class NativeSourceContracts(unittest.TestCase):
         self.assertEqual(services['.RespondViaMessageService'].attrib[NS + 'permission'], 'android.permission.SEND_RESPOND_VIA_MESSAGE')
         self.assertNotIn('BOOT_COMPLETED', ET.tostring(self.manifest).decode())
         self.assertNotIn('ConnectionService', ET.tostring(self.manifest).decode())
-        self.assertIn('roles.createRequestRoleIntent', self.home)
+        self.assertIn('PlatformState.requestRoleIntent', self.home)
         self.assertIn('TelephonyManager.ACTION_RESPOND_VIA_MESSAGE', (JAVA / 'RespondViaMessageService.java').read_text())
         for name in ('.CallActivity', '.SourceStoreActivity', '.InstalledAppsActivity', '.InstallReviewActivity'):
             activity = self.manifest.find("application/activity[@" + NS + "name='" + name + "']")
