@@ -144,7 +144,7 @@ size_t oguz_radio_load_custom_json(const char *path) {
         if (!strstr(line, "\"url\"")) continue;
         oguz_radio_preset_t *e = &s_custom[s_custom_count];
         memset(e, 0, sizeof(*e));
-        if (!extract_simple_field(line, "name", e->stream.title, sizeof(e->stream.title))) continue;
+        if (!extract_simple_field(line, "name", e->stream.name, sizeof(e->stream.name))) continue;
         if (!extract_simple_field(line, "url", e->stream.url, sizeof(e->stream.url))) continue;
         /* Güvenlik: sadece http/https akışlara izin ver */
         if (strncmp(e->stream.url, "https://", 8) != 0 && strncmp(e->stream.url, "http://", 7) != 0) continue;
