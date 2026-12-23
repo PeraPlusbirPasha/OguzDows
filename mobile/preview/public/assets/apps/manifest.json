@@ -9,7 +9,7 @@
       "type": "CC0-1.0"
     },
     "modification": "Unmodified symbol path; rounded background and presentation colors added.",
-    "sha256": "7b3fcc1b72cf32e48f858c9f939ff10040c92ea98ffafb13b7c973eb123fcadc"
+    "sha256": "6f6c372899ca504deea015728bba04958ce25bea5b474511f5a6c00ba3108aa9"
   },
   {
     "id": "signal",
@@ -21,7 +21,7 @@
       "type": "CC0-1.0"
     },
     "modification": "Unmodified symbol path; rounded background and presentation colors added.",
-    "sha256": "fabfb8f6b5e1933a8891446a173ae926d5a602af2a5f6acade6ef08fe2527d52"
+    "sha256": "ff9498a2baee89af62cd7baf216deb4a822f9380eb8cd49b497f7775bd4c4f5c"
   },
   {
     "id": "vlc",
@@ -33,7 +33,7 @@
       "type": "CC0-1.0"
     },
     "modification": "Unmodified symbol path; rounded background and presentation colors added.",
-    "sha256": "734496123b23a3c9de32f876a132480229fd3ae5b9737fbd31783207549ec034"
+    "sha256": "98c0d358c7e6f6a86cc00e6f4e0323063f67e3706f4686c9115ba1b1a4899671"
   },
   {
     "id": "organicmaps",
@@ -45,7 +45,7 @@
       "type": "CC0-1.0"
     },
     "modification": "Unmodified symbol path; rounded background and presentation colors added.",
-    "sha256": "025672db50b21c15735fd5854f395ca88e4ebcb6137c2bc6a9c3d39bb09ed0a3"
+    "sha256": "98ef93869bc22513b0866c0fa4e0ebe3cf02be6604f56fd8cdfa274e8ba70526"
   },
   {
     "id": "telegram",
@@ -57,7 +57,7 @@
       "type": "CC0-1.0"
     },
     "modification": "Unmodified symbol path; rounded background and presentation colors added.",
-    "sha256": "92e8734b53857cf1c197b943d2edfd38b6c836acc3972a2d86c63b018fc51d50"
+    "sha256": "d546f87e05e99d31f0fe38d1481e42e312296ea385cd3d3d66258ac17b446027"
   },
   {
     "id": "whatsapp",
@@ -69,7 +69,7 @@
       "type": "CC0-1.0"
     },
     "modification": "Unmodified symbol path; rounded background and presentation colors added.",
-    "sha256": "6ad4cbff5618930805df1d3e118550f73826439a9b3584a2d18ecb8788749f4d"
+    "sha256": "c77875a9bf7ae548ec08af62f084517a55b1fd4a32248037235fa5eaaa9120c6"
   },
   {
     "id": "spotify",
@@ -81,7 +81,7 @@
       "type": "CC0-1.0"
     },
     "modification": "Unmodified symbol path; rounded background and presentation colors added.",
-    "sha256": "9ac663e964586d4d14f2ed906612f14fea38472408867b026db1698419d64cbd"
+    "sha256": "d4d1de84542bb9b43d7fb20b7d33f9d1aa122da9576649605879240397a390da"
   },
   {
     "id": "bitwarden",
@@ -93,7 +93,7 @@
       "type": "CC0-1.0"
     },
     "modification": "Unmodified symbol path; rounded background and presentation colors added.",
-    "sha256": "c30da401110d74163b8e95f89ef20e077329787801b6488d621894477689d454"
+    "sha256": "592c2eb7d76fdc36d09c60b5eebe261123c6eb2886b3a607930ddee18b487d76"
   },
   {
     "id": "protonmail",
@@ -105,7 +105,7 @@
       "type": "CC0-1.0"
     },
     "modification": "Unmodified symbol path; rounded background and presentation colors added.",
-    "sha256": "b651796eae14080b3c1acc8c2f8e058ae3199b7ca50c6174dc85391fa57f6d5f"
+    "sha256": "1713e674f998d09715d62b57b2f3213ebc1c741d9408933187e8f8e3c4dc6e74"
   },
   {
     "id": "nextcloud",
@@ -117,7 +117,7 @@
       "type": "CC0-1.0"
     },
     "modification": "Unmodified symbol path; rounded background and presentation colors added.",
-    "sha256": "fe40a93832288b32c71b429bd506623ba457cda2295bc0a1bf09abd203902646"
+    "sha256": "32337735e4fdc287dba4b556d02daa86eea603625538d4c45ab0a2f69549c324"
   },
   {
     "id": "joplin",
@@ -129,7 +129,7 @@
       "type": "CC0-1.0"
     },
     "modification": "Unmodified symbol path; rounded background and presentation colors added.",
-    "sha256": "a3416d2f2fc3a2e69d54a4d041bfde24c45e40bf169f91a973ff0f0990d66081"
+    "sha256": "10a569b1400e25a4217afa7f86ccdda90191d61896f167ad0cd7f0808d66b740"
   },
   {
     "id": "obsidian",
@@ -141,7 +141,7 @@
       "type": "CC0-1.0"
     },
     "modification": "Unmodified symbol path; rounded background and presentation colors added.",
-    "sha256": "4cc50a837969fa86ad5730a8820e5d0a7eaec7c819a60957ad618e8aca848658"
+    "sha256": "5a1a56c34e3b3956f0ef1a720c095f663399b49812378f26173b7c7387bd9512"
   },
   {
     "id": "duckduckgo",
@@ -153,7 +153,7 @@
       "type": "CC0-1.0"
     },
     "modification": "Unmodified symbol path; rounded background and presentation colors added.",
-    "sha256": "500d7c5424db7e43441892b36858a427d51674e663e360b1909dea59bccfd5d7"
+    "sha256": "414209a58bd7749182645d83caf26e0a81791b7e23b0af967f7a6ac26e06f1d7"
   },
   {
     "id": "brave",
@@ -165,7 +165,7 @@
       "type": "CC0-1.0"
     },
     "modification": "Unmodified symbol path; rounded background and presentation colors added.",
-    "sha256": "1f153a49f17b64ef4a28b71f699bbd65863853676caa1de6fd98c58d48ed6c91"
+    "sha256": "c5b9300dcfd8f9a86c3dc4a1eb359f29891a848d42c04b9187113b6aa0fac0dc"
   },
   {
     "id": "kdeconnect",
@@ -177,7 +177,7 @@
       "type": "CC0-1.0"
     },
     "modification": "Unmodified symbol path; rounded background and presentation colors added.",
-    "sha256": "aa87cce450c44e8b92ccf1a49da07b96488ef7894acbfb4ac7726e6c9c25bb48"
+    "sha256": "2d1f14587d83187034f667051fb2273eb3844ec7f24d12b523ffd1a8002a3329"
   },
   {
     "id": "wikipedia",
@@ -189,7 +189,7 @@
       "type": "CC0-1.0"
     },
     "modification": "Unmodified symbol path; rounded background and presentation colors added.",
-    "sha256": "20d4016539afa25a146dd2c2e0e5cea592e2ceb6e3eea3d9f455fe1915603019"
+    "sha256": "3790c6421db0d03207fbe3701cfdc222cc1fd99194dfae711cf567305c753974"
   },
   {
     "id": "antennapod",
@@ -201,7 +201,7 @@
       "type": "CC0-1.0"
     },
     "modification": "Unmodified symbol path; rounded background and presentation colors added.",
-    "sha256": "67d220e4577fe65cc1f27190867ae0b2a9c4b86a2e611fdc998f527e95aa387f"
+    "sha256": "d6a21a75ff7053517c84e00ab2b1255e7c2bed406ded0e75db83ea7e5e59b9a6"
   },
   {
     "id": "element",
@@ -213,7 +213,7 @@
       "type": "CC0-1.0"
     },
     "modification": "Unmodified symbol path; rounded background and presentation colors added.",
-    "sha256": "3ec9f3b2a113ba321d7ec70e70d00c2895627f04d0d5d02b207c9c3ae7b245c3"
+    "sha256": "f5f555cdffd62d5c8708d45950e26c51c5a2534bf2dc14233434180ca5b9e000"
   },
   {
     "id": "aegis",
@@ -225,7 +225,7 @@
       "type": "CC0-1.0"
     },
     "modification": "Unmodified symbol path; rounded background and presentation colors added.",
-    "sha256": "54b542c8e2c1bb3cb29d266b68103630d725ea0884e785cafcd9287fab7dce34"
+    "sha256": "e0c3b219cb0f1fcf1bb9deaa1e80ea995ea5458a4027b1435936aca130bd7e90"
   },
   {
     "id": "thunderbird",
@@ -237,7 +237,7 @@
       "type": "CC0-1.0"
     },
     "modification": "Unmodified symbol path; rounded background and presentation colors added.",
-    "sha256": "631c6321883f5b8b29783b959fa0c5a04a57c9c5fe08ab36eee1a5835e6347cd"
+    "sha256": "5fc6aa28327390eda273bd99051c2ae3f34da1b26e6368c80359a18c3ddcb135"
   },
   {
     "id": "fdroid",
@@ -261,7 +261,7 @@
       "type": "CC0-1.0"
     },
     "modification": "Unmodified symbol path; rounded background and presentation colors added.",
-    "sha256": "dd72adf58c1f54bb0468c0ceeef0f961798fc0d845b1fb590fee2378d75ce258"
+    "sha256": "eb3e87fb5c33a96f92e59c278409a27efafd6ebe292b79a896cda2f4f668c1b6"
   },
   {
     "id": "osmand",
@@ -273,7 +273,7 @@
       "type": "CC0-1.0"
     },
     "modification": "Unmodified symbol path; rounded background and presentation colors added.",
-    "sha256": "ea43a18ef6428963ef07a83cc8a505f9834a55c16eed6e631fb88174054023a9"
+    "sha256": "7edb4f8493b512a1d087582e9b65614e22a1a2b2d23e0f9fe93a94b1ac7010b2"
   },
   {
     "id": "collabora",

@@ -14,12 +14,48 @@ android {
     compileSdk = 35
     defaultConfig {
         applicationId = "org.oguzdows.mobile"
+        // APK v1-v4 imza şemaları etkin; mevcut Java/Kotlin kaynakları API 29+ (Android 10+)
+        // kullandığı için API 21 (Android 5.0+) geçişi ayrı bir uyumluluk PR'ında ele alınır.
         minSdk = 29
         targetSdk = 35
         versionCode = (product["mobile_version_code"] as Number).toInt()
         versionName = product["mobile_version_name"] as String
         buildConfigField("String", "RELEASE_URL", "\"${product["release_url"]}\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+    signingConfigs {
+        val ksPath = System.getenv("OGUZ_KEYSTORE_PATH")
+        val ksPass = System.getenv("OGUZ_KEYSTORE_PASS")
+        val keyAlias = System.getenv("OGUZ_KEY_ALIAS")
+        val keyPass = System.getenv("OGUZ_KEY_PASS")
+        if (!ksPath.isNullOrBlank() && !ksPass.isNullOrBlank() && !keyAlias.isNullOrBlank() && !keyPass.isNullOrBlank()) {
+            create("release") {
+                storeFile = file(ksPath)
+                storePassword = ksPass
+                this.keyAlias = keyAlias
+                keyPassword = keyPass
+                // Tüm Android sürümleri için v1 (JAR), v2 (APK), v3 (Key rotation), v4 (Incremental) imza şemaları
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+                enableV4Signing = true
+            }
+        }
+        getByName("debug") {
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
+            enableV4Signing = true
+        }
+    }
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+        }
+        debug {
+            signingConfig = signingConfigs.getByName("debug")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

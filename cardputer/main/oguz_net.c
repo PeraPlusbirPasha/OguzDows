@@ -532,9 +532,15 @@ static void run_ai_web_job(const char *question) {
         if (s_ai_cb) s_ai_cb(NULL, NULL, err != ESP_OK ? err : ESP_ERR_NOT_FOUND, s_cb_ctx);
         return;
     }
+    /* Chunked transfer encoding artıklarını yerinde (0 ek stack) güvenli şekilde soy */
+    const size_t clean_len = oguz_ai_strip_chunked((const char *)s_io_buf, total, (char *)s_io_buf, sizeof(s_io_buf));
     oguz_ai_result_t res;
-    if (oguz_ai_parse_wiki_json((const char *)s_io_buf, total, &res)) {
-        if (s_ai_cb) s_ai_cb(res.title, res.answer, ESP_OK, s_cb_ctx);
+    if (oguz_ai_parse_wiki_json((const char *)s_io_buf, clean_len, &res)) {
+        char safe_title[OGUZ_AI_MAX_TITLE_BYTES];
+        char safe_answer[OGUZ_AI_MAX_ANSWER_BYTES];
+        oguz_ai_sanitize_utf8(res.title, safe_title, sizeof(safe_title));
+        oguz_ai_sanitize_utf8(res.answer, safe_answer, sizeof(safe_answer));
+        if (s_ai_cb) s_ai_cb(safe_title, safe_answer, ESP_OK, s_cb_ctx);
     } else {
         if (s_ai_cb) s_ai_cb(NULL, NULL, ESP_ERR_NOT_FOUND, s_cb_ctx);
     }

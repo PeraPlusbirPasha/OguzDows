@@ -542,54 +542,264 @@ bool oguz_ai_build_wiki_url(const char *question, char *out_url, size_t cap) {
     return pos > strlen(prefix);
 }
 
+static int hex_val(char c) {
+    if (c >= '0' && c <= '9') return (int)(c - '0');
+    if (c >= 'a' && c <= 'f') return (int)(c - 'a' + 10);
+    if (c >= 'A' && c <= 'F') return (int)(c - 'A' + 10);
+    return -1;
+}
+
+static size_t encode_utf8_cp(uint32_t cp, char *dst, size_t rem) {
+    if (rem == 0) return 0;
+    if (cp == 0 || cp == 0xFEFFu) return 0;
+    /* Kontrol karakterlerini boşluğa çevir */
+    if (cp < 0x20u || cp == 0x7Fu) {
+        if (cp == '\n' || cp == '\r' || cp == '\t') {
+            dst[0] = ' ';
+            return 1;
+        }
+        return 0;
+    }
+    /* Sık rastlanan tipografik karakterleri Cardputer fontuyla uyumlu ASCII karşılıklarına eşle */
+    if (cp == 0x2013u || cp == 0x2014u || cp == 0x2212u) { dst[0] = '-'; return 1; }
+    if (cp == 0x2018u || cp == 0x2019u) { dst[0] = '\''; return 1; }
+    if (cp == 0x201Cu || cp == 0x201Du) { dst[0] = '"'; return 1; }
+    if (cp == 0x2026u) {
+        if (rem >= 3u) { dst[0] = '.'; dst[1] = '.'; dst[2] = '.'; return 3; }
+        dst[0] = '.'; return 1;
+    }
+    if (cp == 0x00A0u) { dst[0] = ' '; return 1; } /* NBSP */
+
+    if (cp < 0x80u) {
+        dst[0] = (char)cp;
+        return 1;
+    }
+    /* Türkçe ve temel Latin-1 / Latin-Ext-A aralığı (oguz_font_tr_10 tam destek) */
+    const bool is_tr_or_latin =
+        (cp == 0x00C7u || cp == 0x00E7u || /* Ç ç */
+         cp == 0x00D6u || cp == 0x00F6u || /* Ö ö */
+         cp == 0x00DCu || cp == 0x00FCu || /* Ü ü */
+         cp == 0x011Eu || cp == 0x011Fu || /* Ğ ğ */
+         cp == 0x0130u || cp == 0x0131u || /* İ ı */
+         cp == 0x015Eu || cp == 0x015Fu || /* Ş ş */
+         cp == 0x00B0u || cp == 0x00D7u || /* ° × */
+         (cp >= 0x00C0u && cp <= 0x00FFu) ||
+         (cp >= 0x0100u && cp <= 0x017Fu));
+
+    if (!is_tr_or_latin) {
+        /* Desteklenmeyen yüksek Unicode gliflerini (ör. CJK, emoji, birleşik işaret) atla */
+        if (cp >= 0x0300u && cp <= 0x036Fu) return 0; /* combining marks */
+        return 0;
+    }
+    if (cp < 0x800u && rem >= 2u) {
+        dst[0] = (char)(0xC0u | (cp >> 6));
+        dst[1] = (char)(0x80u | (cp & 0x3Fu));
+        return 2;
+    }
+    if (cp < 0x10000u && rem >= 3u) {
+        dst[0] = (char)(0xE0u | (cp >> 12));
+        dst[1] = (char)(0x80u | ((cp >> 6) & 0x3Fu));
+        dst[2] = (char)(0x80u | (cp & 0x3Fu));
+        return 3;
+    }
+    return 0;
+}
+
+static bool parse_u16_hex(const char *p, const char *end, uint16_t *out) {
+    if (p + 4 > end) return false;
+    uint16_t v = 0;
+    for (int i = 0; i < 4; ++i) {
+        const int d = hex_val(p[i]);
+        if (d < 0) return false;
+        v = (uint16_t)((v << 4) | (uint16_t)d);
+    }
+    *out = v;
+    return true;
+}
+
+size_t oguz_ai_sanitize_utf8(const char *src, char *dst, size_t cap) {
+    if (!dst || cap == 0) return 0;
+    dst[0] = '\0';
+    if (!src) return 0;
+
+    size_t n = 0;
+    bool prev_space = true;
+    const unsigned char *p = (const unsigned char *)src;
+    while (*p && n + 1u < cap) {
+        uint32_t cp = 0;
+        if (p[0] < 0x80u) {
+            cp = p[0];
+            ++p;
+        } else if ((p[0] & 0xE0u) == 0xC0u && p[1] && (p[1] & 0xC0u) == 0x80u) {
+            cp = ((uint32_t)(p[0] & 0x1Fu) << 6) | (uint32_t)(p[1] & 0x3Fu);
+            if (cp < 0x80u) cp = 0; /* overlong */
+            p += 2;
+        } else if ((p[0] & 0xF0u) == 0xE0u && p[1] && p[2] &&
+                   (p[1] & 0xC0u) == 0x80u && (p[2] & 0xC0u) == 0x80u) {
+            cp = ((uint32_t)(p[0] & 0x0Fu) << 12) |
+                 ((uint32_t)(p[1] & 0x3Fu) << 6) |
+                 (uint32_t)(p[2] & 0x3Fu);
+            if (cp < 0x800u) cp = 0;
+            p += 3;
+        } else if ((p[0] & 0xF8u) == 0xF0u && p[1] && p[2] && p[3] &&
+                   (p[1] & 0xC0u) == 0x80u && (p[2] & 0xC0u) == 0x80u && (p[3] & 0xC0u) == 0x80u) {
+            p += 4;
+            continue; /* 4-byte emoji/sembolleri atla */
+        } else {
+            ++p; /* bozuk / yarım kalmış UTF-8 baytını güvenle atla */
+            continue;
+        }
+
+        if (cp == 0) continue;
+        char tmp[4];
+        const size_t w = encode_utf8_cp(cp, tmp, cap - 1u - n);
+        if (w == 0) continue;
+        if (w == 1u && tmp[0] == ' ') {
+            if (prev_space) continue;
+            prev_space = true;
+        } else {
+            prev_space = false;
+        }
+        memcpy(dst + n, tmp, w);
+        n += w;
+    }
+    while (n > 0 && dst[n - 1u] == ' ') --n;
+    dst[n] = '\0';
+    return n;
+}
+
+size_t oguz_ai_strip_chunked(const char *src, size_t len, char *dst, size_t cap) {
+    if (!dst || cap == 0) return 0;
+    dst[0] = '\0';
+    if (!src || len == 0) return 0;
+
+    /* Başlangıç boşluklarını atla; normal JSON ise doğrudan kopyala */
+    size_t i = 0;
+    while (i < len && (src[i] == ' ' || src[i] == '\t' || src[i] == '\r' || src[i] == '\n')) ++i;
+    if (i < len && (src[i] == '{' || src[i] == '[')) {
+        const size_t copy = (len - i) < (cap - 1u) ? (len - i) : (cap - 1u);
+        memcpy(dst, src + i, copy);
+        dst[copy] = '\0';
+        return copy;
+    }
+
+    size_t out = 0;
+    bool decoded_any = false;
+    while (i < len && out + 1u < cap) {
+        /* Hex chunk boyut satırını oku (isteğe bağlı ;ext ile) */
+        size_t j = i;
+        uint32_t chunk_sz = 0;
+        size_t hex_digits = 0;
+        while (j < len) {
+            const int d = hex_val(src[j]);
+            if (d < 0) break;
+            if (hex_digits < 8u) chunk_sz = (chunk_sz << 4) | (uint32_t)d;
+            ++hex_digits;
+            ++j;
+        }
+        if (hex_digits == 0) break;
+        while (j < len && src[j] != '\r' && src[j] != '\n') ++j; /* ;chunk-ext atla */
+        if (j < len && src[j] == '\r') ++j;
+        if (j < len && src[j] == '\n') ++j;
+        else break;
+
+        decoded_any = true;
+        if (chunk_sz == 0) break; /* son chunk */
+        const size_t avail = len - j;
+        const size_t take = (chunk_sz < avail) ? (size_t)chunk_sz : avail;
+        const size_t fit = (take < cap - 1u - out) ? take : (cap - 1u - out);
+        memcpy(dst + out, src + j, fit);
+        out += fit;
+        i = j + take;
+        if (i < len && src[i] == '\r') ++i;
+        if (i < len && src[i] == '\n') ++i;
+    }
+
+    if (!decoded_any) {
+        /* Chunked değilse orijinal veriyi güvenli şekilde kopyala */
+        const size_t copy = len < (cap - 1u) ? len : (cap - 1u);
+        memcpy(dst, src, copy);
+        dst[copy] = '\0';
+        return copy;
+    }
+    dst[out] = '\0';
+    return out;
+}
+
 static bool extract_json_str(const char *json, size_t len, const char *key, char *dst, size_t cap) {
     if (!json || !key || !dst || cap == 0) return false;
     dst[0] = '\0';
-    char pat[32];
-    int pn = snprintf(pat, sizeof(pat), "\"%s\":\"", key);
+    char pat[36];
+    const size_t klen = strlen(key);
+    if (klen + 4u >= sizeof(pat)) return false;
+    int pn = snprintf(pat, sizeof(pat), "\"%s\"", key);
     if (pn <= 0 || (size_t)pn >= sizeof(pat)) return false;
 
     const char *p = NULL;
+    const char *end = json + len;
     for (size_t i = 0; i + (size_t)pn < len; ++i) {
         if (memcmp(json + i, pat, (size_t)pn) == 0) {
-            p = json + i + (size_t)pn;
-            break;
-        }
-    }
-    if (!p) {
-        /* `"key": "` (boşluklu) olasılığını da destekle */
-        pn = snprintf(pat, sizeof(pat), "\"%s\": \"", key);
-        if (pn <= 0) return false;
-        for (size_t i = 0; i + (size_t)pn < len; ++i) {
-            if (memcmp(json + i, pat, (size_t)pn) == 0) {
-                p = json + i + (size_t)pn;
+            const char *q = json + i + (size_t)pn;
+            while (q < end && (*q == ' ' || *q == '\t' || *q == '\r' || *q == '\n')) ++q;
+            if (q >= end || *q != ':') continue;
+            ++q;
+            while (q < end && (*q == ' ' || *q == '\t' || *q == '\r' || *q == '\n')) ++q;
+            if (q < end && *q == '"') {
+                p = q + 1;
                 break;
             }
         }
     }
     if (!p) return false;
 
+    char raw[OGUZ_AI_MAX_ANSWER_BYTES];
+    const size_t rcap = sizeof(raw) < cap ? sizeof(raw) : cap;
     size_t n = 0;
-    const char *end = json + len;
-    while (p < end && *p != '"' && n + 1u < cap) {
+    while (p < end && *p != '"' && n + 1u < rcap) {
         if (*p == '\\' && p + 1 < end) {
             ++p;
             switch (*p) {
-                case 'n':  dst[n++] = ' '; break;
-                case 'r':  break;
-                case 't':  dst[n++] = ' '; break;
-                case '"':  dst[n++] = '"'; break;
-                case '\\': dst[n++] = '\\'; break;
-                case '/':  dst[n++] = '/'; break;
-                default:   dst[n++] = *p; break;
+                case 'n':  raw[n++] = ' '; ++p; break;
+                case 'r':  ++p; break;
+                case 't':  raw[n++] = ' '; ++p; break;
+                case '"':  raw[n++] = '"'; ++p; break;
+                case '\\': raw[n++] = '\\'; ++p; break;
+                case '/':  raw[n++] = '/'; ++p; break;
+                case 'b': case 'f': ++p; break;
+                case 'u': {
+                    uint16_t u1 = 0;
+                    if (parse_u16_hex(p + 1, end, &u1)) {
+                        p += 5;
+                        uint32_t cp = u1;
+                        /* UTF-16 vekil çifti (surrogate pair) atla */
+                        if (u1 >= 0xD800u && u1 <= 0xDBFFu) {
+                            uint16_t u2 = 0;
+                            if (p + 6 <= end && p[0] == '\\' && p[1] == 'u' &&
+                                parse_u16_hex(p + 2, end, &u2) && u2 >= 0xDC00u && u2 <= 0xDFFFu) {
+                                p += 6;
+                            }
+                            cp = 0;
+                        } else if (u1 >= 0xDC00u && u1 <= 0xDFFFu) {
+                            cp = 0;
+                        }
+                        if (cp) {
+                            n += encode_utf8_cp(cp, raw + n, rcap - 1u - n);
+                        }
+                    } else {
+                        ++p;
+                    }
+                    break;
+                }
+                default:
+                    ++p;
+                    break;
             }
-            ++p;
         } else {
-            dst[n++] = *p++;
+            raw[n++] = *p++;
         }
     }
-    dst[n] = '\0';
-    return n > 0;
+    raw[n] = '\0';
+    return oguz_ai_sanitize_utf8(raw, dst, cap) > 0;
 }
 
 bool oguz_ai_parse_wiki_json(const char *json, size_t len, oguz_ai_result_t *out) {
