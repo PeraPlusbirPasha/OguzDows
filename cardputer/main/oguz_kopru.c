@@ -29,6 +29,7 @@
 #include "oguz_kopru_cert.h"
 #include "oguz_path.h"
 #include "oguz_storage.h"
+#include "oguz_bt_notify.h"
 
 static const char *TAG = "oguz_kopru";
 
@@ -572,6 +573,29 @@ static esp_err_t upload_handler(httpd_req_t *req) {
     return reply(req, body, length > 0 ? (size_t)length : 0, "201 Created");
 }
 
+
+static esp_err_t notify_handler(httpd_req_t *req){
+ if(!bearer_matches(req))return reply(req,"{\"error\":6}",11,"403 Forbidden");
+ if(req->content_len==0||req->content_len>2048)return reply(req,"{\"error\":1}",11,"413 Payload Too Large");
+ char body[2049];size_t used=0;while(used<(size_t)req->content_len){int got=httpd_req_recv(req,body+used,(size_t)req->content_len-used);if(got<=0)return reply(req,"{\"error\":2}",11,"400 Bad Request");used+=(size_t)got;}
+ cJSON *root=cJSON_ParseWithLength(body,used);if(!root)return reply(req,"{\"error\":3}",11,"400 Bad Request");
+ const char *app=json_text(cJSON_GetObjectItemCaseSensitive(root,"app"),23);
+ const char *title=json_text(cJSON_GetObjectItemCaseSensitive(root,"title"),39);
+ const char *txt=json_text(cJSON_GetObjectItemCaseSensitive(root,"body"),127);
+ bool ok=oguz_notif_push(app?app:"",title?title:"",txt?txt:"",0);cJSON_Delete(root);
+ return reply(req,ok?"{\"status\":\"ok\"}":"{\"error\":20}",ok?15:12,ok?"200 OK":"400 Bad Request");}
+static esp_err_t call_handler(httpd_req_t *req){
+ if(!bearer_matches(req))return reply(req,"{\"error\":6}",11,"403 Forbidden");
+ if(req->content_len==0||req->content_len>2048)return reply(req,"{\"error\":1}",11,"413 Payload Too Large");
+ char body[2049];size_t used=0;while(used<(size_t)req->content_len){int got=httpd_req_recv(req,body+used,(size_t)req->content_len-used);if(got<=0)return reply(req,"{\"error\":2}",11,"400 Bad Request");used+=(size_t)got;}
+ cJSON *root=cJSON_ParseWithLength(body,used);if(!root)return reply(req,"{\"error\":3}",11,"400 Bad Request");
+ const char *ev=json_text(cJSON_GetObjectItemCaseSensitive(root,"event"),15);
+ const char *caller=json_text(cJSON_GetObjectItemCaseSensitive(root,"caller"),39);
+ const char *num=json_text(cJSON_GetObjectItemCaseSensitive(root,"number"),23);
+ if(ev&&(!strcmp(ev,"incoming")||!strcmp(ev,"ringing")))oguz_call_set_incoming(caller?caller:"Bilinmeyen",num?num:"");
+ else if(ev&&!strcmp(ev,"accept"))oguz_call_accept();
+ else if(ev&&(!strcmp(ev,"reject")||!strcmp(ev,"ended")))oguz_call_reject();
+ cJSON_Delete(root);return reply(req,"{\"status\":\"ok\"}",15,"200 OK");}
 static esp_err_t register_uri(const char *uri, httpd_method_t method, esp_err_t (*handler)(httpd_req_t *)) {
     httpd_uri_t entry = {.uri = uri, .method = method, .handler = handler, .user_ctx = NULL};
     return httpd_register_uri_handler(s_server, &entry);
@@ -583,7 +607,7 @@ static esp_err_t start_server(void) {
     config.servercert_len = sizeof(OGUZ_KOPRU_CERT_PEM);
     config.prvtkey_pem = (const uint8_t *)OGUZ_KOPRU_KEY_PEM;
     config.prvtkey_len = sizeof(OGUZ_KOPRU_KEY_PEM);
-    config.httpd.max_uri_handlers = 8;
+    config.httpd.max_uri_handlers = 10;
     config.httpd.max_open_sockets = 3;
     config.httpd.stack_size = 8192;
     config.httpd.lru_purge_enable = true;
@@ -939,7 +963,9 @@ esp_err_t oguz_kopru_start(void) {
     if (register_uri("/v2/transfers", HTTP_POST, offer_handler) != ESP_OK
         || register_uri("/v2/transfers/*", HTTP_GET, status_handler) != ESP_OK
         || register_uri("/v2/transfers/*", HTTP_POST, status_handler) != ESP_OK
-        || register_uri("/v2/transfers/*", HTTP_PUT, upload_handler) != ESP_OK) {
+        || register_uri("/v2/transfers/*", HTTP_PUT, upload_handler) != ESP_OK
+        || register_uri("/v2/notify", HTTP_POST, notify_handler) != ESP_OK
+        || register_uri("/v2/call", HTTP_POST, call_handler) != ESP_OK) {
         ESP_LOGE(TAG, "endpoint registration failed");
         httpd_ssl_stop(s_server);
         s_server = NULL;

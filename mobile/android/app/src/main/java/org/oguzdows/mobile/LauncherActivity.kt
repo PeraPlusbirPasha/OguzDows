@@ -104,14 +104,15 @@ class LauncherActivity : ComponentActivity() {
     }
     private fun requestRole(role: String) {
         if (role !in listOf(RoleManager.ROLE_HOME, RoleManager.ROLE_ASSISTANT)) return
-        val manager = getSystemService(RoleManager::class.java)
-        if (!manager.isRoleAvailable(role)) { report("Bu sistemde bu rol seçilemiyor."); return }
-        if (manager.isRoleHeld(role)) { report("OğuzDows zaten seçili."); return }
-        roleResult.launch(manager.createRequestRoleIntent(role))
+        if (!PlatformState.roleAvailable(this, role)) { report("Bu sistemde bu rol seçilemiyor."); return }
+        if (PlatformState.role(this, role)) { report("OğuzDows zaten seçili."); return }
+        val intent = PlatformState.requestRoleIntent(this, role)
+        if (intent == null) { report("Bu sistemde bu rol seçilemiyor."); return }
+        roleResult.launch(intent)
     }
     private fun systemPanel(panel: String) {
         val action = when (panel) {
-            "wifi" -> Settings.Panel.ACTION_WIFI
+            "wifi" -> if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_WIFI else Settings.ACTION_WIFI_SETTINGS
             "bluetooth" -> Settings.ACTION_BLUETOOTH_SETTINGS
             "dnd" -> Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS
             "battery" -> Settings.ACTION_BATTERY_SAVER_SETTINGS
@@ -138,16 +139,17 @@ class LauncherActivity : ComponentActivity() {
                 "assistant" -> RoleManager.ROLE_ASSISTANT
                 else -> { fail("Bilinmeyen rol."); return@onMain }
             }
-            val manager = getSystemService(RoleManager::class.java)
-            if (manager == null || !manager.isRoleAvailable(role)) { fail("Bu sistem rolü cihazda sunulmuyor."); return@onMain }
-            if (manager.isRoleHeld(role)) {
+            if (!PlatformState.roleAvailable(this, role)) { fail("Bu sistem rolü cihazda sunulmuyor."); return@onMain }
+            if (PlatformState.role(this, role)) {
                 try { ok(PlatformState.snapshot(this)) } catch (_: Exception) { fail("Durum okunamadı.") }
                 return@onMain
             }
             if (desktopRoleOk != null || desktopPermOk != null) { fail("Önceki sistem seçimini tamamla."); return@onMain }
+            val roleIntent = PlatformState.requestRoleIntent(this, role)
+            if (roleIntent == null) { fail("Bu sistem rolü seçilemiyor."); return@onMain }
             val launch = Runnable {
                 desktopRoleOk = ok; desktopRoleFail = fail
-                desktopRoleResult.launch(manager.createRequestRoleIntent(role))
+                desktopRoleResult.launch(roleIntent)
             }
             if (role == RoleManager.ROLE_SMS) {
                 AlertDialog.Builder(this).setTitle("Varsayılan SMS · telefon onayı")
@@ -185,7 +187,14 @@ class LauncherActivity : ComponentActivity() {
             val telecom = getSystemService(TelecomManager::class.java)
             val telephony = getSystemService(TelephonyManager::class.java)
             var emergency = number == "112" || number == "911"
-            try { emergency = emergency || (telephony != null && telephony.isEmergencyNumber(number)) } catch (_: RuntimeException) {}
+            try {
+                emergency = emergency || if (Build.VERSION.SDK_INT >= 29) {
+                    telephony != null && telephony.isEmergencyNumber(number)
+                } else {
+                    @Suppress("DEPRECATION")
+                    android.telephony.PhoneNumberUtils.isEmergencyNumber(number)
+                }
+            } catch (_: RuntimeException) {}
             if (emergency) {
                 AlertDialog.Builder(this).setTitle("Acil arama · sistem yolu")
                     .setMessage("Acil arama, cihazın ön yüklü sistem acil arayıcısında yapılmalıdır. Bu arayüzden acil çağrı başlatılmaz; emülatörde acil numara test edilmez.")

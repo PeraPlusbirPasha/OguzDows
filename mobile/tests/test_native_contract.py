@@ -47,7 +47,7 @@ class NativeSourceContracts(unittest.TestCase):
         self.assertEqual(services['.RespondViaMessageService'].attrib[NS + 'permission'], 'android.permission.SEND_RESPOND_VIA_MESSAGE')
         self.assertNotIn('BOOT_COMPLETED', ET.tostring(self.manifest).decode())
         self.assertNotIn('ConnectionService', ET.tostring(self.manifest).decode())
-        self.assertIn('roles.createRequestRoleIntent', self.home)
+        self.assertIn('PlatformState.requestRoleIntent', self.home)
         self.assertIn('TelephonyManager.ACTION_RESPOND_VIA_MESSAGE', (JAVA / 'RespondViaMessageService.java').read_text())
         for name in ('.CallActivity', '.SourceStoreActivity', '.InstalledAppsActivity', '.InstallReviewActivity'):
             activity = self.manifest.find("application/activity[@" + NS + "name='" + name + "']")
@@ -320,7 +320,7 @@ class NativeSourceContracts(unittest.TestCase):
         nazar = ET.parse(ANDROID / 'res/drawable/nazar.xml').getroot()
         self.assertGreaterEqual(len(nazar.findall('path')), 5)
         gradle = (ROOT / 'android/app/build.gradle.kts').read_text()
-        self.assertRegex(gradle, r'minSdk\s*=\s*29')
+        self.assertRegex(gradle, r'minSdk\s*=\s*21')
         self.assertRegex(gradle, r'targetSdk\s*=\s*35')
         self.assertIn('generated/bundled-ui', gradle)
         self.assertIn('generated/test-assets', gradle)

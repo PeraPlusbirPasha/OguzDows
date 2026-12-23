@@ -120,6 +120,10 @@ typedef struct {
     bool over, won;
 } oguz_angry_t;
 
+typedef struct {
+ oguz_pacman_t pacman; oguz_doom_t doom; oguz_solitaire_t solitaire;
+ oguz_okey_t okey; oguz_mines_t mines; oguz_pinball_t pinball; oguz_angry_t angry;
+} oguz_games_v3_t;
 const oguz_v3_game_meta_t *oguz_v3_game_meta(oguz_v3_game_id_t id);
 
 void oguz_pacman_init(oguz_pacman_t *g, uint32_t seed);
@@ -140,6 +144,7 @@ void oguz_okey_sort_rack(oguz_okey_t *g);
 
 void oguz_mines_init(oguz_mines_t *g, uint32_t seed);
 void oguz_mines_input(oguz_mines_t *g, oguz_shell_key_t key, bool flag_action);
+void oguz_mines_set_flag(oguz_mines_t *g, bool flag);
 uint8_t oguz_mines_adjacent(const oguz_mines_t *g, int x, int y);
 
 void oguz_pinball_init(oguz_pinball_t *g);

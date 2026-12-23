@@ -60,7 +60,7 @@ class DesktopSourceContracts(unittest.TestCase):
         for token in ('DesktopHost.attach(this)', 'DesktopDisplayService.start(this)',
                       'fun desktopRequestRole(', 'fun desktopRequestPermissions(',
                       'fun desktopPlaceCall(', 'fun desktopSendSms(', 'fun desktopPickFile(',
-                      'SmsController.confirmSend(this', 'createRequestRoleIntent(role)'):
+                      'SmsController.confirmSend(this', 'PlatformState.requestRoleIntent(this, role)'):
             self.assertIn(token, launcher)
 
     def test_web_windows_keep_local_origin_csp_and_bridge_action_limits(self):

@@ -1,12 +1,12 @@
-> **OğuzDows 2.3 “Akıncı” yayında.** PC ISO’ları, Raspberry Pi imajları, Android native launcher APK’sı (`2.3.0-akinci` / kod 23) ve **Cardputer ADV** OğuzKöprü eşi birlikte güncellendi. **[Web sitesi →](https://peraplusbirpasha.github.io/OguzDows/)** · **[Ücretsiz indir →](https://peraplusbirpasha.github.io/OguzDows/indir/)** · [2.3 sürüm notları](docs/releases/v2.3.md) · [2.3 yayın makbuzu](docs/releases/v2.3-release.json) · [2.1 tam yayın makbuzu](docs/releases/v2.1-release.json).
+> **OğuzDows 3.0 “Devrim” kaynak sürümü yayında.** Cardputer ADV firmware’i **rc47** (ESP-IDF 5.4.2, siteye gömülü), Android projesinde **minSdk 21** uyumluluk çalışması ve 3.0 web sitesi. PC ISO’ları, Raspberry Pi imajları ve Android APK’sı ise bağımsız denetlenmiş **2.3 “Akıncı”** ikilileri olarak değiştirilmeden sunulur. **[Web sitesi →](https://peraplusbirpasha.github.io/OguzDows/)** · **[Ücretsiz indir →](https://peraplusbirpasha.github.io/OguzDows/indir/)** · [3.0 sürüm notları](docs/releases/v3.0.md) · [3.0 kaynak makbuzu](docs/releases/v3.0-release.json) · [2.3 tam yayın makbuzu](docs/releases/v2.3-release.json).
 
-> **Güncel Cardputer ADV ön sürümü: rc45.** MP3 oynatma bellek düzeltmesi, ayrı kaydırılabilir **Oğuz AI** ekranı (Flash mantık matrisi + hesap/birim + hafif Wi-Fi Wikipedia TR özeti), 26 doğrulanmış doğrudan HTTPS radyo, TRT Haber RSS + SD önbelleği, sade üst panel ve tek-görev oturum yöneticisi. **[Tek indirme ve kurulum alanı](https://peraplusbirpasha.github.io/OguzDows/cardputer/#kurulum)** · SHA-256: `e025874bef240d3e39af1cb24333d2a7e2b47d86f1144f29e4f32065c9ec40a5`. Tam flash/NVS silinir, SD korunur. Fn/Bluetooth/IR yoktur.
+> **Güncel Cardputer ADV ön sürümü: rc47.** ESP-IDF 5.4.2 ile iki temiz derleme bayt-bayt aynı doğrulandı; fiziksel cihaz kabulü yoktur. Sade üst panel, 26 doğrulanmış doğrudan HTTPS radyo, TRT Haber RSS + SD önbelleği, SD dosya yöneticisi, Oğuz AI ekranı ve tek-görev oturum yöneticisi. **[Tek indirme ve kurulum alanı](https://peraplusbirpasha.github.io/OguzDows/cardputer/#kurulum)** · SHA-256: `13cebc2bbe367992031d0bc10dc1655b4e7083ddf2519405c04bb013f376fe22`. Tam flash/NVS silinir, SD korunur. Fn/Bluetooth/IR yoktur (`CONFIG_BT_ENABLED=n`).
 
 <p align="center">
-  <img src="docs/assets/oguzdows-banner.svg" width="100%" alt="OğuzDows 2.3 · Akıncı — PC, Raspberry Pi, native launcher ve Cardputer ADV. Cihazını seç, dosyanı gönder.">
+  <img src="docs/assets/oguzdows-banner.svg" width="100%" alt="OğuzDows 3.0 · Devrim — PC, Raspberry Pi, native launcher ve Cardputer ADV. Cihazını seç, dosyanı gönder.">
 </p>
 
-<h1 align="center">OğuzDows 2.3 · Akıncı</h1>
+<h1 align="center">OğuzDows 3.0 · Devrim</h1>
 
 <p align="center">
   <b>Türkçe. Hafif. Birbirine yakın.</b><br>
@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <a href="https://peraplusbirpasha.github.io/OguzDows/indir/"><kbd>2.3 · Akıncı / tüm güncel paketler</kbd></a>
+  <a href="https://peraplusbirpasha.github.io/OguzDows/indir/"><kbd>3.0 · Devrim / tüm güncel paketler</kbd></a>
   &nbsp; <kbd>PC · Pi · launcher APK · Cardputer</kbd> &nbsp; <kbd>OğuzKöprü 2</kbd> &nbsp; <kbd>Türkçe</kbd>
 </p>
 
@@ -31,7 +31,13 @@
 
 ---
 
-## 2.3 · Akıncı — Cihazını seç, dosyanı gönder.
+## 3.0 · Devrim — Kaynak sürümü, rc47 firmware ve API 21 uyumluluğu.
+
+- **Cardputer ADV firmware rc47:** ESP-IDF 5.4.2 / `esp32s3` hedefiyle derlenen `oguzdows-cep-cardputer-adv.bin` (1.560.720 bayt, SHA-256 `13cebc2b…`) siteye gömülüdür; ayrı `.bin` gerekmez. Fiziksel cihaz kabulü yoktur; BLE kapalıdır, classic A2DP/HFP yoktur.
+- **Android API 21 uyumluluğu:** `minSdk` 29’dan 21’e indirildi; API 22–29 çağrıları `Build.VERSION.SDK_INT` kontrolleri ve yedek yollarla sarıldı. Yayınlanan APK hâlâ 2.3 Akıncı debug derlemesidir; API 21 emülatör açılışı bu ortamda çalıştırılmadı.
+- **3.0 web sitesi ve makbuz:** site yalnız `docs/releases/v3.0-release.json` kaynak makbuzu (2.3 makbuzunun SHA-256 bayt bağı + değişen dosyaların gerçek hash’leri) ile 3.0’a geçer. 3.0 ISO/Pi/APK ikilisi yoktur; indirmeler 2.3 Akıncı’dan değiştirilmeden gelir.
+
+### 2.3 · Akıncı — Cihazını seç, dosyanı gönder.
 
 - **Cardputer ADV OğuzKöprü eşi ve rc45:** cihaz yerel ağda `cardputer` türüyle görünür; kabulde TLS üzerinden SD karta dosya alır (64 MiB sınırı, PSRAM yok). ES8311 ses durdurma tıkırtısı giderildi (6 ms rampa + 12 ms sessizlik), MP3 çalışma alanı yaşam boyu tutulur.
 - **Oğuz AI (yerel + web):** hesap makinesi görünümünden ayrılıp 240×135 ekrana özel kaydırılabilir arayüze taşındı; Flash `.rodata` mantık matrisi (0 ek SRAM), doğrudan hesap/birim dönüşümü ve Wi-Fi bağlıyken hafif Wikipedia TR özet desteği içerir.
@@ -219,7 +225,11 @@ v2.0    ·  Akıncı — PC + Pi + native launcher APK / OğuzKöprü
    ↓
 v2.1    ·  Akıncı — güncel tam yayın / OğuzKöprü 2 / dört yeni imaj + APK
    ↓
-v3.0    ·  Sonraki ana yayın
+v2.2    ·  Akıncı — yayımlandı
+   ↓
+v2.3    ·  Akıncı — dört imaj + APK aynı kaynaktan yeniden derlendi
+   ↓
+v3.0    ·  Devrim — kaynak sürümü + Cardputer rc47 + Android API 21 uyumluluğu
 ```
 
 Bundan sonraki yeni ana yayınlar **v2.0, v3.0, …** olarak ilerler. Bu bir sürümleme düzenidir; takvim veya henüz tamamlanmamış özellikler için söz değildir. **Mevcut v1.0.0 etiketi ve ISO’ları yeniden adlandırılmaz.** Her yeni yayın kendi kaynak commit’i, ISO’ları, SHA-256 dosyaları, Türkçe sürüm notları ve test kanıtlarıyla paylaşılır.
@@ -244,6 +254,8 @@ Tam ISO derlemesi root, ağ ve yeterli disk alanı gerektirir. Hazırlık adıml
 | [Teknik rehber](docs/TEKNIK-REHBER.md) | Derleme, kurulum güvenliği, eski sürücüler, Rıfkı ve geliştirici testleri. |
 | [Masaüstü ve bakım](docs/MASAUSTU-VE-BAKIM.md) | Mağaza, güncelleyici, tarzlar, kültür araçları ve depo güveni. |
 | [macOS esintisi ve WacOS incelemesi](docs/MAC-GORUNUM-VE-WACOS.md) | Kaynak geliştirmesi: yerel hızlı arama, denetim merkezi ve Dock; lisans nedeniyle bağımsız uygulama. Mevcut 2.1 imajları güncellenmiş değildir. |
+| [3.0 Devrim kaynak sürümü](docs/releases/v3.0.md) | rc47 gömülü firmware, Android API 21 uyumluluğu, kaynak makbuzu ve 2.3 Akıncı ikilileri. |
+| [2.3 Akıncı tam yayını](docs/releases/v2.3.md) | Aynı kaynaktan dört imaj + APK; bağımsız 26 dosya denetimi. |
 | [2.1 Akıncı indirme ve test kanıtı](docs/releases/v2.1.md) | Aynı kaynaklı dört yeni imaj + APK, kodsuz cihaz seçimi ve bağımsız 26 dosya/dört imaj denetimi. |
 | [Tarihsel 2.0 Akıncı indirme ve test kanıtı](docs/releases/v2.0.md) | Aynı kaynaklı dört imaj + native APK/web, onaylı bağlantı, düşük RAM/ABI ve 26 dosyalı yayın denetimi. |
 | [Tarihsel ARM düzeltmesi 2](docs/releases/v2.0-arm2.md) | Türkçe Xfconf dizi/tema hatası, gerçek tipli yedek/geri alma ve ayrı 11 dosyalı denetim. |
@@ -260,4 +272,4 @@ Bir sorun bildirirken cihaz modelini, ISO mimarisini/sürümünü ve kişisel bi
 
 <sub>OğuzDows PC tabanı amd64 için Debian trixie, i386 için Debian bookworm’dur. Xfce, Calamares, GNOME Software, Flatpak ve diğer üçüncü taraf bileşenlerin köken, telif ve lisans bilgileri korunur. Ürün kimliği, bu bilgileri gizlemek anlamına gelmez.</sub>
 
-<p align="center"><b>Biraz Anadolu. Biraz merak. Bolca emek.</b><br><sub>OğuzDows 2.1 · Akıncı</sub></p>
+<p align="center"><b>Biraz Anadolu. Biraz merak. Bolca emek.</b><br><sub>OğuzDows 3.0 · Devrim</sub></p>
