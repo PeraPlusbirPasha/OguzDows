@@ -32,7 +32,8 @@
 - Responsive HTML/JS arayüzü (Flash `.rodata`), path-traversal koruması (`..` engeli), sabit zamanlı isteğe bağlı token doğrulaması ve listeleme/yükleme/indirme/silme/klasör oluşturma uç noktaları.
 
 ### 6. OğuzDows Mobil Ekosistemi ("Devrim")
-- `mobile/android/app/build.gradle.kts`: `minSdk = 21` (Android 5.0.0+) ve `multiDexEnabled = true` etkinleştirildi.
-- **APK Signature Scheme v1, v2, v3 ve v4** (`enableV1Signing`–`enableV4Signing`) hem `debug` hem ortam değişkeni tabanlı `release` yapılandırmasına eklendi.
+- `mobile/android/app/build.gradle.kts`: **APK Signature Scheme v1, v2, v3 ve v4** (`enableV1Signing`–`enableV4Signing`) hem `debug` hem ortam değişkeni tabanlı `release` yapılandırmasına eklendi.
+- `minSdk = 29` (Android 10+) korundu (21 Java/Kotlin dosyasındaki API 22–29+ sistem çağrıları nedeniyle Android 5.0 / API 21 geçişi ayrı bir uyumluluk PR'ında ele alınacaktır).
+- `mobile/android/app/src/main/res/drawable/` ve `mobile/preview/public/assets/apps/` içindeki 24 vektör ikon, Android 5.0+ güvenli `0.xxx` ondalık formatına ve Linux LF satır sonuna hizalanıp SHA-256 manifestleri güncellendi.
 - `raspberrypi/system/usr/lib/oguzdows/oguz-android-mgr.sh`: bellek kapasitesine göre Waydroid konteyneri veya ADB/scrcpy yansıtma köprüsünü başlatan entegre Android yöneticisi eklendi.
 - `mobile/DEVRIM_3_0.md` mimari belgesi eklendi.

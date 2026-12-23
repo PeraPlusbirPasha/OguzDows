@@ -14,12 +14,12 @@ android {
     compileSdk = 35
     defaultConfig {
         applicationId = "org.oguzdows.mobile"
-        // OğuzDows 3.0 "Devrim": Android 5.0.0 (API 21) ve üzeri tam uyumluluk
-        minSdk = 21
+        // APK v1-v4 imza şemaları etkin; mevcut Java/Kotlin kaynakları API 29+ (Android 10+)
+        // kullandığı için API 21 (Android 5.0+) geçişi ayrı bir uyumluluk PR'ında ele alınır.
+        minSdk = 29
         targetSdk = 35
         versionCode = (product["mobile_version_code"] as Number).toInt()
         versionName = product["mobile_version_name"] as String
-        multiDexEnabled = true
         buildConfigField("String", "RELEASE_URL", "\"${product["release_url"]}\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

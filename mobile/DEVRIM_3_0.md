@@ -11,9 +11,9 @@
   - Gelen aramaları görme, kabul etme, reddetme ve sessize alma.
   - İsteğe bağlı masaüstü **yansıtma (mirroring)** ve uzaktan kontrol oturumu (Raspberry Pi ve masaüstü ISO tarafında `oguz-android-mgr.sh`).
 
-## 3. Geniş Android Uyumluluğu ve Çoklu İmzalama
-- `minSdk = 21` (Android 5.0.0 Lollipop ve üzeri) — `targetSdk = 35`.
-- `multiDexEnabled = true`.
+## 3. Android Uyumluluğu ve Çoklu İmzalama
+- Mevcut Java/Kotlin kaynakları (21 dosya: `RoleManager`, `NotificationChannel`, `startForegroundService`, `InCallService`, `SubscriptionManager`, `WindowInsetsController` vb.) doğrudan API 22–29+ kullandığı için bu sürümde `minSdk = 29` (Android 10+) ve `targetSdk = 35` korunmuştur.
+- Android 5.0.0 (API 21) tam geriye uyumluluğu, tüm API 22–29 çağrılarının `Build.VERSION.SDK_INT` / AndroidX compat ile sarılarak ayrı bir uyumluluk PR'ında uygulanacaktır.
 - APK Signature Scheme **v1 (JAR), v2 (APK Signature), v3 (Key Rotation) ve v4 (Incremental)** `build.gradle.kts` içinde etkinleştirilmiştir.
 - Yayın imzalama anahtarı ortam değişkenlerinden (`OGUZ_KEYSTORE_PATH`, `OGUZ_KEYSTORE_PASS`, `OGUZ_KEY_ALIAS`, `OGUZ_KEY_PASS`) güvenli şekilde okunur; eksikse otomatik debug imzalama devreye girer.
 
