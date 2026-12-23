@@ -4,7 +4,7 @@
     "package": "org.mozilla.firefox",
     "source_svg": "preview/public/assets/apps/firefox.svg",
     "source_svg_sha256": "7b3fcc1b72cf32e48f858c9f939ff10040c92ea98ffafb13b7c973eb123fcadc",
-    "vector_sha256": "d1bd157dcdfc30fc38be6129ac2fef44050771c38db44481417c6961e4f90bfd",
+    "vector_sha256": "0c163faa231e3bf61828a59512ad5bfa3730b219cdeb669e7c85458130cfe554",
     "license": {
       "type": "CC0-1.0"
     },
@@ -16,7 +16,7 @@
     "package": "org.thoughtcrime.securesms",
     "source_svg": "preview/public/assets/apps/signal.svg",
     "source_svg_sha256": "fabfb8f6b5e1933a8891446a173ae926d5a602af2a5f6acade6ef08fe2527d52",
-    "vector_sha256": "15cf7304bfdd30601c796e6938f6f0c62f252b32c9b21c78c6b64a7db6034bfa",
+    "vector_sha256": "41e387320a36cac734a1ca1a6dd2a8e32fa57cb4d2936cbf54f75de3590cf3a3",
     "license": {
       "type": "CC0-1.0"
     },
@@ -28,7 +28,7 @@
     "package": "org.videolan.vlc",
     "source_svg": "preview/public/assets/apps/vlc.svg",
     "source_svg_sha256": "734496123b23a3c9de32f876a132480229fd3ae5b9737fbd31783207549ec034",
-    "vector_sha256": "b1d6bdcafd57f2e620a6700d0a502f4bc8d2977640d370fc3b655d9ef6ef6bd5",
+    "vector_sha256": "1131e5925f038afca10b14c51d70e5dcfdfd05e4851837ea19c50383d01d177e",
     "license": {
       "type": "CC0-1.0"
     },
@@ -40,7 +40,7 @@
     "package": "app.organicmaps",
     "source_svg": "preview/public/assets/apps/organicmaps.svg",
     "source_svg_sha256": "025672db50b21c15735fd5854f395ca88e4ebcb6137c2bc6a9c3d39bb09ed0a3",
-    "vector_sha256": "b02586e01baa5e77a35a22b50b584c6314c3746ae54a77ec39ef3d66ae2b2d9b",
+    "vector_sha256": "e587a74a6bcdd72e2b1bfeb9a38d1173031c05c9c3808c2610eb2572b8195d8e",
     "license": {
       "type": "CC0-1.0"
     },
@@ -52,7 +52,7 @@
     "package": "org.telegram.messenger",
     "source_svg": "preview/public/assets/apps/telegram.svg",
     "source_svg_sha256": "92e8734b53857cf1c197b943d2edfd38b6c836acc3972a2d86c63b018fc51d50",
-    "vector_sha256": "0a5dce43ffc24f8eeffe46c1daea642cdad98f1f50fc19f7f9a079713ed54573",
+    "vector_sha256": "2307d8ce1cd206f26686398928dfe6fe18b596537a2e9975b24f85d3959d93ba",
     "license": {
       "type": "CC0-1.0"
     },
@@ -64,7 +64,7 @@
     "package": "com.whatsapp",
     "source_svg": "preview/public/assets/apps/whatsapp.svg",
     "source_svg_sha256": "6ad4cbff5618930805df1d3e118550f73826439a9b3584a2d18ecb8788749f4d",
-    "vector_sha256": "3d8fb20e073568a21129bd5d6e5020cf7601f53382e0b1040fbbfd6fd097c838",
+    "vector_sha256": "1d0848bef68f28afbcde133c3f0e19259310bd41f56756fc66f0d230d7d95fba",
     "license": {
       "type": "CC0-1.0"
     },
@@ -76,7 +76,7 @@
     "package": "com.spotify.music",
     "source_svg": "preview/public/assets/apps/spotify.svg",
     "source_svg_sha256": "9ac663e964586d4d14f2ed906612f14fea38472408867b026db1698419d64cbd",
-    "vector_sha256": "7e20d2d24c83b58360b42f67370f93f71f822de1fc6abdc535079939ebb8cfbc",
+    "vector_sha256": "acaec717bb3dda0a33bea3980d6d905a992d160eaef0048768af7e8b0897a5ef",
     "license": {
       "type": "CC0-1.0"
     },
@@ -88,7 +88,7 @@
     "package": "com.x8bit.bitwarden",
     "source_svg": "preview/public/assets/apps/bitwarden.svg",
     "source_svg_sha256": "c30da401110d74163b8e95f89ef20e077329787801b6488d621894477689d454",
-    "vector_sha256": "bf79972554bf66bcbd0de49afa59743967864c4dffca1baeed1f03090b18768e",
+    "vector_sha256": "9f74d6d5fbd9df325e5e8da7031775c89257e5ff0ccdb129736acbca4577c050",
     "license": {
       "type": "CC0-1.0"
     },
@@ -100,7 +100,7 @@
     "package": "ch.protonmail.android",
     "source_svg": "preview/public/assets/apps/protonmail.svg",
     "source_svg_sha256": "b651796eae14080b3c1acc8c2f8e058ae3199b7ca50c6174dc85391fa57f6d5f",
-    "vector_sha256": "d0e44912d1f1727c6c97455cdb0bad6a0816534561192218c5395c891b8e60c5",
+    "vector_sha256": "1f8377ec1f82d9ed141f179bf10390826e6113910d2078f8f1fb26adf3db7858",
     "license": {
       "type": "CC0-1.0"
     },
@@ -112,7 +112,7 @@
     "package": "com.nextcloud.client",
     "source_svg": "preview/public/assets/apps/nextcloud.svg",
     "source_svg_sha256": "fe40a93832288b32c71b429bd506623ba457cda2295bc0a1bf09abd203902646",
-    "vector_sha256": "4e79e4bb1b402acb57a4042fa5f9af6f8fd425d12e5f54f6149dbc2185190aab",
+    "vector_sha256": "746908364bc80ce3aa01df2ca931974989624786492371810d0ebeffa0ccf7c1",
     "license": {
       "type": "CC0-1.0"
     },
@@ -124,7 +124,7 @@
     "package": "net.cozic.joplin",
     "source_svg": "preview/public/assets/apps/joplin.svg",
     "source_svg_sha256": "a3416d2f2fc3a2e69d54a4d041bfde24c45e40bf169f91a973ff0f0990d66081",
-    "vector_sha256": "1723640d130c395f1ec089d0bdc7895cb2ff2e57f4adbf03347103ae17c9ab8e",
+    "vector_sha256": "21a685ee35adecba5059265c5df51854b4fde06d6943320b00d57ee1c725c07a",
     "license": {
       "type": "CC0-1.0"
     },
@@ -136,7 +136,7 @@
     "package": "md.obsidian",
     "source_svg": "preview/public/assets/apps/obsidian.svg",
     "source_svg_sha256": "4cc50a837969fa86ad5730a8820e5d0a7eaec7c819a60957ad618e8aca848658",
-    "vector_sha256": "b784ad4a142169ef4cf31afaa0d3664acbcf71bf6cdf095a5f0b9c2f36c0eef0",
+    "vector_sha256": "ff161dcc60b6538aa6e320a912cc7b88154b8bf25855eb29fd9bc3eccaab1430",
     "license": {
       "type": "CC0-1.0"
     },
@@ -148,7 +148,7 @@
     "package": "com.duckduckgo.mobile.android",
     "source_svg": "preview/public/assets/apps/duckduckgo.svg",
     "source_svg_sha256": "500d7c5424db7e43441892b36858a427d51674e663e360b1909dea59bccfd5d7",
-    "vector_sha256": "50242865287434586ef80c0521301561cd8e8eafe5f0ea2d828a52746153be4f",
+    "vector_sha256": "d2fd130e823552a9d6abb79d56355f50cf03f8f48b45ef56196deb65a9a7574e",
     "license": {
       "type": "CC0-1.0"
     },
@@ -160,7 +160,7 @@
     "package": "com.brave.browser",
     "source_svg": "preview/public/assets/apps/brave.svg",
     "source_svg_sha256": "1f153a49f17b64ef4a28b71f699bbd65863853676caa1de6fd98c58d48ed6c91",
-    "vector_sha256": "dee9a10d621c062dd06c262704ae97bb25fbab55f4b099239ea8cc3108afc50c",
+    "vector_sha256": "b3628fee2c23aac13e8f7626c494995bce41b1755d83b2ef8b1927fd25c831ec",
     "license": {
       "type": "CC0-1.0"
     },
@@ -172,7 +172,7 @@
     "package": "org.kde.kdeconnect_tp",
     "source_svg": "preview/public/assets/apps/kdeconnect.svg",
     "source_svg_sha256": "aa87cce450c44e8b92ccf1a49da07b96488ef7894acbfb4ac7726e6c9c25bb48",
-    "vector_sha256": "50945e68bd77056ebba5819390b345b447ceec013f610e3ea718824e40264659",
+    "vector_sha256": "f95dd7af069dc7f1c7cc0309904444e334385acfec512ca8c71a7cee55b58c7a",
     "license": {
       "type": "CC0-1.0"
     },
@@ -184,7 +184,7 @@
     "package": "org.wikipedia",
     "source_svg": "preview/public/assets/apps/wikipedia.svg",
     "source_svg_sha256": "20d4016539afa25a146dd2c2e0e5cea592e2ceb6e3eea3d9f455fe1915603019",
-    "vector_sha256": "70edfde0078bf3e598900c7b895d2329d398ba237f99d0535378ac83ef3a7b5b",
+    "vector_sha256": "8cd9bb06687866ea53e7220cd064d0a844a4921c8bd0322343dcd4f6dc5f7408",
     "license": {
       "type": "CC0-1.0"
     },
@@ -196,7 +196,7 @@
     "package": "de.danoeh.antennapod",
     "source_svg": "preview/public/assets/apps/antennapod.svg",
     "source_svg_sha256": "67d220e4577fe65cc1f27190867ae0b2a9c4b86a2e611fdc998f527e95aa387f",
-    "vector_sha256": "c4855dc3c740537cb0c077ac9012da935fbc7765f26404ef47a9840083bdca89",
+    "vector_sha256": "9e63e0bb02667c3cca463224b2c554d0ba8275bb548771c4edfa2630a315554b",
     "license": {
       "type": "CC0-1.0"
     },
@@ -208,7 +208,7 @@
     "package": "io.element.android.x",
     "source_svg": "preview/public/assets/apps/element.svg",
     "source_svg_sha256": "3ec9f3b2a113ba321d7ec70e70d00c2895627f04d0d5d02b207c9c3ae7b245c3",
-    "vector_sha256": "7ef5f433512a9bb08c37b654ecfdb12091aa24453f3f3ba18d9f3f271ec842c3",
+    "vector_sha256": "443bebb97ed665ee58cb9825c5371450bcdd5f27fda58ad7eb7c09308513e653",
     "license": {
       "type": "CC0-1.0"
     },
@@ -220,7 +220,7 @@
     "package": "com.beemdevelopment.aegis",
     "source_svg": "preview/public/assets/apps/aegis.svg",
     "source_svg_sha256": "54b542c8e2c1bb3cb29d266b68103630d725ea0884e785cafcd9287fab7dce34",
-    "vector_sha256": "620abee3ae09a41d23d5ceaab3009b635df32805d2459982357d84782b531398",
+    "vector_sha256": "fa787798b0b41c97af71cfe3585d220571fb25246d90eafdb76fcf4c00ed7f57",
     "license": {
       "type": "CC0-1.0"
     },
@@ -232,7 +232,7 @@
     "package": "net.thunderbird.android",
     "source_svg": "preview/public/assets/apps/thunderbird.svg",
     "source_svg_sha256": "631c6321883f5b8b29783b959fa0c5a04a57c9c5fe08ab36eee1a5835e6347cd",
-    "vector_sha256": "86fd9a11625bb2deca3d3758de23dae888802b4e65e6139b3e694948451fcfe8",
+    "vector_sha256": "567ac508694f960bac27ca1508f30c4fcd435c3f2e3f5106aba1f2043d7e3102",
     "license": {
       "type": "CC0-1.0"
     },
@@ -256,7 +256,7 @@
     "package": "org.schabi.newpipe",
     "source_svg": "preview/public/assets/apps/newpipe.svg",
     "source_svg_sha256": "dd72adf58c1f54bb0468c0ceeef0f961798fc0d845b1fb590fee2378d75ce258",
-    "vector_sha256": "afa0e10d010f9d82b294b58a8dda2b71bafcaad02dae102104e95ac27c5392eb",
+    "vector_sha256": "bd73d9017b342518e22c57d9ce501ad371bd7cf5f09ae84bc6764704def39401",
     "license": {
       "type": "CC0-1.0"
     },
@@ -268,7 +268,7 @@
     "package": "net.osmand",
     "source_svg": "preview/public/assets/apps/osmand.svg",
     "source_svg_sha256": "ea43a18ef6428963ef07a83cc8a505f9834a55c16eed6e631fb88174054023a9",
-    "vector_sha256": "5338e1d8369a29a7398c25b8eefb3d3b87e43aa6c92a4f74945f4766e30ff523",
+    "vector_sha256": "f4918adac50ae708e9f82ce7a34cf46426fdc413b3f46fc1f05079c9a8615085",
     "license": {
       "type": "CC0-1.0"
     },
