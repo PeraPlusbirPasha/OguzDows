@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -30,7 +31,7 @@ class DesktopModeActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF00D8FF), secondary = Color(0xFF0D6EFD))) {
-                DesktopShell(onExit = { finish() })
+                DexoraSplashHost(onExit = { finish() })
             }
         }
     }
@@ -114,6 +115,29 @@ private fun DesktopShell(onExit: () -> Unit) {
                     Text(app.label, color = Color.White, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { menuOpen = false; open(app.packageName) }.padding(8.dp))
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun DexoraSplashHost(onExit: () -> Unit) {
+    var ready by remember { mutableStateOf(false) }
+    val scale = remember { Animatable(0.72f) }
+    val alpha = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        launch { scale.animateTo(1f, tween(650, easing = FastOutSlowInEasing)) }
+        launch { alpha.animateTo(1f, tween(550)) }
+        delay(1150)
+        ready = true
+    }
+    if (ready) { DesktopShell(onExit = onExit); return }
+    Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xFF1A2580), Color(0xFF0A0D38)))), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.graphicsLayer(scaleX = scale.value, scaleY = scale.value, alpha = alpha.value)) {
+            Image(androidx.compose.ui.res.painterResource(R.drawable.ic_dexora), "OğuzDows Dexora", Modifier.size(96.dp).clip(RoundedCornerShape(24.dp)))
+            Spacer(Modifier.height(16.dp))
+            Text("OğuzDows Dexora", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(4.dp))
+            Text("Masaüstü hazırlanıyor…", color = Color(0xFF00D8FF), fontSize = 13.sp)
         }
     }
 }
