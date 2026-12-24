@@ -206,8 +206,10 @@ def child(directory, hub):
             until(lambda: adwaita_dark(expected), 'Already open libadwaita application did not follow the standard color preference')
             until(lambda: portal_matches(expected), 'Standard Settings portal did not expose the selected color-scheme')
             portal_values.append(1 if expected else 2)
-            found, base = tree.get_style_context().lookup_color('theme_base_color')
-            assert found and (max(base.red, base.green, base.blue) < .4 if expected else min(base.red, base.green, base.blue) > .7), (mode, base)
+            def _base_ready():
+                found, base = tree.get_style_context().lookup_color('theme_base_color')
+                return found and (max(base.red, base.green, base.blue) < .4 if expected else min(base.red, base.green, base.blue) > .7)
+            until(_base_ready, f'GTK3 TreeView theme_base_color did not settle for {mode}')
             dark_theme = Gtk.Settings.get_default().get_property('gtk-theme-name')
             screenshot('application-theme-' + mode + '.png')
         assert adwaita.poll() is None
