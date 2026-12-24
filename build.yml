@@ -39,7 +39,21 @@ on:
         default: both
   push:
     branches: [main]
+    paths-ignore:
+      - 'cardputer/**'
+      - 'mobile/**'
+      - '.github/workflows/launcher.yml'
+      - 'docs/**'
+      - 'website/**'
+      - '*.md'
   pull_request:
+    paths-ignore:
+      - 'cardputer/**'
+      - 'mobile/**'
+      - '.github/workflows/launcher.yml'
+      - 'docs/**'
+      - 'website/**'
+      - '*.md'
 
 permissions:
   contents: read
