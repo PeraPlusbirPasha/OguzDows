@@ -6,10 +6,6 @@ on:
     paths:
       - 'dexora/**'
       - '.github/workflows/dexora-windows.yml'
-  pull_request:
-    paths:
-      - 'dexora/**'
-      - '.github/workflows/dexora-windows.yml'
   workflow_dispatch:
 
 jobs:
@@ -21,11 +17,23 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: PyInstaller kur
-        run: python -m pip install --upgrade pip pyinstaller
-      - name: OguzDows-Dexora.exe derle
-        run: pyinstaller --onefile --windowed --name OguzDows-Dexora dexora/dexora_app.py
+      - name: PyInstaller ile OguzDows-Dexora.exe derle
+        run: |
+          python -m pip install --upgrade pip pyinstaller
+          pyinstaller --onefile --windowed --name OguzDows-Dexora dexora/dexora_app.py
+      - name: Gömülü motoru (adb + video akışı) paketle
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path bundle/engine | Out-Null
+          Copy-Item dist/OguzDows-Dexora.exe bundle/OguzDows-Dexora.exe
+          $rel = Invoke-RestMethod "https://api.github.com/repos/Genymobile/scrcpy/releases/latest"
+          $asset = $rel.assets | Where-Object { $_.name -match "win64.*\.zip$" } | Select-Object -First 1
+          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile engine.zip
+          Expand-Archive engine.zip -DestinationPath engine_tmp
+          $src = Get-ChildItem engine_tmp -Directory | Select-Object -First 1
+          Copy-Item "$($src.FullName)/*" bundle/engine/ -Recurse
+          Compress-Archive -Path bundle/* -DestinationPath OguzDows-Dexora-Windows.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: OguzDows-Dexora-Windows-EXE
-          path: dist/OguzDows-Dexora.exe
+          name: OguzDows-Dexora-Windows-Portable
+          path: OguzDows-Dexora-Windows.zip
