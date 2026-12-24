@@ -43,6 +43,9 @@
 #include "oguz_ai.h"
 #include "oguz_textbuf.h"
 #include "oguz_ui_icons.h"
+#include "oguz_games_v3.h"
+#include "oguz_bt_notify.h"
+#include "oguz_fileserver.h"
 
 #define DRAW_LINES 8
 #define DRAW_PIXELS (OGUZ_LCD_WIDTH * DRAW_LINES)
@@ -1349,6 +1352,15 @@ static void rebuild_screen(void) {
         case OGUZ_VIEW_AI:
             build_ai();
             return;
+        case OGUZ_VIEW_GAMES_V3:
+            build_lines_view(6, "7 Pixel Oyun · `: geri");
+            return;
+        case OGUZ_VIEW_BT_NOTIFY:
+            build_lines_view(6, "BLE+Wi-Fi köprüsü · `: geri");
+            return;
+        case OGUZ_VIEW_FILESRV:
+            build_lines_view(6, "HTTP Dosya Sunucusu · `: geri");
+            return;
         case OGUZ_VIEW_KOPRU: {
             oguz_kopru_status_t kopru;
             oguz_kopru_get_status(&kopru);
@@ -1611,6 +1623,44 @@ static void refresh_live(void) {
             set_label(w.heading, s_app.calc_text); set_label(w.big, s_app.calc_result); break;
         case OGUZ_VIEW_AI:
             refresh_ai(); break;
+        case OGUZ_VIEW_GAMES_V3: {
+            char line[96];
+            snprintf(line, sizeof(line), "Pixel Oyunlar 3.0 (%u oyun)", (unsigned)OGUZ_V3_GAME_COUNT);
+            set_label(w.lines[0], line);
+            for (uint8_t i = 0; i < 5 && i < OGUZ_V3_GAME_COUNT; ++i) {
+                const oguz_v3_game_meta_t *gm = oguz_v3_game_meta((oguz_v3_game_id_t)i);
+                if (gm) snprintf(line, sizeof(line), "%u) %s", (unsigned)(i + 1), gm->title);
+                else line[0] = 0;
+                set_label(w.lines[i + 1], line);
+            }
+            break;
+        }
+        case OGUZ_VIEW_BT_NOTIFY: {
+            char line[96];
+            snprintf(line, sizeof(line), "Bildirim: %u (okunmamış: %u)", (unsigned)oguz_notif_count(), (unsigned)oguz_notif_unread_count());
+            set_label(w.lines[0], line);
+            set_label(w.lines[1], "Mod: BLE/Wi-Fi OğuzKöprü (A2DP yok)");
+            for (uint8_t i = 0; i < 4; ++i) {
+                const oguz_notif_t *nt = oguz_notif_get(i);
+                if (nt) snprintf(line, sizeof(line), "%s: %s", nt->app, nt->title);
+                else if (i == 0) snprintf(line, sizeof(line), "Yeni bildirim bekleniyor...");
+                else line[0] = 0;
+                set_label(w.lines[i + 2], line);
+            }
+            break;
+        }
+        case OGUZ_VIEW_FILESRV: {
+            char line[96];
+            snprintf(line, sizeof(line), "Durum: %s", oguz_filesrv_is_running() ? "Çalışıyor" : "Kapalı (beklemede)");
+            set_label(w.lines[0], line);
+            set_label(w.lines[1], "Fallback: AP/Wi-Fi HTTP :8080");
+            set_label(w.lines[2], "Korumalar: path-traversal + token");
+            snprintf(line, sizeof(line), "Radyo kataloğu: %u kanal hazır", (unsigned)oguz_radio_total_count());
+            set_label(w.lines[3], line);
+            set_label(w.lines[4], "Destek: yükle/indir/sil/klasörle");
+            set_label(w.lines[5], "`: Araçlar menüsüne dön");
+            break;
+        }
         case OGUZ_VIEW_PLAYER: refresh_player(); break;
         case OGUZ_VIEW_RECORDER: refresh_recorder(); break;
         case OGUZ_VIEW_WIFI_PASS: refresh_pass(); break;
