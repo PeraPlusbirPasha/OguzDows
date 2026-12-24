@@ -25,6 +25,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.*
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.*
 import java.text.SimpleDateFormat
@@ -33,8 +34,8 @@ import java.util.*
 data class AppEntry(val label: String, val packageName: String, val category: String, val icon: ImageBitmap?)
 private fun Drawable.toBmp(): ImageBitmap? = runCatching { val b = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888); setBounds(0, 0, 96, 96); draw(Canvas(b)); b.asImageBitmap() }.getOrNull()
 
-private val AeroBlue = Color(0xFF1E88E5)
-private val AeroCyan = Color(0xFF26C6DA)
+private val AeroBlue = Color(0xFF0D6EFD)
+private val AeroCyan = Color(0xFF00D8FF)
 
 private fun categoryFor(info: ApplicationInfo): String =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) when (info.category) {

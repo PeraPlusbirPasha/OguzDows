@@ -34,5 +34,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".DesktopModeActivity"
+            android:exported="false"
+            android:label="OğuzDows Dexora"
+            android:screenOrientation="sensorLandscape"
+            android:launchMode="singleTask" />
     </application>
 </manifest>
