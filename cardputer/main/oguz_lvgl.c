@@ -702,6 +702,14 @@ static void scene_rect(void *ctx,int x,int y,int w,int h,uint32_t c){
     scene_context_t *p=ctx;fill_rect(p->layer,p->x+x,p->y+y,p->x+x+w-1,p->y+y+h-1,c,0);
 }
 static oguz_pacman_t s_v3_pac;
+static union {
+    oguz_doom_t doom;
+    oguz_solitaire_t sol;
+    oguz_okey_t okey;
+    oguz_mines_t mines;
+    oguz_pinball_t pin;
+    oguz_angry_t angry;
+} s_v3_u;
 static int8_t s_v3_active_game = -1;
 static uint32_t s_v3_last_tick = 0;
 
@@ -729,6 +737,106 @@ static void draw_games_v3_cb(lv_event_t *e) {
             const int gx = ox + s_v3_pac.gx[g] * 8 + 1, gy = oy + s_v3_pac.gy[g] * 8 + 1;
             fill_rect(layer, gx, gy, gx + 5, gy + 5, s_v3_pac.power_ticks ? c->muted : c->text, 1);
         }
+        return;
+    }
+    if (s_v3_active_game == OGUZ_V3_GAME_DOOM) {
+        const int w_px = o.x2 - o.x1, h_px = o.y2 - o.y1;
+        const int mid = o.y1 + h_px / 2;
+        fill_rect(layer, o.x1, mid, o.x2, o.y2, c->border, 0);
+        for (int i = 0; i < 48; ++i) {
+            const float rel = ((float)i / 47.0f - 0.5f) * 1.1f;
+            uint8_t hit = 0;
+            float d = oguz_doom_cast_ray(&s_v3_u.doom, rel, &hit);
+            if (d < 0.2f) d = 0.2f;
+            int col_h = (int)((float)h_px / d);
+            if (col_h > h_px) col_h = h_px;
+            const int x1 = o.x1 + (i * w_px) / 48;
+            const int x2 = o.x1 + ((i + 1) * w_px) / 48;
+            const int y1 = mid - col_h / 2;
+            const int y2 = mid + col_h / 2;
+            const lv_color_t wc = (hit == 2) ? c->accent : (d < 3.0f ? c->text : c->muted);
+            fill_rect(layer, x1, y1, x2, y2, wc, 0);
+        }
+        const int cx = o.x1 + w_px / 2;
+        fill_rect(layer, cx - 3, mid, cx + 3, mid + 1, c->accent, 0);
+        fill_rect(layer, cx, mid - 3, cx + 1, mid + 3, c->accent, 0);
+        return;
+    }
+    if (s_v3_active_game == OGUZ_V3_GAME_SOLITAIRE) {
+        for (int f = 0; f < 4; ++f) {
+            const int fx = o.x1 + 10 + f * 30;
+            fill_rect(layer, fx, o.y1 + 4, fx + 22, o.y1 + 18, s_v3_u.sol.found[f] ? c->accent : c->border, 2);
+        }
+        for (int col = 0; col < 7; ++col) {
+            const int cx = o.x1 + 10 + col * 32;
+            const bool cur = (col == s_v3_u.sol.cursor_col);
+            const bool sel = (col == s_v3_u.sol.selected_col);
+            fill_rect(layer, cx, o.y1 + 24, cx + 24, o.y1 + 26, sel ? c->accent : (cur ? c->text : c->border), 0);
+            const uint8_t len = s_v3_u.sol.tab_len[col];
+            for (uint8_t r = 0; r < len && r < 10; ++r) {
+                const int ry = o.y1 + 28 + r * 6;
+                const bool hid = (r < s_v3_u.sol.tab_hidden[col]);
+                fill_rect(layer, cx, ry, cx + 24, ry + 5, hid ? c->muted : c->text, 1);
+            }
+        }
+        return;
+    }
+    if (s_v3_active_game == OGUZ_V3_GAME_OKEY) {
+        fill_rect(layer, o.x1 + 20, o.y1 + 10, o.x1 + 44, o.y1 + 36, c->accent, 2);
+        fill_rect(layer, o.x1 + 60, o.y1 + 10, o.x1 + 84, o.y1 + 36, c->border, 2);
+        fill_rect(layer, o.x1 + 6, o.y1 + 54, o.x2 - 6, o.y1 + 88, c->border, 2);
+        for (int i = 0; i < OGUZ_OKEY_RACK; ++i) {
+            const int tx = o.x1 + 8 + i * 16;
+            const uint8_t t = s_v3_u.okey.rack[i];
+            const bool cur = (i == s_v3_u.okey.cursor);
+            fill_rect(layer, tx, cur ? o.y1 + 50 : o.y1 + 56, tx + 13, o.y1 + 84,
+                      t == 0 ? c->panel : (cur ? c->accent : (t == s_v3_u.okey.okey_tile ? c->accent : c->text)), 1);
+        }
+        return;
+    }
+    if (s_v3_active_game == OGUZ_V3_GAME_MINESWEEPER) {
+        const int ox = o.x1 + 48, oy = o.y1 + 6;
+        for (int r = 0; r < OGUZ_MINE_H; ++r) {
+            for (int k = 0; k < OGUZ_MINE_W; ++k) {
+                const int cx = ox + k * 12, cy = oy + r * 12;
+                const bool cur = (k == s_v3_u.mines.cx && r == s_v3_u.mines.cy);
+                const uint8_t st = s_v3_u.mines.state[r][k];
+                fill_rect(layer, cx, cy, cx + 10, cy + 10, cur ? c->accent : (st == 1 ? c->panel : c->border), 1);
+                if (st == 2) fill_rect(layer, cx + 3, cy + 3, cx + 7, cy + 7, c->accent, 1);
+                else if (st == 1 && s_v3_u.mines.mines[r][k]) fill_rect(layer, cx + 2, cy + 2, cx + 8, cy + 8, c->accent, 2);
+                else if (st == 1) {
+                    const uint8_t adj = oguz_mines_adjacent(&s_v3_u.mines, k, r);
+                    if (adj) fill_rect(layer, cx + 4, cy + 4, cx + 6, cy + 6, adj > 2 ? c->accent : c->text, 0);
+                }
+            }
+        }
+        return;
+    }
+    if (s_v3_active_game == OGUZ_V3_GAME_PINBALL) {
+        fill_rect(layer, o.x1 + 60, o.y1 + 18, o.x1 + 74, o.y1 + 30, c->accent, 4);
+        fill_rect(layer, o.x1 + 166, o.y1 + 18, o.x1 + 180, o.y1 + 30, c->accent, 4);
+        fill_rect(layer, o.x1 + 112, o.y1 + 34, o.x1 + 128, o.y1 + 46, c->text, 4);
+        const int ly = s_v3_u.pin.left_flip > 0.1f ? o.y1 + 74 : o.y1 + 82;
+        const int ry = s_v3_u.pin.right_flip > 0.1f ? o.y1 + 74 : o.y1 + 82;
+        fill_rect(layer, o.x1 + 70, ly, o.x1 + 108, ly + 4, c->text, 1);
+        fill_rect(layer, o.x1 + 132, ry, o.x1 + 170, ry + 4, c->text, 1);
+        const int bx = o.x1 + (int)s_v3_u.pin.bx;
+        const int by = o.y1 + (int)(s_v3_u.pin.by * 0.68f);
+        fill_rect(layer, bx - 3, by - 3, bx + 3, by + 3, c->accent, 3);
+        return;
+    }
+    if (s_v3_active_game == OGUZ_V3_GAME_ANGRY_BIRDS) {
+        fill_rect(layer, o.x1 + 22, o.y1 + 66, o.x1 + 26, o.y1 + 92, c->border, 0);
+        fill_rect(layer, o.x1 + 6, o.y1 + 90, o.x2 - 6, o.y1 + 93, c->border, 0);
+        for (int i = 0; i < OGUZ_AB_TARGETS; ++i) {
+            if (!s_v3_u.angry.talive[i]) continue;
+            const int tx = o.x1 + (int)s_v3_u.angry.tx[i];
+            const int ty = o.y1 + (int)(s_v3_u.angry.ty[i] * 0.68f);
+            fill_rect(layer, tx - 5, ty - 5, tx + 5, ty + 5, c->text, 1);
+        }
+        const int bx = o.x1 + (int)s_v3_u.angry.bx;
+        const int by = o.y1 + (int)(s_v3_u.angry.by * 0.68f);
+        fill_rect(layer, bx - 3, by - 3, bx + 3, by + 3, c->accent, 3);
         return;
     }
     const int sel = (int)(s_app.shell.cursor % OGUZ_V3_GAME_COUNT);
@@ -2382,19 +2490,33 @@ static void handle_nav_key(oguz_shell_key_t key) {
         }
     }
     if (s->view == OGUZ_VIEW_GAMES_V3) {
-        if (s_v3_active_game == OGUZ_V3_GAME_PACMAN) {
+        if (s_v3_active_game >= 0) {
             if (key == OGUZ_SHELL_KEY_BACK) {
                 s_v3_active_game = -1;
                 if (w.canvas) lv_obj_invalidate(w.canvas);
                 return;
             }
-            if (key == OGUZ_SHELL_KEY_ENTER && (s_v3_pac.over || s_v3_pac.won)) {
-                oguz_pacman_init(&s_v3_pac, (uint32_t)(now_ms() | 1u));
-                s_v3_last_tick = now_ms();
-                if (w.canvas) lv_obj_invalidate(w.canvas);
-                return;
+            const uint32_t seed = (uint32_t)(now_ms() | 1u);
+            if (s_v3_active_game == OGUZ_V3_GAME_PACMAN) {
+                if (key == OGUZ_SHELL_KEY_ENTER && (s_v3_pac.over || s_v3_pac.won)) oguz_pacman_init(&s_v3_pac, seed);
+                else oguz_pacman_input(&s_v3_pac, key);
+            } else if (s_v3_active_game == OGUZ_V3_GAME_DOOM) {
+                if (key == OGUZ_SHELL_KEY_ENTER && (s_v3_u.doom.over || s_v3_u.doom.won)) oguz_doom_init(&s_v3_u.doom);
+                else oguz_doom_input(&s_v3_u.doom, key);
+            } else if (s_v3_active_game == OGUZ_V3_GAME_SOLITAIRE) {
+                oguz_solitaire_input(&s_v3_u.sol, key);
+            } else if (s_v3_active_game == OGUZ_V3_GAME_OKEY) {
+                oguz_okey_input(&s_v3_u.okey, key);
+            } else if (s_v3_active_game == OGUZ_V3_GAME_MINESWEEPER) {
+                if (key == OGUZ_SHELL_KEY_ENTER && (s_v3_u.mines.over || s_v3_u.mines.won)) oguz_mines_init(&s_v3_u.mines, seed);
+                else oguz_mines_input(&s_v3_u.mines, key, false);
+            } else if (s_v3_active_game == OGUZ_V3_GAME_PINBALL) {
+                if (key == OGUZ_SHELL_KEY_ENTER && s_v3_u.pin.over) oguz_pinball_init(&s_v3_u.pin);
+                else oguz_pinball_input(&s_v3_u.pin, key);
+            } else if (s_v3_active_game == OGUZ_V3_GAME_ANGRY_BIRDS) {
+                if (key == OGUZ_SHELL_KEY_ENTER && (s_v3_u.angry.over || s_v3_u.angry.won)) oguz_angry_init(&s_v3_u.angry);
+                else oguz_angry_input(&s_v3_u.angry, key);
             }
-            oguz_pacman_input(&s_v3_pac, key);
             if (w.canvas) lv_obj_invalidate(w.canvas);
             return;
         }
@@ -2403,13 +2525,22 @@ static void handle_nav_key(oguz_shell_key_t key) {
         else if (key == OGUZ_SHELL_KEY_DOWN) s->cursor = (uint8_t)((s->cursor + 4u) % OGUZ_V3_GAME_COUNT);
         else if (key == OGUZ_SHELL_KEY_UP) s->cursor = (uint8_t)((s->cursor + OGUZ_V3_GAME_COUNT - 4u) % OGUZ_V3_GAME_COUNT);
         else if (key == OGUZ_SHELL_KEY_ENTER) {
-            if (s->cursor == OGUZ_V3_GAME_PACMAN) {
-                oguz_pacman_init(&s_v3_pac, (uint32_t)(now_ms() | 1u));
-                s_v3_active_game = OGUZ_V3_GAME_PACMAN;
-                s_v3_last_tick = now_ms();
-                show_toast("Pac-Man: oklar yön, ` çıkış");
-            } else {
-                show_toast("Bu oyun sonraki 3.1 adımında");
+            const uint32_t seed = (uint32_t)(now_ms() | 1u);
+            s_v3_active_game = (int8_t)(s->cursor % OGUZ_V3_GAME_COUNT);
+            s_v3_last_tick = now_ms();
+            switch (s_v3_active_game) {
+                case OGUZ_V3_GAME_PACMAN: oguz_pacman_init(&s_v3_pac, seed); break;
+                case OGUZ_V3_GAME_DOOM: oguz_doom_init(&s_v3_u.doom); break;
+                case OGUZ_V3_GAME_SOLITAIRE: oguz_solitaire_init(&s_v3_u.sol, seed); break;
+                case OGUZ_V3_GAME_OKEY: oguz_okey_init(&s_v3_u.okey, seed); break;
+                case OGUZ_V3_GAME_MINESWEEPER: oguz_mines_init(&s_v3_u.mines, seed); break;
+                case OGUZ_V3_GAME_PINBALL: oguz_pinball_init(&s_v3_u.pin); break;
+                case OGUZ_V3_GAME_ANGRY_BIRDS: oguz_angry_init(&s_v3_u.angry); break;
+                default: s_v3_active_game = -1; break;
+            }
+            if (s_v3_active_game >= 0) {
+                const oguz_v3_game_meta_t *gm = oguz_v3_game_meta((oguz_v3_game_id_t)s_v3_active_game);
+                if (gm) show_toast(gm->controls);
             }
         } else if (key == OGUZ_SHELL_KEY_BACK) {
             s_v3_active_game = -1;
@@ -2859,11 +2990,20 @@ static void lvgl_task(void *arg) {
             refresh_imu();
         }
 
-        if (s_app.shell.view == OGUZ_VIEW_GAMES_V3 && s_v3_active_game == OGUZ_V3_GAME_PACMAN
-            && !s_v3_pac.over && !s_v3_pac.won && ms - s_v3_last_tick >= 240) {
-            s_v3_last_tick = ms;
-            oguz_pacman_step(&s_v3_pac);
-            if (w.canvas) lv_obj_invalidate(w.canvas);
+        if (s_app.shell.view == OGUZ_VIEW_GAMES_V3 && s_v3_active_game >= 0) {
+            if (s_v3_active_game == OGUZ_V3_GAME_PACMAN && !s_v3_pac.over && !s_v3_pac.won && ms - s_v3_last_tick >= 240) {
+                s_v3_last_tick = ms;
+                oguz_pacman_step(&s_v3_pac);
+                if (w.canvas) lv_obj_invalidate(w.canvas);
+            } else if (s_v3_active_game == OGUZ_V3_GAME_PINBALL && !s_v3_u.pin.over && ms - s_v3_last_tick >= 33) {
+                s_v3_last_tick = ms;
+                oguz_pinball_step(&s_v3_u.pin, 0.033f);
+                if (w.canvas) lv_obj_invalidate(w.canvas);
+            } else if (s_v3_active_game == OGUZ_V3_GAME_ANGRY_BIRDS && !s_v3_u.angry.over && !s_v3_u.angry.won && ms - s_v3_last_tick >= 33) {
+                s_v3_last_tick = ms;
+                oguz_angry_step(&s_v3_u.angry, 0.033f);
+                if (w.canvas) lv_obj_invalidate(w.canvas);
+            }
         }
 
         if (s_app.shell.page == OGUZ_SHELL_GAMES && s_app.shell.view == OGUZ_VIEW_ROOT

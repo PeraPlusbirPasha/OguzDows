@@ -120,3 +120,13 @@ Başarısız yazmada kabloyu çıkarmayın; cihazı üreticinin ADV yönergesiyl
 ## Lisanslar
 
 OğuzDows Cep kaynakları proje lisansı altındadır. Üçüncü taraf kaynaklar, sabitlenmiş commit'ler ve SHA-256 özetleri için `THIRD_PARTY.md` dosyasına bakın (LVGL MIT, BMI270 BSD-3-Clause, minimp3 CC0-1.0, Montserrat OFL-1.1).
+
+## Gerçek Doom (PrBoom / GBADoom) Notu
+
+OğuzDows Cep içindeki **Oyunlar 3.0 → Doom** hafif, sıfır-heap bir raycaster'dır (`oguz_doom_t`).
+Orijinal WAD tabanlı gerçek Doom portları PSRAM'siz ESP32-S3FN8'de tek başına **5.8–6 MB flash** kapladığından OğuzDows Cep'in (LVGL + Wi-Fi + Radyo + Oğuz AI + OğuzKöprü) 8 MB flash imajının içine sığmaz.
+Gerçek Doom oynamak için M5Launcher / ayrı `0x0` `.bin` olarak şu açık kaynak Cardputer ADV projeleri kullanılabilir:
+
+- `MAXXTANG/CardPuterAdvancedDoom` — TCA8418 I2C klavye + ES8311 ses kodeki + 6 MB gömülü IWAD partition
+- `therezor/pocket-apocalypse` — Cardputer ADV testli Doom motoru (5.8 MB app alanı)
+- `romalik/m5cardputer_doom` — `doomhack` GBA PrBoom tabanlı PSRAM'siz port (`GbaWadUtil` gerektirir)
