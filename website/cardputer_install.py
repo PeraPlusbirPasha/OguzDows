@@ -12,7 +12,7 @@ def integrate(root, outputs):
     install=next(x for x in sections if 'id="flashBtn"' in x)
     logs=next(x for x in sections if 'id="logBtn"' in x)
     firmware=firmware.replace('Gömülü yazılım (dosya seçmene gerek yok)','rc41 hazır · BIN seçmene gerek yok')
-    install=install.replace('1) Otomatik yükle (M5Burner gibi)','Cardputer ADV’ye rc46 yükle').replace('Bağlan ve Otomatik Yükle','Portu seç ve rc46 yükle')
+    install=install.replace('1) Otomatik yükle (M5Burner gibi)','Cardputer ADV’ye rc47 yükle').replace('Bağlan ve Otomatik Yükle','Portu seç ve rc47 yükle')
     details=''.join(re.findall(r'<details>.*?</details>',original,re.S))
     details='\n'.join(line.rstrip() for line in details.split('\n'))
     details=re.sub(r' style="[^"]*"','',details)
@@ -25,15 +25,15 @@ def integrate(root, outputs):
     guide=re.search(r'<main>(.*?)</main>',guide,re.S)[1]
     guide=re.sub(r'<nav>.*?</nav>','',guide,flags=re.S)
     guide=re.sub(r'<h1[^>]*>.*?</h1>','',guide,flags=re.S)
-    guide=guide.replace('rc41 yükleyicisini aç','Portu seç ve rc46 yükle').replace('kur.html','/OguzDows/cardputer/#kurulum')
+    guide=guide.replace('rc41 yükleyicisini aç','Portu seç ve rc47 yükle').replace('kur.html','/OguzDows/cardputer/#kurulum')
     install=install.replace('<section class="card">','<section class="card" id="kurulum" aria-label="Cardputer tek kurulum alanı">',1)
     technical='<details id="teknik"><summary>Teknik dosyalar, kaynak ve SHA-256</summary>'+firmware+'</details>'
     documentation='<details id="rehber"><summary>Kurulum, tuşlar ve sorun giderme rehberi</summary>'+guide+'</details>'
     logpanel='<details id="tani"><summary>Açılış logu ve tanılama</summary>'+logs+'</details>'
-    warning='<aside class="callout warning"><strong>rc46 deneysel ön sürüm · Fiziksel cihaz testi yapılmadı.</strong><p>ESP-IDF 5.4.2 ile iki temiz derleme bayt-bayt aynı; cihazda açılış/ses/radyo testi yoktur. Bu imaj yanlış bellek kapısı regresyonunu ve hafif tema düzeltmesini içerir. Tam flash/NVS silinir; Launcher/Bruce ve Wi-Fi ayarları kaybolur. SD silinmez. SHA-256 bütünlük kontrolüdür; imzalı kararlı yayın iddiası değildir.</p></aside>'
+    warning='<aside class="callout warning"><strong>rc47 deneysel ön sürüm · Fiziksel cihaz testi yapılmadı.</strong><p>ESP-IDF 5.4.2 ile iki temiz derleme bayt-bayt aynı; cihazda açılış/ses/radyo testi yoktur. Bu imaj yanlış bellek kapısı regresyonunu ve hafif tema düzeltmesini içerir. Tam flash/NVS silinir; Launcher/Bruce ve Wi-Fi ayarları kaybolur. SD silinmez. SHA-256 bütünlük kontrolüdür; imzalı kararlı yayın iddiası değildir.</p></aside>'
     install=install.replace('<ol>',warning+'<ol>',1)
     install=install.rsplit('</section>',1)[0]+documentation+technical+logpanel+'<details><summary>Üçüncü taraf lisansları</summary>'+details+'</details></section>'
-    body='<section class="page-intro cep-hero wrap" id="rc41"><p class="eyebrow">OĞUZDOWS CEP · CARDPUTER ADV · rc41</p><h1>İndir + kur.<br><em>Tek seferde.</em></h1><p class="lead">rc41 firmware’i bu sayfanın içinde: ayrı <code>.bin</code> indirmek, dosya seçmek veya M5Burner kurmak yok. Sade üst panel, tek <b>? Nedir?</b> tuşu, 26 doğrudan HTTPS radyo, SD dosya yöneticisi, haber önbelleği, düzeltilmiş bellek kapısı, hafif tema ve tek-görev oturum yöneticisi.</p><div class="cep-specs"><span>ESP32-S3 · 8 MiB</span><span>240×135 piksel</span><span>microSD · MP3/WAV</span><span>26 HTTPS MP3 / AAC-LC</span></div><p><a class="button primary" href="/OguzDows/cardputer/#kurulum">Tek adımda indir + kur ↓</a> <a class="button secondary" href="https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/cardputer-v0.2.0-rc46">Release ve SHA-256 ↗</a></p><p class="lead" style="font-size:.92rem;opacity:.82">Fiziksel cihaz testi yapılmadı. Tam flash/NVS silinir; SD dosyaları silinmez. İmzalı kararlı yayın değildir.</p></section><div class="wrap rc41-grid">'+install+'</div>'+blobs
+    body='<section class="page-intro cep-hero wrap" id="rc41"><p class="eyebrow">OĞUZDOWS CEP · CARDPUTER ADV · rc41</p><h1>İndir + kur.<br><em>Tek seferde.</em></h1><p class="lead">rc41 firmware’i bu sayfanın içinde: ayrı <code>.bin</code> indirmek, dosya seçmek veya M5Burner kurmak yok. Sade üst panel, tek <b>? Nedir?</b> tuşu, 26 doğrudan HTTPS radyo, SD dosya yöneticisi, haber önbelleği, düzeltilmiş bellek kapısı, hafif tema ve tek-görev oturum yöneticisi.</p><div class="cep-specs"><span>ESP32-S3 · 8 MiB</span><span>240×135 piksel</span><span>microSD · MP3/WAV</span><span>26 HTTPS MP3 / AAC-LC</span></div><p><a class="button primary" href="/OguzDows/cardputer/#kurulum">Tek adımda indir + kur ↓</a> <a class="button secondary" href="https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/cardputer-v0.2.0-rc47">Release ve SHA-256 ↗</a></p><p class="lead" style="font-size:.92rem;opacity:.82">Fiziksel cihaz testi yapılmadı. Tam flash/NVS silinir; SD dosyaları silinmez. İmzalı kararlı yayın değildir.</p></section><div class="wrap rc41-grid">'+install+'</div>'+blobs
     page=re.sub(r'<main id="icerik">.*?</main>',lambda m:'<main id="icerik">'+body+'</main>',page,flags=re.S)
     page=re.sub(r'<script type="module" src="[^"]*(?:cardputer-installer|cep-local-flasher)\.js[^\"]*"></script>','',page)
     page=re.sub(r'<script[^>]*id="cardputer[^>]*>.*?</script>','',page,flags=re.S)
