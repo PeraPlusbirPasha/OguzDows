@@ -39,7 +39,17 @@ on:
         default: both
   push:
     branches: [main]
+    paths-ignore:
+      - 'cardputer/**'
+      - 'docs/**'
+      - 'website/**'
+      - '*.md'
   pull_request:
+    paths-ignore:
+      - 'cardputer/**'
+      - 'docs/**'
+      - 'website/**'
+      - '*.md'
 
 permissions:
   contents: read
