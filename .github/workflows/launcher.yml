@@ -1,0 +1,43 @@
+name: OğuzDows Pure Android Launcher
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'mobile/launcher/**'
+      - '.github/workflows/launcher.yml'
+  pull_request:
+    paths:
+      - 'mobile/launcher/**'
+      - '.github/workflows/launcher.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: mobile/launcher
+    steps:
+      - uses: actions/checkout@v4
+      - name: Play Protect izin denetimi
+        run: |
+          if grep -E "REQUEST_INSTALL_PACKAGES|SEND_SMS|RECEIVE_SMS|READ_SMS|CALL_PHONE|READ_CONTACTS|WRITE_CONTACTS|MEDIA_PROJECTION|BIND_INCALL_SERVICE|SYSTEM_ALERT_WINDOW" app/src/main/AndroidManifest.xml; then
+            echo "::error::Yasak yüksek riskli izin tespit edildi!"
+            exit 1
+          fi
+          echo "Manifest temiz: yalnız 5 güvenli izin."
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Debug APK derle (API 21+)
+        run: gradle --no-daemon :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oguzdows-launcher-debug-apk
+          path: mobile/launcher/app/build/outputs/apk/debug/*.apk
