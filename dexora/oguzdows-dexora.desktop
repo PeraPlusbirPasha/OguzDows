@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=OğuzDows Dexora
+Comment=Android, PC ve Raspberry Pi bağlantı ve masaüstü merkezi
+Exec=/usr/bin/python3 /usr/share/oguzdows/dexora/dexora_app.py
+Icon=oguzdows-dexora
+Terminal=false
+Categories=Network;Utility;
