@@ -701,6 +701,10 @@ typedef struct {lv_layer_t *layer;int x,y;} scene_context_t;
 static void scene_rect(void *ctx,int x,int y,int w,int h,uint32_t c){
     scene_context_t *p=ctx;fill_rect(p->layer,p->x+x,p->y+y,p->x+x+w-1,p->y+y+h-1,c,0);
 }
+static oguz_pacman_t s_v3_pac;
+static int8_t s_v3_active_game = -1;
+static uint32_t s_v3_last_tick = 0;
+
 static void draw_games_v3_cb(lv_event_t *e) {
     lv_layer_t *layer = lv_event_get_param(e);
     lv_obj_t *obj = lv_event_get_current_target(e);
@@ -708,6 +712,25 @@ static void draw_games_v3_cb(lv_event_t *e) {
     lv_obj_get_coords(obj, &o);
     const palette_t *c = pal();
     fill_rect(layer, o.x1, o.y1, o.x2, o.y2, c->panel, 2);
+    if (s_v3_active_game == OGUZ_V3_GAME_PACMAN) {
+        const int ox = o.x1 + 44, oy = o.y1 + 4;
+        for (int r = 0; r < OGUZ_PAC_H; ++r) {
+            for (int k = 0; k < OGUZ_PAC_W; ++k) {
+                const int cx = ox + k * 8, cy = oy + r * 8;
+                const uint8_t cell = s_v3_pac.map[r][k];
+                if (cell == 1) fill_rect(layer, cx, cy, cx + 7, cy + 7, c->border, 1);
+                else if (cell == 2) fill_rect(layer, cx + 3, cy + 3, cx + 4, cy + 4, c->text, 0);
+                else if (cell == 3) fill_rect(layer, cx + 2, cy + 2, cx + 5, cy + 5, c->accent, 1);
+            }
+        }
+        const int px = ox + s_v3_pac.px * 8 + 1, py = oy + s_v3_pac.py * 8 + 1;
+        fill_rect(layer, px, py, px + 5, py + 5, c->accent, 2);
+        for (int g = 0; g < 2; ++g) {
+            const int gx = ox + s_v3_pac.gx[g] * 8 + 1, gy = oy + s_v3_pac.gy[g] * 8 + 1;
+            fill_rect(layer, gx, gy, gx + 5, gy + 5, s_v3_pac.power_ticks ? c->muted : c->text, 1);
+        }
+        return;
+    }
     const int sel = (int)(s_app.shell.cursor % OGUZ_V3_GAME_COUNT);
     for (int i = 0; i < (int)OGUZ_V3_GAME_COUNT; ++i) {
         const oguz_v3_game_meta_t *gm = oguz_v3_game_meta((oguz_v3_game_id_t)i);
@@ -2358,6 +2381,45 @@ static void handle_nav_key(oguz_shell_key_t key) {
             refresh_live();return;
         }
     }
+    if (s->view == OGUZ_VIEW_GAMES_V3) {
+        if (s_v3_active_game == OGUZ_V3_GAME_PACMAN) {
+            if (key == OGUZ_SHELL_KEY_BACK) {
+                s_v3_active_game = -1;
+                if (w.canvas) lv_obj_invalidate(w.canvas);
+                return;
+            }
+            if (key == OGUZ_SHELL_KEY_ENTER && (s_v3_pac.over || s_v3_pac.won)) {
+                oguz_pacman_init(&s_v3_pac, (uint32_t)(now_ms() | 1u));
+                s_v3_last_tick = now_ms();
+                if (w.canvas) lv_obj_invalidate(w.canvas);
+                return;
+            }
+            oguz_pacman_input(&s_v3_pac, key);
+            if (w.canvas) lv_obj_invalidate(w.canvas);
+            return;
+        }
+        if (key == OGUZ_SHELL_KEY_RIGHT) s->cursor = (uint8_t)((s->cursor + 1u) % OGUZ_V3_GAME_COUNT);
+        else if (key == OGUZ_SHELL_KEY_LEFT) s->cursor = (uint8_t)((s->cursor + OGUZ_V3_GAME_COUNT - 1u) % OGUZ_V3_GAME_COUNT);
+        else if (key == OGUZ_SHELL_KEY_DOWN) s->cursor = (uint8_t)((s->cursor + 4u) % OGUZ_V3_GAME_COUNT);
+        else if (key == OGUZ_SHELL_KEY_UP) s->cursor = (uint8_t)((s->cursor + OGUZ_V3_GAME_COUNT - 4u) % OGUZ_V3_GAME_COUNT);
+        else if (key == OGUZ_SHELL_KEY_ENTER) {
+            if (s->cursor == OGUZ_V3_GAME_PACMAN) {
+                oguz_pacman_init(&s_v3_pac, (uint32_t)(now_ms() | 1u));
+                s_v3_active_game = OGUZ_V3_GAME_PACMAN;
+                s_v3_last_tick = now_ms();
+                show_toast("Pac-Man: oklar yön, ` çıkış");
+            } else {
+                show_toast("Bu oyun sonraki 3.1 adımında");
+            }
+        } else if (key == OGUZ_SHELL_KEY_BACK) {
+            s_v3_active_game = -1;
+            oguz_shell_handle_key(s, key);
+            rebuild_screen();
+            return;
+        }
+        if (w.canvas) lv_obj_invalidate(w.canvas);
+        return;
+    }
     if (s->page == OGUZ_SHELL_GAMES && s->view == OGUZ_VIEW_ROOT) {
         if (!s_app.game_active) {
             if (key == OGUZ_SHELL_KEY_UP || key == OGUZ_SHELL_KEY_LEFT)
@@ -2795,6 +2857,13 @@ static void lvgl_task(void *arg) {
             last_imu = ms;
             (void)oguz_imu_read(&s_app.imu);
             refresh_imu();
+        }
+
+        if (s_app.shell.view == OGUZ_VIEW_GAMES_V3 && s_v3_active_game == OGUZ_V3_GAME_PACMAN
+            && !s_v3_pac.over && !s_v3_pac.won && ms - s_v3_last_tick >= 240) {
+            s_v3_last_tick = ms;
+            oguz_pacman_step(&s_v3_pac);
+            if (w.canvas) lv_obj_invalidate(w.canvas);
         }
 
         if (s_app.shell.page == OGUZ_SHELL_GAMES && s_app.shell.view == OGUZ_VIEW_ROOT
