@@ -754,7 +754,7 @@ static void draw_games_v3_cb(lv_event_t *e) {
             const int x2 = o.x1 + ((i + 1) * w_px) / 48;
             const int y1 = mid - col_h / 2;
             const int y2 = mid + col_h / 2;
-            const lv_color_t wc = (hit == 2) ? c->accent : (d < 3.0f ? c->text : c->muted);
+            const uint32_t wc = (hit == 2) ? c->accent : (d < 3.0f ? c->text : c->muted);
             fill_rect(layer, x1, y1, x2, y2, wc, 0);
         }
         const int cx = o.x1 + w_px / 2;
