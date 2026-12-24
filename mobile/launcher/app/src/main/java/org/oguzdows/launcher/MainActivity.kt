@@ -4,6 +4,9 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.Drawable
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -18,6 +21,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.*
@@ -26,7 +30,8 @@ import kotlinx.coroutines.*
 import java.text.SimpleDateFormat
 import java.util.*
 
-data class AppEntry(val label: String, val packageName: String, val category: String)
+data class AppEntry(val label: String, val packageName: String, val category: String, val icon: ImageBitmap?)
+private fun Drawable.toBmp(): ImageBitmap? = runCatching { val b = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888); setBounds(0, 0, 96, 96); draw(Canvas(b)); b.asImageBitmap() }.getOrNull()
 
 private val AeroBlue = Color(0xFF1E88E5)
 private val AeroCyan = Color(0xFF26C6DA)
@@ -89,7 +94,7 @@ fun LauncherHome() {
                 pm.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(0))
             else @Suppress("DEPRECATION") pm.queryIntentActivities(intent, 0)
             list.filter { it.activityInfo.packageName != ctx.packageName }
-                .map { AppEntry(it.loadLabel(pm).toString(), it.activityInfo.packageName, categoryFor(it.activityInfo.applicationInfo)) }
+                .map { AppEntry(it.loadLabel(pm).toString(), it.activityInfo.packageName, categoryFor(it.activityInfo.applicationInfo), it.loadIcon(pm).toBmp()) }
                 .distinctBy { it.packageName }
                 .sortedBy { it.label.lowercase(Locale("tr", "TR")) }
         }
@@ -108,12 +113,12 @@ fun LauncherHome() {
         apps.filter { (cat == "Tümü" || it.category == cat) && (query.isBlank() || it.label.contains(query, true)) }
     }
 
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x660B1E33), Color(0x9906121F)))).systemBarsPadding().padding(20.dp)) {
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x440A1929), Color(0x18000000), Color(0x77081523)))).systemBarsPadding().padding(20.dp)) {
         Column(Modifier.fillMaxSize()) {
             Text(clock.ifBlank { "--:--" }, color = Color.White, fontSize = 54.sp, fontWeight = FontWeight.Light)
             Text(dateText, color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp)
             Spacer(Modifier.height(16.dp))
-            Surface(shape = RoundedCornerShape(22.dp), color = Color.White.copy(alpha = 0.14f), modifier = Modifier.fillMaxWidth()) {
+            Surface(shape = RoundedCornerShape(24.dp), color = Color.White.copy(alpha = 0.16f), border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
                     Text("OğuzDows 3.1 Devrim", color = AeroCyan, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     Text("${apps.size} uygulama hazır · Play Protect güvenli", color = Color.White.copy(alpha = 0.9f), fontSize = 13.sp)
@@ -129,11 +134,11 @@ fun LauncherHome() {
                 }
             }
             Spacer(Modifier.height(14.dp))
-            Surface(shape = RoundedCornerShape(28.dp), color = Color.Black.copy(alpha = 0.35f), modifier = Modifier.fillMaxWidth()) {
+            Surface(shape = RoundedCornerShape(30.dp), color = Color.White.copy(alpha = 0.14f), border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)), modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth().padding(12.dp, 10.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                     apps.take(4).forEach { app ->
                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(56.dp).clip(RoundedCornerShape(14.dp)).clickable { launch(app.packageName) }.padding(6.dp)) {
-                            Box(Modifier.size(44.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f)), contentAlignment = Alignment.Center) {
+                            if (app.icon != null) Image(app.icon, app.label, Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop) else Box(Modifier.size(44.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f)), contentAlignment = Alignment.Center) {
                                 Text(app.label.take(1).uppercase(Locale("tr", "TR")), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                             }
                             Text(app.label, color = Color.White, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -161,7 +166,7 @@ fun LauncherHome() {
                 LazyVerticalGrid(columns = GridCells.Fixed(4), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
                     items(filtered, key = { it.packageName }) { app ->
                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { drawer = false; launch(app.packageName) }.padding(6.dp)) {
-                            Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+                            if (app.icon != null) Image(app.icon, app.label, Modifier.size(50.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop) else Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
                                 Text(app.label.take(1).uppercase(Locale("tr", "TR")), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                             }
                             Text(app.label, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
