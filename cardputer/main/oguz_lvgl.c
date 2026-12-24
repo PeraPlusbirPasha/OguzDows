@@ -1521,10 +1521,10 @@ static void rebuild_screen(void) {
             return;
         }
         case OGUZ_VIEW_BT_NOTIFY:
-            build_lines_view(6, "BLE+Wi-Fi köprüsü · `: geri");
+            build_lines_view(6, "Enter: kabul · Aş: red · Yuk: okundu · Sağ: sessiz");
             return;
         case OGUZ_VIEW_FILESRV:
-            build_lines_view(6, "HTTP Dosya Sunucusu · `: geri");
+            build_lines_view(6, "Enter: başlat/durdur (:8080) · `: geri");
             return;
         case OGUZ_VIEW_KOPRU: {
             oguz_kopru_status_t kopru;
@@ -2488,6 +2488,59 @@ static void handle_nav_key(oguz_shell_key_t key) {
             oguz_net_stop_radio();
             refresh_live();return;
         }
+    }
+    if (s->view == OGUZ_VIEW_FILESRV) {
+        if (key == OGUZ_SHELL_KEY_ENTER) {
+            if (oguz_filesrv_is_running()) {
+                oguz_filesrv_stop();
+                show_toast("Dosya sunucusu durduruldu");
+            } else {
+                oguz_filesrv_cfg_t cfg = { .running = false, .ap_mode = false, .port = 8080 };
+                copy_str(cfg.ssid, sizeof(cfg.ssid), "OguzDows-Dosya");
+                if (oguz_filesrv_start(&cfg)) show_toast("Dosya sunucusu açık (:8080)");
+                else show_toast("Sunucu başlatılamadı");
+            }
+            refresh_live();
+            return;
+        }
+        if (key == OGUZ_SHELL_KEY_BACK) {
+            oguz_shell_handle_key(s, key);
+            rebuild_screen();
+            return;
+        }
+        return;
+    }
+    if (s->view == OGUZ_VIEW_BT_NOTIFY) {
+        if (key == OGUZ_SHELL_KEY_ENTER) {
+            oguz_call_accept();
+            show_toast("Arama kabul edildi (köprü)");
+            refresh_live();
+            return;
+        }
+        if (key == OGUZ_SHELL_KEY_DOWN) {
+            oguz_call_reject();
+            show_toast("Arama reddedildi");
+            refresh_live();
+            return;
+        }
+        if (key == OGUZ_SHELL_KEY_RIGHT) {
+            oguz_call_toggle_mute();
+            show_toast("Mikrofon sessiz değiştirildi");
+            refresh_live();
+            return;
+        }
+        if (key == OGUZ_SHELL_KEY_UP) {
+            oguz_notif_mark_all_read();
+            show_toast("Bildirimler okundu");
+            refresh_live();
+            return;
+        }
+        if (key == OGUZ_SHELL_KEY_BACK) {
+            oguz_shell_handle_key(s, key);
+            rebuild_screen();
+            return;
+        }
+        return;
     }
     if (s->view == OGUZ_VIEW_GAMES_V3) {
         if (s_v3_active_game >= 0) {
