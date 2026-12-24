@@ -19,8 +19,9 @@ jobs:
           python-version: '3.12'
       - name: PyInstaller ile OguzDows-Dexora.exe derle
         run: |
-          python -m pip install --upgrade pip pyinstaller
-          pyinstaller --onefile --windowed --name OguzDows-Dexora dexora/dexora_app.py
+          python -m pip install --upgrade pip pyinstaller pillow
+          python dexora/make_icon.py
+          pyinstaller --onefile --windowed --icon=dexora/dexora.ico --name OguzDows-Dexora dexora/dexora_app.py
       - name: Gömülü motoru (adb + video akışı) paketle
         shell: pwsh
         run: |

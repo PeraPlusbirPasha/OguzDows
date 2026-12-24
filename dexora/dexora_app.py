@@ -30,6 +30,19 @@ def battery_pct(serial):
     m = re.search(r"level:\s*(\d+)", out)
     return int(m.group(1)) if m else None
 
+def list_apps(serial):
+    if not serial: return []
+    out = adb(["-s", serial, "shell", "pm", "list", "packages", "-3"], 5)
+    pkgs = sorted([l.split(":", 1)[1].strip() for l in out.splitlines() if l.startswith("package:")])
+    return [{"pkg": x, "name": x.split(".")[-1].replace("_", " ").title()} for x in pkgs[:80]]
+
+def launch_app_window(pkg, name):
+    s = get_dev(); scr = bin_path("scrcpy")
+    if not (s and scr): return False, "USB telefon bağlı değil"
+    cmd = [scr, "-s", s, f"--window-title={name} · Dexora", "--stay-awake", "--audio-source=output", "--audio-codec=opus", f"--start-app={pkg}"]
+    subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=FLAGS)
+    return True, f"Açılıyor: {name}"
+
 def launch_engine(mode):
     s = get_dev()
     scr = bin_path("scrcpy")
@@ -47,7 +60,7 @@ def launch_engine(mode):
 HTML = r"""<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>OğuzDows Dexora</title><style>
 *{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;font-family:"Segoe UI",system-ui,sans-serif;color:#f5f7ff;
-background:radial-gradient(600px 480px at 78% 72%,#7c4dff88,transparent 65%),radial-gradient(520px 420px at 45% 88%,#00b8ff55,transparent 65%),radial-gradient(700px 500px at 20% 25%,#eef1ff,transparent 75%),linear-gradient(135deg,#c9d3ee,#5a4fb8 55%,#131852)}
+background:radial-gradient(700px 520px at 22% 18%,#ffffffcc,transparent 68%),radial-gradient(620px 480px at 80% 78%,#00d8ff66,transparent 65%),linear-gradient(145deg,#bfe9ff,#2979ff 52%,#10124F)}
 .top{height:38px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;background:rgba(10,14,38,.78);backdrop-filter:blur(14px);font-size:13px}
 .brand{display:flex;align-items:center;gap:8px;font-weight:600}.tr{padding:2px 8px;border-radius:6px;background:rgba(255,255,255,.14);font-size:11px}
 .desk{position:relative;height:calc(100vh - 38px);padding:20px 22px}
@@ -67,6 +80,7 @@ background:radial-gradient(600px 480px at 78% 72%,#7c4dff88,transparent 65%),rad
 .mbtns button{background:0;border:0;color:#fff;font-size:17px;cursor:pointer;padding:4px 8px}.mbtns .play{background:#b9a4ff;color:#121330;border-radius:50%;width:34px;height:34px;padding:0}
 .bar{position:absolute;left:14px;right:14px;bottom:12px;height:48px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;border-radius:16px;background:rgba(14,18,44,.68);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(20px)}
 .grp{display:flex;align-items:center;gap:8px}.tb{cursor:pointer;border:0;border-radius:10px;padding:7px 10px;background:rgba(255,255,255,.1);color:#fff;font-size:13px}
+.drawer{display:none;position:absolute;left:50%;bottom:72px;transform:translateX(-50%);width:min(720px,92vw);max-height:62vh;overflow:auto;padding:18px;border-radius:22px;background:rgba(12,20,58,.76);border:1px solid rgba(255,255,255,.32);backdrop-filter:blur(26px) saturate(160%);box-shadow:0 24px 60px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.35)}.drawer.open{display:block;animation:pop .18s ease}@keyframes pop{from{opacity:0;transform:translate(-50%,14px) scale(.97)}to{opacity:1;transform:translate(-50%,0) scale(1)}}.agrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px}.at{cursor:pointer;text-align:center;padding:10px 6px;border-radius:14px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);transition:.15s}.at:hover{background:rgba(0,216,255,.22);transform:translateY(-2px)}.at b{display:flex;width:40px;height:40px;margin:0 auto 6px;border-radius:12px;align-items:center;justify-content:center;background:linear-gradient(135deg,#0D6EFD,#00D8FF)}.at span{font-size:11.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .toast{position:absolute;left:50%;bottom:74px;transform:translateX(-50%);padding:9px 18px;border-radius:999px;background:rgba(10,14,38,.84);border:1px solid rgba(0,216,255,.35);font-size:12.5px;color:#00D8FF}
 </style></head><body>
 <div class="top"><div class="brand">
@@ -86,10 +100,11 @@ background:radial-gradient(600px 480px at 78% 72%,#7c4dff88,transparent 65%),rad
 <div class="media"><div class="art">♫</div><div><b style="font-size:13.5px">Android Medya</b><div style="font-size:11.5px;color:#b8c6f2;margin-bottom:4px" id="devlbl">Telefon bekleniyor…</div>
 <div class="mbtns"><button onclick="key(88)">⏮</button><button class="play" onclick="key(85)">▶</button><button onclick="key(87)">⏭</button></div></div></div>
 </div>
+<div class="drawer" id="drawer"><div style="font-weight:600;margin-bottom:10px;color:#80ebff">Telefon Uygulamaları (tıkla → ayrı pencerede aç)</div><div class="agrid" id="agrid"></div></div>
 <div class="toast" id="toast">Telefonu USB ile bağla · Ses &amp; Görüntü gömülü motorla hazır</div>
 <div class="bar">
 <div class="grp"><button class="tb" onclick="key(3)" title="Ana Ekran">⌂</button><button class="tb" onclick="key(4)" title="Geri">‹</button><button class="tb" onclick="key(187)" title="Son Uygulamalar">▢</button><button class="tb" onclick="go('off')" title="Ekranı Kapat">⏻</button></div>
-<button class="tb" onclick="go('dexora')" style="background:linear-gradient(135deg,#0D6EFD,#00b4ff);padding:8px 16px">⊞ Uygulamalar</button>
+<button class="tb" onclick="toggleDrawer()" style="background:linear-gradient(135deg,#0D6EFD,#00D8FF);padding:8px 18px;box-shadow:inset 0 1px 0 rgba(255,255,255,.45)">⊞ Uygulamalar</button>
 <div class="grp"><span class="tb" id="bat">🔋 --%</span><span class="tb" id="clk" style="font-size:11.5px">--:--</span><button class="tb" onclick="document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()">⛶</button></div>
 </div></div>
 <script>
@@ -102,6 +117,8 @@ bat.textContent='🔋 '+(x.battery!==null?x.battery+'%':'--%');
 devlbl.textContent=x.serial?('Bağlı: '+x.serial):'USB telefon bekleniyor…';}
 async function go(m){const r=await (await fetch('/api/start?m='+m,{method:'POST'})).json();toast.textContent=r.msg;}
 async function key(k){await fetch('/api/key?k='+k,{method:'POST'});}
+async function toggleDrawer(){const d=drawer;d.classList.toggle('open');if(d.classList.contains('open')){agrid.innerHTML='Yükleniyor…';const r=await (await fetch('/api/apps')).json();agrid.innerHTML=r.apps.length?r.apps.map(a=>`<div class="at" onclick="openApp('${a.pkg}','${a.name}')"><b>${a.name[0]}</b><span>${a.name}</span></div>`).join(''):'USB bağlı telefon bulunamadı.';}}
+async function openApp(p,n){drawer.classList.remove('open');const r=await (await fetch('/api/open?p='+encodeURIComponent(p)+'&n='+encodeURIComponent(n),{method:'POST'})).json();toast.textContent=r.msg;}
 tick();setInterval(tick,3000);
 </script></body></html>"""
 
@@ -111,12 +128,16 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path=="/":
             b=HTML.encode();self.send_response(200);self.send_header("Content-Type","text/html; charset=utf-8");self.send_header("Content-Length",str(len(b)));self.end_headers();self.wfile.write(b)
+        elif self.path=="/api/apps":
+            self._j({"apps":list_apps(get_dev())})
         elif self.path=="/api/state":
             s=get_dev();self._j({"serial":s,"battery":battery_pct(s)})
         else: self.send_error(404)
     def do_POST(self):
         u=urllib.parse.urlparse(self.path);q=urllib.parse.parse_qs(u.query)
         if u.path=="/api/start": ok,msg=launch_engine(q.get("m",["mirror"])[0]);self._j({"ok":ok,"msg":msg})
+        elif u.path=="/api/open":
+            ok,msg=launch_app_window(q.get("p",[""])[0], q.get("n",["App"])[0]);self._j({"ok":ok,"msg":msg})
         elif u.path=="/api/key":
             s=get_dev()
             if s: adb(["-s",s,"shell","input","keyevent",q.get("k",["85"])[0]],2)
