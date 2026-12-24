@@ -711,6 +711,16 @@ static union {
     oguz_angry_t angry;
 } s_v3_u;
 static int8_t s_v3_active_game = -1;
+static bool s_filesrv_ap_mode = false;
+static char s_filesrv_token[24] = "";
+
+static void bt_notify_tone_cb(oguz_notif_tone_t tone, void *ctx) {
+    (void)ctx;
+    uint16_t freq = 1400, dur = 60;
+    uint8_t reps = 1;
+    oguz_notif_tone_params(tone, &freq, &dur, &reps);
+    (void)oguz_audio_beep(freq, dur);
+}
 static uint32_t s_v3_last_tick = 0;
 
 static void draw_games_v3_cb(lv_event_t *e) {
@@ -1524,7 +1534,7 @@ static void rebuild_screen(void) {
             build_lines_view(6, "Enter: kabul · Aş: red · Yuk: okundu · Sağ: sessiz");
             return;
         case OGUZ_VIEW_FILESRV:
-            build_lines_view(6, "Enter: başlat/durdur (:8080) · `: geri");
+            build_lines_view(6, "Enter: aç/kapa · Sağ: AP/STA · Yuk: token");
             return;
         case OGUZ_VIEW_KOPRU: {
             oguz_kopru_status_t kopru;
@@ -1807,14 +1817,24 @@ static void refresh_live(void) {
         }
         case OGUZ_VIEW_FILESRV: {
             char line[96];
-            snprintf(line, sizeof(line), "Durum: %s", oguz_filesrv_is_running() ? "Çalışıyor" : "Kapalı (beklemede)");
+            oguz_net_status_t net;
+            oguz_net_get_status(&net);
+            snprintf(line, sizeof(line), "Durum: %s (%s)", oguz_filesrv_is_running() ? "Açık" : "Kapalı", s_filesrv_ap_mode ? "AP" : "STA");
             set_label(w.lines[0], line);
-            set_label(w.lines[1], "Fallback: AP/Wi-Fi HTTP :8080");
-            set_label(w.lines[2], "Korumalar: path-traversal + token");
-            snprintf(line, sizeof(line), "Radyo kataloğu: %u kanal hazır", (unsigned)oguz_radio_total_count());
+            if (s_filesrv_ap_mode) {
+                snprintf(line, sizeof(line), "AP: OguzDows-Dosya · 192.168.4.1:8080");
+            } else if (net.wifi == OGUZ_WIFI_CONNECTED && net.ip[0]) {
+                snprintf(line, sizeof(line), "URL: http://%s:8080", net.ip);
+            } else {
+                snprintf(line, sizeof(line), "Wi-Fi bağlı değil (Sağ ile AP aç)");
+            }
+            set_label(w.lines[1], line);
+            snprintf(line, sizeof(line), "Token: %s", s_filesrv_token[0] ? s_filesrv_token : "kapalı (açık LAN)");
+            set_label(w.lines[2], line);
+            snprintf(line, sizeof(line), "Radyo kataloğu: %u kanal", (unsigned)oguz_radio_total_count());
             set_label(w.lines[3], line);
-            set_label(w.lines[4], "Destek: yükle/indir/sil/klasörle");
-            set_label(w.lines[5], "`: Araçlar menüsüne dön");
+            set_label(w.lines[4], "Korumalar: path-traversal + isteğe bağlı token");
+            set_label(w.lines[5], "Enter: aç/kapa · Sağ: AP/STA · Yuk: token");
             break;
         }
         case OGUZ_VIEW_PLAYER: refresh_player(); break;
@@ -2495,10 +2515,28 @@ static void handle_nav_key(oguz_shell_key_t key) {
                 oguz_filesrv_stop();
                 show_toast("Dosya sunucusu durduruldu");
             } else {
-                oguz_filesrv_cfg_t cfg = { .running = false, .ap_mode = false, .port = 8080 };
+                oguz_filesrv_cfg_t cfg = { .running = false, .ap_mode = s_filesrv_ap_mode, .port = 8080 };
                 copy_str(cfg.ssid, sizeof(cfg.ssid), "OguzDows-Dosya");
-                if (oguz_filesrv_start(&cfg)) show_toast("Dosya sunucusu açık (:8080)");
+                copy_str(cfg.token, sizeof(cfg.token), s_filesrv_token);
+                if (oguz_filesrv_start(&cfg)) show_toast(s_filesrv_ap_mode ? "AP sunucusu açık (:8080)" : "Dosya sunucusu açık (:8080)");
                 else show_toast("Sunucu başlatılamadı");
+            }
+            refresh_live();
+            return;
+        }
+        if (key == OGUZ_SHELL_KEY_RIGHT) {
+            s_filesrv_ap_mode = !s_filesrv_ap_mode;
+            show_toast(s_filesrv_ap_mode ? "Mod: AP (192.168.4.1)" : "Mod: STA (mevcut Wi-Fi)");
+            refresh_live();
+            return;
+        }
+        if (key == OGUZ_SHELL_KEY_UP) {
+            if (s_filesrv_token[0]) {
+                s_filesrv_token[0] = '\0';
+                show_toast("Token kapatıldı");
+            } else {
+                snprintf(s_filesrv_token, sizeof(s_filesrv_token), "OGZ%04u", (unsigned)(now_ms() % 10000u));
+                show_toast("Token üretildi");
             }
             refresh_live();
             return;
@@ -3150,6 +3188,7 @@ esp_err_t oguz_lvgl_init(const oguz_preferences_t *preferences) {
     oguz_textbuf_init(&s_app.pass_buf, s_pass_storage, sizeof(s_pass_storage));
     oguz_textbuf_init(&s_app.note_buf, s_note_storage, sizeof(s_note_storage));
     oguz_snake_init(&s_app.snake, (uint32_t)(esp_timer_get_time() ^ 0x6f67757au), s_app.prefs.snake_high_score);
+    oguz_bt_notify_init(bt_notify_tone_cb, NULL);
     oguz_arcade_init(&s_app.arcade[0], OGUZ_GAME_PLATFORM, 12345, s_app.prefs.platform_high_score);
     oguz_arcade_init(&s_app.arcade[1], OGUZ_GAME_TETRIS, 67890, s_app.prefs.tetris_high_score);
     oguz_arcade_init(&s_app.arcade[2], OGUZ_GAME_RACE, 54321, s_app.prefs.race_high_score);
