@@ -45,6 +45,9 @@ static const char *const TOOL_LABELS[OGUZ_SHELL_TOOLS_COUNT] = {
     "Klavye ve Türkçe kılavuzu",
     "Köprü · yakındaki cihaz",
     "Oğuz AI (yerel + web)",
+    "Oyunlar 3.0 (Pixel Art)",
+    "Bildirim / Arama (BLE+Wi-Fi)",
+    "Wi-Fi Dosya Sunucusu",
 };
 
 static bool valid_theme(oguz_shell_theme_t theme) {
@@ -232,6 +235,9 @@ static void activate_root(oguz_shell_state_t *s) {
                 case OGUZ_TOOL_HELP: s->view = OGUZ_VIEW_HELP; break;
                 case OGUZ_TOOL_KOPRU: s->view = OGUZ_VIEW_KOPRU; s->cursor = 0; s->list_count = 1; break;
                 case OGUZ_TOOL_AI: s->view = OGUZ_VIEW_AI; s->cursor = 0; s->scroll = 0; break;
+                case OGUZ_TOOL_GAMES_V3: s->view = OGUZ_VIEW_GAMES_V3; s->cursor = 0; s->scroll = 0; break;
+                case OGUZ_TOOL_BT_NOTIFY: s->view = OGUZ_VIEW_BT_NOTIFY; s->cursor = 0; s->scroll = 0; break;
+                case OGUZ_TOOL_FILESRV: s->view = OGUZ_VIEW_FILESRV; s->cursor = 0; s->scroll = 0; break;
                 default: break;
             }
             break;
@@ -275,6 +281,19 @@ bool oguz_shell_handle_key(oguz_shell_state_t *s, oguz_shell_key_t key) {
     }
     if (s->view == OGUZ_VIEW_NOTE_EDIT) {
         if (key == OGUZ_SHELL_KEY_BACK) { s->view = OGUZ_VIEW_NOTE_LIST; s->cursor = 0; queue(s, OGUZ_ACTION_NOTE_LIST); return true; }
+        return true;
+    }
+
+    if (s->view == OGUZ_VIEW_GAMES_V3 || s->view == OGUZ_VIEW_BT_NOTIFY || s->view == OGUZ_VIEW_FILESRV) {
+        if (key == OGUZ_SHELL_KEY_BACK) {
+            uint8_t cur = OGUZ_TOOL_GAMES_V3;
+            if (s->view == OGUZ_VIEW_BT_NOTIFY) cur = OGUZ_TOOL_BT_NOTIFY;
+            else if (s->view == OGUZ_VIEW_FILESRV) cur = OGUZ_TOOL_FILESRV;
+            s->page = OGUZ_SHELL_TOOLS;
+            s->view = OGUZ_VIEW_ROOT;
+            s->cursor = cur;
+            s->scroll = 0;
+        }
         return true;
     }
 
@@ -476,6 +495,9 @@ const char *oguz_shell_page_title(const oguz_shell_state_t *s) {
     if (s->view == OGUZ_VIEW_KOPRU) return "OğuzKöprü";
     if (s->view == OGUZ_VIEW_FILES) return "SD Dosya Yöneticisi";
     if (s->view == OGUZ_VIEW_AI) return "Oğuz AI";
+    if (s->view == OGUZ_VIEW_GAMES_V3) return "Oyunlar 3.0";
+    if (s->view == OGUZ_VIEW_BT_NOTIFY) return "Bildirim / Arama";
+    if (s->view == OGUZ_VIEW_FILESRV) return "Wi-Fi Dosya Sunucusu";
     if (s->view == OGUZ_VIEW_CONTEXT_HELP) return "Nedir? / Bu ekran";
     switch (s->page) {
         case OGUZ_SHELL_HOME: return "OğuzDows Cep";

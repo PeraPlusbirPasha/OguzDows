@@ -460,6 +460,9 @@ static const char *TOOL_HINTS[OGUZ_SHELL_TOOLS_COUNT] = {
     "Fn kapalı; WASD ve Ctrl ile gezinme.",
     "Yalnız bu ekranda açılır; kapanınca TLS uç noktası kapanır.",
     "Mantık matrisi + hesap/birim + Wi-Fi web özeti · Enter: sor.",
+    "Pac-Man, Doom, Solitaire, Okey, Mayın, Pinball, Angry Birds.",
+    "Telefon bildirimleri, gelen arama ve bildirim sesi (köprü).",
+    "OğuzKöprü yoksa tarayıcıdan SD yükle/indir/sil.",
 };
 
 static void fmt_size(uint32_t bytes, char *out, size_t cap) {
