@@ -498,10 +498,11 @@ static void sync_list_count(void) {
 }
 
 static const oguz_m3u_entry_t *radio_station_at(unsigned index){
-    const oguz_radio_preset_t *p=oguz_radio_preset(index);
-    if(p)return &p->stream;
-    index-=OGUZ_RADIO_PRESET_COUNT;
-    return index<s_app.radio_custom_count?&s_app.radios[index]:NULL;
+    const size_t total = oguz_radio_total_count();
+    const oguz_radio_preset_t *p = (index < total) ? oguz_radio_entry(index) : NULL;
+    if (p) return &p->stream;
+    index -= (unsigned)total;
+    return index < s_app.radio_custom_count ? &s_app.radios[index] : NULL;
 }
 
 static void list_row_text(uint8_t index, char *out, size_t cap) {
@@ -700,6 +701,36 @@ typedef struct {lv_layer_t *layer;int x,y;} scene_context_t;
 static void scene_rect(void *ctx,int x,int y,int w,int h,uint32_t c){
     scene_context_t *p=ctx;fill_rect(p->layer,p->x+x,p->y+y,p->x+x+w-1,p->y+y+h-1,c,0);
 }
+static void draw_games_v3_cb(lv_event_t *e) {
+    lv_layer_t *layer = lv_event_get_param(e);
+    lv_obj_t *obj = lv_event_get_current_target(e);
+    lv_area_t o;
+    lv_obj_get_coords(obj, &o);
+    const palette_t *c = pal();
+    fill_rect(layer, o.x1, o.y1, o.x2, o.y2, c->panel, 2);
+    const int sel = (int)(s_app.shell.cursor % OGUZ_V3_GAME_COUNT);
+    for (int i = 0; i < (int)OGUZ_V3_GAME_COUNT; ++i) {
+        const oguz_v3_game_meta_t *gm = oguz_v3_game_meta((oguz_v3_game_id_t)i);
+        if (!gm) continue;
+        const int col = i % 4;
+        const int row = i / 4;
+        const int bx = o.x1 + 10 + col * 56;
+        const int by = o.y1 + 8 + row * 42;
+        fill_rect(layer, bx, by, bx + 44, by + 34, i == sel ? c->accent : c->border, 3);
+        fill_rect(layer, bx + 2, by + 2, bx + 42, by + 32, c->panel, 2);
+        for (int r = 0; r < 8; ++r) {
+            const uint8_t bits = gm->icon_8x8[r];
+            for (int k = 0; k < 8; ++k) {
+                if (bits & (uint8_t)(0x80u >> k)) {
+                    const int px = bx + 11 + k * 3;
+                    const int py = by + 5 + r * 3;
+                    fill_rect(layer, px, py, px + 2, py + 2, i == sel ? c->accent : c->text, 0);
+                }
+            }
+        }
+    }
+}
+
 static void draw_snake_cb(lv_event_t *e){
     lv_area_t o;lv_obj_get_coords(lv_event_get_current_target(e),&o);
     scene_context_t p={lv_event_get_param(e),o.x1,o.y1};
@@ -1352,9 +1383,12 @@ static void rebuild_screen(void) {
         case OGUZ_VIEW_AI:
             build_ai();
             return;
-        case OGUZ_VIEW_GAMES_V3:
-            build_lines_view(6, "7 Pixel Oyun · `: geri");
+        case OGUZ_VIEW_GAMES_V3: {
+            const palette_t *c = pal();
+            w.canvas = box(w.body, 0, 2, 240, 96, c->panel, c->border, 1, 2);
+            lv_obj_add_event_cb(w.canvas, draw_games_v3_cb, LV_EVENT_DRAW_MAIN, NULL);
             return;
+        }
         case OGUZ_VIEW_BT_NOTIFY:
             build_lines_view(6, "BLE+Wi-Fi köprüsü · `: geri");
             return;
@@ -1623,18 +1657,9 @@ static void refresh_live(void) {
             set_label(w.heading, s_app.calc_text); set_label(w.big, s_app.calc_result); break;
         case OGUZ_VIEW_AI:
             refresh_ai(); break;
-        case OGUZ_VIEW_GAMES_V3: {
-            char line[96];
-            snprintf(line, sizeof(line), "Pixel Oyunlar 3.0 (%u oyun)", (unsigned)OGUZ_V3_GAME_COUNT);
-            set_label(w.lines[0], line);
-            for (uint8_t i = 0; i < 5 && i < OGUZ_V3_GAME_COUNT; ++i) {
-                const oguz_v3_game_meta_t *gm = oguz_v3_game_meta((oguz_v3_game_id_t)i);
-                if (gm) snprintf(line, sizeof(line), "%u) %s", (unsigned)(i + 1), gm->title);
-                else line[0] = 0;
-                set_label(w.lines[i + 1], line);
-            }
+        case OGUZ_VIEW_GAMES_V3:
+            if (w.canvas) lv_obj_invalidate(w.canvas);
             break;
-        }
         case OGUZ_VIEW_BT_NOTIFY: {
             char line[96];
             snprintf(line, sizeof(line), "Bildirim: %u (okunmamış: %u)", (unsigned)oguz_notif_count(), (unsigned)oguz_notif_unread_count());
@@ -1848,15 +1873,16 @@ static void refresh_sd_lists(void) {
     }
 
     size_t m3u_len=0;s_app.radio_custom_count=0;
-    if(s_app.shell.sd_mounted){
-        char *m3u_buf=malloc(4096);
-        if(m3u_buf){
-            if(oguz_storage_read_m3u(m3u_buf,4096,&m3u_len)==ESP_OK)
-                s_app.radio_custom_count=(uint8_t)oguz_m3u_parse(m3u_buf,m3u_len,s_app.radios,OGUZ_M3U_MAX_ENTRIES);
+    if (s_app.shell.sd_mounted) {
+        oguz_radio_load_custom_json("/sdcard/oguz/radyo.json");
+        char *m3u_buf = malloc(4096);
+        if (m3u_buf) {
+            if (oguz_storage_read_m3u(m3u_buf, 4096, &m3u_len) == ESP_OK)
+                s_app.radio_custom_count = (uint8_t)oguz_m3u_parse(m3u_buf, m3u_len, s_app.radios, OGUZ_M3U_MAX_ENTRIES);
             free(m3u_buf);
         }
     }
-    s_app.radio_count=OGUZ_RADIO_PRESET_COUNT+s_app.radio_custom_count;
+    s_app.radio_count = (uint8_t)oguz_radio_total_count() + s_app.radio_custom_count;
     s_app.radio_from_m3u = true;
 
     oguz_net_status_t net;
