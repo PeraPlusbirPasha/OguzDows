@@ -20,7 +20,7 @@ class _EmbeddedAndroidScreenState extends State<EmbeddedAndroidScreen> {
       final args = [
         '--window-title=${widget.title} · Dexora',
         '--always-on-top', '--stay-awake',
-        '--window-height=760', '--max-fps=60', '--video-bit-rate=8M',
+        Platform.isLinux ? '--window-height=620' : '--window-height=760', '--max-fps=60', '--video-bit-rate=8M',
       ];
       if (!widget.allowAudio) args.add('--no-audio');
       if (widget.multiWindow && widget.pkg.isNotEmpty) { args.add('--new-display=720x1280'); args.add('--start-app=${widget.pkg}'); }
