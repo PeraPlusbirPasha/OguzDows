@@ -326,14 +326,14 @@ static void build_chrome(void) {
     w.bar = box(scr, 3, 3, 234, 20, c->bg, c->border, 1, 0);
     box(scr, 3, 23, 234, 1, c->metal, c->metal, 0, 0);
 
-    /* SOL: ay-yıldız logo + OĞUZDOWS (sürüm, kanal, CAPS, REC yok). */
-    box(w.bar, 6, 5, 10, 10, c->accent, c->accent, 0, LV_RADIUS_CIRCLE);
-    box(w.bar, 9, 4, 9, 9, c->bg, c->bg, 0, LV_RADIUS_CIRCLE);
-    box(w.bar, 18, 8, 2, 2, c->accent, c->accent, 0, LV_RADIUS_CIRCLE);
-    w.logo = small_label(w.bar, 22, 5, 58, "OĞUZDOWS", c->text);
+    /* SOL: orantılı küçültülmüş ay-yıldız logo + OĞUZDOWS. */
+    box(w.bar, 4, 6, 8, 8, c->accent, c->accent, 0, LV_RADIUS_CIRCLE);
+    box(w.bar, 6, 5, 7, 7, c->bg, c->bg, 0, LV_RADIUS_CIRCLE);
+    box(w.bar, 13, 8, 2, 2, c->accent, c->accent, 0, LV_RADIUS_CIRCLE);
+    w.logo = small_label(w.bar, 17, 5, 52, "OĞUZDOWS", c->text);
 
-    /* ORTA: tek satır tarih + saat. */
-    w.date = small_label(w.bar, 82, 5, 76, "--.--.----  --:--", c->text);
+    /* ORTA: 234px çubuğun tam ortası (69 + 48 = 117px). */
+    w.date = small_label(w.bar, 69, 5, 96, "--.--.-- --:--", c->text);
     lv_obj_set_style_text_align(w.date, LV_TEXT_ALIGN_CENTER, 0);
 
     /* SAĞ: SD kart, Wi-Fi, pil. Simgeler her zaman görünür; kapalıyken soluk. */
@@ -391,7 +391,7 @@ static void refresh_chrome(void) {
                                          ? 0 : tmv.tm_year + 1900);
         const unsigned hour = (unsigned)(tmv.tm_hour < 0 || tmv.tm_hour > 23 ? 0 : tmv.tm_hour);
         const unsigned minute = (unsigned)(tmv.tm_min < 0 || tmv.tm_min > 59 ? 0 : tmv.tm_min);
-        snprintf(stamp, sizeof(stamp), "%02u.%02u.%04u  %02u:%02u",
+        snprintf(stamp, sizeof(stamp), "%02u.%02u.%02u %02u:%02u",
                  day, month, year, hour, minute);
         set_label(w.date, stamp);
     } else {
@@ -1285,6 +1285,15 @@ static void fill_context_help_lines(void) {
             break;
         case OGUZ_SHELL_SETTINGS:
             copy_str(s_app.diag[n++], sizeof(s_app.diag[0]), "Tema, ses, Wi-Fi, saat, öz-test.");
+            break;
+        case OGUZ_SHELL_RAM_CLEAN:
+            copy_str(s_app.diag[n++], sizeof(s_app.diag[0]), "Aktif oturumları kapatıp RAM temizler.");
+            break;
+        case OGUZ_SHELL_MLAUNCHER:
+            copy_str(s_app.diag[n++], sizeof(s_app.diag[0]), "SD kart .bin mağaza/yükleyici.");
+            break;
+        case OGUZ_SHELL_SD_APPS:
+            copy_str(s_app.diag[n++], sizeof(s_app.diag[0]), "/sdcard/apps/*.bin uygulamaları.");
             break;
         default: break;
     }
