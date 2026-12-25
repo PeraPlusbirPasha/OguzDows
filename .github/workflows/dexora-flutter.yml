@@ -46,7 +46,7 @@ jobs:
           path: dexora-native/OguzDows-Dexora-Windows-x64.zip
 
   linux:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     timeout-minutes: 25
     defaults:
       run:
@@ -62,7 +62,9 @@ jobs:
         run: |
           flutter create --platforms=linux --project-name oguzdows_dexora .
           flutter pub get
-          flutter build linux --release
+          CFLAGS="-march=x86-64 -mtune=generic" CXXFLAGS="-march=x86-64 -mtune=generic" flutter build linux --release
+          readelf -n build/linux/x64/release/bundle/oguzdows_dexora || true
+          if readelf -n build/linux/x64/release/bundle/oguzdows_dexora 2>/dev/null | grep -q "x86-64-v3"; then echo "ERROR: x86-64-v3 ISA detected!"; exit 1; fi
           mkdir -p pkg/DEBIAN pkg/opt/oguzdows-dexora pkg/usr/share/applications pkg/usr/bin
           cp -r build/linux/x64/release/bundle/* pkg/opt/oguzdows-dexora/
           mkdir -p pkg/usr/share/pixmaps && cp assets/branding/app_icon.png pkg/usr/share/pixmaps/oguzdows-dexora.png
