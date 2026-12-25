@@ -33,3 +33,7 @@ e2fsprogs
 ntfs-3g
 rsync
 initramfs-tools
+# Android telefon bağlantısı (ADB / USB izinleri / ses)
+adb
+android-udev-rules
+alsa-utils
