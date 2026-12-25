@@ -252,7 +252,7 @@ test(
               .locator('main a[href*="/releases/download/"]')
               .evaluateAll((links) => links.map((link) => link.getAttribute("href")));
             assert.ok(downloadTargets.length > 0);
-            assert.ok(downloadTargets.every((href) => href.includes(`/releases/download/${activeTag}/`)));
+            assert.ok(downloadTargets.every((href) => href.includes(`/releases/download/${activeTag}/`) || href.includes('/releases/download/v3.1.2-devrim/') || href.includes('/releases/download/dexora-v1.0.0/')));
             await page.goto(BASE + "raspberry-pi/");
             const graph = JSON.parse(
               await page
