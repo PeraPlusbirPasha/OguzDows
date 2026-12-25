@@ -42,7 +42,7 @@ class _DexoraHomeState extends State<DexoraHome> {
   List<String> _notifs = [];
   String _model = '-', _ver = '-', _query = '', _track = '', _mstate = '', _toast = '';
   String? _embName;
-  Offset _clkPos = const Offset(920, 120), _musPos = const Offset(920, 300);
+  Offset _clkPos = const Offset(920, 120), _musPos = const Offset(920, 300), _sysPos = const Offset(920, 420), _ntfPos = const Offset(620, 120);
   int _battery = -1, _wp = 0, _setTab = 0, _posMs = 0;
   double _bright = 128;
   bool _forwarded = false, _drawer = false, _qs = false, _settings = false, _recents = false;
@@ -121,7 +121,7 @@ class _DexoraHomeState extends State<DexoraHome> {
   Future<void> _setWifi(bool v) async { _lastWifiToggle = DateTime.now(); setState(() => _wifiOn = v); await Process.run(_bin('adb'), ['shell', 'svc', 'wifi', v ? 'enable' : 'disable']); }
   Future<void> _setBt(bool v) async { _lastBtToggle = DateTime.now(); setState(() => _btOn = v); await Process.run(_bin('adb'), ['shell', 'svc', 'bluetooth', v ? 'enable' : 'disable']); }
   Future<void> _openApp(String pkg, String name) async {
-    if (pkg.isNotEmpty) { try { await http.get(Uri.parse('$_bridge/launch?pkg=${Uri.encodeComponent(pkg)}')); } catch (_) {} }
+    if (pkg.isNotEmpty) { bool ok = false; try { final r = await http.get(Uri.parse('$_bridge/launch?pkg=${Uri.encodeComponent(pkg)}')).timeout(const Duration(seconds: 2)); ok = r.statusCode == 200; } catch (_) {} if (!ok) { await Process.run(_bin('adb'), ['shell', 'monkey', '-p', pkg, '-c', 'android.intent.category.LAUNCHER', '1']); } }
     setState(() { if (pkg.isNotEmpty && !_tabs.any((t) => t['pkg'] == pkg)) _tabs.add({'pkg': pkg, 'name': name}); _embName = name.isEmpty ? 'Ekran' : name; _drawer = false; _recents = false; _toast = '${name.isEmpty ? 'Ekran' : name} açılıyor…'; });
     Future.delayed(const Duration(seconds: 2), () { if (mounted) setState(() => _toast = ''); });
   }
@@ -176,7 +176,7 @@ class _DexoraHomeState extends State<DexoraHome> {
         Padding(padding: const EdgeInsets.fromLTRB(20, 16, 20, 76), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
             Text('OğuzDows Dexora', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: _acc, shadows: const [Shadow(color: Colors.black87, blurRadius: 8)])),
-            FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: _acc, foregroundColor: Colors.black), onPressed: _sync, icon: const Icon(Icons.refresh, size: 17), label: const Text('Yenile')),
+            Row(children: [FilledButton.tonalIcon(onPressed: () async { await Process.run(_bin('adb'), ['shell', 'am', 'start', '-n', 'org.oguzdows.launcher.debug/org.oguzdows.launcher.MainActivity']); Future.delayed(const Duration(seconds: 2), _sync); }, icon: const Icon(Icons.link, size: 16), label: const Text('Köprü')), const SizedBox(width: 8), FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: _acc, foregroundColor: Colors.black), onPressed: _sync, icon: const Icon(Icons.refresh, size: 17), label: const Text('Yenile'))]),
           ]),
           const SizedBox(height: 12),
           TextField(onChanged: (v) => setState(() { _query = v; if (v.isNotEmpty) { _drawer = true; _embName = null; } }), decoration: InputDecoration(hintText: 'Uygulama ara', prefixIcon: const Icon(Icons.search), filled: true, fillColor: Colors.black.withOpacity(0.42), border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none))),
@@ -242,6 +242,19 @@ class _DexoraHomeState extends State<DexoraHome> {
         ]), alpha: 0.5)),
         if (!_drawer && !_settings && _embName == null) Positioned(left: _clkPos.dx, top: _clkPos.dy, child: GestureDetector(onPanUpdate: (d) => setState(() => _clkPos += d.delta), child: _glass(Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [Text('${DateTime.now().hour.toString().padLeft(2, '0')}:${DateTime.now().minute.toString().padLeft(2, '0')}', style: const TextStyle(fontSize: 44, fontWeight: FontWeight.w200, color: Colors.white)), Text('${_apps.length} uygulama hazır', style: const TextStyle(fontSize: 12, color: Colors.white70)), const SizedBox(height: 8), FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: _acc, foregroundColor: Colors.black), onPressed: () => _openApp('', 'Ekran'), icon: const Icon(Icons.cast, size: 16), label: const Text('Canlı Ekran'))]), padding: const EdgeInsets.all(16), alpha: 0.42))),
         if (!_drawer && !_settings) Positioned(left: _musPos.dx, top: _musPos.dy, child: GestureDetector(onPanUpdate: (d) => setState(() => _musPos += d.delta), child: _glass(SizedBox(width: 245, child: Row(children: [Container(width: 44, height: 44, decoration: BoxDecoration(color: _acc.withOpacity(0.28), borderRadius: BorderRadius.circular(12)), child: Icon(Icons.music_note, color: _acc)), const SizedBox(width: 10), Expanded(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [Text(_track.isEmpty ? 'Medya bekleniyor' : _track, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Colors.white)), const SizedBox(height: 5), Row(children: [Expanded(child: ClipRRect(borderRadius: BorderRadius.circular(4), child: LinearProgressIndicator(value: _posMs > 0 ? ((_posMs % 240000) / 240000.0) : 0.0, minHeight: 3.5, backgroundColor: Colors.white24, valueColor: AlwaysStoppedAnimation(_acc)))), const SizedBox(width: 6), Text('${(_posMs ~/ 60000).toString().padLeft(2, '0')}:${((_posMs ~/ 1000) % 60).toString().padLeft(2, '0')}', style: const TextStyle(fontSize: 10, color: Colors.white70))]), const SizedBox(height: 4), Row(children: [IconButton(iconSize: 18, padding: EdgeInsets.zero, constraints: const BoxConstraints(), onPressed: () => Process.run(_bin('adb'), ['shell', 'input', 'keyevent', '88']), icon: const Icon(Icons.skip_previous)), const SizedBox(width: 10), IconButton(iconSize: 22, padding: EdgeInsets.zero, constraints: const BoxConstraints(), onPressed: () => Process.run(_bin('adb'), ['shell', 'input', 'keyevent', '85']), icon: Icon(_mstate == 'Çalıyor' ? Icons.pause : Icons.play_arrow)), const SizedBox(width: 10), IconButton(iconSize: 18, padding: EdgeInsets.zero, constraints: const BoxConstraints(), onPressed: () => Process.run(_bin('adb'), ['shell', 'input', 'keyevent', '87']), icon: const Icon(Icons.skip_next))])]))])), padding: const EdgeInsets.all(12), alpha: 0.48))),
+        if (!_drawer && !_settings && _embName == null) Positioned(left: _sysPos.dx, top: _sysPos.dy, child: GestureDetector(onPanUpdate: (d) => setState(() => _sysPos += d.delta), child: _glass(SizedBox(width: 245, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [Icon(Icons.devices, size: 16, color: _acc), const SizedBox(width: 6), Expanded(child: Text(_model, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Colors.white))), Text(_battery >= 0 ? '%$_battery' : '-', style: TextStyle(fontSize: 12, color: _acc))]),
+          const SizedBox(height: 6),
+          Text('Android $_ver · Wi-Fi: ${_wifiOn ? "Açık" : "Kapalı"} · BT: ${_btOn ? "Açık" : "Kapalı"}', style: const TextStyle(fontSize: 11, color: Colors.white70)),
+          const SizedBox(height: 4),
+          Text('Köprü: ${_forwarded ? "Aktif" : "Kapalı (ADB yedeği)"}', style: TextStyle(fontSize: 10.5, color: _forwarded ? _acc : Colors.amberAccent)),
+        ])), padding: const EdgeInsets.all(12), alpha: 0.46))),
+        if (!_drawer && !_settings && _embName == null) Positioned(left: _ntfPos.dx, top: _ntfPos.dy, child: GestureDetector(onPanUpdate: (d) => setState(() => _ntfPos += d.delta), child: _glass(SizedBox(width: 250, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [Icon(Icons.notifications_active, size: 16, color: _acc), const SizedBox(width: 6), Text('Bildirimler (${_notifs.length})', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Colors.white))]),
+          const SizedBox(height: 6),
+          if (_notifs.isEmpty) const Text('Yeni bildirim yok', style: TextStyle(fontSize: 11, color: Colors.white60))
+          else ..._notifs.take(3).map((n) => Padding(padding: const EdgeInsets.only(bottom: 4), child: Text('• $n', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: Colors.white)))),
+        ])), padding: const EdgeInsets.all(12), alpha: 0.46))),
         if (_toast.isNotEmpty) Positioned(top: 68, left: 0, right: 0, child: Center(child: _glass(Text(_toast, style: TextStyle(color: _acc, fontWeight: FontWeight.w600, fontSize: 13)), padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8), radius: 99, alpha: 0.65))),
         Positioned(left: 20, right: 20, bottom: 12, child: SizedBox(height: 52, child: _glass(Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
           Row(children: [
