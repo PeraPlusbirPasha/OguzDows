@@ -19,7 +19,7 @@ class _EmbeddedAndroidScreenState extends State<EmbeddedAndroidScreen> {
     try {
       final args = [
         '--window-title=${widget.title} · Dexora',
-        '--window-borderless', '--always-on-top', '--stay-awake',
+        '--always-on-top', '--stay-awake',
         '--window-height=760', '--max-fps=60', '--video-bit-rate=8M',
       ];
       if (!widget.allowAudio) args.add('--no-audio');

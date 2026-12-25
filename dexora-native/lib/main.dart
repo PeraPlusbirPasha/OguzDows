@@ -40,8 +40,9 @@ class _DexoraHomeState extends State<DexoraHome> {
   List<Map<String, dynamic>> _apps = [];
   final List<Map<String, String>> _tabs = [];
   List<String> _notifs = [];
-  String _model = '-', _ver = '-', _query = '';
+  String _model = '-', _ver = '-', _query = '', _track = '', _mstate = '', _toast = '';
   String? _embName;
+  Offset _clkPos = const Offset(920, 120), _musPos = const Offset(920, 300);
   int _battery = -1, _wp = 0, _setTab = 0;
   double _bright = 128;
   bool _forwarded = false, _drawer = false, _qs = false, _settings = false, _recents = false;
@@ -72,6 +73,11 @@ class _DexoraHomeState extends State<DexoraHome> {
       final w = await Process.run(_bin('adb'), ['shell', 'settings', 'get', 'global', 'wifi_on'], stdoutEncoding: utf8);
       final b = await Process.run(_bin('adb'), ['shell', 'settings', 'get', 'global', 'bluetooth_on'], stdoutEncoding: utf8);
       final br = await Process.run(_bin('adb'), ['shell', 'settings', 'get', 'system', 'screen_brightness'], stdoutEncoding: utf8);
+      final ms = await Process.run(_bin('adb'), ['shell', 'dumpsys', 'media_session'], stdoutEncoding: utf8);
+      final mt = RegExp(r'description=([^\n]+)').firstMatch(ms.stdout.toString());
+      final rawT = mt?.group(1)?.trim() ?? '';
+      final trk = (rawT.isEmpty || rawT.toLowerCase() == 'null') ? '' : rawT.substring(0, rawT.length > 36 ? 36 : rawT.length);
+      final mst = (ms.stdout.toString().contains('state=3') || ms.stdout.toString().contains('PLAYING')) ? 'Çalıyor' : (ms.stdout.toString().contains('state=2') || ms.stdout.toString().contains('PAUSED') ? 'Duraklatıldı' : '');
       final n = await Process.run(_bin('adb'), ['shell', 'dumpsys', 'notification', '--noredact'], stdoutEncoding: utf8);
       final ns = RegExp(r'android\.title=(?:String )?\(([^)]+)\)').allMatches(n.stdout.toString()).map((m) => m.group(1)!.trim()).where((x) => x.isNotEmpty).toSet().take(4).toList();
       final now = DateTime.now();
@@ -80,6 +86,8 @@ class _DexoraHomeState extends State<DexoraHome> {
         if (now.difference(_lastBtToggle).inSeconds > 6) _btOn = b.stdout.toString().trim() == '1';
         _bright = (double.tryParse(br.stdout.toString().trim()) ?? _bright).clamp(1, 255);
         _notifs = ns;
+        _track = trk;
+        _mstate = mst;
       });
     } catch (_) { _forwarded = false; }
   }
@@ -88,7 +96,8 @@ class _DexoraHomeState extends State<DexoraHome> {
   Future<void> _setBt(bool v) async { _lastBtToggle = DateTime.now(); setState(() => _btOn = v); await Process.run(_bin('adb'), ['shell', 'svc', 'bluetooth', v ? 'enable' : 'disable']); }
   Future<void> _openApp(String pkg, String name) async {
     if (pkg.isNotEmpty) { try { await http.get(Uri.parse('$_bridge/launch?pkg=${Uri.encodeComponent(pkg)}')); } catch (_) {} }
-    setState(() { if (pkg.isNotEmpty && !_tabs.any((t) => t['pkg'] == pkg)) _tabs.add({'pkg': pkg, 'name': name}); _embName = name.isEmpty ? 'Ekran' : name; _drawer = false; _recents = false; });
+    setState(() { if (pkg.isNotEmpty && !_tabs.any((t) => t['pkg'] == pkg)) _tabs.add({'pkg': pkg, 'name': name}); _embName = name.isEmpty ? 'Ekran' : name; _drawer = false; _recents = false; _toast = '${name.isEmpty ? 'Ekran' : name} açılıyor…'; });
+    Future.delayed(const Duration(seconds: 2), () { if (mounted) setState(() => _toast = ''); });
   }
 
   Widget _glass(Widget child, {EdgeInsets padding = const EdgeInsets.all(14), double radius = 20, double alpha = 0.42}) =>
@@ -158,7 +167,8 @@ class _DexoraHomeState extends State<DexoraHome> {
                         ]))));
                       }).toList())),
                       const Spacer(),
-                      _glass(Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const SizedBox.shrink(), // static card replaced by draggable widget
+                      if (false) _glass(Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text('${DateTime.now().hour.toString().padLeft(2, '0')}:${DateTime.now().minute.toString().padLeft(2, '0')}', style: const TextStyle(fontSize: 48, fontWeight: FontWeight.w200, color: Colors.white)),
                         Text(_apps.isEmpty ? 'Bağlantı bekleniyor' : '${_apps.length} uygulama hazır', style: const TextStyle(fontSize: 13, color: Colors.white70)),
                         const SizedBox(height: 12),
@@ -184,6 +194,9 @@ class _DexoraHomeState extends State<DexoraHome> {
           Slider(value: _bright, min: 1, max: 255, activeColor: _acc, onChanged: (v) { setState(() => _bright = v); Process.run(_bin('adb'), ['shell', 'settings', 'put', 'system', 'screen_brightness', '${v.round()}']); }),
           if (_notifs.isNotEmpty) ...[const Text('Bildirimler', style: TextStyle(fontSize: 12, color: Colors.white70)), const SizedBox(height: 6), ..._notifs.map((n) => Container(width: double.infinity, margin: const EdgeInsets.only(bottom: 6), padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7), decoration: BoxDecoration(color: Colors.black.withOpacity(0.45), borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white12)), child: Text(n, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Colors.white))))],
         ]), alpha: 0.5)),
+        if (!_drawer && !_settings && _embName == null) Positioned(left: _clkPos.dx, top: _clkPos.dy, child: GestureDetector(onPanUpdate: (d) => setState(() => _clkPos += d.delta), child: _glass(Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [Text('${DateTime.now().hour.toString().padLeft(2, '0')}:${DateTime.now().minute.toString().padLeft(2, '0')}', style: const TextStyle(fontSize: 44, fontWeight: FontWeight.w200, color: Colors.white)), Text('${_apps.length} uygulama hazır', style: const TextStyle(fontSize: 12, color: Colors.white70)), const SizedBox(height: 8), FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: _acc, foregroundColor: Colors.black), onPressed: () => _openApp('', 'Ekran'), icon: const Icon(Icons.cast, size: 16), label: const Text('Canlı Ekran'))]), padding: const EdgeInsets.all(16), alpha: 0.42))),
+        if (!_drawer && !_settings) Positioned(left: _musPos.dx, top: _musPos.dy, child: GestureDetector(onPanUpdate: (d) => setState(() => _musPos += d.delta), child: _glass(SizedBox(width: 245, child: Row(children: [Container(width: 44, height: 44, decoration: BoxDecoration(color: _acc.withOpacity(0.28), borderRadius: BorderRadius.circular(12)), child: Icon(Icons.music_note, color: _acc)), const SizedBox(width: 10), Expanded(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [Text(_track.isEmpty ? 'Medya bekleniyor' : _track, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Colors.white)), if (_mstate.isNotEmpty) Text(_mstate, style: TextStyle(fontSize: 11, color: _acc)), Row(children: [IconButton(iconSize: 18, padding: EdgeInsets.zero, constraints: const BoxConstraints(), onPressed: () => Process.run(_bin('adb'), ['shell', 'input', 'keyevent', '88']), icon: const Icon(Icons.skip_previous)), const SizedBox(width: 10), IconButton(iconSize: 22, padding: EdgeInsets.zero, constraints: const BoxConstraints(), onPressed: () => Process.run(_bin('adb'), ['shell', 'input', 'keyevent', '85']), icon: const Icon(Icons.play_arrow)), const SizedBox(width: 10), IconButton(iconSize: 18, padding: EdgeInsets.zero, constraints: const BoxConstraints(), onPressed: () => Process.run(_bin('adb'), ['shell', 'input', 'keyevent', '87']), icon: const Icon(Icons.skip_next))])]))])), padding: const EdgeInsets.all(12), alpha: 0.48))),
+        if (_toast.isNotEmpty) Positioned(top: 68, left: 0, right: 0, child: Center(child: _glass(Text(_toast, style: TextStyle(color: _acc, fontWeight: FontWeight.w600, fontSize: 13)), padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8), radius: 99, alpha: 0.65))),
         Positioned(left: 20, right: 20, bottom: 12, child: SizedBox(height: 52, child: _glass(Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
           Row(children: [
             IconButton(tooltip: 'Ana Ekran', onPressed: () { Process.start(_bin('adb'), ['shell', 'input', 'keyevent', '3']); setState(() { _embName = null; _drawer = false; }); }, icon: const Icon(Icons.home_outlined)),
