@@ -904,7 +904,7 @@ static void draw_imu_cb(lv_event_t *e) {
  * -------------------------------------------------------------------------- */
 /* rc38: detailed 46x22 role bitmaps, drawn directly into the tile layer.
  * One palette lookup per pixel keeps all nine themes working. */
-static void draw_home_icon_cb(lv_event_t *e){
+static void __attribute__((unused)) draw_home_icon_cb(lv_event_t *e){
     unsigned index=(unsigned)(uintptr_t)lv_event_get_user_data(e);
     if(index>=OGUZ_UI_ICON_COUNT)return;
     lv_area_t o;lv_obj_get_coords(lv_event_get_current_target(e),&o);
