@@ -68,7 +68,7 @@ jobs:
           chmod 755 pkg/usr/bin/oguzdows-dexora
           printf '[Desktop Entry]\nType=Application\nName=OğuzDows Dexora\nExec=/usr/bin/oguzdows-dexora\nTerminal=false\nCategories=Utility;\n' > pkg/usr/share/applications/oguzdows-dexora.desktop
           printf 'Package: oguzdows-dexora\nVersion: 1.0.0\nArchitecture: amd64\nMaintainer: OguzDows\nDepends: libgtk-3-0, libasound2
-          Recommends: adb, scrcpy, alsa-utils
+Recommends: adb, scrcpy, alsa-utils
           dpkg-deb --build pkg oguzdows-dexora_1.0.0_amd64.deb
       - uses: actions/upload-artifact@v4
         with:
