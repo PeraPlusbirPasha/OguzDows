@@ -36,6 +36,7 @@ class _DexoraHomeState extends State<DexoraHome> {
   List<Map<String, dynamic>> _apps = [];
   String _model = 'Cihaz bekleniyor', _ver = '-', _query = '';
   int _battery = -1;
+  bool _forwarded = false, _drawer = false;
   Timer? _timer;
 
   String _bin(String name) {
@@ -56,7 +57,10 @@ class _DexoraHomeState extends State<DexoraHome> {
 
   Future<void> _sync() async {
     try {
-      await Process.run(_bin('adb'), ['forward', 'tcp:47556', 'tcp:47556']);
+      if (!_forwarded) {
+        await Process.run(_bin('adb'), ['forward', 'tcp:47556', 'tcp:47556']);
+        _forwarded = true;
+      }
       final infoRes = await http.get(Uri.parse('$_bridge/info')).timeout(const Duration(seconds: 2));
       if (infoRes.statusCode == 200) {
         final d = jsonDecode(infoRes.body) as Map<String, dynamic>;
@@ -71,13 +75,14 @@ class _DexoraHomeState extends State<DexoraHome> {
         final list = (jsonDecode(appsRes.body)['apps'] as List).cast<Map<String, dynamic>>();
         setState(() => _apps = list);
       }
-    } catch (_) {}
+    } catch (_) { _forwarded = false; }
   }
 
   Future<void> _openApp(String pkg, String name) async {
     await http.get(Uri.parse('$_bridge/launch?pkg=${Uri.encodeComponent(pkg)}'));
     final args = ['--window-title=$name', '--stay-awake', '--start-app=$pkg'];
-    if (Platform.isWindows || Platform.isLinux) args.addAll(['--audio-source=output', '--audio-codec=opus']);
+    final major = int.tryParse(_ver.split('.').first) ?? 0;
+    if (major >= 11 && (Platform.isWindows || Platform.isLinux)) args.addAll(['--audio-source=output', '--audio-codec=opus']);
     Process.start(_bin('scrcpy'), args, mode: ProcessStartMode.detached);
   }
 
@@ -114,7 +119,15 @@ class _DexoraHomeState extends State<DexoraHome> {
               ),
               const SizedBox(height: 16),
               Expanded(
-                child: filtered.isEmpty
+                child: !_drawer ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.desktop_windows_rounded, size: 58, color: Color(0xFF00D8FF)),
+                  const SizedBox(height: 12),
+                  Text(_model, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600, color: Colors.white)),
+                  const SizedBox(height: 4),
+                  Text('Android $_ver${_battery >= 0 ? ' · Pil %$_battery' : ''} · ${_apps.length} uygulama hazır', style: const TextStyle(color: Colors.white70)),
+                  const SizedBox(height: 18),
+                  FilledButton.icon(onPressed: () => setState(() => _drawer = true), icon: const Icon(Icons.apps), label: const Text('Uygulamaları Aç')),
+                ])) : filtered.isEmpty
                     ? const Center(child: Text('Telefonu USB ile bağlayıp OğuzDows Launcher’ı açın', style: TextStyle(color: Colors.white60)))
                     : GridView.builder(
                         gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 112, mainAxisSpacing: 12, crossAxisSpacing: 12, childAspectRatio: 0.88),
@@ -138,6 +151,19 @@ class _DexoraHomeState extends State<DexoraHome> {
                           );
                         },
                       ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                height: 52, padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: BoxDecoration(color: Colors.black.withOpacity(0.38), borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white24)),
+                child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                  Row(children: [
+                    IconButton(onPressed: () => Process.start(_bin('adb'), ['shell','input','keyevent','3']), icon: const Icon(Icons.home_outlined)),
+                    IconButton(onPressed: () => Process.start(_bin('adb'), ['shell','input','keyevent','4']), icon: const Icon(Icons.arrow_back_ios_new, size: 18)),
+                  ]),
+                  FilledButton.icon(onPressed: () => setState(() => _drawer = !_drawer), icon: Icon(_drawer ? Icons.desktop_windows : Icons.apps, size: 18), label: Text(_drawer ? 'Masaüstü' : 'Uygulamalar')),
+                  Text('${_battery >= 0 ? '🔋 %$_battery · ' : ''}${DateTime.now().hour.toString().padLeft(2,'0')}:${DateTime.now().minute.toString().padLeft(2,'0')}', style: const TextStyle(color: Colors.white)),
+                ]),
               ),
             ]),
           ),
