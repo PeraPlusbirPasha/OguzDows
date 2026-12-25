@@ -101,7 +101,7 @@ class _DexoraHomeState extends State<DexoraHome> {
     final filtered = _apps.where((a) => _query.isEmpty || (a['name'] ?? '').toString().toLowerCase().contains(_query.toLowerCase())).toList();
     return Scaffold(
       body: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft, end: Alignment.bottomRight,
             colors: _wps[_wp],
