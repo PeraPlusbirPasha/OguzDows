@@ -226,5 +226,5 @@ def outputs(root, source, config, receipt, tools):
     result['.nojekyll'] = b''
     for name in ('site.css', 'site.js', 'logo.svg', *atmosphere['ASSETS'], *cardputer['ASSETS']):
         result['web/' + name] = (source / 'assets' / name).read_bytes()
-    result['web/oguzdows-akinci.jpg'] = (source / 'assets/oguzdows-akinci-v21.jpg').read_bytes()
+    result['web/oguzdows-akinci.jpg'] = (source / 'assets/oguzdows-31-hero.jpg').read_bytes()
     return result
