@@ -25,6 +25,7 @@ jobs:
           flutter create --platforms=windows --project-name oguzdows_dexora .
           Copy-Item -Force assets\branding\app_icon.ico windows\runner\resources\app_icon.ico
           flutter pub get
+          (Get-Content windows\runner\main.cpp) -replace 'oguzdows_dexora', 'OguzDows Dexora 1.0.0' | Set-Content windows\runner\main.cpp
           flutter build windows --release
       - name: Gömülü motoru (adb + video akışı) paketle
         shell: pwsh
@@ -37,6 +38,7 @@ jobs:
           Expand-Archive engine.zip -DestinationPath engine_tmp
           $src = Get-ChildItem engine_tmp -Directory | Select-Object -First 1
           Copy-Item "$($src.FullName)/*" "$out/engine/" -Recurse
+          Rename-Item "$out/oguzdows_dexora.exe" "OguzDows Dexora.exe"
           Compress-Archive -Path "$out/*" -DestinationPath OguzDows-Dexora-Windows-x64.zip
       - uses: actions/upload-artifact@v4
         with:
@@ -66,9 +68,8 @@ jobs:
           mkdir -p pkg/usr/share/pixmaps && cp assets/branding/app_icon.png pkg/usr/share/pixmaps/oguzdows-dexora.png
           printf '#!/bin/sh\nexec /opt/oguzdows-dexora/oguzdows_dexora "$@"\n' > pkg/usr/bin/oguzdows-dexora
           chmod 755 pkg/usr/bin/oguzdows-dexora
-          printf '[Desktop Entry]\nType=Application\nName=OğuzDows Dexora\nExec=/usr/bin/oguzdows-dexora\nTerminal=false\nCategories=Utility;\n' > pkg/usr/share/applications/oguzdows-dexora.desktop
-          printf 'Package: oguzdows-dexora\nVersion: 1.0.0\nArchitecture: amd64\nMaintainer: OguzDows\nDepends: libgtk-3-0, libasound2
-Recommends: adb, scrcpy, alsa-utils
+          printf '[Desktop Entry]\nType=Application\nName=OğuzDows Dexora\nExec=/usr/bin/oguzdows-dexora\nIcon=oguzdows-dexora\nTerminal=false\nCategories=Utility;\n' > pkg/usr/share/applications/oguzdows-dexora.desktop
+          printf 'Package: oguzdows-dexora\nVersion: 1.0.0\nArchitecture: amd64\nMaintainer: OguzDows\nDepends: libgtk-3-0, libasound2\nRecommends: adb, scrcpy, alsa-utils\nDescription: OguzDows Dexora native desktop client\n' > pkg/DEBIAN/control
           dpkg-deb --build pkg oguzdows-dexora_1.0.0_amd64.deb
       - uses: actions/upload-artifact@v4
         with:
