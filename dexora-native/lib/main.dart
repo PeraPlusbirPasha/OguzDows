@@ -47,6 +47,10 @@ class _DexoraHomeState extends State<DexoraHome> {
   double _bright = 128;
   bool _forwarded = false, _drawer = false, _qs = false, _settings = false, _recents = false;
   bool _wifiOn = true, _btOn = false;
+  List<String> _pins = [];
+  File get _pinFile => File('${File(Platform.resolvedExecutable).parent.path}${Platform.pathSeparator}dexora_pins.json');
+  void _loadPins() { try { if (_pinFile.existsSync()) _pins = (jsonDecode(_pinFile.readAsStringSync()) as List).cast<String>(); } catch (_) {} }
+  void _savePins() { try { _pinFile.writeAsStringSync(jsonEncode(_pins)); } catch (_) {} }
   DateTime _lastWifiToggle = DateTime(2000), _lastBtToggle = DateTime(2000);
   Timer? _timer;
   Color get _acc => _wps[_wp].$3;
@@ -57,19 +61,37 @@ class _DexoraHomeState extends State<DexoraHome> {
     return File(b).existsSync() ? b : exe;
   }
 
-  @override void initState() { super.initState(); _sync(); _timer = Timer.periodic(const Duration(seconds: 4), (_) => _sync()); }
+  @override void initState() { super.initState(); _loadPins(); _sync(); _timer = Timer.periodic(const Duration(seconds: 4), (_) => _sync()); }
   @override void dispose() { _timer?.cancel(); super.dispose(); }
 
   Future<void> _sync() async {
     try {
       if (!_forwarded) { await Process.run(_bin('adb'), ['forward', 'tcp:47556', 'tcp:47556']); _forwarded = true; }
       final ir = await http.get(Uri.parse('$_bridge/info')).timeout(const Duration(seconds: 2));
-      if (ir.statusCode == 200) {
+      if (ir.statusCode == 200 && mounted) {
         final d = jsonDecode(ir.body) as Map<String, dynamic>;
         setState(() { _model = '${d['manufacturer'] ?? ''} ${d['model'] ?? 'Android'}'.trim(); _ver = '${d['android'] ?? '-'}'; _battery = (d['battery'] ?? -1) as int; });
       }
       final ar = await http.get(Uri.parse('$_bridge/apps')).timeout(const Duration(seconds: 3));
-      if (ar.statusCode == 200) setState(() => _apps = (jsonDecode(ar.body)['apps'] as List).cast<Map<String, dynamic>>());
+      if (ar.statusCode == 200 && mounted) setState(() => _apps = (jsonDecode(ar.body)['apps'] as List).cast<Map<String, dynamic>>());
+    } catch (_) {
+      _forwarded = false;
+      try {
+        final pm = await Process.run(_bin('adb'), ['shell', 'pm', 'list', 'packages', '-3'], stdoutEncoding: utf8);
+        final pkgs = pm.stdout.toString().split('\n').map((l) => l.replaceFirst('package:', '').trim()).where((x) => x.isNotEmpty).toList();
+        if (pkgs.isNotEmpty && _apps.isEmpty && mounted) setState(() => _apps = pkgs.map((x) => {'pkg': x, 'name': x.split('.').last}).toList());
+        final bt = await Process.run(_bin('adb'), ['shell', 'dumpsys', 'battery'], stdoutEncoding: utf8);
+        final bm = RegExp(r'level:\s*(\d+)').firstMatch(bt.stdout.toString());
+        final mv = await Process.run(_bin('adb'), ['shell', 'getprop', 'ro.product.model'], stdoutEncoding: utf8);
+        final vv = await Process.run(_bin('adb'), ['shell', 'getprop', 'ro.build.version.release'], stdoutEncoding: utf8);
+        if (mounted) setState(() {
+          if (bm != null) _battery = int.tryParse(bm.group(1)!) ?? _battery;
+          if (mv.stdout.toString().trim().isNotEmpty) _model = mv.stdout.toString().trim();
+          if (vv.stdout.toString().trim().isNotEmpty) _ver = vv.stdout.toString().trim();
+        });
+      } catch (_) {}
+    }
+    try {
       final w = await Process.run(_bin('adb'), ['shell', 'settings', 'get', 'global', 'wifi_on'], stdoutEncoding: utf8);
       final b = await Process.run(_bin('adb'), ['shell', 'settings', 'get', 'global', 'bluetooth_on'], stdoutEncoding: utf8);
       final br = await Process.run(_bin('adb'), ['shell', 'settings', 'get', 'system', 'screen_brightness'], stdoutEncoding: utf8);
@@ -93,7 +115,7 @@ class _DexoraHomeState extends State<DexoraHome> {
         _mstate = mst;
         _posMs = pMs;
       });
-    } catch (_) { _forwarded = false; }
+    } catch (_) {}
   }
 
   Future<void> _setWifi(bool v) async { _lastWifiToggle = DateTime.now(); setState(() => _wifiOn = v); await Process.run(_bin('adb'), ['shell', 'svc', 'wifi', v ? 'enable' : 'disable']); }
@@ -163,13 +185,33 @@ class _DexoraHomeState extends State<DexoraHome> {
               ? EmbeddedAndroidScreen(key: const ValueKey('emb'), adbPath: _bin('adb'), scrcpyPath: _bin('scrcpy'), serverJar: '', title: _embName!, pkg: _tabs.isNotEmpty ? (_tabs.last['pkg'] ?? '') : '', allowAudio: major >= 11, multiWindow: major >= 10, onClose: () => setState(() => _embName = null))
               : !_drawer
                   ? Row(key: const ValueKey('desk'), crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      SizedBox(width: 220, child: Wrap(spacing: 12, runSpacing: 16, children: _apps.take(8).map((a) {
-                        final pk = a['pkg'].toString(); final nm = a['name'].toString();
-                        return SizedBox(width: 96, child: InkWell(borderRadius: BorderRadius.circular(14), onTap: () => _openApp(pk, nm), child: Padding(padding: const EdgeInsets.all(6), child: Column(mainAxisSize: MainAxisSize.min, children: [
-                          ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.network('$_bridge/icon?pkg=${Uri.encodeComponent(pk)}', width: 48, height: 48, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Icon(Icons.apps, size: 48, color: _acc))),
-                          const SizedBox(height: 4), Text(nm, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: Colors.white, shadows: [Shadow(color: Colors.black87, blurRadius: 6)])),
-                        ]))));
-                      }).toList())),
+                      SizedBox(width: 340, child: Wrap(spacing: 12, runSpacing: 16, children: [
+                        ...(_pinFile.existsSync() ? _apps.where((a) => _pins.contains(a['pkg'].toString())).toList() : _apps.take(8).toList()).map((a) {
+                          final pk = a['pkg'].toString(); final nm = a['name'].toString();
+                          return SizedBox(width: 96, child: Stack(children: [
+                            InkWell(borderRadius: BorderRadius.circular(14), onTap: () => _openApp(pk, nm), child: Padding(padding: const EdgeInsets.all(6), child: Column(mainAxisSize: MainAxisSize.min, children: [
+                              ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.network('$_bridge/icon?pkg=${Uri.encodeComponent(pk)}', width: 48, height: 48, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Icon(Icons.apps, size: 48, color: _acc))),
+                              const SizedBox(height: 4), Text(nm, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: Colors.white, shadows: [Shadow(color: Colors.black87, blurRadius: 6)])),
+                            ]))),
+                            Positioned(right: 0, top: 0, child: InkWell(onTap: () { setState(() { if (!_pinFile.existsSync()) _pins = _apps.take(8).map((x) => x['pkg'].toString()).toList(); _pins.remove(pk); _savePins(); }); }, child: Container(padding: const EdgeInsets.all(2), decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle), child: const Icon(Icons.close, size: 13, color: Colors.white70)))),
+                          ]));
+                        }),
+                        SizedBox(width: 96, child: InkWell(borderRadius: BorderRadius.circular(14), onTap: () async {
+                          if (!_pinFile.existsSync()) _pins = _apps.take(8).map((x) => x['pkg'].toString()).toList();
+                          await showDialog(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx, setD) => AlertDialog(
+                            backgroundColor: const Color(0xFF141824),
+                            title: Text('Masaüstü Kısayolları', style: TextStyle(color: _acc, fontSize: 16)),
+                            content: SizedBox(width: 340, height: 360, child: ListView(children: _apps.map((a) {
+                              final pk = a['pkg'].toString(); final nm = a['name'].toString();
+                              return CheckboxListTile(dense: true, activeColor: _acc, title: Text(nm, style: const TextStyle(color: Colors.white, fontSize: 13)), value: _pins.contains(pk), onChanged: (v) { setD(() {}); setState(() { if (v == true) { if (!_pins.contains(pk)) _pins.add(pk); } else { _pins.remove(pk); } _savePins(); }); });
+                            }).toList())),
+                            actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Tamam'))],
+                          )));
+                        }, child: Padding(padding: const EdgeInsets.all(6), child: Column(mainAxisSize: MainAxisSize.min, children: [
+                          Container(width: 48, height: 48, decoration: BoxDecoration(color: Colors.black38, borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.white30)), child: Icon(Icons.add, color: _acc, size: 28)),
+                          const SizedBox(height: 4), const Text('Ekle', style: TextStyle(fontSize: 11.5, color: Colors.white)),
+                        ])))),
+                      ])),
                       const Spacer(),
                       const SizedBox.shrink(), // static card replaced by draggable widget
                       if (false) _glass(Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
