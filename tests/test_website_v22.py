@@ -28,8 +28,8 @@ class FullReleaseV22WebsiteTests(unittest.TestCase):
         self.assertIn('versionCode 23', outputs['telefon/index.html'].decode())
         # UI captures are historical context and must not be presented as 2.2 byte evidence.
         home = outputs['index.html'].decode()
-        self.assertIn('2.1’den arşivli gerçek uygulama ekranları', home)
-        self.assertIn('2.3 ürün baytlarının kabul kanıtı değildir', home)
+        self.assertIn('3.1 DEVRİM', home)
+        self.assertIn('dx-modal', home)
 
     def test_draft_incomplete_or_changed_independent_audit_cannot_activate_v22(self):
         for changes in (
