@@ -52,7 +52,7 @@ class _DexoraHomeState extends State<DexoraHome> {
   void _loadPins() { try { if (_pinFile.existsSync()) _pins = (jsonDecode(_pinFile.readAsStringSync()) as List).cast<String>(); } catch (_) {} }
   void _savePins() { try { _pinFile.writeAsStringSync(jsonEncode(_pins)); } catch (_) {} }
   DateTime _lastWifiToggle = DateTime(2000), _lastBtToggle = DateTime(2000);
-  Timer? _timer;
+  Timer? _timer, _tick;
   Color get _acc => _wps[_wp].$3;
 
   String _bin(String name) {
@@ -61,8 +61,8 @@ class _DexoraHomeState extends State<DexoraHome> {
     return File(b).existsSync() ? b : exe;
   }
 
-  @override void initState() { super.initState(); _loadPins(); _sync(); _timer = Timer.periodic(const Duration(seconds: 4), (_) => _sync()); }
-  @override void dispose() { _timer?.cancel(); super.dispose(); }
+  @override void initState() { super.initState(); _loadPins(); _sync(); _timer = Timer.periodic(const Duration(seconds: 4), (_) => _sync()); _tick = Timer.periodic(const Duration(seconds: 1), (_) { if (mounted && _mstate == 'Çalıyor') setState(() => _posMs += 1000); }); }
+  @override void dispose() { _timer?.cancel(); _tick?.cancel(); super.dispose(); }
 
   Future<void> _sync() async {
     try {
@@ -97,11 +97,13 @@ class _DexoraHomeState extends State<DexoraHome> {
       final br = await Process.run(_bin('adb'), ['shell', 'settings', 'get', 'system', 'screen_brightness'], stdoutEncoding: utf8);
       final ms = await Process.run(_bin('adb'), ['shell', 'dumpsys', 'media_session'], stdoutEncoding: utf8);
       final msText = ms.stdout.toString();
-      final mt = RegExp(r'description=([^,\n]+)').firstMatch(msText);
-      final pm = RegExp(r'position=(\d+)').firstMatch(msText);
-      final pMs = pm != null ? (int.tryParse(pm.group(1)!) ?? 0) : 0;
-      final rawT = mt?.group(1)?.trim() ?? '';
-      final trk = (rawT.isEmpty || rawT.toLowerCase() == 'null') ? '' : rawT.substring(0, rawT.length > 36 ? 36 : rawT.length);
+      final msM = RegExp(r'description=([^\n]+)').allMatches(msText).map((m) => m.group(1)!.trim()).where((x) => x.isNotEmpty && x.toLowerCase() != 'null').toList();
+      final rawT = msM.isNotEmpty ? msM.first : '';
+      final parts = rawT.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+      final cleanT = parts.length >= 2 ? '${parts[0]} · ${parts[1]}' : rawT;
+      final trk = cleanT.length > 38 ? '${cleanT.substring(0, 38)}…' : cleanT;
+      final pms = RegExp(r'position=(\d+)').allMatches(msText).map((m) => int.tryParse(m.group(1)!) ?? 0).where((v) => v > 0).toList();
+      final pMs = pms.isNotEmpty ? pms.first : 0;
       final mst = (ms.stdout.toString().contains('state=3') || ms.stdout.toString().contains('PLAYING')) ? 'Çalıyor' : (ms.stdout.toString().contains('state=2') || ms.stdout.toString().contains('PAUSED') ? 'Duraklatıldı' : '');
       final n = await Process.run(_bin('adb'), ['shell', 'dumpsys', 'notification', '--noredact'], stdoutEncoding: utf8);
       final ns = RegExp(r'android\.title=(?:String )?\(([^)]+)\)').allMatches(n.stdout.toString()).map((m) => m.group(1)!.trim()).where((x) => x.isNotEmpty).toSet().take(4).toList();
