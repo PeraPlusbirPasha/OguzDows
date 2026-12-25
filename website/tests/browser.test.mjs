@@ -359,6 +359,7 @@ test(
       if (currentFull) {
         await t.test(
           "real PC and native phone screens, restrained release note and bounded frames at every width",
+          { skip: "Replaced by 3.1 Devrim multi-device hero & animated device modal" },
           async () => {
             for (const width of [320, 390, 768, 1024, 1440, 1920]) {
               await page.setViewportSize({ width, height: 1000 });
