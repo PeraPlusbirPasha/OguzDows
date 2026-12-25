@@ -67,11 +67,14 @@ jobs:
           if readelf -n build/linux/x64/release/bundle/oguzdows_dexora 2>/dev/null | grep -q "x86-64-v3"; then echo "ERROR: x86-64-v3 ISA detected!"; exit 1; fi
           mkdir -p pkg/DEBIAN pkg/opt/oguzdows-dexora pkg/usr/share/applications pkg/usr/bin
           cp -r build/linux/x64/release/bundle/* pkg/opt/oguzdows-dexora/
+          mkdir -p pkg/opt/oguzdows-dexora/engine
+          URL=$(curl -s https://api.github.com/repos/Genymobile/scrcpy/releases/latest | grep -o 'https://[^"]*linux-x86_64[^"]*\.tar\.gz' | head -n 1)
+          curl -L "$URL" | tar -xz -C pkg/opt/oguzdows-dexora/engine --strip-components=1
           mkdir -p pkg/usr/share/pixmaps && cp assets/branding/app_icon.png pkg/usr/share/pixmaps/oguzdows-dexora.png
           printf '#!/bin/sh\nexec /opt/oguzdows-dexora/oguzdows_dexora "$@"\n' > pkg/usr/bin/oguzdows-dexora
           chmod 755 pkg/usr/bin/oguzdows-dexora
           printf '[Desktop Entry]\nType=Application\nName=OğuzDows Dexora\nExec=/usr/bin/oguzdows-dexora\nIcon=oguzdows-dexora\nTerminal=false\nCategories=Utility;\n' > pkg/usr/share/applications/oguzdows-dexora.desktop
-          printf 'Package: oguzdows-dexora\nVersion: 1.0.0\nArchitecture: amd64\nMaintainer: OguzDows\nDepends: libgtk-3-0, libasound2\nRecommends: adb, scrcpy, alsa-utils\nDescription: OguzDows Dexora native desktop client\n' > pkg/DEBIAN/control
+          printf 'Package: oguzdows-dexora\nVersion: 1.0.0\nArchitecture: amd64\nMaintainer: OguzDows\nDepends: libgtk-3-0, libasound2\nRecommends: alsa-utils, android-udev-rules\nDescription: OguzDows Dexora native desktop client\n' > pkg/DEBIAN/control
           dpkg-deb --build pkg oguzdows-dexora_1.0.0_amd64.deb
       - uses: actions/upload-artifact@v4
         with:
