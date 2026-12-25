@@ -39,15 +39,15 @@ class _EmbeddedAndroidScreenState extends State<EmbeddedAndroidScreen> {
         await np.setProperty('untimed', 'yes');
         await np.setProperty('demuxer', 'lavf');
         await np.setProperty('demuxer-lavf-format', 'h264');
-        await np.setProperty('demuxer-lavf-o', 'analyzeduration=0,probesize=32768');
+        await np.setProperty('hwdec', 'no');
+        await np.setProperty('demuxer-lavf-o', 'analyzeduration=0,probesize=32768,fflags=+nobuffer');
       }
       final sz = await Process.run(widget.adbPath, ['shell', 'wm', 'size']);
       final m = RegExp(r'(\d+)x(\d+)').firstMatch(sz.stdout.toString());
       if (m != null) { _dw = int.parse(m.group(1)!); _dh = int.parse(m.group(2)!); }
-      await Process.run(widget.adbPath, ['shell', 'pkill', '-f', 'scrcpy.Server']);
+      await Process.run(widget.adbPath, ['shell', 'pkill', '-f', '[s]crcpy.Server']);
       final ver = await _detectVer();
       await Process.run(widget.adbPath, ['push', widget.serverJar, '/data/local/tmp/scrcpy-server.jar']);
-      await Process.run(widget.adbPath, ['forward', 'tcp:27183', 'localabstract:scrcpy']);
       final audio = widget.allowAudio ? 'true' : 'false';
       _srv = await Process.start(widget.adbPath, [
         'shell', 'CLASSPATH=/data/local/tmp/scrcpy-server.jar',
@@ -60,7 +60,9 @@ class _EmbeddedAndroidScreenState extends State<EmbeddedAndroidScreen> {
       _srv!.stderr.transform(utf8.decoder).listen((e) {
         if (e.trim().isNotEmpty && mounted) setState(() => _status = e.trim().split('\n').last);
       });
-      await Future.delayed(const Duration(milliseconds: 900));
+      await Future.delayed(const Duration(milliseconds: 1400));
+      await Process.run(widget.adbPath, ['forward', 'tcp:27183', 'localabstract:scrcpy']);
+      _player.stream.width.listen((w) { if (w != null && w > 0 && mounted) setState(() => _status = 'Canlı ${w}px'); });
       await _player.open(Media('tcp://127.0.0.1:27183'));
       if (mounted) setState(() => _status = 'Canlı');
     } catch (e) { if (mounted) setState(() => _status = 'Hata: $e'); }
