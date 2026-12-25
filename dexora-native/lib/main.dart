@@ -68,7 +68,7 @@ class _DexoraHomeState extends State<DexoraHome> {
       }
       final appsRes = await http.get(Uri.parse('$_bridge/apps')).timeout(const Duration(seconds: 3));
       if (appsRes.statusCode == 200) {
-        final list = (jsonDecode(appsRes.body)['apps'] as List).cast>();
+        final list = (jsonDecode(appsRes.body)['apps'] as List).cast<Map<String, dynamic>>();
         setState(() => _apps = list);
       }
     } catch (_) {}
