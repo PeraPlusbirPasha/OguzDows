@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>OğuzDows Dexora v1.0.0 — İndir</title>
+  <meta name="description" content="OğuzDows Dexora v1.0.0: Windows x64 portable ve Linux x64 .deb (gömülü scrcpy 5.2 + adb, x86-64-baseline).">
+  <link rel="icon" type="image/svg+xml" href="/OguzDows/web/logo.svg">
+  <link rel="stylesheet" href="/OguzDows/web/site.css">
+  <script src="/OguzDows/web/site.js" defer></script>
+</head>
+<body>
+  <header class="site-header"><div class="wrap header-inner">
+    <a href="/OguzDows/" class="brand"><img src="/OguzDows/web/logo.svg" width="36" height="36" alt=""><span>OğuzDows<small>DEXORA 1.0.0</small></span></a>
+    <nav class="desktop-nav"><a href="/OguzDows/indir/">İndir</a><a href="/OguzDows/dexora/">Dexora</a><a href="/OguzDows/pc/">PC</a><a href="/OguzDows/telefon/">Telefon</a><a href="/OguzDows/cardputer/#kurulum">Cardputer</a></nav>
+    <a href="https://github.com/PeraPlusbirPasha/OguzDows" class="github-link">GitHub ↗</a>
+  </div></header>
+  <main class="section wrap">
+    <h1>OğuzDows Dexora v1.0.0</h1>
+    <p>Telefonunu Windows veya OğuzDows/Debian Linux bilgisayarına bağla; uygulamaları, bildirimleri, pil/Wi-Fi/Bluetooth kontrolünü ve canlı ekranı tek yerden yönet. <strong>scrcpy 5.2 + adb motoru gömülüdür.</strong></p>
+    <div class="actions">
+      <a class="button primary" href="https://github.com/PeraPlusbirPasha/OguzDows/releases/download/dexora-v1.0.0/OguzDows-Dexora-Windows-x64.zip">Windows x64 (.zip · 27 MB)</a>
+      <a class="button secondary" href="https://github.com/PeraPlusbirPasha/OguzDows/releases/download/dexora-v1.0.0/oguzdows-dexora_1.0.0_amd64.deb">Linux x64 (.deb · 26 MB)</a>
+    </div>
+    <h2>Linux Terminal Kurulumu</h2>
+    <pre><code>sudo apt install -y ./oguzdows-dexora_1.0.0_amd64.deb</code></pre>
+    <button class="copy-button" type="button" data-copy="sudo apt install -y ./oguzdows-dexora_1.0.0_amd64.deb" data-label="Kurulum komutu">Kurulum komutunu kopyala</button>
+    <h2>Yedek: scrcpy / adb ayrıca gerekirse (Debian 13 / Ubuntu)</h2>
+    <pre><code>sudo apt update &amp;&amp; sudo apt install -y adb alsa-utils curl tar
+URL=$(curl -s https://api.github.com/repos/Genymobile/scrcpy/releases/latest | grep -o 'https://[^"]*linux-x86_64[^"]*\.tar\.gz' | head -n 1)
+sudo mkdir -p /opt/oguzdows-dexora/engine &amp;&amp; curl -L "$URL" | sudo tar -xz -C /opt/oguzdows-dexora/engine --strip-components=1
+sudo ln -sf /opt/oguzdows-dexora/engine/scrcpy /usr/local/bin/scrcpy</code></pre>
+    <button class="copy-button" type="button" data-copy="sudo apt update && sudo apt install -y adb alsa-utils curl tar && URL=$(curl -s https://api.github.com/repos/Genymobile/scrcpy/releases/latest | grep -o 'https://[^&quot;]*linux-x86_64[^&quot;]*\.tar\.gz' | head -n 1) && sudo mkdir -p /opt/oguzdows-dexora/engine && curl -L &quot;$URL&quot; | sudo tar -xz -C /opt/oguzdows-dexora/engine --strip-components=1 && sudo ln -sf /opt/oguzdows-dexora/engine/scrcpy /usr/local/bin/scrcpy" data-label="Yedek motor komutu">Yedek komutu kopyala</button>
+    <span class="copy-status" role="status" aria-live="polite"></span>
+  </main>
+</body>
+</html>
