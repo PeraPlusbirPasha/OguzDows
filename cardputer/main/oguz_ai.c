@@ -452,7 +452,7 @@ bool oguz_ai_query_file(const char *kb_path, const char *question, oguz_ai_resul
     if (!out) return false;
     memset(out, 0, sizeof(*out));
     if (!question || !question[0]) return false;
-    char q_folded[128];
+    char q_folded[256];
     fold_string(question, q_folded, sizeof(q_folded));
     search_file(kb_path, q_folded, out);
     return out->found;
@@ -466,7 +466,7 @@ bool oguz_ai_query(const char *kb_path, const char *question, oguz_ai_result_t *
     /* 1. Doğrudan hesap ifadesi (en hızlı, tam sonuç). */
     if (try_math_eval(question, out)) return true;
 
-    char q_folded[128];
+    char q_folded[256];
     fold_string(question, q_folded, sizeof(q_folded));
 
     /* 2. Doğrudan birim dönüştürücü. */

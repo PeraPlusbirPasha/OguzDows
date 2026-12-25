@@ -966,11 +966,10 @@ static void build_home(void) {
     const palette_t *c = pal();
     for (uint8_t i = 0; i < OGUZ_SHELL_HOME_ITEM_COUNT; ++i) {
         const int x = 6 + (i % 3u) * 76;
-        const int y = 6 + (i / 3u) * 38;
-        w.tiles[i] = box(w.body, x, y, 70, 36, c->panel, c->border, 2, 1);
+        const int y = 2 + (i / 3u) * 28;
+        w.tiles[i] = box(w.body, x, y, 70, 25, c->panel, c->border, 2, 1);
         lv_obj_add_event_cb(w.tiles[i],draw_tile_bevel_cb,LV_EVENT_DRAW_MAIN_END,(void *)(uintptr_t)i);
-        lv_obj_add_event_cb(w.tiles[i],draw_home_icon_cb,LV_EVENT_DRAW_MAIN_END,(void *)(uintptr_t)i);
-        w.tile_lbl[i] = label(w.tiles[i], 0, 20, 70, oguz_shell_home_item(i), c->text);
+        w.tile_lbl[i] = small_label(w.tiles[i], 0, 7, 70, oguz_shell_home_item(i), c->text);
         lv_obj_set_style_text_align(w.tile_lbl[i], LV_TEXT_ALIGN_CENTER, 0);
     }
     w.detail = NULL;

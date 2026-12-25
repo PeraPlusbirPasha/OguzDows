@@ -216,8 +216,16 @@ bool oguz_filesrv_start(const oguz_filesrv_cfg_t *cfg) {
     if (!s_cfg.port) s_cfg.port = OGUZ_FILESRV_DEFAULT_PORT;
     httpd_config_t hcfg = HTTPD_DEFAULT_CONFIG();
     hcfg.server_port = s_cfg.port;
+    hcfg.ctrl_port = 32769;
     hcfg.max_uri_handlers = 8;
-    if (httpd_start(&s_server, &hcfg) != ESP_OK) return false;
+    hcfg.max_open_sockets = 3;
+    hcfg.stack_size = 3584;
+    hcfg.lru_purge_enable = true;
+    esp_err_t err = httpd_start(&s_server, &hcfg);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "httpd_start basarisiz: %s", esp_err_to_name(err));
+        return false;
+    }
     static const httpd_uri_t uris[] = {
         { .uri = "/", .method = HTTP_GET, .handler = handle_index },
         { .uri = "/api/list", .method = HTTP_GET, .handler = handle_list },

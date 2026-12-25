@@ -63,3 +63,4 @@ uint32_t oguz_session_last_conflicts(void);
 void oguz_session_test_set_free(size_t bytes);
 void oguz_session_test_set_total_free(size_t bytes);
 #endif
+void oguz_session_reset_all(void);

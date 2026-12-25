@@ -29,7 +29,7 @@ static const size_t BUDGETS[OGUZ_SESSION_COUNT] = {
     0,      /* NONE */
     4096,   /* FILES */
     8192,   /* MEDIA (matches 8 KiB s_mp3_buf) */
-    16384,  /* RADIO */
+    12288,  /* RADIO */
     16384,  /* NEWS */
     16384,  /* KOPRU */
     6144,   /* RECORDER */
@@ -53,7 +53,7 @@ static const size_t MIN_BLOCK[OGUZ_SESSION_COUNT] = {
     0,      /* DIAG */
 };
 
-#define OGUZ_SESSION_RESERVE_BYTES 4096u
+#define OGUZ_SESSION_RESERVE_BYTES 2048u
 
 static const char *const NAMES[OGUZ_SESSION_COUNT] = {
     "Boşta", "Dosyalar", "Medya", "Radyo", "Haber", "Köprü",
@@ -139,3 +139,11 @@ size_t oguz_session_last_largest(void) { return s_last_largest; }
 size_t oguz_session_last_required(void) { return s_last_required; }
 size_t oguz_session_reserve(void) { return OGUZ_SESSION_RESERVE_BYTES; }
 uint32_t oguz_session_last_conflicts(void) { return s_conflicts; }
+
+void oguz_session_reset_all(void) {
+    for (int i = 1; i < OGUZ_SESSION_COUNT; ++i) {
+        if (s_stops[i]) s_stops[i]();
+    }
+    s_current = OGUZ_SESSION_NONE;
+    s_conflicts = 0;
+}
