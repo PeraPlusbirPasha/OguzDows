@@ -45,12 +45,12 @@
     </div>
   </header>
 
-<section class="card"><h2>rc41 · sade panel, tek görev, 26 HTTPS radyo</h2><p>Bu dosya <strong>cardputer-v0.2.0-rc47</strong> test ön sürümünün birleşik 0x0 flash imajını içerir; ayrıca .bin indirmen gerekmez. ESP-IDF 5.4.2 ile iki temiz derleme bayt-bayt aynı doğrulandı.</p><p>Üst panel sadeleştirildi, altta yalnızca <b>? Nedir?</b> kaldı. SD dosya yöneticisi tüm dosyaları listeler; MP3/WAV çalınır, AAC-LC yalnız radyodadır. Yerleşik katalogda 26 doğrudan HTTPS MP3 / AAC-LC ADTS kanalı var; 6 HLS ve 5 düz HTTP kanalı çıkarıldı.</p><p>Haber sayfası otomatik yeniler, TRT Son Dakika yedeğine düşer ve <code>/sdcard/oguz/haber.onbellek</code> önbelleğini kullanır. Yeni <code>oguz_session</code> aynı anda yalnızca bir ağır işe izin verir.</p><p><b>Fiziksel cihaz testi yapılmadı.</b> Tam flash/NVS silinir; SD dosyaları silinmez. İmzalı kararlı yayın değildir.</p></section>
+<section class="card"><h2>rc41 · sade panel, tek görev, 26 HTTPS radyo</h2><p>Bu dosya <strong>cardputer-v0.2.0-rc48</strong> test ön sürümünün birleşik 0x0 flash imajını içerir; ayrıca .bin indirmen gerekmez. ESP-IDF 5.4.2 ile iki temiz derleme bayt-bayt aynı doğrulandı.</p><p>Üst panel sadeleştirildi, altta yalnızca <b>? Nedir?</b> kaldı. SD dosya yöneticisi tüm dosyaları listeler; MP3/WAV çalınır, AAC-LC yalnız radyodadır. Yerleşik katalogda 26 doğrudan HTTPS MP3 / AAC-LC ADTS kanalı var; 6 HLS ve 5 düz HTTP kanalı çıkarıldı.</p><p>Haber sayfası otomatik yeniler, TRT Son Dakika yedeğine düşer ve <code>/sdcard/oguz/haber.onbellek</code> önbelleğini kullanır. Yeni <code>oguz_session</code> aynı anda yalnızca bir ağır işe izin verir.</p><p><b>Fiziksel cihaz testi yapılmadı.</b> Tam flash/NVS silinir; SD dosyaları silinmez. İmzalı kararlı yayın değildir.</p></section>
   <section class="card">
     <h2>Gömülü yazılım (dosya seçmene gerek yok)</h2>
     <div class="meta" id="fwmeta">oguzdows-cep-cardputer-adv.bin · 1.560.720 bayt · 0x0 birleşik imaj<br>SHA-256: 13cebc2bbe367992031d0bc10dc1655b4e7083ddf2519405c04bb013f376fe22</div>
     <div class="row">
-      <a class="btn secondary" href="https://github.com/PeraPlusbirPasha/OguzDows/tree/cardputer-v0.2.0-rc47/cardputer">rc41 kaynak kodu ↗</a>
+      <a class="btn secondary" href="https://github.com/PeraPlusbirPasha/OguzDows/tree/cardputer-v0.2.0-rc48/cardputer">rc41 kaynak kodu ↗</a>
       <a class="btn secondary" id="savebin" download="oguzdows-cep-cardputer-adv-rc41_0x0.bin" href="#">.bin dosyasını M5Burner için indir</a>
     </div>
   </section>
@@ -288,7 +288,7 @@
    See the License for the specific language governing permissions and
    limitations under the License.</pre>
   </details>
-<section class="card"><h2>Açılış ve doğrulama sınırı</h2><p>rc21 kaynaklı, rc19 BIN davranışından yeniden kurulmuş polling SPI LCD katmanı korunur. Bu yükleyici önceki firmware ve NVS ayarlarını siler; mevcut Launcher/Bruce kurulumunu korumaz. Ekran hâlâ boş kalırsa art arda yükleme yerine Açılış Logunu Oku çıktısını paylaşın. Derleme ve host testleri fiziksel açılış garantisi değildir.</p></section><details><summary>Helix AAC lisansları ve kaynak kodu</summary><p>RealNetworks Helix AAC-LC; bildirimler ve ilgili kaynaklar cardputer-v0.2.0-rc47 etiketindeki GitHub deposundadır. LVGL submodule sabit commit’i ayrıca alınmalıdır; derleme yönergeleri kaynak ağacındadır.</p><pre>RealNetworks Public Source License Version 1.0
+<section class="card"><h2>Açılış ve doğrulama sınırı</h2><p>rc21 kaynaklı, rc19 BIN davranışından yeniden kurulmuş polling SPI LCD katmanı korunur. Bu yükleyici önceki firmware ve NVS ayarlarını siler; mevcut Launcher/Bruce kurulumunu korumaz. Ekran hâlâ boş kalırsa art arda yükleme yerine Açılış Logunu Oku çıktısını paylaşın. Derleme ve host testleri fiziksel açılış garantisi değildir.</p></section><details><summary>Helix AAC lisansları ve kaynak kodu</summary><p>RealNetworks Helix AAC-LC; bildirimler ve ilgili kaynaklar cardputer-v0.2.0-rc48 etiketindeki GitHub deposundadır. LVGL submodule sabit commit’i ayrıca alınmalıdır; derleme yönergeleri kaynak ağacındadır.</p><pre>RealNetworks Public Source License Version 1.0
 (Rev. Date October 28, 2002)
 
 1. General Definitions. This License applies to any program or other work which
@@ -1260,7 +1260,7 @@ The GNU General Public License does not permit incorporating your program into p
     sha256Hex(fwBytes).then((d) => {
       if (d !== FW_SHA) throw new Error("Gömülü yazılım bütünlük hatası: " + d);
       integrityReady=true; refreshControls();
-      setStatus("Gömülü rc47 imajının SHA-256 kontrolü geçti. Silme onayını verip Cardputer’a bağlanabilirsin.");
+      setStatus("Gömülü rc48 imajının SHA-256 kontrolü geçti. Silme onayını verip Cardputer’a bağlanabilirsin.");
     }).catch((e) => { integrityReady=false; refreshControls(); setStatus(e.message,"error"); });
     refreshControls();
     if (!navigator.serial?.requestPort) {
