@@ -1831,7 +1831,16 @@ static void refresh_live(void) {
             set_label(w.lines[1], line);
             snprintf(line, sizeof(line), "Token: %s", s_filesrv_token[0] ? s_filesrv_token : "kapalı (açık LAN)");
             set_label(w.lines[2], line);
-            snprintf(line, sizeof(line), "Radyo kataloğu: %u kanal", (unsigned)oguz_radio_total_count());
+            snprintf(line, sizeof(line),
+                     "Radyo: %u kanal (Pop:%u Dun:%u Hbr:%u Rck:%u Elk:%u Caz:%u Trk:%u)",
+                     (unsigned)oguz_radio_total_count(),
+                     (unsigned)oguz_radio_count_by_category(OGUZ_RADIO_CAT_TR_POP),
+                     (unsigned)oguz_radio_count_by_category(OGUZ_RADIO_CAT_INTL_HITS),
+                     (unsigned)oguz_radio_count_by_category(OGUZ_RADIO_CAT_NEWS),
+                     (unsigned)oguz_radio_count_by_category(OGUZ_RADIO_CAT_ROCK),
+                     (unsigned)oguz_radio_count_by_category(OGUZ_RADIO_CAT_ELECTRONIC),
+                     (unsigned)oguz_radio_count_by_category(OGUZ_RADIO_CAT_CHILL_JAZZ),
+                     (unsigned)oguz_radio_count_by_category(OGUZ_RADIO_CAT_TURKU_ARABESK));
             set_label(w.lines[3], line);
             set_label(w.lines[4], "Korumalar: path-traversal + isteğe bağlı token");
             set_label(w.lines[5], "Enter: aç/kapa · Sağ: AP/STA · Yuk: token");
