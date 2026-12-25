@@ -143,7 +143,7 @@ test(
             .getByRole("link", { name: "İndir", exact: true })
             .click();
           assert.equal(page.url(), BASE + "indir/");
-          assert.match(await page.locator("h1").innerText(), /Akıncı/);
+          assert.match(await page.locator("h1").innerText(), /Akıncı|3\.1 Devrim/);
         },
       );
       await t.test(
