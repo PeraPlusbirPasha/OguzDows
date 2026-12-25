@@ -51,7 +51,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Linux GTK bağımlılıkları
-        run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
+        run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libasound2-dev libmpv-dev
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -60,8 +60,14 @@ jobs:
           flutter create --platforms=linux --project-name oguzdows_dexora .
           flutter pub get
           flutter build linux --release
-          tar -czf OguzDows-Dexora-Linux-x64.tar.gz -C build/linux/x64/release/bundle .
+          mkdir -p pkg/DEBIAN pkg/opt/oguzdows-dexora pkg/usr/share/applications pkg/usr/bin
+          cp -r build/linux/x64/release/bundle/* pkg/opt/oguzdows-dexora/
+          printf '#!/bin/sh\nexec /opt/oguzdows-dexora/oguzdows_dexora "$@"\n' > pkg/usr/bin/oguzdows-dexora
+          chmod 755 pkg/usr/bin/oguzdows-dexora
+          printf '[Desktop Entry]\nType=Application\nName=OğuzDows Dexora\nExec=/usr/bin/oguzdows-dexora\nTerminal=false\nCategories=Utility;\n' > pkg/usr/share/applications/oguzdows-dexora.desktop
+          printf 'Package: oguzdows-dexora\nVersion: 1.0.0\nArchitecture: amd64\nMaintainer: OguzDows\nDepends: libgtk-3-0, libmpv2 | libmpv1, libasound2, adb, scrcpy\nDescription: OguzDows Dexora native desktop client\n' > pkg/DEBIAN/control
+          dpkg-deb --build pkg oguzdows-dexora_1.0.0_amd64.deb
       - uses: actions/upload-artifact@v4
         with:
           name: OguzDows-Dexora-Flutter-Linux-x64
-          path: dexora-native/OguzDows-Dexora-Linux-x64.tar.gz
+          path: dexora-native/oguzdows-dexora_1.0.0_amd64.deb
