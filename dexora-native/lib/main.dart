@@ -48,7 +48,15 @@ class _DexoraHomeState extends State<DexoraHome> {
   bool _forwarded = false, _drawer = false, _qs = false, _settings = false, _recents = false;
   bool _wifiOn = true, _btOn = false, _splash = true;
   List<String> _pins = [];
-  File get _pinFile => File('${File(Platform.resolvedExecutable).parent.path}${Platform.pathSeparator}dexora_pins.json');
+  File get _pinFile {
+    if (Platform.isLinux) {
+      final home = Platform.environment['HOME'] ?? '/tmp';
+      final d = Directory('$home/.config/oguzdows-dexora');
+      if (!d.existsSync()) d.createSync(recursive: true);
+      return File('${d.path}/dexora_pins.json');
+    }
+    return File('${File(Platform.resolvedExecutable).parent.path}${Platform.pathSeparator}dexora_pins.json');
+  }
   void _loadPins() { try { if (_pinFile.existsSync()) _pins = (jsonDecode(_pinFile.readAsStringSync()) as List).cast<String>(); } catch (_) {} }
   void _savePins() { try { _pinFile.writeAsStringSync(jsonEncode(_pins)); } catch (_) {} }
   DateTime _lastWifiToggle = DateTime(2000), _lastBtToggle = DateTime(2000);
