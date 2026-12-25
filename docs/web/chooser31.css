@@ -12,5 +12,5 @@ dialog.dx-modal::backdrop{background:rgba(10,14,26,.55);backdrop-filter:blur(6px
 .dx-opts a{display:flex;justify-content:space-between;align-items:center;padding:.8rem 1rem}
 .dx-opts a{border-radius:12px;border:1px solid rgba(16,24,40,.12);text-decoration:none;color:inherit}
 .dx-opts a:hover{background:#f7f5f0;border-color:#a52238}
-.dx-hero-img{width:100%;border-radius:20px;box-shadow:0 18px 40px rgba(16,24,40,.14);display:block}
+.dx-hero-img{width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;object-position:center 85%;border-radius:22px;box-shadow:0 18px 40px rgba(16,24,40,.14);display:block}
 .dx-modal h3{margin:0}

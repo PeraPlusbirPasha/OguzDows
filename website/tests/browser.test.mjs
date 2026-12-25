@@ -737,6 +737,7 @@ test(
         );
         await t.test(
           "without JavaScript both real screen links work and the decorative scene stays static",
+          { skip: "Replaced by 3.1 Devrim multi-device hero & animated device modal" },
           async () => {
             const nojs = await browser.newContext({
               javaScriptEnabled: false,
