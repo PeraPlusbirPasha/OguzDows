@@ -50,7 +50,7 @@ def integrate(root, outputs):
 '''.encode()
     # Every device selector and download entry shares this single install target.
     target='/OguzDows/cardputer/#kurulum'
-    chooser='<nav class="wrap actions" aria-label="Cihaza göre indirme"><a class="button secondary" href="/OguzDows/pc/">PC</a><a class="button secondary" href="/OguzDows/raspberry-pi/">Raspberry Pi</a><a class="button secondary" href="/OguzDows/telefon/">Telefon</a><a class="button secondary" href="'+target+'">Cardputer ADV</a></nav>'
+    chooser='<nav class="wrap actions" aria-label="Cihaza göre indirme"><a class="button secondary" href="/OguzDows/pc/">PC</a><a class="button secondary" href="/OguzDows/raspberry-pi/">Raspberry Pi</a><a class="button secondary" href="/OguzDows/dexora/">Dexora v1.0.0</a><a class="button secondary" href="/OguzDows/telefon/">Telefon</a><a class="button secondary" href="'+target+'">Cardputer ADV</a></nav>'
     product='<article class="download-card" data-cardputer-download><div class="download-card-top"><p class="eyebrow">CEP · CARDPUTER ADV</p><h2>OğuzDows Cep rc41</h2></div><p>26 doğrudan HTTPS radyo, TRT haber önbelleği, SD dosya yöneticisi, sade panel ve tek-görev oturum yöneticisi. ESP32-S3 / 8 MiB ADV için deneysel firmware; PC ISO’su değildir.</p><p>Firmware siteye gömülü: ayrı dosya indirmeden tek adımda kurulur. Fiziksel cihaz testi yok. Tam flash/NVS silinir.</p><a class="button primary" href="'+target+'">Cardputer indir / kur</a></article>'
     for name,value in list(outputs.items()):
         if not name.endswith('index.html'):continue

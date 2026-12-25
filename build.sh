@@ -69,6 +69,10 @@ lb config \
   --bootappend-live "$BOOTAPPEND"
 
 python3 "$ROOT/scripts/configure.py" --arch "$ARCH" --output "$WORK/config"
+if [ "$ARCH" = "amd64" ] && ! "$CONFIGURE_ONLY"; then
+  mkdir -p "$WORK/config/packages.chroot"
+  python3 -c "import urllib.request; urllib.request.urlretrieve('https://github.com/PeraPlusbirPasha/OguzDows/releases/download/dexora-v1.0.0/oguzdows-dexora_1.0.0_amd64.deb', '$WORK/config/packages.chroot/oguzdows-dexora_1.0.0_amd64.deb')"
+fi
 if "$CONFIGURE_ONLY"; then
   printf 'OğuzDows %s yapılandırması hazır: %s\nISO henüz derlenmedi.\n' "$ARCH" "$WORK"
   exit 0
