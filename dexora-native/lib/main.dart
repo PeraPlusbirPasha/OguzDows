@@ -86,62 +86,78 @@ class _DexoraHomeState extends State<DexoraHome> {
   @override void initState() { super.initState(); _loadPins(); _playStartup(); Future.delayed(const Duration(milliseconds: 1800), () { if (mounted) setState(() => _splash = false); }); _sync(); _timer = Timer.periodic(const Duration(seconds: 4), (_) => _sync()); _tick = Timer.periodic(const Duration(seconds: 1), (_) { if (mounted && _mstate == 'Çalıyor') setState(() => _posMs += 1000); }); }
   @override void dispose() { _timer?.cancel(); _tick?.cancel(); super.dispose(); }
 
+  Future<String> _adb(List<String> args) async {
+    final r = await Process.run(_bin('adb'), args, stdoutEncoding: null);
+    final out = r.stdout;
+    if (out is List<int>) return utf8.decode(out, allowMalformed: true);
+    return out.toString();
+  }
+
   Future<void> _sync() async {
     if (_syncing) return;
     _syncing = true;
     try {
-      if (!_forwarded) { await Process.run(_bin('adb'), ['forward', 'tcp:47556', 'tcp:47556']); _forwarded = true; }
-      final ir = await http.get(Uri.parse('$_bridge/info')).timeout(const Duration(seconds: 2));
-      if (ir.statusCode == 200 && mounted) {
-        final d = jsonDecode(ir.body) as Map<String, dynamic>;
-        setState(() { _model = '${d['manufacturer'] ?? ''} ${d['model'] ?? 'Android'}'.trim(); _ver = '${d['android'] ?? '-'}'; _battery = (d['battery'] ?? -1) as int; });
-      }
-      final ar = await http.get(Uri.parse('$_bridge/apps')).timeout(const Duration(seconds: 3));
-      if (ar.statusCode == 200 && mounted) setState(() => _apps = (jsonDecode(ar.body)['apps'] as List).cast<Map<String, dynamic>>());
-    } catch (_) {
-      _forwarded = false;
+      bool bridgeOk = false;
       try {
-        final pm = await Process.run(_bin('adb'), ['shell', 'pm', 'list', 'packages', '-3'], stdoutEncoding: utf8);
-        final pkgs = pm.stdout.toString().split('\n').map((l) => l.replaceFirst('package:', '').trim()).where((x) => x.isNotEmpty).toList();
-        if (pkgs.isNotEmpty && _apps.isEmpty && mounted) setState(() => _apps = pkgs.map((x) => {'pkg': x, 'name': x.split('.').last}).toList());
-        final bt = await Process.run(_bin('adb'), ['shell', 'dumpsys', 'battery'], stdoutEncoding: utf8);
-        final bm = RegExp(r'level:\s*(\d+)').firstMatch(bt.stdout.toString());
-        final mv = await Process.run(_bin('adb'), ['shell', 'getprop', 'ro.product.model'], stdoutEncoding: utf8);
-        final vv = await Process.run(_bin('adb'), ['shell', 'getprop', 'ro.build.version.release'], stdoutEncoding: utf8);
+        if (!_forwarded) { await _adb(['forward', 'tcp:47556', 'tcp:47556']); _forwarded = true; }
+        final ir = await http.get(Uri.parse('$_bridge/info')).timeout(const Duration(seconds: 2));
+        if (ir.statusCode == 200 && mounted) {
+          final d = jsonDecode(ir.body) as Map<String, dynamic>;
+          setState(() { _model = '${d['manufacturer'] ?? ''} ${d['model'] ?? 'Android'}'.trim(); _ver = '${d['android'] ?? '-'}'; _battery = (d['battery'] ?? -1) as int; });
+        }
+        final ar = await http.get(Uri.parse('$_bridge/apps')).timeout(const Duration(seconds: 3));
+        if (ar.statusCode == 200 && mounted) {
+          setState(() => _apps = (jsonDecode(ar.body)['apps'] as List).cast<Map<String, dynamic>>());
+          bridgeOk = true;
+        }
+      } catch (_) { _forwarded = false; }
+
+      if (!bridgeOk) {
+        try {
+          final pm = await _adb(['shell', 'pm', 'list', 'packages', '-3']);
+          final pkgs = pm.split('\n').map((l) => l.replaceFirst('package:', '').trim()).where((x) => x.isNotEmpty).toList();
+          if (pkgs.isNotEmpty && _apps.isEmpty && mounted) setState(() => _apps = pkgs.map((x) => {'pkg': x, 'name': x.split('.').last}).toList());
+          final bt = await _adb(['shell', 'dumpsys', 'battery']);
+          final bm = RegExp(r'level:\s*(\d+)').firstMatch(bt);
+          final mv = (await _adb(['shell', 'getprop', 'ro.product.model'])).trim();
+          final vv = (await _adb(['shell', 'getprop', 'ro.build.version.release'])).trim();
+          if (mounted) setState(() {
+            if (bm != null) _battery = int.tryParse(bm.group(1)!) ?? _battery;
+            if (mv.isNotEmpty) _model = mv;
+            if (vv.isNotEmpty) _ver = vv;
+          });
+        } catch (_) {}
+      }
+
+      try {
+        final w = (await _adb(['shell', 'settings', 'get', 'global', 'wifi_on'])).trim();
+        final b = (await _adb(['shell', 'settings', 'get', 'global', 'bluetooth_on'])).trim();
+        final br = (await _adb(['shell', 'settings', 'get', 'system', 'screen_brightness'])).trim();
+        final msText = await _adb(['shell', 'dumpsys', 'media_session']);
+        final msM = RegExp(r'description=([^\n]+)').allMatches(msText).map((m) => m.group(1)!.trim()).where((x) => x.isNotEmpty && x.toLowerCase() != 'null').toList();
+        final rawT = msM.isNotEmpty ? msM.first : '';
+        final parts = rawT.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+        final cleanT = parts.length >= 2 ? '${parts[0]} · ${parts[1]}' : rawT;
+        final trk = cleanT.length > 38 ? '${cleanT.substring(0, 38)}…' : cleanT;
+        final pms = RegExp(r'position=(\d+)').allMatches(msText).map((m) => int.tryParse(m.group(1)!) ?? 0).where((v) => v > 0).toList();
+        final pMs = pms.isNotEmpty ? pms.first : 0;
+        final mst = (msText.contains('state=3') || msText.contains('PLAYING')) ? 'Çalıyor' : (msText.contains('state=2') || msText.contains('PAUSED') ? 'Duraklatıldı' : '');
+        final nText = await _adb(['shell', 'dumpsys', 'notification', '--noredact']);
+        final ns = RegExp(r'android\.title=(?:String )?\(([^)]+)\)').allMatches(nText).map((m) => m.group(1)!.trim()).where((x) => x.isNotEmpty).toSet().take(4).toList();
+        final now = DateTime.now();
         if (mounted) setState(() {
-          if (bm != null) _battery = int.tryParse(bm.group(1)!) ?? _battery;
-          if (mv.stdout.toString().trim().isNotEmpty) _model = mv.stdout.toString().trim();
-          if (vv.stdout.toString().trim().isNotEmpty) _ver = vv.stdout.toString().trim();
+          if (now.difference(_lastWifiToggle).inSeconds > 6) _wifiOn = w == '1' || w == '2';
+          if (now.difference(_lastBtToggle).inSeconds > 6) _btOn = b == '1';
+          _bright = (double.tryParse(br) ?? _bright).clamp(1, 255);
+          _notifs = ns;
+          _track = trk;
+          _mstate = mst;
+          if (trk != _track || mst != _mstate || (pMs - _posMs).abs() > 2500 || pMs == 0) _posMs = pMs;
         });
       } catch (_) {}
+    } finally {
+      _syncing = false;
     }
-    try {
-      final w = await Process.run(_bin('adb'), ['shell', 'settings', 'get', 'global', 'wifi_on'], stdoutEncoding: utf8);
-      final b = await Process.run(_bin('adb'), ['shell', 'settings', 'get', 'global', 'bluetooth_on'], stdoutEncoding: utf8);
-      final br = await Process.run(_bin('adb'), ['shell', 'settings', 'get', 'system', 'screen_brightness'], stdoutEncoding: utf8);
-      final ms = await Process.run(_bin('adb'), ['shell', 'dumpsys', 'media_session'], stdoutEncoding: utf8);
-      final msText = ms.stdout.toString();
-      final msM = RegExp(r'description=([^\n]+)').allMatches(msText).map((m) => m.group(1)!.trim()).where((x) => x.isNotEmpty && x.toLowerCase() != 'null').toList();
-      final rawT = msM.isNotEmpty ? msM.first : '';
-      final parts = rawT.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
-      final cleanT = parts.length >= 2 ? '${parts[0]} · ${parts[1]}' : rawT;
-      final trk = cleanT.length > 38 ? '${cleanT.substring(0, 38)}…' : cleanT;
-      final pms = RegExp(r'position=(\d+)').allMatches(msText).map((m) => int.tryParse(m.group(1)!) ?? 0).where((v) => v > 0).toList();
-      final pMs = pms.isNotEmpty ? pms.first : 0;
-      final mst = (ms.stdout.toString().contains('state=3') || ms.stdout.toString().contains('PLAYING')) ? 'Çalıyor' : (ms.stdout.toString().contains('state=2') || ms.stdout.toString().contains('PAUSED') ? 'Duraklatıldı' : '');
-      final n = await Process.run(_bin('adb'), ['shell', 'dumpsys', 'notification', '--noredact'], stdoutEncoding: utf8);
-      final ns = RegExp(r'android\.title=(?:String )?\(([^)]+)\)').allMatches(n.stdout.toString()).map((m) => m.group(1)!.trim()).where((x) => x.isNotEmpty).toSet().take(4).toList();
-      final now = DateTime.now();
-      if (mounted) setState(() {
-        if (now.difference(_lastWifiToggle).inSeconds > 6) { final wv = w.stdout.toString().trim(); _wifiOn = wv == '1' || wv == '2'; }
-        if (now.difference(_lastBtToggle).inSeconds > 6) _btOn = b.stdout.toString().trim() == '1';
-        _bright = (double.tryParse(br.stdout.toString().trim()) ?? _bright).clamp(1, 255);
-        _notifs = ns;
-        _track = trk;
-        _mstate = mst;
-        if (trk != _track || mst != _mstate || (pMs - _posMs).abs() > 2500 || pMs == 0) _posMs = pMs;
-      });
-    } catch (_) {}
   }
 
   Future<void> _setWifi(bool v) async { _lastWifiToggle = DateTime.now(); setState(() => _wifiOn = v); await Process.run(_bin('adb'), ['shell', 'svc', 'wifi', v ? 'enable' : 'disable']); }

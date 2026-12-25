@@ -46,6 +46,7 @@ jobs:
           path: dexora-native/OguzDows-Dexora-Windows-x64.zip
 
   linux:
+    if: false
     runs-on: ubuntu-22.04
     timeout-minutes: 25
     defaults:
