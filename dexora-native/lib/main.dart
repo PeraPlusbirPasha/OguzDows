@@ -46,7 +46,7 @@ class _DexoraHomeState extends State<DexoraHome> {
   int _battery = -1, _wp = 0, _setTab = 0, _posMs = 0;
   double _bright = 128;
   bool _forwarded = false, _drawer = false, _qs = false, _settings = false, _recents = false;
-  bool _wifiOn = true, _btOn = false;
+  bool _wifiOn = true, _btOn = false, _splash = true;
   List<String> _pins = [];
   File get _pinFile => File('${File(Platform.resolvedExecutable).parent.path}${Platform.pathSeparator}dexora_pins.json');
   void _loadPins() { try { if (_pinFile.existsSync()) _pins = (jsonDecode(_pinFile.readAsStringSync()) as List).cast<String>(); } catch (_) {} }
@@ -61,7 +61,20 @@ class _DexoraHomeState extends State<DexoraHome> {
     return File(b).existsSync() ? b : exe;
   }
 
-  @override void initState() { super.initState(); _loadPins(); _sync(); _timer = Timer.periodic(const Duration(seconds: 4), (_) => _sync()); _tick = Timer.periodic(const Duration(seconds: 1), (_) { if (mounted && _mstate == 'Çalıyor') setState(() => _posMs += 1000); }); }
+
+  void _playStartup() {
+    try {
+      final p = '${File(Platform.resolvedExecutable).parent.path}${Platform.pathSeparator}data${Platform.pathSeparator}flutter_assets${Platform.pathSeparator}assets${Platform.pathSeparator}branding${Platform.pathSeparator}startup.wav';
+      if (!File(p).existsSync()) return;
+      if (Platform.isWindows) {
+        Process.start('powershell', ['-NoProfile', '-WindowStyle', 'Hidden', '-c', "(New-Object Media.SoundPlayer '$p').PlaySync()"]);
+      } else if (Platform.isLinux) {
+        Process.start('aplay', ['-q', p]);
+      }
+    } catch (_) {}
+  }
+
+  @override void initState() { super.initState(); _loadPins(); _playStartup(); Future.delayed(const Duration(milliseconds: 1800), () { if (mounted) setState(() => _splash = false); }); _sync(); _timer = Timer.periodic(const Duration(seconds: 4), (_) => _sync()); _tick = Timer.periodic(const Duration(seconds: 1), (_) { if (mounted && _mstate == 'Çalıyor') setState(() => _posMs += 1000); }); }
   @override void dispose() { _timer?.cancel(); _tick?.cancel(); super.dispose(); }
 
   Future<void> _sync() async {
@@ -177,7 +190,7 @@ class _DexoraHomeState extends State<DexoraHome> {
       child: SafeArea(child: Stack(children: [
         Padding(padding: const EdgeInsets.fromLTRB(20, 16, 20, 76), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            Text('OğuzDows Dexora', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: _acc, shadows: const [Shadow(color: Colors.black87, blurRadius: 8)])),
+            Text('OğuzDows Dexora 1.0.0', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: _acc, shadows: const [Shadow(color: Colors.black87, blurRadius: 8)])),
             Row(children: [FilledButton.tonalIcon(onPressed: () async { await Process.run(_bin('adb'), ['shell', 'am', 'start', '-n', 'org.oguzdows.launcher.debug/org.oguzdows.launcher.MainActivity']); Future.delayed(const Duration(seconds: 2), _sync); }, icon: const Icon(Icons.link, size: 16), label: const Text('Köprü')), const SizedBox(width: 8), FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: _acc, foregroundColor: Colors.black), onPressed: _sync, icon: const Icon(Icons.refresh, size: 17), label: const Text('Yenile'))]),
           ]),
           const SizedBox(height: 12),
@@ -257,6 +270,7 @@ class _DexoraHomeState extends State<DexoraHome> {
           if (_notifs.isEmpty) const Text('Yeni bildirim yok', style: TextStyle(fontSize: 11, color: Colors.white60))
           else ..._notifs.take(3).map((n) => Padding(padding: const EdgeInsets.only(bottom: 4), child: Text('• $n', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: Colors.white)))),
         ])), padding: const EdgeInsets.all(12), alpha: 0.46))),
+        Positioned.fill(child: IgnorePointer(ignoring: !_splash, child: AnimatedOpacity(duration: const Duration(milliseconds: 520), opacity: _splash ? 1.0 : 0.0, child: Container(color: const Color(0xFF0A0D2E), child: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [ClipRRect(borderRadius: BorderRadius.circular(28), child: Image.asset('assets/branding/app_icon.png', width: 96, height: 96)), const SizedBox(height: 18), const Text('OğuzDows Dexora', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: Color(0xFF00D8FF), letterSpacing: 0.6)), const SizedBox(height: 6), const Text('v1.0.0', style: TextStyle(fontSize: 13, color: Colors.white60))])))))),
         if (_toast.isNotEmpty) Positioned(top: 68, left: 0, right: 0, child: Center(child: _glass(Text(_toast, style: TextStyle(color: _acc, fontWeight: FontWeight.w600, fontSize: 13)), padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8), radius: 99, alpha: 0.65))),
         Positioned(left: 20, right: 20, bottom: 12, child: SizedBox(height: 52, child: _glass(Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
           Row(children: [
