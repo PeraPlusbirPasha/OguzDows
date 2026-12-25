@@ -3,8 +3,14 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:media_kit/media_kit.dart';
+import 'embedded_screen.dart';
 
-void main() => runApp(const DexoraApp());
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  MediaKit.ensureInitialized();
+  runApp(const DexoraApp());
+}
 
 class DexoraApp extends StatelessWidget {
   const DexoraApp({super.key});
@@ -37,6 +43,7 @@ class _DexoraHomeState extends State<DexoraHome> {
   String _model = 'Cihaz bekleniyor', _ver = '-', _query = '';
   int _battery = -1;
   bool _forwarded = false, _drawer = false;
+  String? _embName;
   Timer? _timer;
 
   String _bin(String name) {
@@ -83,7 +90,7 @@ class _DexoraHomeState extends State<DexoraHome> {
     final args = ['--window-title=$name', '--stay-awake'];
     final major = int.tryParse(_ver.split('.').first) ?? 0;
     if (major >= 11) { args.addAll(['--audio-source=output', '--audio-codec=opus']); } else { args.add('--no-audio'); }
-    Process.start(_bin('scrcpy'), args, mode: ProcessStartMode.detached);
+    setState(() { _embName = name.isEmpty ? _model : name; _drawer = false; });
   }
 
   @override
@@ -119,7 +126,15 @@ class _DexoraHomeState extends State<DexoraHome> {
               ),
               const SizedBox(height: 16),
               Expanded(
-                child: !_drawer ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                child: _embName != null
+                    ? EmbeddedAndroidScreen(
+                        adbPath: _bin('adb'),
+                        serverJar: '${File(Platform.resolvedExecutable).parent.path}${Platform.pathSeparator}engine${Platform.pathSeparator}scrcpy-server',
+                        title: _embName!,
+                        allowAudio: (int.tryParse(_ver.split('.').first) ?? 0) >= 11,
+                        onClose: () => setState(() => _embName = null),
+                      )
+                    : !_drawer ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   SizedBox(width: 220, child: Wrap(spacing: 12, runSpacing: 16, children: _apps.take(8).map((a) {
                     final pk = a['pkg'].toString(); final nm = a['name'].toString();
                     return SizedBox(width: 96, child: InkWell(borderRadius: BorderRadius.circular(14), onTap: () => _openApp(pk, nm), child: Padding(padding: const EdgeInsets.all(6), child: Column(mainAxisSize: MainAxisSize.min, children: [
