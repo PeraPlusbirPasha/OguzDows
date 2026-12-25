@@ -222,7 +222,7 @@ test(
             assert.equal(currentFull.mobile_acceptance.native_cases, 27);
             assert.equal(currentFull.mobile_acceptance.jvm_cases, 20);
             await page.goto(BASE + "indir/");
-            assert.equal(await page.locator(".download-card").count(), 6);
+            assert.equal(await page.locator(".download-card").count(), 7);
             for (const name of [
               "OguzDows-amd64.iso",
               "OguzDows-i386.iso",
@@ -692,7 +692,7 @@ test(
               for (const width of [320, 390, 768, 1568]) {
                 await tab.setViewportSize({ width, height: 844 });
                 await tab.goto(BASE + "indir/", { waitUntil: "networkidle" });
-                assert.equal(await tab.locator(".download-card").count(), 6);
+                assert.equal(await tab.locator(".download-card").count(), 7);
                 assert.equal(
                   await tab
                     .locator("[data-tea]")
