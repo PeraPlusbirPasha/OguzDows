@@ -37,8 +37,8 @@ class _DexoraHomeState extends State<DexoraHome> {
     ('Halay', 'assets/wallpapers/halay.jpg', Color(0xFFFF758F)),
     ('Kilim', 'assets/wallpapers/kilim.jpg', Color(0xFFE09F3E)),
   ];
-  List> _apps = [];
-  final List> _tabs = [];
+  List<Map<String, dynamic>> _apps = [];
+  final List<Map<String, String>> _tabs = [];
   List<String> _notifs = [];
   String _model = '-', _ver = '-', _query = '';
   String? _embName;
@@ -68,7 +68,7 @@ class _DexoraHomeState extends State<DexoraHome> {
         setState(() { _model = '${d['manufacturer'] ?? ''} ${d['model'] ?? 'Android'}'.trim(); _ver = '${d['android'] ?? '-'}'; _battery = (d['battery'] ?? -1) as int; });
       }
       final ar = await http.get(Uri.parse('$_bridge/apps')).timeout(const Duration(seconds: 3));
-      if (ar.statusCode == 200) setState(() => _apps = (jsonDecode(ar.body)['apps'] as List).cast>());
+      if (ar.statusCode == 200) setState(() => _apps = (jsonDecode(ar.body)['apps'] as List).cast<Map<String, dynamic>>());
       final w = await Process.run(_bin('adb'), ['shell', 'settings', 'get', 'global', 'wifi_on'], stdoutEncoding: utf8);
       final b = await Process.run(_bin('adb'), ['shell', 'settings', 'get', 'global', 'bluetooth_on'], stdoutEncoding: utf8);
       final br = await Process.run(_bin('adb'), ['shell', 'settings', 'get', 'system', 'screen_brightness'], stdoutEncoding: utf8);
