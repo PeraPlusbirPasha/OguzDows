@@ -1,0 +1,67 @@
+name: OğuzDows Dexora Native (Flutter)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'dexora-native/**'
+      - '.github/workflows/dexora-flutter.yml'
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: dexora-native
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Windows platform iskeleti ve release derlemesi
+        run: |
+          flutter create --platforms=windows --project-name oguzdows_dexora .
+          flutter pub get
+          flutter build windows --release
+      - name: Gömülü motoru (adb + video akışı) paketle
+        shell: pwsh
+        run: |
+          $out = "build/windows/x64/runner/Release"
+          New-Item -ItemType Directory -Force -Path "$out/engine" | Out-Null
+          $rel = Invoke-RestMethod "https://api.github.com/repos/Genymobile/scrcpy/releases/latest"
+          $asset = $rel.assets | Where-Object { $_.name -match "win64.*\.zip$" } | Select-Object -First 1
+          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile engine.zip
+          Expand-Archive engine.zip -DestinationPath engine_tmp
+          $src = Get-ChildItem engine_tmp -Directory | Select-Object -First 1
+          Copy-Item "$($src.FullName)/*" "$out/engine/" -Recurse
+          Compress-Archive -Path "$out/*" -DestinationPath OguzDows-Dexora-Windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OguzDows-Dexora-Flutter-Windows-x64
+          path: dexora-native/OguzDows-Dexora-Windows-x64.zip
+
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: dexora-native
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux GTK bağımlılıkları
+        run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Linux release derlemesi
+        run: |
+          flutter create --platforms=linux --project-name oguzdows_dexora .
+          flutter pub get
+          flutter build linux --release
+          tar -czf OguzDows-Dexora-Linux-x64.tar.gz -C build/linux/x64/release/bundle .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OguzDows-Dexora-Flutter-Linux-x64
+          path: dexora-native/OguzDows-Dexora-Linux-x64.tar.gz

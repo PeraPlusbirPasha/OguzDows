@@ -1,0 +1,148 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+
+void main() => runApp(const DexoraApp());
+
+class DexoraApp extends StatelessWidget {
+  const DexoraApp({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'OğuzDows Dexora',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData.dark(useMaterial3: true).copyWith(
+        scaffoldBackgroundColor: const Color(0xFF0A0D32),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF00D8FF),
+          brightness: Brightness.dark,
+        ),
+      ),
+      home: const DexoraHome(),
+    );
+  }
+}
+
+class DexoraHome extends StatefulWidget {
+  const DexoraHome({super.key});
+  @override
+  State<DexoraHome> createState() => _DexoraHomeState();
+}
+
+class _DexoraHomeState extends State<DexoraHome> {
+  static const _bridge = 'http://127.0.0.1:47556';
+  List> _apps = [];
+  String _model = 'Cihaz bekleniyor', _ver = '-', _query = '';
+  int _battery = -1;
+  Timer? _timer;
+
+  String _bin(String name) {
+    final exe = Platform.isWindows ? '$name.exe' : name;
+    final bundled = '${File(Platform.resolvedExecutable).parent.path}${Platform.pathSeparator}engine${Platform.pathSeparator}$exe';
+    return File(bundled).existsSync() ? bundled : exe;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+    _timer = Timer.periodic(const Duration(seconds: 4), (_) => _sync());
+  }
+
+  @override
+  void dispose() { _timer?.cancel(); super.dispose(); }
+
+  Future<void> _sync() async {
+    try {
+      await Process.run(_bin('adb'), ['forward', 'tcp:47556', 'tcp:47556']);
+      final infoRes = await http.get(Uri.parse('$_bridge/info')).timeout(const Duration(seconds: 2));
+      if (infoRes.statusCode == 200) {
+        final d = jsonDecode(infoRes.body) as Map<String, dynamic>;
+        setState(() {
+          _model = '${d['manufacturer'] ?? ''} ${d['model'] ?? 'Android'}'.trim();
+          _ver = '${d['android'] ?? '-'}';
+          _battery = (d['battery'] ?? -1) as int;
+        });
+      }
+      final appsRes = await http.get(Uri.parse('$_bridge/apps')).timeout(const Duration(seconds: 3));
+      if (appsRes.statusCode == 200) {
+        final list = (jsonDecode(appsRes.body)['apps'] as List).cast>();
+        setState(() => _apps = list);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _openApp(String pkg, String name) async {
+    await http.get(Uri.parse('$_bridge/launch?pkg=${Uri.encodeComponent(pkg)}'));
+    final args = ['--window-title=$name', '--stay-awake', '--start-app=$pkg'];
+    if (Platform.isWindows || Platform.isLinux) args.addAll(['--audio-source=output', '--audio-codec=opus']);
+    Process.start(_bin('scrcpy'), args, mode: ProcessStartMode.detached);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final filtered = _apps.where((a) => _query.isEmpty || (a['name'] ?? '').toString().toLowerCase().contains(_query.toLowerCase())).toList();
+    return Scaffold(
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft, end: Alignment.bottomRight,
+            colors: [Color(0xFF0A0E36), Color(0xFF10124F), Color(0xFF0D2E6E)],
+          ),
+        ),
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('OğuzDows Dexora', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: Color(0xFF00D8FF))),
+                  Text('$_model · Android $_ver${_battery >= 0 ? ' · %$_battery' : ''}', style: const TextStyle(fontSize: 13, color: Colors.white70)),
+                ]),
+                FilledButton.icon(onPressed: _sync, icon: const Icon(Icons.refresh, size: 18), label: const Text('Yenile')),
+              ]),
+              const SizedBox(height: 16),
+              TextField(
+                onChanged: (v) => setState(() => _query = v),
+                decoration: InputDecoration(
+                  hintText: 'Uygulama ara', prefixIcon: const Icon(Icons.search),
+                  filled: true, fillColor: Colors.white.withOpacity(0.08),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Expanded(
+                child: filtered.isEmpty
+                    ? const Center(child: Text('Telefonu USB ile bağlayıp OğuzDows Launcher’ı açın', style: TextStyle(color: Colors.white60)))
+                    : GridView.builder(
+                        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 112, mainAxisSpacing: 12, crossAxisSpacing: 12, childAspectRatio: 0.88),
+                        itemCount: filtered.length,
+                        itemBuilder: (_, i) {
+                          final a = filtered[i];
+                          final pkg = a['pkg'].toString();
+                          final name = a['name'].toString();
+                          return InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: () => _openApp(pkg, name),
+                            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(14),
+                                child: Image.network('$_bridge/icon?pkg=${Uri.encodeComponent(pkg)}', width: 52, height: 52, fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) => const SizedBox(width: 52, height: 52, child: Icon(Icons.apps, color: Color(0xFF00D8FF)))),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Colors.white)),
+                            ]),
+                          );
+                        },
+                      ),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
