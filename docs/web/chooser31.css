@@ -20,5 +20,8 @@ dialog.dx-modal::backdrop{background:rgba(10,14,26,.55);backdrop-filter:blur(6px
 .dx-pin span{position:absolute;left:50%;bottom:36px;transform:translateX(-50%);white-space:nowrap;background:#0d1117;color:#fff;font-size:.72rem;padding:3px 8px;border-radius:99px;opacity:0;pointer-events:none;transition:opacity .18s}
 .dx-pin:hover span{opacity:1}
 @keyframes dxPulse{0%{box-shadow:0 0 0 0 rgba(165,34,56,.55)}70%{box-shadow:0 0 0 12px rgba(165,34,56,0)}100%{box-shadow:0 0 0 0 rgba(165,34,56,0)}}
-.dx-pin-pc{left:45%;top:42%}.dx-pin-phone{left:77%;top:40%}
-.dx-pin-pi{left:44%;top:88%}.dx-pin-cep{left:78%;top:80%}
+.dx-pin-pc{left:38%;top:34%}.dx-pin-phone{left:82%;top:41%}
+.dx-pin-pi{left:48%;top:93%}.dx-pin-cep{left:78%;top:87%}
+
+.dx-stage{align-self:center;min-height:0!important;height:auto!important}
+.dx-imgwrap{position:relative;display:block;width:100%;line-height:0}
