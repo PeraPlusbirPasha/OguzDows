@@ -1,8 +1,6 @@
-import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
-import 'package:media_kit/media_kit.dart';
-import 'package:media_kit_video/media_kit_video.dart';
 
 class EmbeddedAndroidScreen extends StatefulWidget {
   final String adbPath, scrcpyPath, serverJar, title;
@@ -13,62 +11,52 @@ class EmbeddedAndroidScreen extends StatefulWidget {
 }
 
 class _EmbeddedAndroidScreenState extends State<EmbeddedAndroidScreen> {
-  late final Player _player = Player();
-  late final VideoController _ctrl = VideoController(_player);
-  Process? _srv;
-  String _status = 'Bağlanıyor…';
-  int _dw = 1080, _dh = 1920;
+  Uint8List? _frame;
+  String _status = 'Görüntü alınıyor…';
+  bool _alive = true;
+  int _dw = 1080, _dh = 1920, _fpsCount = 0;
+  DateTime _fpsMark = DateTime.now();
+  Offset? _dragStart;
 
-  @override void initState() { super.initState(); _boot(); }
+  @override void initState() { super.initState(); _loop(); }
+  @override void dispose() { _alive = false; super.dispose(); }
 
-  Future<String> _detectVer() async {
-    try {
-      final r = await Process.run(widget.scrcpyPath, ['--version']);
-      final m = RegExp(r'scrcpy\s+([0-9]+\.[0-9]+(?:\.[0-9]+)?)').firstMatch(r.stdout.toString());
-      if (m != null) return m.group(1)!;
-    } catch (_) {}
-    return '5.2';
+  Future<void> _loop() async {
+    final sz = await Process.run(widget.adbPath, ['shell', 'wm', 'size']);
+    final m = RegExp(r'(\d+)x(\d+)').firstMatch(sz.stdout.toString());
+    if (m != null) { _dw = int.parse(m.group(1)!); _dh = int.parse(m.group(2)!); }
+    while (_alive) {
+      try {
+        final r = await Process.run(widget.adbPath, ['exec-out', 'screencap', '-p'], stdoutEncoding: null);
+        final out = r.stdout;
+        if (out is List<int> && out.length > 8 && out[0] == 137 && out[1] == 80 && out[2] == 78 && out[3] == 71) {
+          _fpsCount++;
+          final now = DateTime.now();
+          if (now.difference(_fpsMark).inMilliseconds >= 1000) {
+            final fps = _fpsCount; _fpsCount = 0; _fpsMark = now;
+            if (mounted) setState(() { _frame = Uint8List.fromList(out); _status = 'Canlı · $fps FPS'; });
+          } else if (mounted) {
+            setState(() { _frame = Uint8List.fromList(out); if (_status.startsWith('Görüntü')) _status = 'Canlı'; });
+          }
+        }
+      } catch (e) { if (mounted) setState(() => _status = 'Hata: $e'); }
+      await Future.delayed(const Duration(milliseconds: 60));
+    }
   }
 
-  Future<void> _boot() async {
-    try {
-      final np = _player.platform;
-      if (np is NativePlayer) {
-        await np.setProperty('profile', 'low-latency');
-        await np.setProperty('cache', 'no');
-        await np.setProperty('untimed', 'yes');
-        await np.setProperty('demuxer', 'lavf');
-        await np.setProperty('demuxer-lavf-format', 'h264');
-        await np.setProperty('hwdec', 'no');
-        await np.setProperty('demuxer-lavf-o', 'analyzeduration=0,probesize=32768,fflags=+nobuffer');
-      }
-      final sz = await Process.run(widget.adbPath, ['shell', 'wm', 'size']);
-      final m = RegExp(r'(\d+)x(\d+)').firstMatch(sz.stdout.toString());
-      if (m != null) { _dw = int.parse(m.group(1)!); _dh = int.parse(m.group(2)!); }
-      await Process.run(widget.adbPath, ['shell', 'pkill', '-f', '[s]crcpy.Server']);
-      final ver = await _detectVer();
-      await Process.run(widget.adbPath, ['push', widget.serverJar, '/data/local/tmp/scrcpy-server.jar']);
-      final audio = widget.allowAudio ? 'true' : 'false';
-      _srv = await Process.start(widget.adbPath, [
-        'shell', 'CLASSPATH=/data/local/tmp/scrcpy-server.jar',
-        'app_process', '/', 'com.genymobile.scrcpy.Server', ver,
-        'tunnel_forward=true', 'control=false', 'audio=$audio',
-        'video_codec=h264', 'video_bit_rate=4000000', 'max_size=1280', 'max_fps=30',
-        'send_dummy_byte=false', 'send_device_meta=false', 'send_frame_meta=false',
-        'raw_stream=true', 'cleanup=true',
-      ]);
-      _srv!.stderr.transform(utf8.decoder).listen((e) {
-        if (e.trim().isNotEmpty && mounted) setState(() => _status = e.trim().split('\n').last);
-      });
-      await Future.delayed(const Duration(milliseconds: 1400));
-      await Process.run(widget.adbPath, ['forward', 'tcp:27183', 'localabstract:scrcpy']);
-      _player.stream.width.listen((w) { if (w != null && w > 0 && mounted) setState(() => _status = 'Canlı ${w}px'); });
-      await _player.open(Media('tcp://127.0.0.1:27183'));
-      if (mounted) setState(() => _status = 'Canlı');
-    } catch (e) { if (mounted) setState(() => _status = 'Hata: $e'); }
+  void _tap(Offset p, BoxConstraints b) {
+    final x = (p.dx / b.maxWidth * _dw).round().clamp(0, _dw);
+    final y = (p.dy / b.maxHeight * _dh).round().clamp(0, _dh);
+    Process.run(widget.adbPath, ['shell', 'input', 'tap', '$x', '$y']);
   }
 
-  @override void dispose() { _player.dispose(); _srv?.kill(); super.dispose(); }
+  void _swipe(Offset a, Offset z, BoxConstraints b) {
+    final x1 = (a.dx / b.maxWidth * _dw).round().clamp(0, _dw);
+    final y1 = (a.dy / b.maxHeight * _dh).round().clamp(0, _dh);
+    final x2 = (z.dx / b.maxWidth * _dw).round().clamp(0, _dw);
+    final y2 = (z.dy / b.maxHeight * _dh).round().clamp(0, _dh);
+    Process.run(widget.adbPath, ['shell', 'input', 'swipe', '$x1', '$y1', '$x2', '$y2', '180']);
+  }
 
   @override Widget build(BuildContext context) => Container(
     decoration: BoxDecoration(color: Colors.black, borderRadius: BorderRadius.circular(18), border: Border.all(color: Colors.white24)),
@@ -78,10 +66,17 @@ class _EmbeddedAndroidScreenState extends State<EmbeddedAndroidScreen> {
           Expanded(child: Text('${widget.title} · $_status', overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12.5))),
           IconButton(icon: const Icon(Icons.close, size: 16, color: Colors.white), padding: EdgeInsets.zero, onPressed: widget.onClose),
         ])),
-      Expanded(child: LayoutBuilder(builder: (_, box) => GestureDetector(
-        onTapDown: (d) => Process.run(widget.adbPath, ['shell', 'input', 'tap', '${(d.localPosition.dx / box.maxWidth * _dw).round()}', '${(d.localPosition.dy / box.maxHeight * _dh).round()}']),
-        child: Video(controller: _ctrl, controls: NoVideoControls),
-      ))),
+      Expanded(child: Center(child: _frame == null
+          ? const CircularProgressIndicator(color: Color(0xFF00D8FF))
+          : AspectRatio(
+              aspectRatio: _dw / _dh,
+              child: LayoutBuilder(builder: (_, box) => GestureDetector(
+                onTapUp: (d) => _tap(d.localPosition, box),
+                onPanStart: (d) => _dragStart = d.localPosition,
+                onPanEnd: (d) { if (_dragStart != null) _swipe(_dragStart!, d.localPosition, box); _dragStart = null; },
+                child: Image.memory(_frame!, fit: BoxFit.contain, gaplessPlayback: true),
+              )),
+            ))),
     ]),
   );
 }
