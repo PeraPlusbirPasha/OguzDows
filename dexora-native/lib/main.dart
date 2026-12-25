@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:media_kit/media_kit.dart';
@@ -44,9 +45,10 @@ class _DexoraHomeState extends State<DexoraHome> {
   int _battery = -1;
   bool _forwarded = false, _drawer = false;
   String? _embName;
-  bool _qs = false, _wifiOn = true, _btOn = false;
+  bool _qs = false, _recents = false, _wifiOn = true, _btOn = false;
+  final List<Map<String, String>> _tabs = [];
   int _wp = 0;
-  static const _wps = [[Color(0xFF0A0E36), Color(0xFF10124F), Color(0xFF0D2E6E)],[Color(0xFF0B2545), Color(0xFF134074), Color(0xFF0077B6)],[Color(0xFF1D3557), Color(0xFF457B9D), Color(0xFF2EC4B6)],[Color(0xFF141E30), Color(0xFF243B55), Color(0xFF3A1C71)]];
+  static const _wps = ['assets/wallpapers/anadolu-gecesi.jpg','assets/wallpapers/oludeniz-kiyisi.jpg','assets/wallpapers/pamukkale-teraslari.jpg','assets/wallpapers/tuz-golu-aksami.jpg','assets/wallpapers/vapur.jpg'];
   Timer? _timer;
 
   String _bin(String name) {
@@ -93,7 +95,7 @@ class _DexoraHomeState extends State<DexoraHome> {
     final args = ['--window-title=$name', '--stay-awake'];
     final major = int.tryParse(_ver.split('.').first) ?? 0;
     if (major >= 11) { args.addAll(['--audio-source=output', '--audio-codec=opus']); } else { args.add('--no-audio'); }
-    setState(() { _embName = name.isEmpty ? _model : name; _drawer = false; });
+    setState(() { if (pkg.isNotEmpty && !_tabs.any((t) => t['pkg'] == pkg)) _tabs.add({'pkg': pkg, 'name': name}); _embName = name.isEmpty ? 'Ekran' : name; _drawer = false; _recents = false; });
   }
 
   @override
@@ -102,10 +104,7 @@ class _DexoraHomeState extends State<DexoraHome> {
     return Scaffold(
       body: Container(
         decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft, end: Alignment.bottomRight,
-            colors: _wps[_wp],
-          ),
+          image: DecorationImage(image: AssetImage(_wps[_wp]), fit: BoxFit.cover),
         ),
         child: SafeArea(
           child: Padding(
@@ -114,7 +113,7 @@ class _DexoraHomeState extends State<DexoraHome> {
               Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   const Text('OğuzDows Dexora', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: Color(0xFF00D8FF))),
-                  Text('$_model · Android $_ver${_battery >= 0 ? ' · %$_battery' : ''}', style: const TextStyle(fontSize: 13, color: Colors.white70)),
+                  const SizedBox.shrink(),
                 ]),
                 FilledButton.icon(onPressed: _sync, icon: const Icon(Icons.refresh, size: 18), label: const Text('Yenile')),
               ]),
@@ -149,9 +148,7 @@ class _DexoraHomeState extends State<DexoraHome> {
                   const Spacer(),
                   Container(width: 270, padding: const EdgeInsets.all(20), decoration: BoxDecoration(color: Colors.white.withOpacity(0.08), borderRadius: BorderRadius.circular(22), border: Border.all(color: Colors.white24)), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text('${DateTime.now().hour.toString().padLeft(2,'0')}:${DateTime.now().minute.toString().padLeft(2,'0')}', style: const TextStyle(fontSize: 48, fontWeight: FontWeight.w200, color: Colors.white)),
-                    Text(_model, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Color(0xFF00D8FF))),
-                    const SizedBox(height: 4),
-                    Text('Android $_ver${_battery >= 0 ? ' · Pil %$_battery' : ''}', style: const TextStyle(fontSize: 12.5, color: Colors.white70)),
+                    Text(_apps.isEmpty ? 'Bağlantı bekleniyor' : '${_apps.length} uygulama hazır', style: const TextStyle(fontSize: 13, color: Colors.white70)),
                     const SizedBox(height: 14),
                     Row(children: [
                       FilledButton.icon(onPressed: () => _openApp('', _model), icon: const Icon(Icons.cast, size: 17), label: const Text('Canlı Ekran')),
@@ -182,7 +179,8 @@ class _DexoraHomeState extends State<DexoraHome> {
                         },
                       ),
               ),
-              if (_qs) Align(alignment: Alignment.centerRight, child: Container(width: 300, margin: const EdgeInsets.only(top: 8), padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: const Color(0xEE0D1242), borderRadius: BorderRadius.circular(18), border: Border.all(color: Colors.white24)), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [Wrap(spacing: 8, runSpacing: 8, children: [FilterChip(selected: _wifiOn, label: const Text('Wi-Fi'), onSelected: (v) { setState(() => _wifiOn = v); Process.start(_bin('adb'), ['shell','svc','wifi', v ? 'enable' : 'disable']); }), FilterChip(selected: _btOn, label: const Text('Bluetooth'), onSelected: (v) { setState(() => _btOn = v); Process.start(_bin('adb'), ['shell','svc','bluetooth', v ? 'enable' : 'disable']); }), ActionChip(label: const Text('Ses +'), onPressed: () => Process.start(_bin('adb'), ['shell','input','keyevent','24'])), ActionChip(label: const Text('Ses -'), onPressed: () => Process.start(_bin('adb'), ['shell','input','keyevent','25'])), ActionChip(label: const Text('Ayarlar'), onPressed: () => Process.start(_bin('adb'), ['shell','am','start','-a','android.settings.SETTINGS']))]),const SizedBox(height: 10), const Text('OğuzDows Duvar Kağıtları', style: TextStyle(fontSize: 12, color: Colors.white70)), const SizedBox(height: 6), Row(children: List.generate(_wps.length, (i) => GestureDetector(onTap: () => setState(() => _wp = i), child: Container(width: 44, height: 26, margin: const EdgeInsets.only(right: 8), decoration: BoxDecoration(gradient: LinearGradient(colors: _wps[i]), borderRadius: BorderRadius.circular(8), border: Border.all(color: _wp == i ? const Color(0xFF00D8FF) : Colors.white24, width: _wp == i ? 2 : 1)))))),]))),
+              if (_recents) Align(alignment: Alignment.centerLeft, child: ClipRRect(borderRadius: BorderRadius.circular(18), child: BackdropFilter(filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18), child: Container(margin: const EdgeInsets.only(top: 8), padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: Colors.white.withOpacity(0.14), borderRadius: BorderRadius.circular(18), border: Border.all(color: Colors.white30)), child: _tabs.isEmpty ? const Text('Açık sekme yok', style: TextStyle(color: Colors.white70, fontSize: 12.5)) : Wrap(spacing: 8, runSpacing: 8, children: _tabs.map((t) => InputChip(avatar: Image.network('$_bridge/icon?pkg=${Uri.encodeComponent(t['pkg']!)}', width: 18, height: 18, errorBuilder: (_, __, ___) => const Icon(Icons.apps, size: 16)), label: Text(t['name']!), onPressed: () => _openApp(t['pkg']!, t['name']!), onDeleted: () { Process.run(_bin('adb'), ['shell', 'am', 'force-stop', t['pkg']!]); setState(() { _tabs.remove(t); if (_embName == t['name']) _embName = null; }); })).toList()))))),
+              if (_qs) Align(alignment: Alignment.centerRight, child: ClipRRect(borderRadius: BorderRadius.circular(20), child: BackdropFilter(filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18), child: Container(width: 300, margin: const EdgeInsets.only(top: 8), padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: Colors.white.withOpacity(0.14), borderRadius: BorderRadius.circular(20), border: Border.all(color: Colors.white30)), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [Wrap(spacing: 8, runSpacing: 8, children: [FilterChip(selected: _wifiOn, label: const Text('Wi-Fi'), onSelected: (v) { setState(() => _wifiOn = v); Process.start(_bin('adb'), ['shell','svc','wifi', v ? 'enable' : 'disable']); }), FilterChip(selected: _btOn, label: const Text('Bluetooth'), onSelected: (v) { setState(() => _btOn = v); Process.start(_bin('adb'), ['shell','svc','bluetooth', v ? 'enable' : 'disable']); }), ActionChip(label: const Text('Ses +'), onPressed: () => Process.start(_bin('adb'), ['shell','input','keyevent','24'])), ActionChip(label: const Text('Ses -'), onPressed: () => Process.start(_bin('adb'), ['shell','input','keyevent','25'])), ActionChip(label: const Text('Ayarlar'), onPressed: () => Process.start(_bin('adb'), ['shell','am','start','-a','android.settings.SETTINGS']))]),const SizedBox(height: 10), const Text('OğuzDows Duvar Kağıtları', style: TextStyle(fontSize: 12, color: Colors.white70)), const SizedBox(height: 6), Row(children: List.generate(_wps.length, (i) => GestureDetector(onTap: () => setState(() => _wp = i), child: Container(width: 44, height: 26, margin: const EdgeInsets.only(right: 8), decoration: BoxDecoration(image: DecorationImage(image: AssetImage(_wps[i]), fit: BoxFit.cover), borderRadius: BorderRadius.circular(8), border: Border.all(color: _wp == i ? const Color(0xFF00D8FF) : Colors.white38, width: _wp == i ? 2 : 1)))))),])))),
               const SizedBox(height: 12),
               Container(
                 height: 52, padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -191,7 +189,7 @@ class _DexoraHomeState extends State<DexoraHome> {
                   Row(children: [
                     IconButton(onPressed: () => Process.start(_bin('adb'), ['shell','input','keyevent','3']), icon: const Icon(Icons.home_outlined)),
                     IconButton(tooltip: 'Geri', onPressed: () => Process.start(_bin('adb'), ['shell','input','keyevent','4']), icon: const Icon(Icons.arrow_back_ios_new, size: 18)),
-                    IconButton(tooltip: 'Tüm Sekmeler', onPressed: () => Process.start(_bin('adb'), ['shell','input','keyevent','187']), icon: const Icon(Icons.view_carousel_outlined, size: 19)),
+                    IconButton(tooltip: 'Açık Sekmeler', onPressed: () => setState(() { _recents = !_recents; _qs = false; }), icon: Icon(Icons.view_carousel_outlined, size: 19, color: _recents ? const Color(0xFF00D8FF) : Colors.white)),
                   ]),
                   FilledButton.icon(onPressed: () => setState(() => _drawer = !_drawer), icon: Icon(_drawer ? Icons.desktop_windows : Icons.apps, size: 18), label: Text(_drawer ? 'Masaüstü' : 'Uygulamalar')),
                   InkWell(borderRadius: BorderRadius.circular(12), onTap: () => setState(() => _qs = !_qs), child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6), child: Text('${_battery >= 0 ? '🔋 %$_battery · ' : ''}${DateTime.now().hour.toString().padLeft(2,'0')}:${DateTime.now().minute.toString().padLeft(2,'0')}', style: const TextStyle(color: Colors.white)))),

@@ -13,3 +13,5 @@ dependencies:
   media_kit_libs_video: ^1.0.5
 flutter:
   uses-material-design: true
+  assets:
+    - assets/wallpapers/
