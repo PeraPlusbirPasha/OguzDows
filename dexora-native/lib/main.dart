@@ -79,10 +79,10 @@ class _DexoraHomeState extends State<DexoraHome> {
   }
 
   Future<void> _openApp(String pkg, String name) async {
-    await http.get(Uri.parse('$_bridge/launch?pkg=${Uri.encodeComponent(pkg)}'));
-    final args = ['--window-title=$name', '--stay-awake', '--start-app=$pkg'];
+    if (pkg.isNotEmpty) { try { await http.get(Uri.parse('$_bridge/launch?pkg=${Uri.encodeComponent(pkg)}')); } catch (_) {} }
+    final args = ['--window-title=$name', '--stay-awake'];
     final major = int.tryParse(_ver.split('.').first) ?? 0;
-    if (major >= 11 && (Platform.isWindows || Platform.isLinux)) args.addAll(['--audio-source=output', '--audio-codec=opus']);
+    if (major >= 11) { args.addAll(['--audio-source=output', '--audio-codec=opus']); } else { args.add('--no-audio'); }
     Process.start(_bin('scrcpy'), args, mode: ProcessStartMode.detached);
   }
 
@@ -110,7 +110,7 @@ class _DexoraHomeState extends State<DexoraHome> {
               ]),
               const SizedBox(height: 16),
               TextField(
-                onChanged: (v) => setState(() => _query = v),
+                onChanged: (v) => setState(() { _query = v; if (v.isNotEmpty) _drawer = true; }),
                 decoration: InputDecoration(
                   hintText: 'Uygulama ara', prefixIcon: const Icon(Icons.search),
                   filled: true, fillColor: Colors.white.withOpacity(0.08),
@@ -119,15 +119,26 @@ class _DexoraHomeState extends State<DexoraHome> {
               ),
               const SizedBox(height: 16),
               Expanded(
-                child: !_drawer ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  const Icon(Icons.desktop_windows_rounded, size: 58, color: Color(0xFF00D8FF)),
-                  const SizedBox(height: 12),
-                  Text(_model, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600, color: Colors.white)),
-                  const SizedBox(height: 4),
-                  Text('Android $_ver${_battery >= 0 ? ' · Pil %$_battery' : ''} · ${_apps.length} uygulama hazır', style: const TextStyle(color: Colors.white70)),
-                  const SizedBox(height: 18),
-                  FilledButton.icon(onPressed: () => setState(() => _drawer = true), icon: const Icon(Icons.apps), label: const Text('Uygulamaları Aç')),
-                ])) : filtered.isEmpty
+                child: !_drawer ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  SizedBox(width: 220, child: Wrap(spacing: 12, runSpacing: 16, children: _apps.take(8).map((a) {
+                    final pk = a['pkg'].toString(); final nm = a['name'].toString();
+                    return SizedBox(width: 96, child: InkWell(borderRadius: BorderRadius.circular(14), onTap: () => _openApp(pk, nm), child: Padding(padding: const EdgeInsets.all(6), child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.network('$_bridge/icon?pkg=${Uri.encodeComponent(pk)}', width: 48, height: 48, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.apps, size: 48, color: Color(0xFF00D8FF)))),
+                      const SizedBox(height: 4), Text(nm, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: Colors.white)),
+                    ]))));
+                  }).toList())),
+                  const Spacer(),
+                  Container(width: 270, padding: const EdgeInsets.all(20), decoration: BoxDecoration(color: Colors.white.withOpacity(0.08), borderRadius: BorderRadius.circular(22), border: Border.all(color: Colors.white24)), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('${DateTime.now().hour.toString().padLeft(2,'0')}:${DateTime.now().minute.toString().padLeft(2,'0')}', style: const TextStyle(fontSize: 48, fontWeight: FontWeight.w200, color: Colors.white)),
+                    Text(_model, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Color(0xFF00D8FF))),
+                    const SizedBox(height: 4),
+                    Text('Android $_ver${_battery >= 0 ? ' · Pil %$_battery' : ''}', style: const TextStyle(fontSize: 12.5, color: Colors.white70)),
+                    const SizedBox(height: 14),
+                    Row(children: [
+                      FilledButton.icon(onPressed: () => _openApp('', _model), icon: const Icon(Icons.cast, size: 17), label: const Text('Canlı Ekran')),
+                    ]),
+                  ])),
+                ]) : filtered.isEmpty
                     ? const Center(child: Text('Telefonu USB ile bağlayıp OğuzDows Launcher’ı açın', style: TextStyle(color: Colors.white60)))
                     : GridView.builder(
                         gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 112, mainAxisSpacing: 12, crossAxisSpacing: 12, childAspectRatio: 0.88),
