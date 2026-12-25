@@ -33,7 +33,7 @@ class DexoraHome extends StatefulWidget {
 
 class _DexoraHomeState extends State<DexoraHome> {
   static const _bridge = 'http://127.0.0.1:47556';
-  List> _apps = [];
+  List<Map<String, dynamic>> _apps = [];
   String _model = 'Cihaz bekleniyor', _ver = '-', _query = '';
   int _battery = -1;
   Timer? _timer;
