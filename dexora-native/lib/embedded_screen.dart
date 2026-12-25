@@ -2,10 +2,10 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 class EmbeddedAndroidScreen extends StatefulWidget {
-  final String adbPath, scrcpyPath, serverJar, title;
-  final bool allowAudio;
+  final String adbPath, scrcpyPath, serverJar, title, pkg;
+  final bool allowAudio, multiWindow;
   final VoidCallback onClose;
-  const EmbeddedAndroidScreen({super.key, required this.adbPath, required this.scrcpyPath, required this.serverJar, required this.title, required this.allowAudio, required this.onClose});
+  const EmbeddedAndroidScreen({super.key, required this.adbPath, required this.scrcpyPath, required this.serverJar, required this.title, this.pkg = '', required this.allowAudio, this.multiWindow = false, required this.onClose});
   @override State<EmbeddedAndroidScreen> createState() => _EmbeddedAndroidScreenState();
 }
 
@@ -23,6 +23,7 @@ class _EmbeddedAndroidScreenState extends State<EmbeddedAndroidScreen> {
         '--window-height=760', '--max-fps=60', '--video-bit-rate=8M',
       ];
       if (!widget.allowAudio) args.add('--no-audio');
+      if (widget.multiWindow && widget.pkg.isNotEmpty) { args.add('--new-display=720x1280'); args.add('--start-app=${widget.pkg}'); }
       _proc = await Process.start(widget.scrcpyPath, args);
       _proc!.exitCode.then((_) { if (mounted) widget.onClose(); });
     } catch (e) {
