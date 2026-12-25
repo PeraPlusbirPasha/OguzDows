@@ -18,7 +18,7 @@ class Rc29Site(unittest.TestCase):
  def test_current_rc41_firmware(self):
   s=(ROOT/'docs/cardputer/index.html').read_text(encoding='utf-8')
   data=base64.b64decode(re.search('id="fw-b64">(.*?)</script>',s,re.S)[1])
-  self.assertEqual(hashlib.sha256(data).hexdigest(),'13cebc2bbe367992031d0bc10dc1655b4e7083ddf2519405c04bb013f376fe22')
+  self.assertEqual(hashlib.sha256(data).hexdigest(),'67a74bfc35b11c4c206c572c50684ff2ec51501b0105146938117506c5ebbd9f')
   self.assertIn('Cardputer ADV’ye rc48 yükle',s)
   self.assertIn('Tek adımda indir + kur',s)
   self.assertNotIn('id="source-b64"',s)
