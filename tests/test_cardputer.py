@@ -402,7 +402,7 @@ class ManifestTests(unittest.TestCase):
     def test_missing_trusted_key_fails_closed_before_any_artifact_is_accepted(self):
         with tempfile.TemporaryDirectory() as directory:
             path, _data, _public = self.signed_manifest(Path(directory))
-            with self.assertRaisesRegex(manifest.FirmwareManifestError, 'henÃ¼z yayÄ±nlanmÄ±ÅŸ deÄŸil'):
+            with self.assertRaisesRegex(manifest.FirmwareManifestError, 'henüz yayınlanmış değil'):
                 manifest.verified_flash_plan(path, trusted_key='/absent/cep-publisher.pub')
 
     def test_serial_ports_are_tightly_allowlisted_and_esptool_is_argv_not_a_shell(self):
