@@ -19,7 +19,6 @@
 #include "esp_system.h"
 #include "esp_heap_caps.h"
 #include "esp_netif.h"
-#include "lwip/ip4_addr.h"
 #include "esp_netif_sntp.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
@@ -247,9 +246,10 @@ esp_err_t oguz_net_ap_start(const char *ssid, const char *password) {
     {
         esp_netif_ip_info_t ipi;
         if (esp_netif_get_ip_info(s_ap_netif, &ipi) == ESP_OK) {
-            ipi.ip.addr = IPADDR4_ATON("192.168.4.1");
-            ipi.netmask.addr = IPADDR4_ATON("255.255.255.0");
-            ipi.gw.addr = IPADDR4_ATON("192.168.4.1");
+            /* lwip adresi little-endian bayt duzeninde saklar */
+            ipi.ip.addr = 192u | (168u << 8) | (4u << 16) | (1u << 24);
+            ipi.netmask.addr = 255u | (255u << 8) | (255u << 16);
+            ipi.gw.addr = ipi.ip.addr;
             esp_netif_set_ip_info(s_ap_netif, &ipi);
         }
     }
