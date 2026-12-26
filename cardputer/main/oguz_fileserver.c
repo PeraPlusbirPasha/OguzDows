@@ -6,11 +6,23 @@
 #if defined(ESP_PLATFORM)
 #include "esp_http_server.h"
 #include "esp_log.h"
+#include "oguz_net.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include <dirent.h>
+#include <sys/socket.h>
+#include <sys/time.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <errno.h>
+#include <netinet/in.h>
 static const char *TAG = "oguz_filesrv";
 static httpd_handle_t s_server = NULL;
+static TaskHandle_t s_dns_task = NULL;
+static volatile bool s_dns_stop = false;
+static bool s_ap_active = false;
+static unsigned char s_dns_req[512];
+static unsigned char s_dns_resp[512];
 #endif
 
 static bool s_running = false;
@@ -80,6 +92,61 @@ static const char kIndexHtml[] =
 
 const char *oguz_filesrv_index_html(void) {
     return kIndexHtml;
+}
+
+
+/* --- rc50 captive portal: saf DNS paket kurucu + probe yolu tanima --- */
+size_t oguz_filesrv_dns_handle_packet(const unsigned char *req, size_t req_len,
+                                      unsigned char *resp, size_t resp_cap) {
+    if (!req || !resp || req_len < 16u || resp_cap < 16u) return 0;
+    const unsigned qdcount = ((unsigned)req[4] << 8) | req[5];
+    if (qdcount != 1u) return 0;
+    /* Soru bolumunu (qname + qtype + qclass) sinir icinde tara. */
+    size_t pos = 12u;
+    for (;;) {
+        if (pos >= req_len) return 0;
+        const unsigned char label = req[pos++];
+        if (label == 0u) break;
+        if ((label & 0xC0u) != 0u || pos + label > req_len) return 0;
+        pos += label;
+    }
+    if (pos + 4u > req_len) return 0;
+    const size_t question_len = pos + 4u - 12u;
+    const size_t answer_len = 16u; /* ad isaretci + tip/sinif/ttl/rdlen + 4 ipv4 */
+    if (12u + question_len + answer_len > resp_cap) return 0;
+    memcpy(resp, req, 12u);
+    resp[2] = (unsigned char)(resp[2] | 0x80u); /* QR=1 */
+    resp[3] = (unsigned char)((resp[3] & 0xF0u) | 0x00u); /* RCODE=0, RA cevrimi */
+    resp[4] = 0; resp[5] = 1; /* QDCOUNT */
+    resp[6] = 0; resp[7] = 1; /* ANCOUNT */
+    resp[8] = 0; resp[9] = 0; /* NSCOUNT */
+    resp[10] = 0; resp[11] = 0; /* ARCOUNT */
+    memcpy(resp + 12, req + 12, question_len);
+    unsigned char *a = resp + 12u + question_len;
+    a[0] = 0xC0u; a[1] = 0x0Cu; /* isim isaretcisi -> soru */
+    a[2] = 0; a[3] = 1;         /* TYPE A */
+    a[4] = 0; a[5] = 1;         /* CLASS IN */
+    a[6] = 0; a[7] = 0; a[8] = 0; a[9] = 60; /* TTL 60 */
+    a[10] = 0; a[11] = 4;       /* RDLENGTH */
+    a[12] = 192; a[13] = 168; a[14] = 4; a[15] = 1;
+    return 12u + question_len + answer_len;
+}
+
+bool oguz_filesrv_is_captive_probe(const char *uri) {
+    if (!uri) return false;
+    static const char *const kProbes[] = {
+        "/generate_204", "/gen_204", "/hotspot-detect.html",
+        "/ncsi.txt", "/connecttest.txt", "/canonical.html",
+        "/success.txt", "/hotspot.php", "/library/test/success.html",
+    };
+    for (size_t i = 0; i < sizeof(kProbes) / sizeof(kProbes[0]); ++i) {
+        const size_t plen = strlen(kProbes[i]);
+        if (strncmp(uri, kProbes[i], plen) == 0 &&
+            (uri[plen] == '\0' || uri[plen] == '?' || uri[plen] == '#')) {
+            return true;
+        }
+    }
+    return false;
 }
 
 #if defined(ESP_PLATFORM)
@@ -209,21 +276,109 @@ static esp_err_t handle_mkdir(httpd_req_t *req) {
     return httpd_resp_sendstr(req, "{\"ok\":true}");
 }
 
+
+static esp_err_t handle_captive(httpd_req_t *req) {
+    httpd_resp_set_status(req, "302 Found");
+    httpd_resp_set_hdr(req, "Location", "http://" OGUZ_FILESRV_AP_IP ":8080/");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    return httpd_resp_sendstr(req, "Yonlendiriliyor");
+}
+
+static void dns_captive_task(void *arg) {
+    (void)arg;
+    const int fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (fd < 0) {
+        ESP_LOGE(TAG, "DNS soketi acilamadi (errno=%d)", errno);
+        s_dns_task = NULL;
+        vTaskDelete(NULL);
+        return;
+    }
+    struct sockaddr_in addr = {0};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(53);
+    addr.sin_addr.s_addr = htonl(INADDR_ANY);
+    if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) != 0) {
+        ESP_LOGE(TAG, "DNS port 53 bind: %s", esp_err_to_name(ESP_FAIL));
+        close(fd);
+        s_dns_task = NULL;
+        vTaskDelete(NULL);
+        return;
+    }
+    /* Kisa recv zaman asimi: stop bayragi polling ile gorevi kapatir. */
+    struct timeval tv = {.tv_sec = 1, .tv_usec = 0};
+    (void)setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    ESP_LOGI(TAG, "Captive DNS dinliyor (udp/53 -> " OGUZ_FILESRV_AP_IP ")");
+    while (!s_dns_stop) {
+        struct sockaddr_in peer = {0};
+        socklen_t plen = (socklen_t)sizeof(peer);
+        const int n = (int)recvfrom(fd, s_dns_req, sizeof(s_dns_req), 0,
+                                   (struct sockaddr *)&peer, &plen);
+        if (n <= 0) continue;
+        const size_t rlen = oguz_filesrv_dns_handle_packet(s_dns_req, (size_t)n,
+                                                           s_dns_resp, sizeof(s_dns_resp));
+        if (rlen > 0) {
+            (void)sendto(fd, s_dns_resp, rlen, 0, (struct sockaddr *)&peer, plen);
+        }
+    }
+    close(fd);
+    ESP_LOGI(TAG, "Captive DNS kapandi");
+    s_dns_task = NULL;
+    vTaskDelete(NULL);
+}
+
+static bool start_dns_captive(void) {
+    if (s_dns_task) return true;
+    s_dns_stop = false;
+    TaskHandle_t created = NULL;
+    const BaseType_t ok = xTaskCreate(dns_captive_task, "oguz_dns", 3072, NULL, 4, &created);
+    if (ok == pdPASS) s_dns_task = created;
+    return ok == pdPASS;
+}
+
+static void stop_dns_captive(void) {
+    if (!s_dns_task) return;
+    s_dns_stop = true;
+    volatile TaskHandle_t *slot = &s_dns_task;
+    for (;;) {
+        if (*slot == NULL) break;
+        vTaskDelay(pdMS_TO_TICKS(50));
+    }
+}
+
 bool oguz_filesrv_start(const oguz_filesrv_cfg_t *cfg) {
     if (s_server) return true;
     memset(&s_cfg, 0, sizeof(s_cfg));
     if (cfg) s_cfg = *cfg;
     if (!s_cfg.port) s_cfg.port = OGUZ_FILESRV_DEFAULT_PORT;
+    if (!s_cfg.ssid[0]) snprintf(s_cfg.ssid, sizeof(s_cfg.ssid), "%s", OGUZ_FILESRV_DEFAULT_SSID);
+    /* rc50: AP modu istenirse once SoftAP + captive DNS; basarisizsa STA
+     * uzerinde HTTP yine acilir ama ekran hata metnini gorur. */
+    if (s_cfg.ap_mode) {
+        const esp_err_t aerr = oguz_net_ap_start(s_cfg.ssid, s_cfg.ap_password);
+        if (aerr == ESP_OK) {
+            s_ap_active = true;
+            if (!start_dns_captive()) {
+                ESP_LOGW(TAG, "Captive DNS gorevi baslatilamadi");
+            }
+        } else {
+            ESP_LOGE(TAG, "SoftAP baslatilamadi: %s", esp_err_to_name(aerr));
+            snprintf(s_cfg.last_error, sizeof(s_cfg.last_error), "AP: %s", esp_err_to_name(aerr));
+            s_ap_active = false;
+        }
+    }
     httpd_config_t hcfg = HTTPD_DEFAULT_CONFIG();
     hcfg.server_port = s_cfg.port;
     hcfg.ctrl_port = 32769;
-    hcfg.max_uri_handlers = 8;
+    hcfg.max_uri_handlers = 16;
     hcfg.max_open_sockets = 3;
     hcfg.stack_size = 3584;
     hcfg.lru_purge_enable = true;
     esp_err_t err = httpd_start(&s_server, &hcfg);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "httpd_start basarisiz: %s", esp_err_to_name(err));
+        snprintf(s_cfg.last_error, sizeof(s_cfg.last_error), "HTTP: %s", esp_err_to_name(err));
+        stop_dns_captive();
+        if (s_ap_active) { oguz_net_ap_stop(); s_ap_active = false; }
         return false;
     }
     static const httpd_uri_t uris[] = {
@@ -233,6 +388,12 @@ bool oguz_filesrv_start(const oguz_filesrv_cfg_t *cfg) {
         { .uri = "/api/upload", .method = HTTP_POST, .handler = handle_upload },
         { .uri = "/api/delete", .method = HTTP_DELETE, .handler = handle_delete },
         { .uri = "/api/mkdir", .method = HTTP_POST, .handler = handle_mkdir },
+        { .uri = "/generate_204", .method = HTTP_GET, .handler = handle_captive },
+        { .uri = "/gen_204", .method = HTTP_GET, .handler = handle_captive },
+        { .uri = "/hotspot-detect.html", .method = HTTP_GET, .handler = handle_captive },
+        { .uri = "/ncsi.txt", .method = HTTP_GET, .handler = handle_captive },
+        { .uri = "/connecttest.txt", .method = HTTP_GET, .handler = handle_captive },
+        { .uri = "/canonical.html", .method = HTTP_GET, .handler = handle_captive },
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); ++i) {
         httpd_register_uri_handler(s_server, &uris[i]);
@@ -244,6 +405,8 @@ bool oguz_filesrv_start(const oguz_filesrv_cfg_t *cfg) {
 
 void oguz_filesrv_stop(void) {
     if (s_server) { httpd_stop(s_server); s_server = NULL; }
+    stop_dns_captive();
+    if (s_ap_active) { oguz_net_ap_stop(); s_ap_active = false; }
     s_running = false;
 }
 #else
@@ -259,4 +422,12 @@ void oguz_filesrv_stop(void) { s_running = false; }
 
 bool oguz_filesrv_is_running(void) {
     return s_running;
+}
+
+bool oguz_filesrv_ap_active(void) {
+#if defined(ESP_PLATFORM)
+    return s_ap_active;
+#else
+    return s_cfg.ap_mode && s_running;
+#endif
 }

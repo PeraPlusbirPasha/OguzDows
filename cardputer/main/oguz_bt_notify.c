@@ -1,6 +1,7 @@
 #include "oguz_bt_notify.h"
 #include "oguz_ai.h"
 
+#include <stdio.h>
 #include <string.h>
 
 static oguz_notif_t s_notifs[OGUZ_NOTIF_MAX];
@@ -139,4 +140,41 @@ void oguz_notif_tone_params(oguz_notif_tone_t tone, uint16_t *freq_hz, uint16_t 
             if (repeats) *repeats = 2;
             break;
     }
+}
+
+const char *oguz_bt_companion_requirement(void) {
+    return "Bildirim için telefonda yardımcı uygulama (mobile/launcher) "
+           "veya OğuzKöprü BLE servisi gerekli; kendiliğinden düşmez.";
+}
+
+static int bt_split_fields(char *buf, char *fields[], int max_fields) {
+    int n = 0;
+    fields[n++] = buf;
+    for (char *p = buf; *p && n < max_fields; ++p) {
+        if (*p == '|') {
+            *p = '\0';
+            fields[n++] = p + 1;
+        }
+    }
+    return n;
+}
+
+bool oguz_bt_parse_gatt_payload(const char *payload) {
+    if (!payload || !payload[0]) return false;
+    char buf[OGUZ_NOTIF_BODY_MAX + OGUZ_NOTIF_TITLE_MAX + OGUZ_NOTIF_APP_MAX + 8];
+    snprintf(buf, sizeof(buf), "%s", payload);
+    char *f[5] = {0};
+    const int n = bt_split_fields(buf, f, 5);
+    if (strcmp(f[0], "NOTIF") == 0 && n >= 4) {
+        return oguz_notif_push(f[1], f[2], f[3], 0);
+    }
+    if (strcmp(f[0], "CALL") == 0 && n >= 3) {
+        oguz_call_set_incoming(f[1], f[2]);
+        return true;
+    }
+    if (strcmp(f[0], "HANGUP") == 0) {
+        s_call.state = OGUZ_CALL_ENDED;
+        return true;
+    }
+    return false;
 }

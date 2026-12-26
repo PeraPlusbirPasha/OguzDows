@@ -6,7 +6,7 @@ on:
       tag:
         description: 'Test tag (must end in -rcN, e.g. cardputer-v0.2.0-rc1)'
         required: true
-        default: cardputer-v0.2.0-rc41
+        default: cardputer-v0.2.0-rc50
         type: string
 
 # Publishes an UNSIGNED, clearly marked GitHub Pre-release so owners/testers can
@@ -76,7 +76,7 @@ jobs:
           1. Masaüstü Chrome/Edge'de https://peraplusbirpasha.github.io/OguzDows/cardputer/#kurulum adresini açın.
           2. Firmware sayfaya gömülüdür; dosya seçmeyin. Sayfa SHA-256 bütünlüğünü kendisi doğrular.
           3. Cardputer ADV'yi USB-C veri kablosuyla bağlayın; silme onay kutusunu işaretleyin.
-          4. **Portu seç ve rc41 yükle** düğmesine basıp **USB JTAG/serial debug unit** portunu seçin.
+          4. **Portu seç ve yükle** düğmesine basıp **USB JTAG/serial debug unit** portunu seçin.
           5. Yazma + tam geri-okuma SHA-256 doğrulaması bitene kadar kabloyu çıkarmayın; otomatik reset uygulanır.
           6. Bağlantı kurulamazsa G0 kurtarma: cihazı kapatın, **G0 basılıyken** USB'yi takın, port görününce bırakın.
           7. M5Burner/esptool kullananlar \`oguzdows-cep-cardputer-adv.bin\` ve \`SHA256SUMS\` dosyalarını bu Release'ten indirip 0x0 adresine yazabilir.
@@ -84,8 +84,8 @@ jobs:
           Kaynak commit: \`$REVISION\`
 
           ## Sınırlar
-          Bluetooth kapalıdır, emülasyon yoktur. Yerleşik katalogda 26 doğrulanmış
-          doğrudan HTTPS MP3 / AAC-LC ADTS kanalı vardır; 6 HLS ve 5 düz HTTP kanalı
+          Bluetooth kapalıdır, emülasyon yoktur. Yerleşik katalogda 80 benzersiz
+          doğrudan HTTPS MP3 / AAC-LC ADTS kanalı vardır; HLS ve düz HTTP kanalları
           bellek ve taşıma politikası nedeniyle çıkarılmıştır. HE-AAC/SBR, fMP4 ve DRM
           desteklenmez. SD karta \`/oguz/radyo.m3u\` ile ek HTTP(S) akışları eklenebilir.
           Wi-Fi parolası yalnız RAM'de tutulur ve açılışta Wi-Fi kapalıdır.

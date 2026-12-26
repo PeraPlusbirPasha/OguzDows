@@ -83,3 +83,12 @@ void oguz_call_set_route(oguz_audio_route_t route);
 const oguz_call_info_t *oguz_call_info(void);
 const char *oguz_audio_route_label(oguz_audio_route_t route);
 void oguz_notif_tone_params(oguz_notif_tone_t tone, uint16_t *freq_hz, uint16_t *dur_ms, uint8_t *repeats);
+
+/* --- rc50: yardımcı uygulama sınırı + hafif GATT yük ayrıştırıcısı -------
+ * Bildirimler telefon tarafındaki yardımcı uygulama (mobile/launcher köprüsü
+ * veya OğuzKöprü BLE servisi) olmadan kendiliğinden düşmez; CONFIG_BT_ENABLED=n
+ * olduğu için gerçek BLE yığını bu imajda kapalıdır. Aşağıdaki ayrıştırıcı,
+ * köprü/GATT karakteristiğinden gelen metin yükünü tek satırda kuyruğa alır:
+ *   "NOTIF|uygulama|başlık|gövde"  /  "CALL|arayan|numara"  /  "HANGUP" */
+const char *oguz_bt_companion_requirement(void);
+bool oguz_bt_parse_gatt_payload(const char *payload);

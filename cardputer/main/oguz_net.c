@@ -45,6 +45,8 @@ ESP_EVENT_DEFINE_BASE(OGUZ_NET_CONTROL);
 static const char *TAG = "oguz_net";
 static EventGroupHandle_t s_wifi_events;
 static esp_netif_t *s_netif;
+static esp_netif_t *s_ap_netif;
+static bool s_ap_active;
 static TaskHandle_t s_net_task;
 static QueueHandle_t s_req_queue;
 static bool s_inited;
@@ -164,20 +166,24 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
     }
 }
 
-static bool ensure_wifi_started(void) {
-    if (!s_wifi_initialized) {
-        ESP_LOGI(TAG,"Wi-Fi pre-init heap=%u largest=%u",(unsigned)esp_get_free_heap_size(),(unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
-        const wifi_init_config_t cfg=WIFI_INIT_CONFIG_DEFAULT();
-        esp_err_t err=esp_wifi_init(&cfg);
-        if (err!=ESP_OK) {
-            ESP_LOGE(TAG,"Wi-Fi init deferred request failed: %s",esp_err_to_name(err));
-            notify_user("Wi-Fi için yeterli bellek yok veya sürücü açılamadı");
-            return false;
-        }
-        s_wifi_initialized=true;
-        (void)esp_wifi_set_storage(WIFI_STORAGE_RAM);
-        (void)esp_wifi_set_ps(WIFI_PS_NONE);
+static bool ensure_wifi_initialized(void) {
+    if (s_wifi_initialized) return true;
+    ESP_LOGI(TAG,"Wi-Fi pre-init heap=%u largest=%u",(unsigned)esp_get_free_heap_size(),(unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+    const wifi_init_config_t cfg=WIFI_INIT_CONFIG_DEFAULT();
+    esp_err_t err=esp_wifi_init(&cfg);
+    if (err!=ESP_OK) {
+        ESP_LOGE(TAG,"Wi-Fi init deferred request failed: %s",esp_err_to_name(err));
+        notify_user("Wi-Fi için yeterli bellek yok veya sürücü açılamadı");
+        return false;
     }
+    s_wifi_initialized=true;
+    (void)esp_wifi_set_storage(WIFI_STORAGE_RAM);
+    (void)esp_wifi_set_ps(WIFI_PS_NONE);
+    return true;
+}
+
+static bool ensure_wifi_started(void) {
+    if (!ensure_wifi_initialized()) return false;
     /* 12/13 channels are legal in TR; world default can prevent joining an
      * AP discovered on these channels. Keep 802.11d auto country policy. */
     const wifi_country_t country={.cc="TR",.schan=1,.nchan=13,.max_tx_power=20,.policy=WIFI_COUNTRY_POLICY_AUTO};
@@ -189,6 +195,76 @@ static bool ensure_wifi_started(void) {
     s_wifi_started=err==ESP_OK;
     return s_wifi_started;
 }
+
+
+/* rc50 SoftAP: oguz_fileserver captive portal icin APSTA ac/kapa. */
+esp_err_t oguz_net_ap_start(const char *ssid, const char *password) {
+    if (!ssid || !ssid[0]) return ESP_ERR_INVALID_ARG;
+    if (!s_inited) return ESP_ERR_INVALID_STATE;
+    if (!s_ap_netif) {
+        s_ap_netif = esp_netif_create_default_wifi_ap();
+        if (!s_ap_netif) return ESP_ERR_NO_MEM;
+    }
+    if (!ensure_wifi_initialized()) return ESP_FAIL;
+    const wifi_country_t country={.cc="TR",.schan=1,.nchan=13,.max_tx_power=20,.policy=WIFI_COUNTRY_POLICY_AUTO};
+    (void)esp_wifi_set_country(&country);
+    wifi_config_t cfg = {0};
+    const size_t slen = strlen(ssid) < 32u ? strlen(ssid) : 32u;
+    memcpy(cfg.ap.ssid, ssid, slen);
+    cfg.ap.ssid_len = (uint8_t)slen;
+    cfg.ap.channel = 1;
+    cfg.ap.max_connection = 4;
+    cfg.ap.pmf_cfg.required = false;
+    if (password && strlen(password) >= 8u) {
+        const size_t plen = strlen(password) < 64u ? strlen(password) : 64u;
+        memcpy(cfg.ap.password, password, plen);
+        cfg.ap.authmode = WIFI_AUTH_WPA2_PSK;
+    } else {
+        cfg.ap.authmode = WIFI_AUTH_OPEN;
+    }
+    esp_err_t err = esp_wifi_set_mode(WIFI_MODE_APSTA);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "SoftAP mode failed: %s", esp_err_to_name(err));
+        return err;
+    }
+    err = esp_wifi_set_config(WIFI_IF_AP, &cfg);
+    memset(&cfg, 0, sizeof(cfg));
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "SoftAP config failed: %s", esp_err_to_name(err));
+        return err;
+    }
+    if (!s_wifi_started) {
+        err = esp_wifi_start();
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "SoftAP start failed: %s", esp_err_to_name(err));
+            return err;
+        }
+        s_wifi_started = true;
+    }
+    const esp_err_t derr = esp_netif_dhcps_start(s_ap_netif);
+    if (derr != ESP_OK && derr != ESP_ERR_INVALID_STATE) {
+        ESP_LOGW(TAG, "SoftAP DHCP server: %s", esp_err_to_name(derr));
+    }
+    s_ap_active = true;
+    ESP_LOGI(TAG, "SoftAP acildi: %s", ssid);
+    return ESP_OK;
+}
+
+void oguz_net_ap_stop(void) {
+    if (!s_ap_active) return;
+    if (s_ap_netif) {
+        const esp_err_t err = esp_netif_dhcps_stop(s_ap_netif);
+        if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
+            ESP_LOGW(TAG, "SoftAP DHCP stop: %s", esp_err_to_name(err));
+        }
+    }
+    if (s_wifi_started) {
+        (void)esp_wifi_set_mode(WIFI_MODE_STA);
+    }
+    s_ap_active = false;
+}
+
+bool oguz_net_ap_active(void) { return s_ap_active; }
 
 /* Bruce-style persistent STA scan -> selected BSSID/channel -> bounded join.
  * IDF event fence drains old events without cycling the Wi-Fi driver. */
@@ -481,10 +557,87 @@ static void run_news_job(uint8_t source) {
     notify_user(err == ESP_OK ? "Haberler güncellendi" : "Haber akışı okunamadı");
 }
 
+
+/* rc50: ai.json tanimli ise once bulut API denenir; hata/timeout durumunda
+ * cagiran eski Wikipedia ozetine (ardindan cevrimdisi yerele) duser. */
+static bool ai_try_cloud(const char *question, char *title, size_t tcap,
+                         char *answer, size_t acap) {
+    oguz_ai_cloud_cfg_t ccfg;
+    if (!oguz_ai_load_cloud_config(OGUZ_AI_CLOUD_JSON_PATH, &ccfg)) return false;
+    size_t body_len = 0;
+    if (!oguz_ai_build_chat_request(&ccfg, question, (char *)s_io_buf,
+                                    OGUZ_AI_CLOUD_REQ_BYTES, &body_len)) {
+        return false;
+    }
+    set_job(OGUZ_NET_JOB_AI, "AI BULUTA SORULUYOR");
+    esp_http_client_config_t cfg = {
+        .url = ccfg.endpoint,
+        .method = HTTP_METHOD_POST,
+        .timeout_ms = 12000,
+        .buffer_size = 1024,
+        .buffer_size_tx = 1024,
+        .crt_bundle_attach = esp_crt_bundle_attach,
+        .user_agent = "OguzDows-Cardputer/1.0",
+    };
+    esp_http_client_handle_t c = esp_http_client_init(&cfg);
+    if (!c) return false;
+    esp_http_client_set_header(c, "Content-Type", "application/json");
+    char auth[OGUZ_AI_CLOUD_KEY_BYTES + 16];
+    if (ccfg.api_key[0]) {
+        snprintf(auth, sizeof(auth), "Bearer %s", ccfg.api_key);
+        esp_http_client_set_header(c, "Authorization", auth);
+    }
+    esp_err_t err = esp_http_client_open(c, (int)body_len);
+    int status = 0;
+    size_t total = 0;
+    if (err == ESP_OK && esp_http_client_write(c, (const char *)s_io_buf, (int)body_len) < 0) {
+        err = ESP_FAIL;
+    }
+    if (err == ESP_OK) {
+        (void)esp_http_client_fetch_headers(c);
+        status = esp_http_client_get_status_code(c);
+        if (status == 200) {
+            while (total + 1u < sizeof(s_io_buf)) {
+                const int n = esp_http_client_read(c, (char *)s_io_buf + total,
+                                                   (int)(sizeof(s_io_buf) - 1u - total));
+                if (n <= 0) break;
+                total += (size_t)n;
+            }
+            s_io_buf[total] = '\0';
+        } else {
+            err = ESP_FAIL;
+        }
+    }
+    esp_http_client_close(c);
+    esp_http_client_cleanup(c);
+    if (err != ESP_OK || total == 0) {
+        ESP_LOGW(TAG, "bulut AI HTTP %d: %s", status, esp_err_to_name(err));
+        return false;
+    }
+    const size_t clean_len = oguz_ai_strip_chunked((const char *)s_io_buf, total,
+                                                   (char *)s_io_buf, sizeof(s_io_buf));
+    oguz_ai_result_t res;
+    if (!oguz_ai_parse_chat_json((const char *)s_io_buf, clean_len, &res)) return false;
+    oguz_ai_sanitize_utf8(res.title, title, tcap);
+    oguz_ai_sanitize_utf8(res.answer, answer, acap);
+    return answer[0] != '\0';
+}
+
 static void run_ai_web_job(const char *question) {
     if (s_status.wifi != OGUZ_WIFI_CONNECTED) {
         if (s_ai_cb) s_ai_cb(NULL, NULL, ESP_ERR_INVALID_STATE, s_cb_ctx);
         return;
+    }
+    {
+        char cloud_title[OGUZ_AI_MAX_TITLE_BYTES];
+        char cloud_answer[OGUZ_AI_MAX_ANSWER_BYTES];
+        if (ai_try_cloud(question, cloud_title, sizeof(cloud_title),
+                         cloud_answer, sizeof(cloud_answer))) {
+            set_job(OGUZ_NET_JOB_NONE, "HAZIR");
+            if (s_ai_cb) s_ai_cb(cloud_title, cloud_answer, ESP_OK, s_cb_ctx);
+            return;
+        }
+        /* Bulut yok/hatali: Wikipedia ozeti, ardindan cevrimdisi yerel. */
     }
     char url[OGUZ_HLS_URL];
     if (!oguz_ai_build_wiki_url(question, url, sizeof(url))) {
@@ -1268,6 +1421,100 @@ esp_err_t oguz_net_sync_time(void) {
 
 void oguz_net_set_ai_cb(oguz_net_ai_cb_t ai_cb) {
     s_ai_cb = ai_cb;
+}
+
+
+/* rc50: M.LAUNCHER .bin indirici. UI gorevinden senkron cagrilir; en cok
+ * 3 yonlendirme izlenir, govde parca parca dosyaya yazilir. */
+esp_err_t oguz_net_download_file(const char *url, const char *dest_path, uint32_t *out_bytes) {
+    if (out_bytes) *out_bytes = 0;
+    if (!url || strncmp(url, "https://", 8) != 0 || !dest_path || !dest_path[0]) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    char current[384];
+    snprintf(current, sizeof(current), "%s", url);
+    esp_err_t result = ESP_FAIL;
+    for (int hop = 0; hop <= 3 && result != ESP_OK; ++hop) {
+        esp_http_client_config_t cfg = {
+            .url = current,
+            .method = HTTP_METHOD_GET,
+            .timeout_ms = 15000,
+            .buffer_size = 1024,
+            .buffer_size_tx = 512,
+            .crt_bundle_attach = esp_crt_bundle_attach,
+            .user_agent = "OguzDows-Cardputer/1.0",
+        };
+        esp_http_client_handle_t c = esp_http_client_init(&cfg);
+        if (!c) return ESP_ERR_NO_MEM;
+        esp_err_t err = esp_http_client_open(c, 0);
+        int status = 0;
+        if (err == ESP_OK) {
+            (void)esp_http_client_fetch_headers(c);
+            status = esp_http_client_get_status_code(c);
+        }
+        if (err == ESP_OK && (status == 301 || status == 302 || status == 307 || status == 308)) {
+            char *loc_value = NULL;
+            const char *loc = esp_http_client_get_header(c, "Location", &loc_value) == ESP_OK ? loc_value : NULL;
+            char next[384];
+            bool have_next = false;
+            if (loc && loc[0]) {
+                if (strncmp(loc, "https://", 8) == 0) {
+                    snprintf(next, sizeof(next), "%s", loc);
+                    have_next = true;
+                } else if (loc[0] == '/') {
+                    const char *host = strstr(current, "://");
+                    host = host ? host + 3 : current;
+                    char origin[160];
+                    const char *slash = strchr(host, '/');
+                    const size_t hlen = slash ? (size_t)(slash - host) : strlen(host);
+                    if (hlen + 9u < sizeof(origin)) {
+                        memcpy(origin, current, 8u + hlen);
+                        origin[8u + hlen] = '\0';
+                        snprintf(next, sizeof(next), "%s%s", origin, loc);
+                        have_next = true;
+                    }
+                }
+            }
+            esp_http_client_close(c);
+            esp_http_client_cleanup(c);
+            if (!have_next) return ESP_FAIL;
+            snprintf(current, sizeof(current), "%s", next);
+            continue;
+        }
+        if (err != ESP_OK || status != 200) {
+            ESP_LOGE(TAG, "bin indirme HTTP %d: %s", status, esp_err_to_name(err));
+            esp_http_client_close(c);
+            esp_http_client_cleanup(c);
+            return err != ESP_OK ? err : ESP_FAIL;
+        }
+        FILE *f = fopen(dest_path, "wb");
+        if (!f) {
+            esp_http_client_close(c);
+            esp_http_client_cleanup(c);
+            return ESP_FAIL;
+        }
+        uint32_t total = 0;
+        char buf[1024];
+        bool write_ok = true;
+        int n = 0;
+        while ((n = esp_http_client_read(c, buf, (int)sizeof(buf))) > 0) {
+            if (fwrite(buf, 1, (size_t)n, f) != (size_t)n) {
+                write_ok = false;
+                break;
+            }
+            total += (uint32_t)n;
+        }
+        fclose(f);
+        esp_http_client_close(c);
+        esp_http_client_cleanup(c);
+        if (!write_ok || n < 0 || total == 0) {
+            remove(dest_path);
+            return ESP_FAIL;
+        }
+        if (out_bytes) *out_bytes = total;
+        result = ESP_OK;
+    }
+    return result;
 }
 
 esp_err_t oguz_net_ai_query(const char *question) {

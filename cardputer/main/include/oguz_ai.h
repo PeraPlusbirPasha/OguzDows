@@ -68,3 +68,33 @@ size_t oguz_ai_strip_chunked(const char *src, size_t len, char *dst, size_t cap)
 /* Ekrana basmadan önce UTF-8 doğrulama, Türkçe karakter koruma, kontrol karakteri
  * ve bozuk bayt temizliği uygular. Daima güvenli null-termination garantisi verir. */
 size_t oguz_ai_sanitize_utf8(const char *src, char *dst, size_t cap);
+
+/* --- rc50 hibrit çevrimiçi AI (/sdcard/oguz/ai.json) -----------------------
+ * Uç nokta, model ve anahtar koda ASLA gömülmez. Dosya yoksa veya eksikse
+ * cihaz çevrimdışı moda düşer (yerel KB + hesap + birim). Dosya biçimi:
+ *   {"endpoint":"https://…/v1/chat/completions","model":"…","api_key":"…"}
+ * api_key boş olabilir (anahtarı uç nokta URL'sine gömen servisler için). */
+#define OGUZ_AI_CLOUD_JSON_PATH "/sdcard/oguz/ai.json"
+#define OGUZ_AI_CLOUD_MAX_TOKENS 256
+#define OGUZ_AI_CLOUD_ENDPOINT_BYTES 160
+#define OGUZ_AI_CLOUD_MODEL_BYTES 48
+#define OGUZ_AI_CLOUD_KEY_BYTES 72
+#define OGUZ_AI_CLOUD_REQ_BYTES 1536
+
+typedef struct {
+    char endpoint[OGUZ_AI_CLOUD_ENDPOINT_BYTES]; /* https:// zorunlu */
+    char model[OGUZ_AI_CLOUD_MODEL_BYTES];
+    char api_key[OGUZ_AI_CLOUD_KEY_BYTES];       /* boş olabilir */
+} oguz_ai_cloud_cfg_t;
+
+/* ai.json okur; endpoint+model dolu ve endpoint https ise true. */
+bool oguz_ai_load_cloud_config(const char *path, oguz_ai_cloud_cfg_t *out);
+
+/* OpenAI-uyumlu /v1/chat/completions gövdesi kurar (max_tokens<=256,
+ * soru JSON-escape edilir). Sığmazsa false. */
+bool oguz_ai_build_chat_request(const oguz_ai_cloud_cfg_t *cfg, const char *question,
+                                char *out, size_t cap, size_t *out_len);
+
+/* {"choices":[{"message":{"content":"…"}}]} yanıtından metni ayıklar;
+ * hata/boş yanıtta false (çağıran çevrimdışı moda düşer). */
+bool oguz_ai_parse_chat_json(const char *json, size_t len, oguz_ai_result_t *out);
