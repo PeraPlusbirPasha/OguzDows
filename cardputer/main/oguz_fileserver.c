@@ -68,12 +68,15 @@ static const char kIndexHtml[] =
     ".card{background:#121e33;border:1px solid #263b5e;border-radius:10px;padding:12px;margin-bottom:12px}"
     "button,input{background:#1b2d4d;color:#e5eefc;border:1px solid #35548a;border-radius:6px;padding:7px 10px}"
     "button{cursor:pointer;background:#1f6feb;border-color:#388bfd}"
+    "#rb button{margin:3px 3px 0 0}"
     "table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px solid #203252;text-align:left}"
     "</style></head><body><header><strong>OğuzDows 3.0 · Acil Dosya Sunucusu</strong><span>OğuzKöprü Fallback</span></header>"
     "<main><div class='card'><input id='tok' placeholder='Erişim Token (isteğe bağlı)'> "
     "<input id='dir' placeholder='Klasör yolu' value=''> <button onclick='load()'>Yenile</button></div>"
     "<div class='card'><input type='file' id='f'> <button onclick='up()'>Yükle</button> "
     "<input id='nd' placeholder='Yeni klasör'> <button onclick='mk()'>Oluştur</button></div>"
+    "<div class='card'><strong>Radyo — telefonda dinle</strong> <span id='rs'></span><br>"
+    "<audio id='ap' controls style='width:100%;margin-top:6px'></audio><div id='rb'></div></div>"
     "<div class='card'><table id='t'><thead><tr><th>Ad</th><th>Boyut</th><th>İşlem</th></tr></thead><tbody></tbody></table></div></main>"
     "<script>"
     "function q(p){const t=encodeURIComponent(document.getElementById('tok').value);return 'path='+encodeURIComponent(p)+(t?'&token='+t:'');}"
@@ -86,6 +89,13 @@ static const char kIndexHtml[] =
     "async function up(){const f=document.getElementById('f').files[0];if(!f)return;const d=document.getElementById('dir').value;"
     "await fetch('/api/upload?'+q((d?d+'/':'')+f.name),{method:'POST',body:f});load();}"
     "async function del(p){if(!confirm('Silinsin mi?'))return;await fetch('/api/delete?'+q(p),{method:'DELETE'});load();}"
+    "const RS=[['Joy FM','https://playerservices.streamtheworld.com/api/livestream-redirect/JOY_FM.mp3'],"
+    "['Joy Türk','https://playerservices.streamtheworld.com/api/livestream-redirect/JOY_TURK.mp3'],"
+    "['Süper FM','https://playerservices.streamtheworld.com/api/livestream-redirect/SUPER_FM.mp3'],"
+    "['Efkar','https://playerservices.streamtheworld.com/api/livestream-redirect/EFKAR.mp3'],"
+    "['NPR','https://npr-ice.streamguys1.com/live.mp3']];"
+    "const RB=document.getElementById('rb');RS.forEach(s=>{const b=document.createElement('button');b.textContent=s[0];"
+    "b.onclick=()=>{const a=document.getElementById('ap');a.src=s[1];a.play();document.getElementById('rs').textContent=s[0];};RB.appendChild(b);});"
     "async function mk(){const d=document.getElementById('dir').value,n=document.getElementById('nd').value;if(!n)return;"
     "await fetch('/api/mkdir?'+q((d?d+'/':'')+n),{method:'POST'});load();}load();"
     "</script></body></html>";
@@ -277,9 +287,29 @@ static esp_err_t handle_mkdir(httpd_req_t *req) {
 }
 
 
+/* rc51: iOS CNA /hotspot-detect.html 200 bekler; sayfayi dogrudan portal
+ * olarak gosterir (302 bazi iOS surumlerinde gec aciliyordu). */
+static esp_err_t handle_apple_probe(httpd_req_t *req) {
+    httpd_resp_set_type(req, "text/html; charset=utf-8");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    return httpd_resp_send(req, kIndexHtml, HTTPD_RESP_USE_STRLEN);
+}
+
+static esp_err_t handle_not_found(httpd_req_t *req, int err) {
+    (void)err;
+    const char *uri = req ? req->uri : NULL;
+    if (uri && strncmp(uri, "/api/", 5) == 0) {
+        return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "Bulunamadi");
+    }
+    httpd_resp_set_status(req, "302 Found");
+    httpd_resp_set_hdr(req, "Location", "http://" OGUZ_FILESRV_AP_IP "/");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    return httpd_resp_sendstr(req, "Yonlendiriliyor");
+}
+
 static esp_err_t handle_captive(httpd_req_t *req) {
     httpd_resp_set_status(req, "302 Found");
-    httpd_resp_set_hdr(req, "Location", "http://" OGUZ_FILESRV_AP_IP ":8080/");
+    httpd_resp_set_hdr(req, "Location", "http://" OGUZ_FILESRV_AP_IP "/");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     return httpd_resp_sendstr(req, "Yonlendiriliyor");
 }
@@ -390,7 +420,9 @@ bool oguz_filesrv_start(const oguz_filesrv_cfg_t *cfg) {
         { .uri = "/api/mkdir", .method = HTTP_POST, .handler = handle_mkdir },
         { .uri = "/generate_204", .method = HTTP_GET, .handler = handle_captive },
         { .uri = "/gen_204", .method = HTTP_GET, .handler = handle_captive },
-        { .uri = "/hotspot-detect.html", .method = HTTP_GET, .handler = handle_captive },
+        { .uri = "/hotspot-detect.html", .method = HTTP_GET, .handler = handle_apple_probe },
+        { .uri = "/library/test/success.html", .method = HTTP_GET, .handler = handle_apple_probe },
+        { .uri = "/success.txt", .method = HTTP_GET, .handler = handle_captive },
         { .uri = "/ncsi.txt", .method = HTTP_GET, .handler = handle_captive },
         { .uri = "/connecttest.txt", .method = HTTP_GET, .handler = handle_captive },
         { .uri = "/canonical.html", .method = HTTP_GET, .handler = handle_captive },
@@ -398,6 +430,9 @@ bool oguz_filesrv_start(const oguz_filesrv_cfg_t *cfg) {
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); ++i) {
         httpd_register_uri_handler(s_server, &uris[i]);
     }
+    /* rc51: bilinmeyen her yol portala yonlendirilir (telefon tarayicisi
+     * her host'a gittiginde ayni sayfayi acar). */
+    httpd_register_err_handler(s_server, HTTPD_404_NOT_FOUND, handle_not_found);
     s_running = true;
     ESP_LOGI(TAG, "Acil dosya sunucusu port %u uzerinde baslatildi", (unsigned)s_cfg.port);
     return true;

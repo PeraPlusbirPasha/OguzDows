@@ -14,8 +14,6 @@
 #include "oguz_path.h"
 #include "oguz_rss.h"
 #include "oguz_shell.h"
-#include "oguz_snake.h"
-#include "oguz_arcade.h"
 #include "oguz_calc.h"
 #include "oguz_hls.h"
 #include "oguz_cardputer_adv.h"
@@ -457,58 +455,6 @@ static void test_keymap(void) {
     CHECK(!oguz_keymap_repeat(&km, false, &out));
 }
 
-static void test_snake(void) {
-    oguz_snake_t g;
-    oguz_snake_init(&g, 42, 100);
-    CHECK(g.status == OGUZ_SNAKE_READY && g.length == 4 && g.high_score == 100);
-    CHECK(oguz_snake_step(&g) == 0); /* not started yet */
-    oguz_snake_key(&g, OGUZ_SHELL_KEY_ENTER);
-    CHECK(g.status == OGUZ_SNAKE_RUNNING);
-    oguz_snake_key(&g, OGUZ_SHELL_KEY_LEFT); /* 180-degree reversal ignored */
-    CHECK(g.queued_dir == OGUZ_SHELL_KEY_RIGHT);
-    g.food_x = 0; g.food_y = 0; /* move food out of the straight path */
-    CHECK(oguz_snake_step(&g) == 0 && g.x[0] == 11);
-
-    /* Eat food placed directly ahead. */
-    oguz_snake_init(&g, 7, 0);
-    oguz_snake_key(&g, OGUZ_SHELL_KEY_ENTER);
-    g.food_x = 11; g.food_y = g.y[0];
-    CHECK(oguz_snake_step(&g) == 1);
-    CHECK(g.length == 5 && g.score == 10 && g.high_score == 10);
-
-    /* Wall collision. */
-    oguz_snake_init(&g, 7, 0);
-    oguz_snake_key(&g, OGUZ_SHELL_KEY_ENTER);
-    g.food_x = 0; g.food_y = 0;
-    int rc = 0;
-    for (unsigned i = 0; i < 40 && g.status == OGUZ_SNAKE_RUNNING; ++i) rc = oguz_snake_step(&g);
-    CHECK(rc == 2 && g.status == OGUZ_SNAKE_OVER);
-
-    /* Moving into the cell vacated by the tail this tick is legal. */
-    oguz_snake_init(&g, 7, 0);
-    g.length = 4;
-    g.x[0] = 5; g.y[0] = 5; /* head */
-    g.x[1] = 5; g.y[1] = 4; /* neck */
-    g.x[2] = 4; g.y[2] = 4;
-    g.x[3] = 4; g.y[3] = 5; /* tail (vacates this tick) */
-    g.dir = OGUZ_SHELL_KEY_DOWN; g.queued_dir = OGUZ_SHELL_KEY_LEFT;
-    g.status = OGUZ_SNAKE_RUNNING;
-    g.food_x = 29; g.food_y = 13;
-    CHECK(oguz_snake_step(&g) == 0 && g.status == OGUZ_SNAKE_RUNNING);
-    CHECK(g.x[0] == 4 && g.y[0] == 5);
-
-    /* Self collision into non-tail body kills. */
-    g.x[0] = 5; g.y[0] = 5;
-    g.x[1] = 5; g.y[1] = 4;
-    g.x[2] = 4; g.y[2] = 4;
-    g.x[3] = 4; g.y[3] = 5;
-    g.x[4] = 3; g.y[4] = 5; g.length = 5;
-    g.dir = OGUZ_SHELL_KEY_DOWN; g.queued_dir = OGUZ_SHELL_KEY_LEFT;
-    g.status = OGUZ_SNAKE_RUNNING;
-    CHECK(oguz_snake_step(&g) == 2 && g.status == OGUZ_SNAKE_OVER);
-    CHECK(oguz_snake_tick_ms(&g) >= 70 && oguz_snake_tick_ms(&g) <= 160);
-}
-
 static void test_shell(void) {
     oguz_shell_state_t s;
     oguz_shell_init(&s, OGUZ_THEME_NIGHT);
@@ -610,43 +556,6 @@ static void test_arrow_editor_calc(void){
     oguz_shell_handle_key(&sh,OGUZ_SHELL_KEY_BACK);sh.cursor=OGUZ_TOOL_NOTES;oguz_shell_handle_key(&sh,OGUZ_SHELL_KEY_ENTER);CHECK(sh.view==OGUZ_VIEW_NOTE_LIST);oguz_shell_handle_key(&sh,OGUZ_SHELL_KEY_ENTER);CHECK(sh.view==OGUZ_VIEW_NOTE_EDIT && !sh.sd_mounted);
 }
 
-static void test_arcade(void) {
-    for (unsigned kind = 0; kind < 3; ++kind) {
-        oguz_arcade_t a, b;
-        oguz_arcade_init(&a, (oguz_game_kind_t)kind, 42, 9);
-        b = a;
-        oguz_arcade_step(&a);
-        CHECK(memcmp(&a, &b, sizeof(a)) == 0);
-        CHECK(!oguz_arcade_pixel(&a, -1, 0));
-        CHECK(!oguz_arcade_pixel(&a, 20, 14));
-        for (unsigned tick = 0; tick < 10000; ++tick) {
-            oguz_shell_key_t key = (oguz_shell_key_t)(1u + tick % 5u);
-            if (!a.running || tick % 17u == 0) key = OGUZ_SHELL_KEY_ENTER;
-            oguz_arcade_key(&a,key); oguz_arcade_key(&b,key);
-            oguz_arcade_step(&a); oguz_arcade_step(&b);
-            CHECK(memcmp(&a,&b,sizeof(a)) == 0);
-            CHECK(a.high_score >= a.score);
-            CHECK(oguz_arcade_tick_ms(&a) >= 60);
-            for (int y = 0; y < 14; ++y) for (int x = 0; x < 20; ++x)
-                (void)oguz_arcade_pixel(&a,x,y);
-        }
-    }
-    oguz_arcade_t g;
-    oguz_arcade_init(&g,OGUZ_GAME_RACE,1,0);
-    g.running = true; g.cells[10][g.x] = 1;
-    oguz_arcade_step(&g); CHECK(g.over && !g.running);
-    oguz_arcade_key(&g,OGUZ_SHELL_KEY_ENTER); CHECK(g.running && !g.over);
-    oguz_arcade_init(&g,OGUZ_GAME_TETRIS,1,0);
-    /* Fill bottom row except four cells and lock a horizontal I piece. */
-    memset(g.cells[13],1,10); memset(g.cells[13]+3,0,4);
-    g.piece = 0; g.rotation = 0; g.x = 3; g.y = 12; g.running = true;
-    oguz_arcade_step(&g); CHECK(g.score == 101 && !g.over);
-    oguz_arcade_init(&g,OGUZ_GAME_PLATFORM,1,0);
-    g.running = true; g.y = 12;
-    oguz_arcade_key(&g,OGUZ_SHELL_KEY_UP);
-    oguz_arcade_step(&g); CHECK(g.y < 12);
-}
-
 int main(void) {
     double result = 0;
     CHECK(oguz_calc_eval("2+3*4", &result) && result == 14);
@@ -671,7 +580,6 @@ int main(void) {
     CHECK(playlist.sequence==42 && playlist.count==1);
     CHECK(!oguz_hls_parse("#EXTM3U\n#EXT-X-KEY:METHOD=AES-128\na.ts\n", "https://example.org/a", &playlist));
     test_arrow_editor_calc();
-    test_arcade();
     CHECK(OGUZ_BACKLIGHT_PWM_BITS==8 && OGUZ_BACKLIGHT_PWM_HZ==1000);
     CHECK(OGUZ_BACKLIGHT_PWM_HZ*(1u<<OGUZ_BACKLIGHT_PWM_BITS)<=40000000u);
     CHECK(OGUZ_LCD_OFFSET_X==40 && OGUZ_LCD_OFFSET_Y==53);
@@ -683,7 +591,6 @@ int main(void) {
     test_rss();
     test_rss_turkish();
     test_keymap();
-    test_snake();
     test_shell();
     printf("PASS: %u assertions across 12 host-testable modules\n", g_checks);
     return 0;

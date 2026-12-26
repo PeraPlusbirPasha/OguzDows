@@ -158,11 +158,19 @@ static void test_mlaunch_catalog(void) {
     const size_t n = oguz_mlaunch_builtin(entries, OGUZ_MLAUNCH_MAX);
     assert(n >= 3);
     bool saw_doom = false;
+    bool saw_launcher_bin = false;
     for (size_t i = 0; i < n; ++i) {
         if (strstr(entries[i].name, "Doom")) saw_doom = true;
-        assert(!oguz_mlaunch_is_bin_url(entries[i].url)); /* yerleşik: uydurma URL yok */
+        if (oguz_mlaunch_is_bin_url(entries[i].url)) {
+            /* rc51: tek gerçek .bin kaydı M5Launcher olabilir (uydurma değil) */
+            char dest[160];
+            assert(strstr(entries[i].name, "M5Launcher") != NULL);
+            assert(oguz_mlaunch_dest_path(entries[i].url, dest, sizeof(dest)));
+            saw_launcher_bin = true;
+        }
     }
     assert(saw_doom);
+    assert(saw_launcher_bin);
 
     const char *path = "/tmp/oguz_rc50_magaza.json";
     FILE *f = fopen(path, "wb");
@@ -186,8 +194,8 @@ static void test_shell_games_and_session(void) {
     oguz_shell_init(&state, OGUZ_THEME_NIGHT);
     assert(OGUZ_SHELL_HOME_ITEM_COUNT == 9);
     assert(strcmp(oguz_shell_home_item(6), "BELLEK") == 0);
-    assert(strcmp(oguz_shell_home_item(7), "M.LAUNCH") == 0);
-    assert(strcmp(oguz_shell_home_item(8), "SD APPS") == 0);
+    assert(strcmp(oguz_shell_home_item(7), "MAĞAZA") == 0);
+    assert(strcmp(oguz_shell_home_item(8), "SD UYGULAMALARI") == 0);
     oguz_shell_enter_page(&state, OGUZ_SHELL_GAMES);
     assert(state.view == OGUZ_VIEW_GAMES_V3);
     assert(OGUZ_SHELL_TOOLS_COUNT == 10);
@@ -205,10 +213,177 @@ static void test_shell_games_and_session(void) {
     oguz_solitaire_init(&sol, 11u);
     assert(sol.tab_len[0] + sol.tab_len[1] > 0 || sol.stock_len > 0);
 
-    assert(oguz_session_budget(OGUZ_SESSION_RADIO) == 16384u);
-    assert(oguz_session_min_block(OGUZ_SESSION_RADIO) == 8192u);
+    assert(oguz_session_budget(OGUZ_SESSION_RADIO) == 32768u);
+    assert(oguz_session_min_block(OGUZ_SESSION_RADIO) == 16384u);
     assert(oguz_session_reserve() == 4096u);
-    assert(oguz_session_required(OGUZ_SESSION_RADIO) == 16384u + 4096u);
+    assert(oguz_session_required(OGUZ_SESSION_RADIO) == 32768u + 4096u);
+}
+
+
+static void test_ai_cloud_rc51(void) {
+    const char *path = "/tmp/oguz_rc51_ai.json";
+    remove(path);
+    assert(!oguz_ai_cloud_file_exists(path));
+    assert(oguz_ai_write_cloud_template(path));
+    assert(oguz_ai_cloud_file_exists(path));
+    char host[24];
+    assert(!oguz_ai_cloud_configured(path, host, sizeof(host))); /* boş şablon hazır sayılmaz */
+    FILE *f = fopen(path, "wb");
+    assert(f);
+    fputs("{\"endpoint\":\"https://api.ornek.com.tr/v1/chat/completions\",\"model\":\"mini\",\"api_key\":\"k\"}\n", f);
+    fclose(f);
+    assert(oguz_ai_cloud_configured(path, host, sizeof(host)));
+    assert(strcmp(host, "api.ornek.com.tr") == 0);
+    remove(path);
+}
+
+static int count_mines(const oguz_mines_t *g) {
+    int n = 0;
+    for (int y = 0; y < OGUZ_MINE_H; ++y)
+        for (int x = 0; x < OGUZ_MINE_W; ++x)
+            if (g->mines[y][x]) ++n;
+    return n;
+}
+
+static void test_games_rc51(void) {
+    /* Pac-Man: hayaletler ve oyuncu duvar içine girmez */
+    {
+        oguz_pacman_t pac;
+        oguz_pacman_init(&pac, 7u);
+        oguz_pacman_input(&pac, OGUZ_SHELL_KEY_LEFT);
+        for (int i = 0; i < 150; ++i) {
+            oguz_pacman_step(&pac);
+            assert(pac.map[pac.py][pac.px] != 1);
+            assert(pac.map[pac.gy[0]][pac.gx[0]] != 1);
+            assert(pac.map[pac.gy[1]][pac.gx[1]] != 1);
+            if (i == 40) oguz_pacman_input(&pac, OGUZ_SHELL_KEY_UP);
+            if (pac.over || pac.won) break;
+        }
+    }
+    /* Doom: duvar arkası vuruş yok; düşman yaklaşır ve temas hasar verir */
+    {
+        oguz_doom_t doom;
+        oguz_doom_init(&doom);
+        doom.px = 1.5f; doom.py = 2.5f; doom.angle = 0.0f;
+        doom.ex[0] = 5.5f; doom.ey[0] = 2.5f;
+        const uint8_t ammo0 = doom.ammo;
+        oguz_doom_input(&doom, OGUZ_SHELL_KEY_ENTER);
+        assert(doom.ammo == ammo0 - 1);
+        assert(doom.ealive[0]);
+
+        oguz_doom_init(&doom);
+        doom.px = 1.5f; doom.py = 1.5f; doom.angle = 0.0f;
+        doom.ex[0] = 8.5f; doom.ey[0] = 1.5f;
+        for (int i = 0; i < 90; ++i) oguz_doom_step(&doom);
+        assert(doom.ex[0] < 8.5f);
+
+        oguz_doom_init(&doom);
+        doom.px = 1.5f; doom.py = 1.5f; doom.angle = 0.0f;
+        doom.ex[0] = 2.3f; doom.ey[0] = 1.5f;
+        for (int i = 0; i < 12; ++i) oguz_doom_step(&doom);
+        assert(doom.hp < 100);
+    }
+    /* Solitaire: kural dışı taşıma reddedilir, kurala uygun kabul edilir */
+    {
+        oguz_solitaire_t sol;
+        oguz_solitaire_init(&sol, 11u);
+        assert(sol.stock_len == 24 && sol.tab_len[0] == 1 && sol.tab_len[6] == 7);
+        memset(sol.tableau, 0, sizeof(sol.tableau));
+        memset(sol.tab_len, 0, sizeof(sol.tab_len));
+        memset(sol.tab_hidden, 0, sizeof(sol.tab_hidden));
+        memset(sol.found, 0, sizeof(sol.found));
+        sol.tableau[0][0] = 2;  sol.tab_len[0] = 1;  /* S2 siyah */
+        sol.tableau[1][0] = 1;  sol.tab_len[1] = 1;  /* As siyah: üzerine S2 konamaz */
+        sol.cursor_col = 0; sol.selected_col = -1;
+        oguz_solitaire_input(&sol, OGUZ_SHELL_KEY_ENTER);
+        sol.cursor_col = 1;
+        oguz_solitaire_input(&sol, OGUZ_SHELL_KEY_ENTER);
+        assert(sol.tab_len[0] == 1 && sol.tab_len[1] == 1);
+        sol.tableau[1][0] = 16; /* H3 kırmızı rank3 */
+        sol.cursor_col = 0;
+        oguz_solitaire_input(&sol, OGUZ_SHELL_KEY_ENTER);
+        sol.cursor_col = 1;
+        oguz_solitaire_input(&sol, OGUZ_SHELL_KEY_ENTER);
+        assert(sol.tab_len[0] == 0 && sol.tab_len[1] == 2 && sol.tableau[1][1] == 2);
+        /* Deste tepesinden fondasyon */
+        sol.stock_len = 1; sol.stock[0] = 1; sol.stock_pos = 0;
+        oguz_solitaire_input(&sol, OGUZ_SHELL_KEY_DOWN);
+        assert(sol.found[0] == 1 && sol.stock_len == 0);
+    }
+    /* Okey: çek-at turu ve gerçek kazanç denetimi */
+    {
+        oguz_okey_t ok;
+        oguz_okey_init(&ok, 42u);
+        int nonzero = 0;
+        for (int i = 0; i < OGUZ_OKEY_RACK; ++i) if (ok.rack[i]) ++nonzero;
+        assert(nonzero == 14 && ok.bag_len == 89 && ok.rack[OGUZ_OKEY_RACK - 1] == 0);
+        oguz_okey_input(&ok, OGUZ_SHELL_KEY_ENTER); /* çek */
+        assert(ok.drawn_this_turn && ok.bag_len == 88);
+        oguz_okey_input(&ok, OGUZ_SHELL_KEY_ENTER); /* at */
+        assert(!ok.drawn_this_turn && ok.discard_top != 0);
+        const uint8_t win15[14] = {1, 2, 3, 17, 18, 19, 7, 20, 33, 47, 48, 49, 37, 38};
+        oguz_okey_init(&ok, 5u);
+        for (int i = 0; i < 14; ++i) ok.rack[i] = win15[i];
+        ok.rack[14] = 0;
+        ok.bag_len = 1; ok.bag[0] = 39;
+        ok.cursor = 0; ok.drawn_this_turn = false; ok.won = false;
+        oguz_okey_input(&ok, OGUZ_SHELL_KEY_ENTER);
+        assert(ok.won);
+        /* Çiftler + kapanamayan taş kazanç sayılmaz (52 hiçbir meldede yok) */
+        oguz_okey_init(&ok, 5u);
+        {
+            const uint8_t pairs14[14] = {1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7};
+            for (int i = 0; i < 14; ++i) ok.rack[i] = pairs14[i];
+        }
+        ok.rack[14] = 0; ok.bag_len = 1; ok.bag[0] = 52; ok.won = false;
+        ok.okey_tile = 26; /* elde yok; yaban taş olarak kullanılamaz */
+        oguz_okey_input(&ok, OGUZ_SHELL_KEY_ENTER);
+        assert(!ok.won);
+    }
+    /* Mayın: mayınlar ilk açılışta ve güvenli hücreyle yerleşir; bayrak çalışır */
+    {
+        oguz_mines_t mn;
+        oguz_mines_init(&mn, 99u);
+        assert(count_mines(&mn) == 0 && !mn.started);
+        oguz_mines_input(&mn, OGUZ_SHELL_KEY_ENTER, false);
+        assert(mn.started && count_mines(&mn) == OGUZ_MINE_COUNT && !mn.over);
+        for (int y = mn.cy - 1; y <= mn.cy + 1; ++y)
+            for (int x = mn.cx - 1; x <= mn.cx + 1; ++x)
+                assert(!mn.mines[y][x]);
+        int fx = -1, fy = -1;
+        for (int y = 0; y < OGUZ_MINE_H && fx < 0; ++y)
+            for (int x = 0; x < OGUZ_MINE_W; ++x)
+                if (mn.state[y][x] == 0) { fx = x; fy = y; break; }
+        assert(fx >= 0);
+        mn.cx = fx; mn.cy = fy;
+        oguz_mines_input(&mn, OGUZ_SHELL_KEY_END, true);
+        assert(mn.state[fy][fx] == 2);
+    }
+    /* Pinball: kaba dt'de bile top sınırlar içinde kalır, ister istemez toplar azalır */
+    {
+        oguz_pinball_t pb;
+        oguz_pinball_init(&pb);
+        oguz_pinball_input(&pb, OGUZ_SHELL_KEY_ENTER);
+        assert(pb.launched);
+        for (int i = 0; i < 400 && !pb.over; ++i) {
+            oguz_pinball_step(&pb, 0.05f);
+            assert(pb.bx >= 0.0f && pb.bx <= 240.0f && pb.by == pb.by && pb.by <= 180.0f);
+        }
+        assert(pb.balls_left < 3);
+    }
+    /* Angry Birds: kuş uçuşu taşma yapmadan biter */
+    {
+        oguz_angry_t ab;
+        oguz_angry_init(&ab);
+        ab.angle_deg = 45.0f; ab.power = 100.0f;
+        oguz_angry_input(&ab, OGUZ_SHELL_KEY_ENTER);
+        int guard = 0;
+        while (ab.flying && guard++ < 400) {
+            oguz_angry_step(&ab, 0.05f);
+            assert(ab.bx <= 240.0f || !ab.flying);
+        }
+        assert(!ab.flying);
+    }
 }
 
 int main(void) {
@@ -219,6 +394,8 @@ int main(void) {
     test_bt_gatt_payload();
     test_mlaunch_catalog();
     test_shell_games_and_session();
+    test_ai_cloud_rc51();
+    test_games_rc51();
     printf("PASS: rc50 host contracts (radio80/dns/ai/cloud/bt/mlaunch/shell/session)\n");
     return 0;
 }
