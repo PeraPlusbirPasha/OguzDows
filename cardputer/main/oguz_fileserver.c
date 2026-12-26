@@ -295,7 +295,7 @@ static esp_err_t handle_apple_probe(httpd_req_t *req) {
     return httpd_resp_send(req, kIndexHtml, HTTPD_RESP_USE_STRLEN);
 }
 
-static esp_err_t handle_not_found(httpd_req_t *req, int err) {
+static esp_err_t handle_not_found(httpd_req_t *req, httpd_err_code_t err) {
     (void)err;
     const char *uri = req ? req->uri : NULL;
     if (uri && strncmp(uri, "/api/", 5) == 0) {
