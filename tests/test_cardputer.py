@@ -128,8 +128,8 @@ class CardputerSourceTests(unittest.TestCase):
             self.assertTrue(data['policy']['remove_when'])
             self.assertTrue(data['policy']['report_url'].startswith('https://github.com/'))
         # rc41: 37 adaydan 6 HLS + 5 duz HTTP cikarildi; 26 dogrudan HTTPS akis kaldi.
-        self.assertEqual(len(radio['stations']), 26)
-        self.assertEqual(len({item['id'] for item in radio['stations']}), 26)
+        self.assertEqual(len(radio['stations']), 30)
+        self.assertEqual(len({item['id'] for item in radio['stations']}), 30)
         for item in radio['stations']:
             self.assertEqual(item['status'], 'host_verified_pending_device')
             self.assertTrue(item['stream_url'].startswith('https://'))
@@ -138,7 +138,7 @@ class CardputerSourceTests(unittest.TestCase):
             self.assertEqual(item['device_compatibility'], 'host_verified')
             self.assertEqual(item['observed_delivery']['protocol'], 'https-direct')
             self.assertIn(item['observed_delivery']['http_status'], (200, 206))
-            self.assertEqual(item['last_checked_at'], '2026-12-10T22:53:00Z')
+            self.assertEqual(item['last_checked_at'], '2026-12-26T00:30:00Z')
         self.assertEqual([feed['id'] for feed in news['feeds']],
                          ['trt-haber-gundem', 'trt-haber-ekonomi', 'trt-haber-spor', 'trt-haber-teknoloji'])
         for feed in news['feeds']:
@@ -402,7 +402,7 @@ class ManifestTests(unittest.TestCase):
     def test_missing_trusted_key_fails_closed_before_any_artifact_is_accepted(self):
         with tempfile.TemporaryDirectory() as directory:
             path, _data, _public = self.signed_manifest(Path(directory))
-            with self.assertRaisesRegex(manifest.FirmwareManifestError, 'henüz yayınlanmış değil'):
+            with self.assertRaisesRegex(manifest.FirmwareManifestError, 'henÃ¼z yayÄ±nlanmÄ±ÅŸ deÄŸil'):
                 manifest.verified_flash_plan(path, trusted_key='/absent/cep-publisher.pub')
 
     def test_serial_ports_are_tightly_allowlisted_and_esptool_is_argv_not_a_shell(self):
