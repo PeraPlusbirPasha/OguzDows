@@ -338,10 +338,9 @@ static bool start_dns_captive(void) {
 static void stop_dns_captive(void) {
     if (!s_dns_task) return;
     s_dns_stop = true;
+    volatile TaskHandle_t *slot = &s_dns_task;
     for (;;) {
-        TaskHandle_t task = NULL;
-        memcpy(&task, (const volatile void *)&s_dns_task, sizeof(task));
-        if (task == NULL) break;
+        if (*slot == NULL) break;
         vTaskDelay(pdMS_TO_TICKS(50));
     }
 }
