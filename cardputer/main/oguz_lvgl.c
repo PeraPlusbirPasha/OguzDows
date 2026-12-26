@@ -1451,7 +1451,7 @@ static void draw_imu_cb(lv_event_t *e) {
  * -------------------------------------------------------------------------- */
 /* rc38: detailed 46x22 role bitmaps, drawn directly into the tile layer.
  * One palette lookup per pixel keeps all nine themes working. */
-static void __attribute__((unused)) draw_home_icon_cb(lv_event_t *e){
+static void draw_home_icon_cb(lv_event_t *e){
     unsigned index=(unsigned)(uintptr_t)lv_event_get_user_data(e);
     if(index>=OGUZ_UI_ICON_COUNT)return;
     lv_area_t o;lv_obj_get_coords(lv_event_get_current_target(e),&o);
@@ -1467,7 +1467,8 @@ static void __attribute__((unused)) draw_home_icon_cb(lv_event_t *e){
     const uint32_t icon_shadow=light_tile?0x7c7564:0x6f7562;
     const uint32_t colors[9]={0,icon_ink,icon_shadow,icon_mid,c->border,icon_ink,c->accent,c->text,c->ok};
     const oguz_ui_icon_t *icon=&OGUZ_UI_ICONS[index];
-    const int ox=o.x1+(70-OGUZ_UI_ICON_W)/2, oy=o.y1+1;
+    /* rc53: 6 karolu fit duzen — ikon karo genisligine gore ortalanir */
+    const int ox=o.x1+((o.x2-o.x1+1)-OGUZ_UI_ICON_W)/2, oy=o.y1+3;
     for(int y=0;y<OGUZ_UI_ICON_H;y++){
         for(int x=0;x<OGUZ_UI_ICON_W;x++){
             const uint8_t b=icon->rows[y][x>>1];
@@ -1511,12 +1512,15 @@ static void draw_tile_bevel_cb(lv_event_t *e) {
 
 static void build_home(void) {
     const palette_t *c = pal();
+    /* rc53: 6 karo duzeni (3x2) buyuk karolar + bagli ikonlar; eski 70x25
+     * karolarda ikon callback hic baglanmiyordu ve gorunum bos kaliyordu. */
     for (uint8_t i = 0; i < OGUZ_SHELL_HOME_ITEM_COUNT; ++i) {
-        const int x = 6 + (i % 3u) * 76;
-        const int y = 2 + (i / 3u) * 28;
-        w.tiles[i] = box(w.body, x, y, 70, 25, c->panel, c->border, 2, 1);
+        const int x = 3 + (i % 3u) * 77;
+        const int y = 2 + (i / 3u) * 42;
+        w.tiles[i] = box(w.body, x, y, 74, 40, c->panel, c->border, 2, 1);
+        lv_obj_add_event_cb(w.tiles[i],draw_home_icon_cb,LV_EVENT_DRAW_MAIN,(void *)(uintptr_t)i);
         lv_obj_add_event_cb(w.tiles[i],draw_tile_bevel_cb,LV_EVENT_DRAW_MAIN_END,(void *)(uintptr_t)i);
-        w.tile_lbl[i] = small_label(w.tiles[i], 0, 7, 70, oguz_shell_home_item(i), c->text);
+        w.tile_lbl[i] = small_label(w.tiles[i], 0, 27, 74, oguz_shell_home_item(i), c->text);
         lv_obj_set_style_text_align(w.tile_lbl[i], LV_TEXT_ALIGN_CENTER, 0);
     }
     w.detail = NULL;
@@ -2077,6 +2081,9 @@ static void rebuild_screen(void) {
             const palette_t *c = pal();
             w.canvas = box(w.body, 0, 2, 240, 96, c->panel, c->border, 1, 2);
             lv_obj_add_event_cb(w.canvas, draw_games_v3_cb, LV_EVENT_DRAW_MAIN, NULL);
+            /* rc53: ilk karede invalidate — yoksa ekran bos kalip ilk
+             * tus tiklamasina kadar cizilmiyordu */
+            lv_obj_invalidate(w.canvas);
             return;
         }
         case OGUZ_VIEW_BT_NOTIFY:
@@ -2113,7 +2120,24 @@ static void rebuild_screen(void) {
             build_list("Yuk/Aş: seç · Enter: aç · `: geri");
             break;
         case OGUZ_VIEW_ROOT:
-            if(s->page==OGUZ_SHELL_NEWS){build_news_list();refresh_news_list();return;}
+            if(s->page==OGUZ_SHELL_NEWS){
+                /* rc53: Wi-Fi bagliyken haber yoksa otomatik cek (eskiden
+                 * yalniz ENTER ile geliyordu; onbellegisiz bos gorunuyordu) */
+                static bool news_auto_tried;
+                build_news_list();refresh_news_list();
+                if (!news_auto_tried && s_app.news.count == 0 && !s_app.news_loading) {
+                    oguz_net_status_t nst; oguz_net_get_status(&nst);
+                    if (nst.wifi == OGUZ_WIFI_CONNECTED) {
+                        news_auto_tried = true;
+                        if (session_gate(OGUZ_SESSION_NEWS) &&
+                            oguz_net_fetch_news_source(s_app.prefs.last_news_feed) == ESP_OK) {
+                            s_app.news_loading = true;
+                            refresh_news_list();
+                        }
+                    }
+                }
+                return;
+            }
             if(s->page==OGUZ_SHELL_RADIO){build_pocket_list();refresh_list();return;}
             if (s->page == OGUZ_SHELL_SETTINGS) build_list("Sol/Sağ: değiştir · Enter: uygula · `: ana");
             else build_list("Yuk/Aş: seç · Enter: aç · `: geri");

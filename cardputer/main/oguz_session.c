@@ -29,7 +29,7 @@ static const size_t BUDGETS[OGUZ_SESSION_COUNT] = {
     0,      /* NONE */
     4096,   /* FILES */
     8192,   /* MEDIA (matches 8 KiB s_mp3_buf) */
-    32768,  /* RADIO · rc51: 24 KiB ring + TLS kayıtları; MP3/AAC paket kaybı ve arena hatasını onler */
+    20480,  /* RADIO · rc53: kapı gerçek ihtiyaca indi — ring 24K->16K->12K fallback dener, TLS dinamik; cihazda ~28K serbest heap var, 36K kapı radyoyu hiç başlatmıyordu */
     16384,  /* NEWS */
     16384,  /* KOPRU */
     6144,   /* RECORDER */
@@ -44,7 +44,7 @@ static const size_t MIN_BLOCK[OGUZ_SESSION_COUNT] = {
     0,      /* NONE */
     4096,   /* FILES · FATFS */
     8192,   /* MEDIA · I2S DMA */
-    24576,  /* RADIO · 24 KiB ring tek malloc; rc52: kapı ring kurulumunu garanti etmeli */
+    16384,  /* RADIO · TLS el sıkışma (~16K) + 12K fallback ring; rc52'nin 24K barajı parçalı heap'te radyoyu reddediyordu */
     8192,   /* NEWS · TLS + CA */
     8192,   /* KOPRU · TLS sunucusu */
     8192,   /* RECORDER */

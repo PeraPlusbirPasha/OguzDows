@@ -19,6 +19,7 @@
 #include "esp_system.h"
 #include "esp_heap_caps.h"
 #include "esp_netif.h"
+#include "lwip/ip4_addr.h"
 #include "esp_netif_sntp.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
@@ -240,6 +241,17 @@ esp_err_t oguz_net_ap_start(const char *ssid, const char *password) {
             return err;
         }
         s_wifi_started = true;
+    }
+    /* rc53: AP adresini acikca 192.168.4.1/24'e sabitle — varsayilan
+     * netif IP'sine guvenmek PC'den baglantiyi belirsizlestiriyordu */
+    {
+        esp_netif_ip_info_t ipi;
+        if (esp_netif_get_ip_info(s_ap_netif, &ipi) == ESP_OK) {
+            ipi.ip.addr = IPADDR4_ATON("192.168.4.1");
+            ipi.netmask.addr = IPADDR4_ATON("255.255.255.0");
+            ipi.gw.addr = IPADDR4_ATON("192.168.4.1");
+            esp_netif_set_ip_info(s_ap_netif, &ipi);
+        }
     }
     const esp_err_t derr = esp_netif_dhcps_start(s_ap_netif);
     if (derr != ESP_OK && derr != ESP_ERR_INVALID_STATE) {

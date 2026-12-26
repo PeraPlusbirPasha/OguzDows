@@ -184,10 +184,10 @@ static void test_shell_games_and_session(void) {
     oguz_solitaire_init(&sol, 11u);
     assert(sol.tab_len[0] + sol.tab_len[1] > 0 || sol.stock_len > 0);
 
-    assert(oguz_session_budget(OGUZ_SESSION_RADIO) == 32768u);
-    assert(oguz_session_min_block(OGUZ_SESSION_RADIO) == 24576u);
+    assert(oguz_session_budget(OGUZ_SESSION_RADIO) == 20480u);
+    assert(oguz_session_min_block(OGUZ_SESSION_RADIO) == 16384u);
     assert(oguz_session_reserve() == 4096u);
-    assert(oguz_session_required(OGUZ_SESSION_RADIO) == 32768u + 4096u);
+    assert(oguz_session_required(OGUZ_SESSION_RADIO) == 20480u + 4096u);
 }
 
 
