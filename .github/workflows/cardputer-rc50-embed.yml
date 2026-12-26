@@ -7,6 +7,11 @@ name: Embed rc50 firmware into website installer
 # website test run happen locally on the branch afterwards.
 on:
   workflow_dispatch:
+  push:
+    branches: [arena/36dff31f-oguzdows]
+    paths:
+      - "cardputer/tools/embed_firmware.py"
+      - ".github/workflows/cardputer-rc50-embed.yml"
 
 permissions:
   contents: write
