@@ -34,6 +34,7 @@ typedef enum {
     OGUZ_NET_JOB_RADIO,
     OGUZ_NET_JOB_NTP,
     OGUZ_NET_JOB_AI,
+    OGUZ_NET_JOB_TRANSLATE, /* rc54 */
 } oguz_net_job_t;
 
 typedef struct {
@@ -59,6 +60,8 @@ typedef struct {
 typedef void (*oguz_net_news_cb_t)(const oguz_rss_parser_t *feed, esp_err_t result, void *ctx);
 typedef void (*oguz_net_event_cb_t)(const char *message, void *ctx);
 typedef void (*oguz_net_ai_cb_t)(const char *title, const char *answer, esp_err_t result, void *ctx);
+/* rc54: ceviri + hava durumu geri cagrilari (sonuc metni, basari kodu) */
+typedef void (*oguz_net_text_cb_t)(const char *text, esp_err_t result, void *ctx);
 
 esp_err_t oguz_net_init(oguz_net_news_cb_t news_cb, oguz_net_event_cb_t event_cb, void *ctx);
 void oguz_net_set_ai_cb(oguz_net_ai_cb_t ai_cb);
@@ -81,6 +84,10 @@ esp_err_t oguz_net_fetch_news_source(uint8_t source);
 
 esp_err_t oguz_net_wifi_connect_ap(const oguz_ap_info_t *ap,const char *password);
 esp_err_t oguz_net_ai_query(const char *question);
+void oguz_net_set_translate_cb(oguz_net_text_cb_t cb);
+void oguz_net_set_weather_cb(oguz_net_text_cb_t cb);
+esp_err_t oguz_net_translate(const char *text, const char *src, const char *dst);
+esp_err_t oguz_net_weather(const char *city);
 /* rc51: son bulut AI hatasi (bos ise hata yok). */
 const char *oguz_net_ai_cloud_error(void);
 

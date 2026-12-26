@@ -265,6 +265,9 @@ void oguz_doom_init(oguz_doom_t *g) {
         { 4.5f, 9.5f, OGUZ_EVIL_VIRUS  },
         { 10.5f, 4.5f, OGUZ_EVIL_RUNNER },
         { 3.5f, 8.5f, OGUZ_EVIL_BRUTE  },
+        { 9.5f, 1.5f, OGUZ_EVIL_VIRUS  },  /* rc54 */
+        { 5.5f, 9.5f, OGUZ_EVIL_RUNNER }, /* rc54 */
+        { 2.5f, 5.5f, OGUZ_EVIL_BRUTE  },  /* rc54 */
     };
     for (int i = 0; i < OGUZ_DOOM_ENEMIES; ++i) {
         g->ex[i] = kSpawn[i].x; g->ey[i] = kSpawn[i].y;
@@ -907,6 +910,11 @@ static const oguz_ab_level_t kAbLevels[OGUZ_AB_LEVELS] = {
     /* 8 */ { {1,2,3,0}, 4, 5, {138,158,178,198,220}, {114,98,114,98,114}, {1,1,1,2,1} },
     /* 9 */ { {3,2,1,0,3}, 5, 5, {132,152,172,194,214}, {98,114,98,114,98}, {1,2,1,1,2} },
     /* 10 */ { {2,3,1,0,2}, 5, 6, {128,148,168,188,208,226}, {114,98,114,98,114,98}, {1,1,2,1,1,1} },
+    /* 11 */ { {0,1,2,3}, 4, 6, {124,144,164,184,204,224}, {114,98,114,98,114,98}, {1,2,1,1,2,1} },
+    /* 12 */ { {2,2,3,0}, 4, 7, {118,136,154,172,190,208,226}, {114,98,114,98,114,98,114}, {2,1,1,2,1,1,1} },
+    /* 13 */ { {3,3,1,0,2}, 5, 6, {122,142,162,182,202,222}, {98,114,98,114,98,114}, {1,1,2,2,1,1} },
+    /* 14 */ { {1,1,2,2,3}, 5, 7, {116,134,152,170,188,206,224}, {114,98,114,98,114,98,114}, {1,2,1,1,2,1,2} },
+    /* 15 */ { {2,3,0,1,2}, 5, 7, {112,130,148,166,184,202,220}, {98,114,98,114,98,114,98}, {2,1,2,1,2,1,2} },
 };
 
 void oguz_angry_load_level(oguz_angry_t *g, uint8_t level) {
@@ -960,7 +968,7 @@ static void angry_finish_flight(oguz_angry_t *g) {
 
 static void angry_damage_pig(oguz_angry_t *g, int i, uint8_t dmg) {
     if (!g->talive[i]) return;
-    if (g->thp[i] > dmg) { g->thp[i] = (uint8_t)(g->thp[i] - dmg); return; }
+    if (g->thp[i] > dmg) { g->thp[i] = (uint8_t)(g->thp[i] - dmg); g->sfx = OGUZ_SFX_EVIL_HIT; return; }
     g->thp[i] = 0;
     g->talive[i] = false;
     if (g->targets_alive > 0) --g->targets_alive;
@@ -984,6 +992,7 @@ static void angry_ability(oguz_angry_t *g) {
             if (dx * dx + dy * dy < 48.0f * 48.0f) angry_damage_pig(g, i, 2);
         }
         g->sfx = OGUZ_SFX_EXPLOSION;
+        g->fx_x = g->bx[0]; g->fx_y = g->by[0]; g->fx_r = 46.0f; /* rc54: patlama efekti */
         angry_finish_flight(g);
     } else if (g->bird_type == OGUZ_BIRD_BLUE && g->nfly == 1) {
         for (int k = 1; k < OGUZ_AB_MAX_FLY; ++k) {
@@ -1022,6 +1031,7 @@ void oguz_angry_input(oguz_angry_t *g, oguz_shell_key_t key) {
 }
 
 void oguz_angry_step(oguz_angry_t *g, float dt) {
+    if (g->fx_r > 0.0f) { g->fx_r -= 240.0f * dt; if (g->fx_r < 0.0f) g->fx_r = 0.0f; }
     if (!g->flying) return;
     /* hızlı kuş hedefleri tünelleyemez (alt adım entegrasyonu). */
     int steps = (int)(dt / 0.008f) + 1;
@@ -1094,6 +1104,15 @@ void oguz_race_input(oguz_race_t *g, oguz_shell_key_t key) {
 
 void oguz_race_step(oguz_race_t *g, float dt) {
     if (g->over) return;
+    /* rc54: motor sesi — hiz arttikca siklasir/yukselir; onemli olay seslerini ezmez */
+    g->motor_acc -= dt;
+    if (g->motor_acc <= 0.0f) {
+        g->motor_acc = 0.17f - g->speed * 0.11f;
+        if (g->speed > 0.03f && g->sfx == OGUZ_SFX_NONE) {
+            g->sfx = OGUZ_SFX_ENGINE;
+            g->sfx_aux = (uint8_t)(g->speed * 100.0f);
+        }
+    }
     if (g->crash_cd > 0) --g->crash_cd;
     /* hiz: gaz/fren/kayma */
     const float target = g->throttle ? 1.0f : 0.0f;

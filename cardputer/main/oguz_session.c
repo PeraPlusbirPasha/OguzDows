@@ -44,7 +44,7 @@ static const size_t MIN_BLOCK[OGUZ_SESSION_COUNT] = {
     0,      /* NONE */
     4096,   /* FILES · FATFS */
     8192,   /* MEDIA · I2S DMA */
-    16384,  /* RADIO · TLS el sıkışma (~16K) + 12K fallback ring; rc52'nin 24K barajı parçalı heap'te radyoyu reddediyordu */
+    8192,   /* RADIO · rc54: cihazda olculen en buyuk blok 9K; TLS dinamik tampon + 8K fallback ring ile calisir (AI bulutu da ayni 8K barajini kullanir) */
     8192,   /* NEWS · TLS + CA */
     8192,   /* KOPRU · TLS sunucusu */
     8192,   /* RECORDER */

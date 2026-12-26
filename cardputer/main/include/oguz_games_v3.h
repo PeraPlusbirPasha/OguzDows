@@ -50,6 +50,7 @@ typedef enum {
     OGUZ_SFX_FLIP,        /* pinball palet */
     OGUZ_SFX_CRASH,       /* yarışta çarpma */
     OGUZ_SFX_OVERTAKE,    /* yarışta geçme */
+    OGUZ_SFX_ENGINE,      /* yarış motor sesi (aux=hiz*100) */
 } oguz_sfx_t;
 
 typedef struct {
@@ -87,7 +88,7 @@ typedef struct {
 /* Doom-benzeri hafif raycasting (12x12 harita) — rc52: canavarlar + 4 silah */
 #define OGUZ_DOOM_MAP_W 12
 #define OGUZ_DOOM_MAP_H 12
-#define OGUZ_DOOM_ENEMIES 5
+#define OGUZ_DOOM_ENEMIES 8 /* rc54: 5 -> 8 canavar */
 #define OGUZ_DOOM_LOOT 2
 typedef enum {
     OGUZ_WEP_PISTOL = 0,
@@ -187,7 +188,7 @@ typedef struct {
 #define OGUZ_AB_MAX_TARGETS 7
 #define OGUZ_AB_MAX_FLY 3
 #define OGUZ_AB_BIRD_QUEUE 6
-#define OGUZ_AB_LEVELS 10
+#define OGUZ_AB_LEVELS 15 /* rc54: 10 -> 15 bolum */
 typedef enum {
     OGUZ_BIRD_RED = 0,    /* normal */
     OGUZ_BIRD_YELLOW,     /* yetenek: uçuşta ENTER = hız hücumu */
@@ -213,6 +214,7 @@ typedef struct {
     bool talive[OGUZ_AB_MAX_TARGETS];
     uint8_t targets_total, targets_alive;
     uint16_t score;
+    float fx_x, fx_y, fx_r; /* rc54: bomba patlama efekti (fx_r>0 aktif) */
     uint8_t sfx, sfx_aux;
     bool over, won;   /* won=bölüm geçti, over=bölüm kaldı (kuş bitti) */
 } oguz_angry_t;
@@ -232,6 +234,7 @@ typedef struct {
     uint16_t score, overtakes;
     uint8_t lives;     /* 3 çarpma hakkı */
     uint8_t crash_cd;  /* çarpma dokunulmazlığı sayacı */
+    float motor_acc;   /* rc54: motor sesi zamanlayici */
     uint32_t rng;
     uint8_t sfx, sfx_aux;
     bool over, won;    /* won kullanılmıyor (sonsuz pist); over=canlar bitti */

@@ -66,6 +66,8 @@ static char s_target_pass[OGUZ_PASS_BYTES];
 static oguz_net_news_cb_t s_news_cb;
 static oguz_net_event_cb_t s_event_cb;
 static oguz_net_ai_cb_t s_ai_cb;
+static oguz_net_text_cb_t s_translate_cb;
+static oguz_net_text_cb_t s_weather_cb;
 static void *s_cb_ctx;
 static bool s_sntp_started;
 static bool s_sntp_pending;
@@ -95,12 +97,14 @@ typedef enum {
     REQ_RADIO,
     REQ_NTP,
     REQ_AI_WEB,
+    REQ_TRANSLATE,
+    REQ_WEATHER,
 } net_request_type_t;
 
 typedef struct {
     net_request_type_t type;
     char url[OGUZ_HLS_URL];
-    char title[64];
+    char title[192]; /* rc54: ceviri metni/soru uzun olabilir */
     uint8_t source;
     char ssid[OGUZ_SSID_BYTES],password[OGUZ_PASS_BYTES];
     uint8_t channel,bssid[6];
@@ -667,6 +671,198 @@ static bool ai_try_cloud(const char *question, char *title, size_t tcap,
 
 const char *oguz_net_ai_cloud_error(void) { return s_ai_cloud_err; }
 
+
+/* rc54: URL icin yuzde query-encoding (kucuk alt cubuklar korunur) */
+static void we_url_encode(char *out, size_t cap, const char *in) {
+    static const char HEX[] = "0123456789ABCDEF";
+    size_t o = 0;
+    for (size_t i = 0; in[i] && o + 3u < cap; ++i) {
+        unsigned char c = (unsigned char)in[i];
+        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+            c == '-' || c == '_' || c == '.' || c == '~') {
+            out[o++] = (char)c;
+        } else if (c == ' ') {
+            out[o++] = '%'; out[o++] = '2'; out[o++] = '0';
+        } else {
+            out[o++] = '%'; out[o++] = HEX[c >> 4]; out[o++] = HEX[c & 15u];
+        }
+    }
+    out[o] = '\0';
+}
+
+/* rc54: kucuk GET + govdeyi s_io_buf'a oku (REQ_TRANSLATE/WEATHER ortak) */
+static esp_err_t we_http_get(const char *url, const char *busy_msg, size_t *out_total, int *out_status) {
+    if (heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) < 8192u) return ESP_ERR_NO_MEM;
+    set_job(OGUZ_NET_JOB_TRANSLATE, busy_msg);
+    esp_http_client_config_t cfg = {
+        .url = url,
+        .method = HTTP_METHOD_GET,
+        .timeout_ms = 10000,
+        .buffer_size = 1024,
+        .buffer_size_tx = 512,
+        .crt_bundle_attach = esp_crt_bundle_attach,
+        .user_agent = "OguzDows-Cardputer/1.0",
+    };
+    esp_http_client_handle_t c = esp_http_client_init(&cfg);
+    if (!c) return ESP_ERR_NO_MEM;
+    esp_err_t err = esp_http_client_open(c, 0);
+    size_t total = 0;
+    int status = 0;
+    if (err == ESP_OK) {
+        (void)esp_http_client_fetch_headers(c);
+        status = esp_http_client_get_status_code(c);
+        if (status == 200) {
+            while (total + 1u < sizeof(s_io_buf)) {
+                const int n = esp_http_client_read(c, (char *)s_io_buf + total,
+                                                   (int)(sizeof(s_io_buf) - 1u - total));
+                if (n <= 0) break;
+                total += (size_t)n;
+            }
+            s_io_buf[total] = '\0';
+        } else {
+            err = status == 404 ? ESP_ERR_NOT_FOUND : ESP_FAIL;
+        }
+    }
+    esp_http_client_close(c);
+    esp_http_client_cleanup(c);
+    set_job(OGUZ_NET_JOB_NONE, "HAZIR");
+    *out_total = total;
+    *out_status = status;
+    return total ? ESP_OK : (err != ESP_OK ? err : ESP_ERR_NOT_FOUND);
+}
+
+static void run_translate_job(const net_request_t *req) {
+    static char result[OGUZ_AI_MAX_ANSWER_BYTES + 64u];
+    result[0] = '\0';
+    oguz_net_text_cb_t cb = s_translate_cb;
+    if (s_status.wifi != OGUZ_WIFI_CONNECTED) {
+        if (cb) cb(NULL, ESP_ERR_INVALID_STATE, s_cb_ctx);
+        return;
+    }
+    char enc[384];
+    we_url_encode(enc, sizeof(enc), req->title);
+    char url[OGUZ_HLS_URL];
+    snprintf(url, sizeof(url), "https://translate.googleapis.com/translate_a/single?client=gtx&%s&dt=t&q=%s",
+             req->url, enc);
+    size_t total = 0;
+    int status = 0;
+    esp_err_t err = we_http_get(url, "CEVIRI YAPILIYOR", &total, &status);
+    if (err != ESP_OK || total == 0) {
+        if (cb) cb(NULL, err != ESP_OK ? err : ESP_ERR_NOT_FOUND, s_cb_ctx);
+        return;
+    }
+    const size_t clean_len = oguz_ai_strip_chunked((const char *)s_io_buf, total, (char *)s_io_buf, sizeof(s_io_buf));
+    /* [["<ceviri>","<kaynak>",...],...] — ilk anlamli dizeyi coz */
+    size_t i = 0;
+    size_t o = 0;
+    while (i < clean_len && o == 0u) {
+        if (s_io_buf[i] != '"') { ++i; continue; }
+        ++i;
+        const size_t start = i;
+        size_t end = i;
+        while (end < clean_len && s_io_buf[end] != '"') {
+            if (s_io_buf[end] == '\\' && end + 1u < clean_len) end += 2u;
+            else ++end;
+        }
+        if (end - start >= 2u) {
+            size_t m = start;
+            while (m < end && o + 1u < sizeof(result)) {
+                const unsigned char c = (unsigned char)s_io_buf[m];
+                if (c == '\\' && m + 1u < end) {
+                    const char n = s_io_buf[m + 1u];
+                    if (n == 'u' && m + 5u < end + 1u && m + 6u <= end) {
+                        unsigned cp = 0;
+                        for (int k = 0; k < 4; ++k) {
+                            const char h = s_io_buf[m + 2u + k];
+                            cp <<= 4;
+                            if (h >= '0' && h <= '9') cp |= (unsigned)(h - '0');
+                            else if (h >= 'a' && h <= 'f') cp |= (unsigned)(h - 'a' + 10);
+                            else if (h >= 'A' && h <= 'F') cp |= (unsigned)(h - 'A' + 10);
+                        }
+                        if (cp >= 0x80u && cp < 0x800u && o + 2u < sizeof(result)) {
+                            result[o++] = (char)(0xC0u | (cp >> 6));
+                            result[o++] = (char)(0x80u | (cp & 0x3Fu));
+                        } else if (cp >= 0x800u && o + 3u < sizeof(result)) {
+                            result[o++] = (char)(0xE0u | (cp >> 12));
+                            result[o++] = (char)(0x80u | ((cp >> 6) & 0x3Fu));
+                            result[o++] = (char)(0x80u | (cp & 0x3Fu));
+                        } else if (cp >= 0x20u && cp < 0x80u && o + 1u < sizeof(result)) {
+                            result[o++] = (char)cp;
+                        }
+                        m += 6u;
+                        continue;
+                    }
+                    if (n == 'n') result[o++] = '\n';
+                    else if (n == 't') result[o++] = ' ';
+                    else result[o++] = n;
+                    m += 2u;
+                    continue;
+                }
+                result[o++] = (char)c;
+                ++m;
+            }
+        }
+        i = end + 1u;
+    }
+    result[o] = '\0';
+    if (cb) cb(result[0] ? result : NULL, result[0] ? ESP_OK : ESP_ERR_NOT_FOUND, s_cb_ctx);
+}
+
+
+
+static void run_weather_job(const net_request_t *req) {
+    static char result[512];
+    result[0] = '\0';
+    oguz_net_text_cb_t cb = s_weather_cb;
+    if (s_status.wifi != OGUZ_WIFI_CONNECTED) {
+        if (cb) cb(NULL, ESP_ERR_INVALID_STATE, s_cb_ctx);
+        return;
+    }
+    char enc[128];
+    we_url_encode(enc, sizeof(enc), req->title);
+    char url[OGUZ_HLS_URL];
+    snprintf(url, sizeof(url), "https://wttr.in/%s?format=%%s%%t%%h%%w%%C&&lang=tr", enc);
+    size_t total = 0;
+    int status = 0;
+    esp_err_t err = we_http_get(url, "HAVA DURUMU ALINIYOR", &total, &status);
+    if (err != ESP_OK || total == 0) {
+        if (cb) cb(NULL, err != ESP_OK ? err : ESP_ERR_NOT_FOUND, s_cb_ctx);
+        return;
+    }
+    /* wttr sarti: ilk satir (format'in ilk satiri) */
+    size_t o = 0;
+    for (size_t i = 0; i < total && s_io_buf[i] && s_io_buf[i] != '\n' && o + 1u < sizeof(result); ++i) {
+        result[o++] = (char)s_io_buf[i];
+    }
+    result[o] = '\0';
+    /* </s> kokunu kaldir */
+    char *p = strstr(result, "</s>");
+    if (p) *p = '\0';
+    if (cb) cb(result[0] ? result : NULL, result[0] ? ESP_OK : ESP_ERR_NOT_FOUND, s_cb_ctx);
+}
+
+void oguz_net_set_translate_cb(oguz_net_text_cb_t cb) { s_translate_cb = cb; }
+void oguz_net_set_weather_cb(oguz_net_text_cb_t cb) { s_weather_cb = cb; }
+
+esp_err_t oguz_net_translate(const char *text, const char *src, const char *dst) {
+    if (!text || !text[0]) return ESP_ERR_INVALID_ARG;
+    net_request_t req;
+    memset(&req, 0, sizeof(req));
+    req.type = REQ_TRANSLATE;
+    snprintf(req.title, sizeof(req.title), "%s", text);
+    snprintf(req.url, sizeof(req.url), "sl=%s&tl=%s", src ? src : "tr", dst ? dst : "en");
+    return enqueue_exclusive(&req);
+}
+
+esp_err_t oguz_net_weather(const char *city) {
+    if (!city || !city[0]) return ESP_ERR_INVALID_ARG;
+    net_request_t req;
+    memset(&req, 0, sizeof(req));
+    req.type = REQ_WEATHER;
+    snprintf(req.title, sizeof(req.title), "%s", city);
+    return enqueue_exclusive(&req);
+}
+
 static void run_ai_web_job(const char *question) {
     if (s_status.wifi != OGUZ_WIFI_CONNECTED) {
         if (s_ai_cb) s_ai_cb(NULL, NULL, ESP_ERR_INVALID_STATE, s_cb_ctx);
@@ -1029,6 +1225,7 @@ static void run_radio_job(const net_request_t *req) {
     session->ring = xRingbufferCreate(RADIO_RING_BYTES, RINGBUF_TYPE_BYTEBUF);
     if (!session->ring) session->ring = xRingbufferCreate(16u * 1024u, RINGBUF_TYPE_BYTEBUF);
     if (!session->ring) session->ring = xRingbufferCreate(12u * 1024u, RINGBUF_TYPE_BYTEBUF);
+    if (!session->ring) session->ring = xRingbufferCreate(8u * 1024u, RINGBUF_TYPE_BYTEBUF); /* rc54: 9K bloklu cihazda da baslar */
     if (!session->ring) {
         set_job(OGUZ_NET_JOB_NONE, "BELLEK YOK");
         notify_user("Radyo için yeterli bellek yok");
@@ -1313,6 +1510,18 @@ static void net_task(void *arg) {
                 break;
             case REQ_AI_WEB:
                 run_ai_web_job(req.title);
+                taskENTER_CRITICAL(&s_lock);
+                s_job_reserved = false;
+                taskEXIT_CRITICAL(&s_lock);
+                break;
+            case REQ_TRANSLATE:
+                run_translate_job(&req);
+                taskENTER_CRITICAL(&s_lock);
+                s_job_reserved = false;
+                taskEXIT_CRITICAL(&s_lock);
+                break;
+            case REQ_WEATHER:
+                run_weather_job(&req);
                 taskENTER_CRITICAL(&s_lock);
                 s_job_reserved = false;
                 taskEXIT_CRITICAL(&s_lock);

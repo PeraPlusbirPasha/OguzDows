@@ -54,7 +54,7 @@ typedef enum {
     OGUZ_VIEW_WIFI_PASS,
     OGUZ_VIEW_NOTE_LIST,
     OGUZ_VIEW_NOTE_EDIT,
-    OGUZ_VIEW_IMU,
+    OGUZ_VIEW_TRANSLATE,   /* rc54: çeviri + sözlük */
     OGUZ_VIEW_STOPWATCH,
     OGUZ_VIEW_DIAG,
     OGUZ_VIEW_HELP,
@@ -63,9 +63,9 @@ typedef enum {
     OGUZ_VIEW_KOPRU,
     OGUZ_VIEW_FILES,          /* rc41: SD dosya yöneticisi */
     OGUZ_VIEW_CONTEXT_HELP,   /* rc41: alt çubuktaki tek "? Nedir?" tuşu */
-    OGUZ_VIEW_AI,             /* SD tabanlı çevrimdışı Türkçe asistan */
+    OGUZ_VIEW_MAP,            /* rc54: interaktif dünya haritası */
     OGUZ_VIEW_GAMES_V3,       /* 3.0 Devrim: 7 pixel-art oyun */
-    OGUZ_VIEW_BT_NOTIFY,      /* 3.0 Devrim: BLE/Wi-Fi bildirim & arama */
+    OGUZ_VIEW_WEATHER,        /* rc54: hava durumu (wttr.in) */
     OGUZ_VIEW_FILESRV,        /* 3.0 Devrim: Wi-Fi acil dosya sunucusu */
 } oguz_shell_view_t;
 
@@ -123,11 +123,11 @@ typedef enum {
     OGUZ_TOOL_CALC = 1,
     OGUZ_TOOL_NOTES,
     OGUZ_TOOL_STOPWATCH,
-    OGUZ_TOOL_IMU,
+    OGUZ_TOOL_TRANSLATE,
     OGUZ_TOOL_HELP,
     OGUZ_TOOL_KOPRU,
-    OGUZ_TOOL_AI,
-    OGUZ_TOOL_BT_NOTIFY,
+    OGUZ_TOOL_MAP,
+    OGUZ_TOOL_WEATHER,
     OGUZ_TOOL_FILESRV,
 } oguz_tool_id_t;
 
