@@ -436,10 +436,35 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
         }
 
         if (avail == 0 && source_done) break;
-        /* HLS demux outputs ADTS. Direct streams are detected from ADTS sync,
-         * whose layer bits differ from MPEG Layer III. One decoder is active. */
-        bool adts = session && session->codec == 2;
-        if (!adts && avail >= 2 && s_mp3_buf[0] == 0xff && (s_mp3_buf[1] & 0xf6u) == 0xf0u) adts = true;
+        /* rc50: codec yalnızca ilk çerçeve baytlarından seçilir. Sunucunun
+         * Content-Type başlığı ve URL uzantısı yanıltıcı olabiliyor (ör.
+         * "audio/aacp" başlığıyla MP3 çerçevesi geliyor). ADTS senkronu
+         * 0xFFF + katman 00, MPEG Layer III senkronu 0xFFE'dir. Yalnız HLS
+         * demux çıkışı (session->codec==2) baştan ADTS kabul edilir. */
+        if (avail >= 2 && s_mp3_buf[0] != 0xffu) {
+            /* Senkron öncesi artık baytları (ör. ICY/ID3 kalıntısı) at. */
+            avail--;
+            memmove(s_mp3_buf, s_mp3_buf + 1, avail);
+            continue;
+        }
+        bool adts = false;
+        if (avail >= 2 && s_mp3_buf[0] == 0xffu) {
+            if ((s_mp3_buf[1] & 0xf6u) == 0xf0u) adts = true;
+            else if ((s_mp3_buf[1] & 0xe0u) != 0xe0u) adts = session && atomic_load(&session->codec) == 2;
+            if (session) {
+                const int want = adts ? 2 : 1;
+                if (atomic_load(&session->codec) != want) atomic_store(&session->codec, want);
+            }
+            if (!adts && !aac && s_aac) {
+                /* MP3 kesinleşti: AAC-LC arenası bu oturumda kullanılmayacak;
+                 * TLS/ring için belleği şimdi bırak. */
+                s_aac = NULL;
+                free(s_aac_arena);
+                s_aac_arena = NULL;
+            }
+        } else {
+            adts = session && atomic_load(&session->codec) == 2;
+        }
         if (adts) {
             if (!aac) {
                 aac = s_aac;
@@ -741,6 +766,8 @@ esp_err_t oguz_audio_init(void) {
 esp_err_t oguz_audio_prepare_aac(void) {
     if (!s_aac_arena) s_aac_arena = malloc(AAC_ARENA_BYTES);
     if (!s_aac_arena) return ESP_ERR_NO_MEM;
+    /* rc50: idempotent — arena zaten hazırsa yalnız çözücü durumu sıfırlanır
+     * (önceki oturumdan kalan ayrıştırıcı artığı yeni kanala taşınmaz). */
     s_aac = AACInitDecoderPre(s_aac_arena, AAC_ARENA_BYTES);
     if (!s_aac) {
         free(s_aac_arena);
@@ -748,6 +775,34 @@ esp_err_t oguz_audio_prepare_aac(void) {
         return ESP_ERR_NO_MEM;
     }
     return ESP_OK;
+}
+
+void oguz_audio_refresh_stream_buffers(void) {
+    taskENTER_CRITICAL(&s_lock);
+    const bool busy = s_status.mode == OGUZ_AUDIO_STREAMING || s_status.mode == OGUZ_AUDIO_PLAYING;
+    taskEXIT_CRITICAL(&s_lock);
+    if (busy) return; /* ses görevi hâlâ oynatıyorsa dokunma */
+    mp3dec_init(&s_mp3);
+    if (s_mp3_buf) {
+        free(s_mp3_buf);
+        s_mp3_buf = NULL;
+    }
+    if (s_aac_arena) {
+        /* AAC arenasını tazele: önceki oturumun ayrıştırıcı durumu kalmasın. */
+        s_aac = AACInitDecoderPre(s_aac_arena, AAC_ARENA_BYTES);
+        if (!s_aac) {
+            free(s_aac_arena);
+            s_aac_arena = NULL;
+        }
+    }
+    taskENTER_CRITICAL(&s_lock);
+    s_status.stream_codec = 0;
+    s_status.sample_rate = 0;
+    s_status.channels = 0;
+    s_status.elapsed_ms = 0;
+    s_status.queue_known = false;
+    s_status.queue_percent = 0;
+    taskEXIT_CRITICAL(&s_lock);
 }
 
 void oguz_audio_release_aac(void) {

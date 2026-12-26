@@ -2,6 +2,7 @@ idf_component_register(
     SRCS
         "app_main.c"
         "oguz_ai.c"
+        "oguz_ai_lm.c"
         "oguz_audio.c"
         "oguz_bt_notify.c"
         "oguz_fileserver.c"
@@ -17,6 +18,7 @@ idf_component_register(
         "oguz_input.c"
         "oguz_keymap.c"
         "oguz_kopru.c"
+        "oguz_launcher.c"
         "oguz_lvgl.c"
         "oguz_lcd.c"
         "oguz_m3u.c"
@@ -26,6 +28,7 @@ idf_component_register(
         "oguz_scene.c"
         "oguz_session.c"
         "oguz_path.c"
+        "oguz_portal.c"
         "oguz_power.c"
         "oguz_preferences.c"
         "oguz_rss.c"
@@ -43,6 +46,7 @@ idf_component_register(
         driver
         esp_adc
         esp_http_client
+        esp_http_server
         esp_https_server
         esp_event
         esp_lcd
@@ -53,6 +57,7 @@ idf_component_register(
         fatfs
         json
         lvgl
+        lwip
         mbedtls
         nvs_flash
         sdmmc

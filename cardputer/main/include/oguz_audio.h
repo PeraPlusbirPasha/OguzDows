@@ -46,6 +46,11 @@ esp_err_t oguz_audio_init(void);
 /* Reserve the AAC arena before TLS/ring allocations fragment the heap. */
 esp_err_t oguz_audio_prepare_aac(void);
 void oguz_audio_release_aac(void);
+/* rc50: yeni bir radyo oturumu açılmadan önce (önceki oturum toplandıktan ve
+ * ses görevi boşa döndükten sonra) MP3 çözücü + akış tamponlarını ve AAC
+ * arenasının durumunu sıfırlar; kuyruk metriklerini temizler. Böylece her
+ * kanal, önceki kanaldan kalan tampon/eski codec kararıyla başlamaz. */
+void oguz_audio_refresh_stream_buffers(void);
 bool oguz_audio_present(void);
 esp_err_t oguz_audio_set_volume(uint8_t percent);
 esp_err_t oguz_audio_beep(uint16_t freq_hz, uint16_t duration_ms);

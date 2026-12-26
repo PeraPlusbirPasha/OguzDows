@@ -1,4 +1,5 @@
 #include "oguz_ai.h"
+#include "oguz_ai_lm.h"
 #include "oguz_calc.h"
 
 #include <ctype.h>
@@ -481,6 +482,21 @@ bool oguz_ai_query(const char *kb_path, const char *question, oguz_ai_result_t *
     search_builtin(q_folded, intent, out);
     search_file(kb_path, q_folded, out);
 
+    /* 5. Son çare: cihaz içi Türkçe kelime-bigram modeli. Kural/bilgi
+     * bankası eşleşmediğinde kısa bir Türkçe cümle üretir; model derleme
+     * dayalıdır, bu yüzden yanıt "kesin bilgi" değil sohbet/yardım
+     * niteliğindedir ve internet varsa web özeti yine denenir. */
+    if (!out->found) {
+        char lm_text[OGUZ_AI_MAX_ANSWER_BYTES];
+        if (oguz_ai_lm_generate(question, lm_text, sizeof(lm_text), 0)) {
+            out->found = true;
+            out->source = OGUZ_AI_SRC_LM;
+            out->score = 4; /* düşük güven: web özeti önerilir */
+            snprintf(out->title, sizeof(out->title), "%s", "Yerel Türkçe model");
+            snprintf(out->answer, sizeof(out->answer), "%s", lm_text);
+        }
+    }
+
     if (out->found) {
         uint16_t conf = (uint16_t)(out->score * 10u);
         if (conf > 95u) conf = 95u;
@@ -488,6 +504,12 @@ bool oguz_ai_query(const char *kb_path, const char *question, oguz_ai_result_t *
         out->needs_web = (out->score < OGUZ_AI_WEB_THRESHOLD) || (web_hint && out->score < 10u);
     } else {
         out->confidence = 0;
+        out->needs_web = true;
+    }
+    if (out->source == OGUZ_AI_SRC_LM) {
+        /* Bigram modeli giriş kelimesinden devam eder; cümle sonu değilse
+         * bile kısa tutulur ve her zaman web özeti önerilir. */
+        out->confidence = 25;
         out->needs_web = true;
     }
     return out->found;
@@ -501,6 +523,7 @@ const char *oguz_ai_source_label(oguz_ai_source_t src) {
         case OGUZ_AI_SRC_KB:     return "YEREL";
         case OGUZ_AI_SRC_SD:     return "SD";
         case OGUZ_AI_SRC_WEB:    return "WEB";
+        case OGUZ_AI_SRC_LM:     return "YEREL LM";
         default:                 return "HAZIR";
     }
 }

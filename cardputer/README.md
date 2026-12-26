@@ -130,3 +130,13 @@ Gerçek Doom oynamak için M5Launcher / ayrı `0x0` `.bin` olarak şu açık kay
 - `MAXXTANG/CardPuterAdvancedDoom` — TCA8418 I2C klavye + ES8311 ses kodeki + 6 MB gömülü IWAD partition
 - `therezor/pocket-apocalypse` — Cardputer ADV testli Doom motoru (5.8 MB app alanı)
 - `romalik/m5cardputer_doom` — `doomhack` GBA PrBoom tabanlı PSRAM'siz port (`GbaWadUtil` gerektirir)
+
+## rc50 (özel)
+
+- Ana ekran: 9 ikonlu karo (70×27), 7/8/9 artık işlevsel — BELLEK (canlı panel + RAM tazeleme),
+  M.LAUNCH (`/sdcard/oguz/magaza.json`), SD APPS (`/sdcard/apps` altındaki `.bin`, OTA yuvasına yazılıp yeniden başlatılır).
+- AI: yerel Türkçe kelime-bigram modeli (468 kelime, Flash'ta, internet gerektirmez) + Wi-Fi varsa web özeti.
+- Radyo: 30 kanal, codec ilk baytlardan otomatik algılanır (MP3/ADTS), her yayında tampon tazelenir.
+- OYUNLAR: 11 oyunluk 4×3 galeri (7 v3 oyunu + 4 klasik).
+- Dosya sunucusu AP modu = captive portal (`OguzDows-Cep` / `oguzdows`, DNS yakalama, 192.168.4.1).
+- Ayrıntılar, sınırlar ve doğrulanamayanlar: `RC50_NOTLAR.md`.

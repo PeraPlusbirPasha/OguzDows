@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Generate the 46x22 home-screen icon bitmaps and the 240x135 preview.
+"""Generate the 46x13 home-screen icon bitmaps and the 240x135 preview.
 
-The firmware renders the same 4-bit role grids that this tool writes to
-cardputer/main/oguz_ui_icons.h, so the committed preview PNG and the device
-show one design instead of two drifting mock-ups.
+rc50: the home grid has nine tiles (MEDYA, RADYO, HABER, ARAÇLAR, OYUN,
+AYARLAR, BELLEK, M.LAUNCH, SD APPS). Each 70x27 tile keeps a 15 px icon
+window above a 12 px label plate, so the icons are 46x13 role grids.
 
 Roles are palette slots, not colours: the LVGL side maps them to the active
 theme, which keeps all nine themes readable.
@@ -15,12 +15,12 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 W, H = 240, 135
-ICON_W, ICON_H = 46, 22
+ICON_W, ICON_H = 46, 13
+TILE_W, TILE_H = 70, 27
 
 # Palette roles shared with oguz_lvgl.c.
 TRANSPARENT, INK, METAL_D, METAL, METAL_L, PLATE, ACCENT, TEXT, OK = range(9)
 
-# Preview palette (RGB) for each role, matching the default "Gündüz · açık" theme.
 PREVIEW = {
     INK: (26, 32, 25),
     METAL_D: (111, 117, 98),
@@ -31,21 +31,13 @@ PREVIEW = {
     TEXT: (236, 229, 204),
     OK: (143, 191, 114),
 }
-# Icons keep a beige stone body on the olive tile, like the device engraving.
 ICON_PREVIEW = {**PREVIEW, METAL_D: (111, 117, 98), METAL: (185, 181, 157)}
 
 SLATE = (60, 71, 56)
 OLIVE = (76, 87, 71)
-OLIVE_L = (60, 71, 56)
+OLIVE_L = (50, 62, 48)
 AMBER_D = (120, 75, 20)
-GOLD_L = (255, 208, 112)
 DIM = (174, 180, 155)
-
-FONT = {
-    'N': '#.#/##./###/.##/#.#', 'E': '###/#../##./#../###',
-    'W': '#.#/#.#/###/###/#.#', 'S': '.##/#../.#./..#/##.',
-    ' ': '.../.../.../.../...',
-}
 
 
 class Grid:
@@ -105,16 +97,6 @@ class Grid:
                 if x * x + y * y <= r * r + r // 2:
                     self.set(cx + x, cy + y, role)
 
-    def text(self, s, x, y, role):
-        cx = x
-        for ch in s:
-            glyph = FONT.get(ch.upper()) or FONT[' ']
-            for row, pattern in enumerate(glyph.split('/')):
-                for col, mark in enumerate(pattern):
-                    if mark == '#':
-                        self.set(cx + col, y + row, role)
-            cx += 4
-
     def plate(self, x0, y0, x1, y1):
         """Metal plate: ink outline, lit top-left, shadow bottom-right."""
         self.fill(x0, y0, x1, y1, METAL)
@@ -128,143 +110,174 @@ class Grid:
 
 
 def icon_media(x, y):
+    """Çift nota: iki nota başlı, birleşik gövde."""
     g = Grid()
-    # Headphones on the left.
-    for dx, dy in ((4, 4), (3, 5), (2, 6), (1, 7), (5, 4), (6, 5), (7, 6)):
-        g.set(x + 4 + (dx - 4), y + dy, METAL_L)
-    g.fill(x + 1, y + 8, x + 2, y + 12, METAL_L)
-    g.fill(x + 6, y + 8, x + 7, y + 12, METAL_L)
-    g.set(x + 1, y + 9, METAL_D)
-    g.set(x + 7, y + 9, METAL_D)
-    # Cassette body.
-    g.plate(x + 10, y + 3, x + 43, y + 20)
-    g.box(x + 13, y + 6, x + 40, y + 15, INK)
-    g.fill(x + 14, y + 7, x + 39, y + 14, PLATE)
-    g.disc(x + 20, y + 10, 3, METAL_L)
-    g.disc(x + 33, y + 10, 3, METAL_L)
-    g.disc(x + 20, y + 10, 1, PLATE)
-    g.disc(x + 33, y + 10, 1, PLATE)
-    for xx in range(x + 23, x + 31):
-        g.set(xx, y + 10, METAL_D)
-    g.fill(x + 21, y + 16, x + 32, y + 19, METAL_D)
-    g.set(x + 24, y + 17, PLATE)
-    g.set(x + 29, y + 17, PLATE)
+    g.disc(x + 9, y + 9, 2, METAL_L)
+    g.disc(x + 27, y + 7, 2, METAL_L)
+    g.set(x + 9, y + 9, PLATE)
+    g.set(x + 27, y + 7, PLATE)
+    g.fill(x + 11, y + 1, x + 12, y + 8, METAL_L)
+    g.fill(x + 29, y + 1, x + 30, y + 6, METAL_L)
+    g.fill(x + 11, y + 1, x + 30, y + 2, ACCENT)
+    g.fill(x + 15, y + 6, x + 17, y + 8, METAL_D)
+    g.fill(x + 33, y + 4, x + 35, y + 6, METAL_D)
     return g
 
 
 def icon_radio(x, y):
+    """Radyo kulesi + sinyal yayları + alıcı."""
     g = Grid()
-    g.plate(x + 2, y + 6, x + 35, y + 20)
-    g.line(x + 32, y + 6, x + 40, y, METAL_L)
-    g.set(x + 40, y, ACCENT)
-    g.fill(x + 5, y + 9, x + 13, y + 18, PLATE)
-    for yy in range(y + 10, y + 18, 2):
-        for xx in range(x + 6, x + 13, 2):
-            g.set(xx, yy, METAL_L)
-    g.fill(x + 16, y + 9, x + 28, y + 13, PLATE)
-    g.set(x + 20, y + 10, ACCENT)
-    g.set(x + 21, y + 10, ACCENT)
-    for xx in range(x + 17, x + 28, 3):
-        g.set(xx, y + 12, METAL_D)
-    g.fill(x + 30, y + 9, x + 32, y + 11, METAL_L)
-    g.set(x + 31, y + 10, METAL_D)
+    g.fill(x + 5, y + 1, x + 6, y + 9, METAL_L)
+    g.fill(x + 3, y + 10, x + 8, y + 11, METAL_D)
+    g.set(x + 5, y, ACCENT)
+    g.set(x + 6, y, ACCENT)
+    for r, role in ((3, METAL_L), (6, METAL_D), (9, METAL)):
+        g.set(x + 5 + r, y + 4 - r // 2, role)
+        g.set(x + 6 + r, y + 5 - r // 2, role)
+        g.set(x + 9, y + 3, role)
+    g.plate(x + 22, y + 3, x + 44, y + 11)
+    g.box(x + 25, y + 5, x + 34, y + 9, INK)
+    g.fill(x + 26, y + 6, x + 33, y + 8, PLATE)
+    g.set(x + 28, y + 7, ACCENT)
+    g.set(x + 31, y + 7, ACCENT)
+    for xx in range(x + 37, x + 43, 2):
+        g.set(xx, y + 6, METAL_D)
+        g.set(xx, y + 8, METAL_D)
     return g
 
 
 def icon_news(x, y):
+    """Gazete: başlık bandı, sütunlar, katlanmış kenar."""
     g = Grid()
-    g.fill(x + 8, y + 1, x + 37, y + 20, METAL_L)
-    g.box(x + 8, y + 1, x + 37, y + 20, INK)
-    g.fill(x + 9, y + 2, x + 36, y + 19, METAL)
-    g.fill(x + 9, y + 2, x + 36, y + 8, PLATE)
-    g.text('NEWS', x + 15, y + 3, TEXT)
-    for row in range(8):
+    g.fill(x + 8, y + 1, x + 37, y + 11, METAL_L)
+    g.box(x + 8, y + 1, x + 37, y + 11, INK)
+    g.fill(x + 10, y + 3, x + 35, y + 5, ACCENT)
+    for row in range(4):
         for col in range(4):
-            if (row + col) % 5 != 4:
-                g.set(x + 11 + col * 2, y + 11 + row, METAL_D)
-    for row in range(8):
+            if (row + col) % 4 != 3:
+                g.set(x + 11 + col * 2, y + 7 + row, INK)
         for col in range(3):
-            g.set(x + 24 + col * 2, y + 11 + row, METAL_L)
-    for yy in range(y + 2, y + 20):
-        g.set(x + 37, yy, METAL_D)
+            g.set(x + 24 + col * 2, y + 7 + row, METAL_D)
+    g.fill(x + 17, y, x + 28, y, PLATE)
+    g.set(x + 9, y, METAL_L)
+    return g
+
+
+def icon_tools(x, y):
+    """İngiliz anahtarı + dişli."""
+    g = Grid()
+    for w in range(2):
+        g.line(x + 3, y + 10 + w, x + 21, y + 3 + w, METAL_L)
+    g.line(x + 3, y + 12, x + 21, y + 5, INK)
+    for dx, dy in ((0, 0), (20, -6)):
+        g.disc(x + 22 + dx - 20, y + 2 + dy + 4, 3, INK)
+        g.disc(x + 22 + dx - 20, y + 2 + dy + 4, 2, METAL_L)
+    g.disc(x + 22, y + 2, 2, METAL_L)
+    g.disc(x + 22, y + 2, 1, PLATE)
+    g.disc(x + 36, y + 8, 4, METAL_L)
+    g.ring(x + 36, y + 8, 4, METAL_D)
+    for dx, dy in ((0, -5), (5, 0), (0, 5), (-5, 0)):
+        g.fill(x + 36 + dx - 1, y + 8 + dy - 1, x + 36 + dx + 1, y + 8 + dy + 1, METAL_L)
+    g.disc(x + 36, y + 8, 1, PLATE)
+    return g
+
+
+def icon_games(x, y):
+    """Oyun kolu: D-pad, düğmeler, antenler."""
+    g = Grid()
+    g.fill(x + 12, y + 1, x + 13, y + 3, METAL_D)
+    g.fill(x + 32, y + 1, x + 33, y + 3, METAL_D)
+    g.fill(x + 8, y + 3, x + 38, y + 10, METAL_L)
+    g.disc(x + 10, y + 8, 3, METAL_L)
+    g.disc(x + 36, y + 8, 3, METAL_L)
+    g.box(x + 8, y + 3, x + 38, y + 10, INK)
+    g.fill(x + 10, y + 4, x + 36, y + 4, METAL_L)
+    g.fill(x + 13, y + 6, x + 18, y + 7, PLATE)
+    g.fill(x + 15, y + 4, x + 16, y + 9, PLATE)
+    g.disc(x + 27, y + 6, 1, ACCENT)
+    g.disc(x + 32, y + 8, 1, ACCENT)
+    g.disc(x + 24, y + 8, 1, PLATE)
     return g
 
 
 def gear(g, cx, cy, r, body=METAL_L, hole=PLATE):
     g.disc(cx, cy, r, body)
     g.ring(cx, cy, r, METAL_D)
-    for dx, dy in ((0, -r - 1), (r + 1, 0), (0, r + 1), (-r - 1, 0),
-                   (r, -r), (-r, -r), (r, r), (-r, r)):
+    for dx, dy in ((0, -r - 1), (r + 1, 0), (0, r + 1), (-r - 1, 0)):
         g.fill(cx + dx - 1, cy + dy - 1, cx + dx + 1, cy + dy + 1, body)
-        g.set(cx + dx, cy + dy, body)
     g.disc(cx, cy, max(1, r // 3), hole)
-    g.ring(cx, cy, max(1, r // 3), METAL_D)
-
-
-def icon_tools(x, y):
-    g = Grid()
-    # Thick wrench shaft, bottom left to top right.
-    ax, ay, bx, by = x + 3, y + 19, x + 25, y + 8
-    for w in range(4):
-        g.line(ax, ay + w, bx, by + w, METAL_L)
-    g.line(ax, ay + 4, bx + 1, by + 4, INK)
-    g.line(ax - 1, ay, ax + 1, ay + 2, INK)
-    # Open jaw.
-    for rr, role in ((6, INK), (5, METAL_L)):
-        jx, jy, d = rr, 0, 1 - rr
-        while jx >= jy:
-            for sx, sy in ((jx, jy), (jy, jx), (-jy, jx), (-jx, jy),
-                           (-jx, -jy), (-jy, -jx), (jy, -jx), (jx, -jy)):
-                if sx > 1 and sy < -1:
-                    continue
-                g.set(x + 32 + sx, y + 5 + sy, role)
-            jy += 1
-            if d < 0:
-                d += 2 * jy + 1
-            else:
-                jx -= 1
-                d += 2 * (jy - jx) + 1
-    g.disc(x + 32, y + 5, 2, PLATE)
-    gear(g, x + 38, y + 16, 4)
-    return g
-
-
-def icon_games(x, y):
-    g = Grid()
-    g.fill(x + 2, y + 5, x + 43, y + 20, METAL)
-    g.disc(x + 5, y + 14, 5, METAL)
-    g.disc(x + 40, y + 14, 5, METAL)
-    g.box(x + 2, y + 5, x + 43, y + 20, INK)
-    for xx in range(x + 4, x + 42):
-        g.set(xx, y + 6, METAL_L)
-        g.set(xx, y + 19, METAL_D)
-    # D-pad.
-    g.fill(x + 5, y + 11, x + 14, y + 15, METAL_D)
-    g.fill(x + 8, y + 8, x + 11, y + 18, METAL_D)
-    g.set(x + 9, y + 12, METAL)
-    # Face buttons.
-    g.disc(x + 26, y + 9, 2, PLATE)
-    g.disc(x + 32, y + 9, 2, ACCENT)
-    g.disc(x + 26, y + 16, 2, ACCENT)
-    g.disc(x + 32, y + 16, 2, PLATE)
-    for yy in range(y + 8, y + 18):
-        g.set(x + 20, yy, METAL_D)
-    return g
 
 
 def icon_settings(x, y):
     g = Grid()
-    gear(g, x + 16, y + 11, 9)
-    gear(g, x + 35, y + 16, 5, METAL, PLATE)
+    gear(g, x + 16, y + 6, 5)
+    gear(g, x + 34, y + 8, 3, METAL, PLATE)
     return g
 
 
-ICON_BUILDERS = [icon_media, icon_radio, icon_news, icon_tools, icon_games, icon_settings]
+def icon_memory(x, y):
+    """RAM çipi: bacaklar, gövde, bellek hücreleri."""
+    g = Grid()
+    for xx in range(x + 5, x + 42, 4):
+        g.fill(xx, y + 1, xx + 1, y + 2, METAL_D)
+        g.fill(xx, y + 10, xx + 1, y + 11, METAL_D)
+    g.fill(x + 3, y + 3, x + 43, y + 9, METAL_L)
+    g.box(x + 3, y + 3, x + 43, y + 9, INK)
+    for i in range(5):
+        for j in range(2):
+            g.fill(x + 6 + i * 8, y + 5 + j * 3, x + 10 + i * 8, y + 6 + j * 3,
+                   ACCENT if (i + j) % 3 == 0 else PLATE)
+    g.disc(x + 40, y + 4, 1, OK)
+    return g
+
+
+def icon_mlaunch(x, y):
+    """Roket: gövde, pencere, kanatçıklar, alev."""
+    g = Grid()
+    g.fill(x + 21, y + 0, x + 22, y + 1, ACCENT)
+    g.fill(x + 19, y + 2, x + 24, y + 8, METAL_L)
+    g.box(x + 19, y + 2, x + 24, y + 8, INK)
+    g.fill(x + 21, y + 3, x + 22, y + 4, PLATE)
+    g.fill(x + 16, y + 7, x + 18, y + 10, METAL_D)
+    g.fill(x + 25, y + 7, x + 27, y + 10, METAL_D)
+    g.fill(x + 20, y + 9, x + 23, y + 10, METAL_D)
+    g.fill(x + 21, y + 11, x + 22, y + 12, ACCENT)
+    g.set(x + 8, y + 4, ACCENT)
+    g.set(x + 12, y + 2, METAL_L)
+    g.set(x + 35, y + 3, METAL_L)
+    g.set(x + 38, y + 7, ACCENT)
+    return g
+
+
+def icon_sd_apps(x, y):
+    """SD kart + 2x2 uygulama ızgarası."""
+    g = Grid()
+    g.fill(x + 5, y + 1, x + 17, y + 11, METAL_L)
+    g.box(x + 5, y + 1, x + 17, y + 11, INK)
+    g.fill(x + 8, y + 3, x + 14, y + 4, PLATE)
+    for xx in range(x + 8, x + 15, 2):
+        g.set(xx, y + 3, ACCENT)
+    g.fill(x + 8, y + 6, x + 14, y + 9, PLATE)
+    for col in range(3):
+        g.set(x + 9 + col * 2, y + 7, METAL_D)
+    g.set(x + 6, y + 2, INK)
+    for gx in range(2):
+        for gy in range(2):
+            bx = x + 24 + gx * 10
+            by = y + 1 + gy * 6
+            g.fill(bx, by, bx + 7, by + 4, ACCENT if (gx + gy) == 0 else METAL_L)
+            g.box(bx, by, bx + 7, by + 4, INK)
+            g.fill(bx + 2, by + 2, bx + 5, by + 2, PLATE)
+    return g
+
+
+ICON_BUILDERS = [icon_media, icon_radio, icon_news, icon_tools, icon_games, icon_settings,
+                 icon_memory, icon_mlaunch, icon_sd_apps]
+ICON_NAMES = ['media', 'radio', 'news', 'tools', 'games', 'settings', 'memory', 'mlaunch', 'sdapps']
 ICONS = [builder(0, 0) for builder in ICON_BUILDERS]
 
 
 def nibble_rows(grid):
-    """Pack two horizontal pixels per byte, low nibble first."""
     out = []
     for row in grid.px:
         packed = []
@@ -279,7 +292,7 @@ def nibble_rows(grid):
 def header_text():
     lines = [
         '/* Auto-generated by cardputer/tools/generate_ui_icons.py. Do not edit by hand.',
-        ' * 46x22 4-bit role grids; roles map to the active theme palette at draw time.',
+        ' * rc50: 46x13 4-bit role grids for the nine home tiles.',
         ' * 0=transparent 1=ink 2=metal_d 3=metal 4=metal_l 5=plate 6=accent 7=text 8=ok',
         ' */',
         '#pragma once',
@@ -287,9 +300,9 @@ def header_text():
         '#include <stdint.h>',
         '',
         '#define OGUZ_UI_ICON_W 46',
-        '#define OGUZ_UI_ICON_H 22',
+        '#define OGUZ_UI_ICON_H 13',
         '#define OGUZ_UI_ICON_ROW_BYTES 23',
-        '#define OGUZ_UI_ICON_COUNT 6',
+        '#define OGUZ_UI_ICON_COUNT 9',
         '',
         'typedef struct {',
         '    uint8_t rows[OGUZ_UI_ICON_H][OGUZ_UI_ICON_ROW_BYTES];',
@@ -297,8 +310,7 @@ def header_text():
         '',
         'static const oguz_ui_icon_t OGUZ_UI_ICONS[OGUZ_UI_ICON_COUNT] = {',
     ]
-    names = ['media', 'radio', 'news', 'tools', 'games', 'settings']
-    for name, grid in zip(names, ICONS):
+    for name, grid in zip(ICON_NAMES, ICONS):
         lines.append('    { /* %s */ {' % name)
         for row in nibble_rows(grid):
             lines.append('        {' + ', '.join('0x%02x' % b for b in row) + '},')
@@ -319,11 +331,10 @@ def render_preview(path):
     img = Image.new('RGB', (W, H), SLATE)
     draw = ImageDraw.Draw(img)
     font_path = Path(__file__).resolve().parent / 'fonts/Montserrat-Medium.ttf'
-    font = ImageFont.truetype(str(font_path), 9)
     small = ImageFont.truetype(str(font_path), 8)
 
     def text(s, x, y, fill, anchor='la', f=None):
-        draw.text((x, y), s, fill=fill, font=f or font, anchor=anchor)
+        draw.text((x, y), s, fill=fill, font=f or small, anchor=anchor)
 
     def fill(x0, y0, x1, y1, c):
         for y in range(y0, y1 + 1):
@@ -345,89 +356,51 @@ def render_preview(path):
                 if x * x + y * y <= r * r + r // 2:
                     img.putpixel((cx + x, cy + y), c)
 
-    # Metal frame with rivets.
+    # Metal frame.
     box(0, 0, W - 1, H - 1, PREVIEW[METAL_D])
     box(1, 1, W - 2, H - 2, PREVIEW[INK])
     box(2, 2, W - 3, H - 3, PREVIEW[METAL])
-    for cx, cy in ((5, 5), (W - 6, 5), (5, H - 6), (W - 6, H - 6)):
-        disc(cx, cy, 1, PREVIEW[METAL_L])
-        img.putpixel((cx, cy), PREVIEW[INK])
-
     # Status bar.
-    fill(3, 3, W - 4, 21, SLATE)
-    box(3, 21, W - 4, 21, PREVIEW[METAL_D])
-    disc(9, 11, 4, PREVIEW[ACCENT])
-    disc(11, 10, 3, SLATE)
-    fill(17, 4, 120, 15, SLATE)
-    fill(17, 13, 120, 21, SLATE)
-    # Status icons.
-    fill(186, 6, 192, 13, PREVIEW[METAL_L])
-    fill(187, 7, 191, 12, SLATE)
-    img.putpixel((192, 6), SLATE)
-    img.putpixel((192, 7), SLATE)
-    for x in range(187, 192):
-        img.putpixel((x, 8), PREVIEW[METAL_L])
-        img.putpixel((x, 11), PREVIEW[METAL_L])
-    for cx, wdt, yy in ((203, 7, 9), (203, 5, 11), (203, 3, 13)):
-        for x in range(cx - wdt // 2, cx + wdt // 2 + 1):
-            img.putpixel((x, yy), PREVIEW[OK])
-    box(211, 7, 223, 13, PREVIEW[METAL_L])
-    fill(224, 9, 224, 11, PREVIEW[METAL_L])
-    fill(213, 9, 221, 11, PREVIEW[OK])
+    fill(3, 3, W - 4, 22, PREVIEW[INK])
+    disc(9, 12, 3, PREVIEW[ACCENT])
+    disc(11, 11, 2, PREVIEW[INK])
+    text('OĞUZDOWS', 17, 12, PREVIEW[TEXT], anchor='lm')
+    text('26.12.2026  19:40', 120, 12, PREVIEW[TEXT], anchor='mm', f=small)
+    for i, wdt in enumerate((2, 4, 6, 8)):
+        fill(182 + i * 4, 16 - wdt // 2, 184 + i * 4, 16 + wdt // 2, PREVIEW[OK])
+    box(210, 8, 225, 16, PREVIEW[METAL_L])
+    fill(212, 10, 223, 14, PREVIEW[OK])
+    fill(226, 10, 227, 14, PREVIEW[METAL_L])
+    fill(3, 23, W - 4, 109, SLATE)
 
-    # Light working surface between the status bar and the footer.
-    fill(3, 22, W - 4, 109, SLATE)
-
-    # Tiles.
-    tile_w, tile_h, gap_x, gap_y = 70, 38, 6, 4
-    tiles = [(9 + col * (tile_w + gap_x), 26 + row * (tile_h + gap_y))
-             for row in range(2) for col in range(3)]
-    labels = ['MEDYA', 'RADYO', 'HABER', 'ARAÇLAR', 'OYUN', 'AYARLAR']
-    for idx, ((x0, y0), label) in enumerate(zip(tiles, labels)):
+    # Nine tiles: 70x27, x = 6 + col*76 (+ body offset 3), y = 26 + row*28.
+    labels = ['MEDYA', 'RADYO', 'HABER', 'ARAÇLAR', 'OYUN', 'AYARLAR', 'BELLEK', 'M.LAUNCH', 'SD APPS']
+    for idx, label in enumerate(labels):
+        x0 = 9 + (idx % 3) * 76
+        y0 = 26 + (idx // 3) * 28
         selected = idx == 0
-        fill(x0, y0, x0 + tile_w - 1, y0 + tile_h - 1, OLIVE_L if selected else OLIVE)
-        for y in range(y0, y0 + tile_h):
-            for x in range(x0, x0 + tile_w):
-                if (x * 3 + y * 5) % 11 == 0:
-                    img.putpixel((x, y), OLIVE_L if not selected else PREVIEW[METAL_L])
-        box(x0, y0, x0 + tile_w - 1, y0 + tile_h - 1, PREVIEW[METAL_L])
-        for x in range(x0 + 1, x0 + tile_w - 1):
+        fill(x0, y0, x0 + TILE_W - 1, y0 + TILE_H - 1, OLIVE_L if selected else OLIVE)
+        box(x0, y0, x0 + TILE_W - 1, y0 + TILE_H - 1, PREVIEW[METAL_L])
+        for x in range(x0 + 1, x0 + TILE_W - 1):
             img.putpixel((x, y0 + 1), PREVIEW[METAL_D])
-        for cx, cy in ((x0 + 3, y0 + 3), (x0 + tile_w - 4, y0 + 3),
-                       (x0 + 3, y0 + tile_h - 4), (x0 + tile_w - 4, y0 + tile_h - 4)):
-            img.putpixel((cx - 1, cy), PREVIEW[METAL_D])
-            img.putpixel((cx + 1, cy), PREVIEW[METAL_D])
-            img.putpixel((cx, cy - 1), PREVIEW[METAL_D])
-            img.putpixel((cx, cy + 1), PREVIEW[METAL_D])
         # Label plate.
-        fill(x0, y0 + tile_h - 12, x0 + tile_w - 1, y0 + tile_h - 1, PREVIEW[PLATE])
-        for x in range(x0, x0 + tile_w):
-            img.putpixel((x, y0 + tile_h - 12), PREVIEW[METAL_L] if not selected else PREVIEW[ACCENT])
+        fill(x0 + 1, y0 + TILE_H - 12, x0 + TILE_W - 2, y0 + TILE_H - 2, PREVIEW[PLATE])
+        for x in range(x0 + 1, x0 + TILE_W - 1):
+            img.putpixel((x, y0 + TILE_H - 12), PREVIEW[ACCENT] if selected else PREVIEW[METAL_L])
+        draw_icon(img, ICONS[idx], x0 + (TILE_W - ICON_W) // 2, y0 + 1)
+        text(label, x0 + TILE_W // 2, y0 + TILE_H - 6,
+             PREVIEW[ACCENT] if selected else PREVIEW[TEXT], anchor='mm')
         if selected:
-            box(x0 - 2, y0 - 2, x0 + tile_w + 1, y0 + tile_h + 1, AMBER_D)
-            box(x0, y0, x0 + tile_w - 1, y0 + tile_h - 1, PREVIEW[ACCENT])
-            box(x0 + 1, y0 + 1, x0 + tile_w - 2, y0 + tile_h - 2, AMBER_D)
-            for cx, cy, dx, dy in ((x0 + 2, y0 + 2, 1, 1), (x0 + tile_w - 3, y0 + 2, -1, 1),
-                                   (x0 + 2, y0 + tile_h - 3, 1, -1), (x0 + tile_w - 3, y0 + tile_h - 3, -1, -1)):
+            for cx, cy, dx, dy in ((x0 + 1, y0 + 1, 1, 1), (x0 + TILE_W - 2, y0 + 1, -1, 1)):
                 for i in range(4):
                     img.putpixel((cx + dx * i, cy), PREVIEW[ACCENT])
                     img.putpixel((cx, cy + dy * i), PREVIEW[ACCENT])
-        draw_icon(img, ICONS[idx], x0 + (tile_w - ICON_W) // 2, y0 + 1)
-        text(label, x0 + tile_w // 2, y0 + tile_h - 6,
-             PREVIEW[ACCENT] if selected else PREVIEW[TEXT], anchor='mm')
 
-    # Status text.
-    text('OğuzDows v1.0', 17, 3, PREVIEW[TEXT])
-    text('Hazır · rc40', 17, 12, PREVIEW[ACCENT])
-    text('10.12.2026', 120, 3, PREVIEW[TEXT], anchor='ma')
-    text('14:35', 120, 12, PREVIEW[ACCENT], anchor='ma')
-    text('96% / 4.1V', 231, 12, PREVIEW[ACCENT], anchor='ra')
-
-    # Footer plate.
-    fill(3, 110, W - 4, H - 4, PREVIEW[PLATE])
-    box(3, 110, W - 4, 110, PREVIEW[METAL_D])
-    text('MEDYA: SD karttan MP3/WAV çal veya oynat...', 7, 111, PREVIEW[TEXT], f=small)
-    text('←↑↓→ Seç · [ENTER] Aç · CARDPUTER ADV', 7, 121, PREVIEW[ACCENT], f=small)
+    # Footer.
+    fill(3, 110, W - 4, H - 4, PREVIEW[INK])
+    box(6, 113, 57, 127, PREVIEW[METAL_D])
+    text('? Nedir?', 31, 120, PREVIEW[ACCENT], anchor='mm', f=small)
+    text('SD karttan MP3/WAV çal veya mikrofonla WAV kaydet.', 64, 120, PREVIEW[TEXT], anchor='lm', f=small)
     img.save(path)
     img.resize((W * 3, H * 3), Image.NEAREST).save(path.with_name('cardputer-adv-screen-preview.png'))
     img.resize((W * 2, H * 2), Image.NEAREST).save(path.with_name('cardputer-adv-screen-actual.png'))
@@ -437,7 +410,7 @@ def main():
     root = Path(__file__).resolve().parents[1]
     (root / 'main/oguz_ui_icons.h').write_text(header_text(), encoding='utf-8')
     render_preview(root / 'tools/cardputer-adv-screen-template.png')
-    print('wrote oguz_ui_icons.h and 240x135 preview')
+    print('wrote oguz_ui_icons.h (%d icons, %dx%d) and 240x135 preview' % (len(ICONS), ICON_W, ICON_H))
 
 
 if __name__ == '__main__':

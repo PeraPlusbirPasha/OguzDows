@@ -9,14 +9,14 @@ static const char *const HOME_ITEMS[OGUZ_SHELL_HOME_ITEM_COUNT] = {
 
 static const char *const HOME_DETAILS[OGUZ_SHELL_HOME_ITEM_COUNT] = {
     "SD karttan MP3/WAV çal veya mikrofonla WAV kaydet.",
-    "26 doğrulanmış kanal: yalnızca doğrudan HTTPS MP3 / AAC-LC.",
+    "Doğrulanmış HTTPS kanallar; codec ilk çerçeveden otomatik seçilir.",
     "Wi-Fi açıkken TRT Haber gündem, ekonomi, spor ve teknoloji başlıkları.",
-    "SD dosya yöneticisi, hesap makinesi, notlar, kronometre.",
-    "Çay Molası: ROM gerektirmeyen yerleşik yılan oyunu.",
+    "SD dosya yöneticisi, hesap makinesi, notlar, kronometre, AI.",
+    "Tüm oyunlar tek galeride: 7 pixel-art oyun + yılan, platform, tetris, yarış.",
     "Tema, parlaklık, ses, Wi-Fi, saat ve donanım öz-testi.",
-    "Tüm aktif oturumları kapatıp belleği manuel tazele.",
-    "M.Launcher: /sdcard/oguz/magaza.json ve bağımsız .bin oyunlar.",
-    "İndirilenler: /sdcard/apps/*.bin uygulamalarını yönet.",
+    "Canlı bellek ölçümü ve tek tuşla oturum/önbellek tazeleme.",
+    "M.Launcher: /sdcard/oguz/magaza.json kataloğu ve .bin başlatma.",
+    "SD Apps: /sdcard/apps/*.bin uygulamalarını listele ve başlat.",
 };
 
 static const oguz_shell_page_t HOME_PAGES[OGUZ_SHELL_HOME_ITEM_COUNT] = {
@@ -51,7 +51,6 @@ static const char *const TOOL_LABELS[OGUZ_SHELL_TOOLS_COUNT] = {
     "Klavye ve Türkçe kılavuzu",
     "Köprü · yakındaki cihaz",
     "Oğuz AI (yerel + web)",
-    "Oyunlar 3.0 (Pixel Art)",
     "Bildirim / Arama (BLE+Wi-Fi)",
     "Wi-Fi Dosya Sunucusu",
 };
@@ -163,6 +162,18 @@ void oguz_shell_enter_page(oguz_shell_state_t *s, oguz_shell_page_t page) {
         case OGUZ_SHELL_SETTINGS:
             s->list_count = OGUZ_SHELL_SETTINGS_COUNT;
             break;
+        case OGUZ_SHELL_RAM_CLEAN:
+            /* rc50: canlı bellek paneli; HAL her yenilemede güncel sayıları basar. */
+            s->list_count = 0;
+            break;
+        case OGUZ_SHELL_MLAUNCHER:
+            /* rc50: /sdcard/oguz/magaza.json kataloğu; HAL tarama sonucunu yazar. */
+            if (s->list_count == 0) s->list_count = 1;
+            break;
+        case OGUZ_SHELL_SD_APPS:
+            /* rc50: /sdcard/apps altındaki .bin dosyaları; HAL tarama sonucunu yazar. */
+            if (s->list_count == 0) s->list_count = 1;
+            break;
         case OGUZ_SHELL_HOME:
         default:
             s->page = OGUZ_SHELL_HOME;
@@ -241,7 +252,6 @@ static void activate_root(oguz_shell_state_t *s) {
                 case OGUZ_TOOL_HELP: s->view = OGUZ_VIEW_HELP; break;
                 case OGUZ_TOOL_KOPRU: s->view = OGUZ_VIEW_KOPRU; s->cursor = 0; s->list_count = 1; break;
                 case OGUZ_TOOL_AI: s->view = OGUZ_VIEW_AI; s->cursor = 0; s->scroll = 0; break;
-                case OGUZ_TOOL_GAMES_V3: s->view = OGUZ_VIEW_GAMES_V3; s->cursor = 0; s->scroll = 0; break;
                 case OGUZ_TOOL_BT_NOTIFY: s->view = OGUZ_VIEW_BT_NOTIFY; s->cursor = 0; s->scroll = 0; break;
                 case OGUZ_TOOL_FILESRV: s->view = OGUZ_VIEW_FILESRV; s->cursor = 0; s->scroll = 0; break;
                 default: break;
@@ -260,6 +270,15 @@ static void activate_root(oguz_shell_state_t *s) {
             }
             break;
         case OGUZ_SHELL_GAMES:
+            /* rc50: OYUNLAR kökü tüm oyunların galerisidir; seçim HAL'de yapılır. */
+            break;
+        case OGUZ_SHELL_RAM_CLEAN:
+        case OGUZ_SHELL_MLAUNCHER:
+        case OGUZ_SHELL_SD_APPS:
+            /* rc50: bu üç sayfanın Enter eylemi HAL tarafından yürütülür
+             * (bellek tazeleme, katalog/uygulama başlatma). Kabuk yalnızca
+             * durumu ve seçimi tutar; böylece host testleri donanımsız kalır. */
+            break;
         default:
             break;
     }
@@ -292,9 +311,16 @@ bool oguz_shell_handle_key(oguz_shell_state_t *s, oguz_shell_key_t key) {
 
     if (s->view == OGUZ_VIEW_GAMES_V3 || s->view == OGUZ_VIEW_BT_NOTIFY || s->view == OGUZ_VIEW_FILESRV) {
         if (key == OGUZ_SHELL_KEY_BACK) {
-            uint8_t cur = OGUZ_TOOL_GAMES_V3;
+            if (s->view == OGUZ_VIEW_GAMES_V3) {
+                /* rc50: oyun galerisi artık Araçlar'da değil, OYUNLAR sayfasında. */
+                s->page = OGUZ_SHELL_GAMES;
+                s->view = OGUZ_VIEW_ROOT;
+                s->cursor = 0;
+                s->scroll = 0;
+                return true;
+            }
+            uint8_t cur = OGUZ_TOOL_FILESRV;
             if (s->view == OGUZ_VIEW_BT_NOTIFY) cur = OGUZ_TOOL_BT_NOTIFY;
-            else if (s->view == OGUZ_VIEW_FILESRV) cur = OGUZ_TOOL_FILESRV;
             s->page = OGUZ_SHELL_TOOLS;
             s->view = OGUZ_VIEW_ROOT;
             s->cursor = cur;

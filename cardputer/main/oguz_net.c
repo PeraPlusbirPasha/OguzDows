@@ -811,6 +811,11 @@ static void run_radio_job(const net_request_t *req) {
         return;
     }
 
+    /* rc50: yeni kanal başlamadan önce ses tarafındaki akış tamponlarını,
+     * MP3/AAC çözücü durumunu ve kuyruk metriklerini tazele. Önceki oturum
+     * toplandığı ve ses görevi boşa döndüğü için burada güvenli. */
+    oguz_audio_refresh_stream_buffers();
+
     /* Static session + static ring: no per-station heap allocation. */
     oguz_stream_session_t *session = &s_radio_session_storage;
     memset(session, 0, sizeof(*session));
@@ -908,7 +913,10 @@ static void run_radio_job(const net_request_t *req) {
             client = NULL;
             if (err == ESP_OK) break; /* finite #EXT-X-ENDLIST */
         } else {
-            if (is_aac) session->codec = 2;
+            /* rc50: codec burada ZORLANMAZ. Sunucunun Content-Type başlığı ve
+             * URL uzantısı yanıltıcı olabiliyor; ses görevi ilk çerçeve
+             * baytlarından MP3/ADTS seçimini kendisi yapar (codec 0 = otomatik). */
+            atomic_store(&session->codec, 0);
             set_job(OGUZ_NET_JOB_RADIO, "CANLI SES AKISI");
             notify_user("Canlı ses akışı başladı");
             uint8_t buf[1536];
@@ -971,8 +979,10 @@ static void run_radio_job(const net_request_t *req) {
         /* Retain ownership rather than touching memory still used by audio.
          * The next explicit radio start reaps it after consumer_done. */
         ESP_LOGE(TAG, "Audio stop acknowledgement timed out; retaining stream buffers");
-    } else if (aac_ready && session_reaped) {
-        oguz_audio_release_aac();
+    } else if (session_reaped) {
+        /* rc50: duruşta da tamponları tazele (sıradaki kanal temiz başlasın). */
+        oguz_audio_refresh_stream_buffers();
+        if (aac_ready) oguz_audio_release_aac();
     }
 
     const bool user_stopped = s_radio_abort;

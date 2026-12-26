@@ -19,6 +19,7 @@ typedef enum {
     OGUZ_AI_SRC_KB,       /* gömülü Flash rodata bilgi bankası */
     OGUZ_AI_SRC_SD,       /* SD kart /sdcard/oguz/ai/bilgi.txt */
     OGUZ_AI_SRC_WEB,      /* Wi-Fi üzerinden hafif özet yanıt */
+    OGUZ_AI_SRC_LM,       /* cihaz içi Türkçe kelime-bigram modeli (son çare) */
 } oguz_ai_source_t;
 
 typedef enum {
@@ -46,7 +47,9 @@ typedef struct {
 
 /* Önce gömülü mantık matrisini (hesap, birim dönüşümü, niyet sınıflandırma)
  * ve Flash rodata Türkçe bilgi bankasını (0 bayt ek SRAM/DIRAM) çalıştırır.
- * kb_path NULL değilse ve dosya varsa onu da tarayıp en yüksek puanlı sonucu döndürür. */
+ * kb_path NULL değilse ve dosya varsa onu da tarayıp en yüksek puanlı sonucu döndürür.
+ * Hiçbiri eşleşmezse rc50 yerel Türkçe bigram modeli (OGUZ_AI_SRC_LM) son çare
+ * olarak kısa bir cümle üretir; bu yanıtın needs_web bayrağı yine true kalır. */
 bool oguz_ai_query(const char *kb_path, const char *question, oguz_ai_result_t *out);
 
 /* Sadece belirtilen SD dosyasını tarar (host testleri ve doğrudan kullanım için). */

@@ -67,7 +67,7 @@ typedef enum {
     OGUZ_VIEW_FILES,          /* rc41: SD dosya yöneticisi */
     OGUZ_VIEW_CONTEXT_HELP,   /* rc41: alt çubuktaki tek "? Nedir?" tuşu */
     OGUZ_VIEW_AI,             /* SD tabanlı çevrimdışı Türkçe asistan */
-    OGUZ_VIEW_GAMES_V3,       /* 3.0 Devrim: 7 pixel-art oyun */
+    OGUZ_VIEW_GAMES_V3,       /* rc50: OYUNLAR galerisinden açılan pixel-art oyun */
     OGUZ_VIEW_BT_NOTIFY,      /* 3.0 Devrim: BLE/Wi-Fi bildirim & arama */
     OGUZ_VIEW_FILESRV,        /* 3.0 Devrim: Wi-Fi acil dosya sunucusu */
 } oguz_shell_view_t;
@@ -106,7 +106,7 @@ typedef enum {
 
 #define OGUZ_SHELL_HOME_ITEM_COUNT 9
 #define OGUZ_SHELL_SETTINGS_COUNT 8
-#define OGUZ_SHELL_TOOLS_COUNT 11
+#define OGUZ_SHELL_TOOLS_COUNT 10
 #define OGUZ_SHELL_MAX_LIST 32
 #define OGUZ_SHELL_STATUS_BYTES 48
 
@@ -130,7 +130,6 @@ typedef enum {
     OGUZ_TOOL_HELP,
     OGUZ_TOOL_KOPRU,
     OGUZ_TOOL_AI,
-    OGUZ_TOOL_GAMES_V3,
     OGUZ_TOOL_BT_NOTIFY,
     OGUZ_TOOL_FILESRV,
 } oguz_tool_id_t;

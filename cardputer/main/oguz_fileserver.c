@@ -1,4 +1,5 @@
 #include "oguz_fileserver.h"
+#include "oguz_portal.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -56,26 +57,36 @@ static const char kIndexHtml[] =
     ".card{background:#121e33;border:1px solid #263b5e;border-radius:10px;padding:12px;margin-bottom:12px}"
     "button,input{background:#1b2d4d;color:#e5eefc;border:1px solid #35548a;border-radius:6px;padding:7px 10px}"
     "button{cursor:pointer;background:#1f6feb;border-color:#388bfd}"
-    "table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px solid #203252;text-align:left}"
+    "table{width:100%;border-collapse:collapse;table-layout:fixed}td,th{padding:8px;border-bottom:1px solid #203252;text-align:left;overflow-wrap:anywhere}"
+    "td.act{width:150px}td.act button{margin-right:6px}"
     "</style></head><body><header><strong>OğuzDows 3.0 · Acil Dosya Sunucusu</strong><span>OğuzKöprü Fallback</span></header>"
     "<main><div class='card'><input id='tok' placeholder='Erişim Token (isteğe bağlı)'> "
-    "<input id='dir' placeholder='Klasör yolu' value=''> <button onclick='load()'>Yenile</button></div>"
-    "<div class='card'><input type='file' id='f'> <button onclick='up()'>Yükle</button> "
-    "<input id='nd' placeholder='Yeni klasör'> <button onclick='mk()'>Oluştur</button></div>"
-    "<div class='card'><table id='t'><thead><tr><th>Ad</th><th>Boyut</th><th>İşlem</th></tr></thead><tbody></tbody></table></div></main>"
+    "<input id='dir' placeholder='Klasör yolu' value=''> <button id='ref' type='button'>Yenile</button></div>"
+    "<div class='card'><input type='file' id='f'> <button id='upl' type='button'>Yükle</button> "
+    "<input id='nd' placeholder='Yeni klasör'> <button id='mkc' type='button'>Oluştur</button></div>"
+    "<div class='card'><table><thead><tr><th>Ad</th><th>Boyut</th><th>İşlem</th></tr></thead><tbody id='tb'></tbody></table></div></main>"
     "<script>"
-    "function q(p){const t=encodeURIComponent(document.getElementById('tok').value);return 'path='+encodeURIComponent(p)+(t?'&token='+t:'');}"
-    "async function load(){const d=document.getElementById('dir').value;const r=await fetch('/api/list?'+q(d));"
-    "const j=await r.json();const tb=document.querySelector('#t tbody');tb.innerHTML='';"
+    "const $=id=>document.getElementById(id);"
+    "function q(p){const t=encodeURIComponent($('tok').value);return 'path='+encodeURIComponent(p)+(t?'&token='+t:'');}"
+    "async function load(){const d=$('dir').value;let j={};"
+    "try{const r=await fetch('/api/list?'+q(d));j=await r.json();}catch(e){j={};}"
+    "const tb=$('tb');tb.textContent='';"
     "(j.entries||[]).forEach(e=>{const p=(d?d+'/':'')+e.name;const tr=document.createElement('tr');"
-    "tr.innerHTML=`<td>${e.dir?'📁':'📄'} ${e.name}</td><td>${e.size||'-'}</td>`+"
-    "`<td>${e.dir?`<button onclick=\"document.getElementById('dir').value='${p}';load()\">Aç</button>`:`<a style='color:#79c0ff' href='/api/download?${q(p)}'>İndir</a>`} `+"
-    "`<button onclick=\"del('${p}')\">Sil</button></td>`;tb.appendChild(tr);});}"
-    "async function up(){const f=document.getElementById('f').files[0];if(!f)return;const d=document.getElementById('dir').value;"
+    "const c1=document.createElement('td');c1.textContent=(e.dir?'\\u{1F4C1} ':'\\u{1F4C4} ')+e.name;"
+    "const c2=document.createElement('td');c2.textContent=String(e.size!=null?e.size:'-');"
+    "const c3=document.createElement('td');c3.className='act';"
+    "if(e.dir){const b=document.createElement('button');b.type='button';b.textContent='Aç';"
+    "b.addEventListener('click',()=>{$('dir').value=p;load();});c3.appendChild(b);}"
+    "else{const a=document.createElement('a');a.style.color='#79c0ff';a.href='/api/download?'+q(p);a.textContent='İndir';c3.appendChild(a);}"
+    "const bd=document.createElement('button');bd.type='button';bd.textContent='Sil';bd.style.marginLeft='6px';"
+    "bd.addEventListener('click',()=>{if(confirm('Silinsin mi?'))del(p);});c3.appendChild(bd);"
+    "tr.appendChild(c1);tr.appendChild(c2);tr.appendChild(c3);tb.appendChild(tr);});}"
+    "async function up(){const f=$('f').files[0];if(!f)return;const d=$('dir').value;"
     "await fetch('/api/upload?'+q((d?d+'/':'')+f.name),{method:'POST',body:f});load();}"
-    "async function del(p){if(!confirm('Silinsin mi?'))return;await fetch('/api/delete?'+q(p),{method:'DELETE'});load();}"
-    "async function mk(){const d=document.getElementById('dir').value,n=document.getElementById('nd').value;if(!n)return;"
-    "await fetch('/api/mkdir?'+q((d?d+'/':'')+n),{method:'POST'});load();}load();"
+    "async function del(p){await fetch('/api/delete?'+q(p),{method:'DELETE'});load();}"
+    "async function mk(){const d=$('dir').value,n=$('nd').value;if(!n)return;"
+    "await fetch('/api/mkdir?'+q((d?d+'/':'')+n),{method:'POST'});load();}"
+    "$('ref').addEventListener('click',load);$('upl').addEventListener('click',up);$('mkc').addEventListener('click',mk);load();"
     "</script></body></html>";
 
 const char *oguz_filesrv_index_html(void) {
@@ -83,6 +94,22 @@ const char *oguz_filesrv_index_html(void) {
 }
 
 #if defined(ESP_PLATFORM)
+/* Dosya adını JSON dizesi içine güvenle yazar: " \ ve 0x20 altı kaçırılır. */
+static void json_escape(const char *src, char *dst, size_t cap) {
+    size_t n = 0;
+    if (!cap) return;
+    for (const unsigned char *p = (const unsigned char *)src; p && *p && n + 7u < cap; ++p) {
+        const unsigned char c = *p;
+        if (c == '"' || c == '\\') { dst[n++] = '\\'; dst[n++] = (char)c; }
+        else if (c == '\n') { dst[n++] = '\\'; dst[n++] = 'n'; }
+        else if (c == '\r') { dst[n++] = '\\'; dst[n++] = 'r'; }
+        else if (c == '\t') { dst[n++] = '\\'; dst[n++] = 't'; }
+        else if (c < 0x20u) { n += (size_t)snprintf(dst + n, cap - n, "\\u%04x", (unsigned)c); }
+        else dst[n++] = (char)c;
+    }
+    dst[n] = '\0';
+}
+
 static bool check_req_auth(httpd_req_t *req) {
     if (!s_cfg.token[0]) return true;
     char hdr[32] = {0};
@@ -129,9 +156,11 @@ static esp_err_t handle_list(httpd_req_t *req) {
             sz = (long)st.st_size;
             is_dir = S_ISDIR(st.st_mode);
         }
-        char row[384];
+        char name_esc[160];
+        json_escape(ent->d_name, name_esc, sizeof(name_esc));
+        char row[420];
         int rn = snprintf(row, sizeof(row), "%s{\"name\":\"%s\",\"dir\":%s,\"size\":%ld}",
-                          first ? "" : ",", ent->d_name, is_dir ? "true" : "false", sz);
+                          first ? "" : ",", name_esc, is_dir ? "true" : "false", sz);
         if (rn <= 0 || (size_t)rn >= sizeof(row)) continue;
         httpd_resp_sendstr_chunk(req, row);
         first = false;
@@ -169,17 +198,26 @@ static esp_err_t handle_upload(httpd_req_t *req) {
         !oguz_filesrv_safe_path(rel, abs, sizeof(abs))) {
         return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Gecersiz yol");
     }
+    if (req->content_len <= 0 || req->content_len > (64 * 1024 * 1024)) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Gecersiz boyut");
+    }
     FILE *f = fopen(abs, "wb");
     if (!f) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Yazilamadi");
     char buf[512];
     int rem = req->content_len;
+    bool ok = true;
     while (rem > 0) {
-        int r = httpd_req_recv(req, buf, rem < (int)sizeof(buf) ? rem : (int)sizeof(buf));
-        if (r <= 0) { fclose(f); return ESP_FAIL; }
-        fwrite(buf, 1, (size_t)r, f);
+        const int r = httpd_req_recv(req, buf, rem < (int)sizeof(buf) ? rem : (int)sizeof(buf));
+        if (r == HTTPD_SOCK_ERR_TIMEOUT) continue; /* soket zaman aşımı: tekrar dene */
+        if (r <= 0) { ok = false; break; }
+        if (fwrite(buf, 1, (size_t)r, f) != (size_t)r) { ok = false; break; }
         rem -= r;
     }
-    fclose(f);
+    if (fclose(f) != 0) ok = false;
+    if (!ok) {
+        (void)unlink(abs); /* yarım kalan dosyayı bırakma */
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Yukleme tamamlanamadi");
+    }
     return httpd_resp_sendstr(req, "{\"ok\":true}");
 }
 
@@ -237,12 +275,25 @@ bool oguz_filesrv_start(const oguz_filesrv_cfg_t *cfg) {
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); ++i) {
         httpd_register_uri_handler(s_server, &uris[i]);
     }
+    if (s_cfg.ap_mode) {
+        /* rc50: AP modu gerçekten SoftAP + captive portal açar; bağlanan
+         * istemciler otomatik olarak portala, oradan :8080 dosya sunucusuna gelir. */
+        const char *ssid = s_cfg.ssid[0] ? s_cfg.ssid : OGUZ_PORTAL_SSID;
+        if (oguz_portal_start(ssid, OGUZ_PORTAL_PASS) != ESP_OK) {
+            httpd_stop(s_server);
+            s_server = NULL;
+            ESP_LOGE(TAG, "AP modu baslatilamadi");
+            return false;
+        }
+    }
     s_running = true;
-    ESP_LOGI(TAG, "Acil dosya sunucusu port %u uzerinde baslatildi", (unsigned)s_cfg.port);
+    ESP_LOGI(TAG, "Acil dosya sunucusu port %u uzerinde baslatildi (%s)",
+             (unsigned)s_cfg.port, s_cfg.ap_mode ? "AP + portal" : "STA");
     return true;
 }
 
 void oguz_filesrv_stop(void) {
+    if (s_cfg.ap_mode && oguz_portal_is_running()) oguz_portal_stop();
     if (s_server) { httpd_stop(s_server); s_server = NULL; }
     s_running = false;
 }

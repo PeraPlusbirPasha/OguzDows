@@ -42,3 +42,13 @@ fi
     "$ROOT/cardputer/main/oguz_preferences.c" "$ROOT/cardputer/tests/preferences_tests.c" \
     -o "$TMP/preferences_tests"
 "$TMP/preferences_tests"
+
+# rc50: local Turkish LM, launcher manifest parser, captive-portal policy.
+# shellcheck disable=SC2086
+"$CC_BIN" -std=c11 -O1 -g -Wall -Wextra -Werror -Wshadow -Wconversion -Wno-sign-conversion \
+    -Wframe-larger-than=65536 \
+    $SAN_FLAGS -I "$ROOT/cardputer/main/include" \
+    "$ROOT/cardputer/main/oguz_ai_lm.c" "$ROOT/cardputer/main/oguz_launcher.c" \
+    "$ROOT/cardputer/main/oguz_portal.c" "$ROOT/cardputer/tests/ai_lm_tests.c" \
+    -o "$TMP/ai_lm_tests"
+"$TMP/ai_lm_tests"

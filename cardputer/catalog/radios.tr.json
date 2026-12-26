@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "catalog_id": "oguzdows-tr-radio",
-  "title": "OğuzDows Cep · doğrulanmış Türkiye radyo kataloğu (rc41)",
-  "updated_at": "2026-12-10T22:53:00Z",
+  "title": "OğuzDows Cep · doğrulanmış Türkiye radyo kataloğu (rc50)",
+  "updated_at": "2026-12-26T00:30:00Z",
   "scope": "Yalnızca cihazın çözebildiği, doğrudan HTTPS MP3 / AAC-LC ADTS akışları.",
   "policy": {
     "not_a_complete_directory": true,
@@ -30,10 +30,10 @@
     "user_playlist": "Kullanıcı /sdcard/oguz/radyo.m3u dosyasına HTTP(S) akışı ekleyebilir. DASH reddedilir; HLS/AAC kod yolu korunur ancak PSRAM'siz kartta önerilmez."
   },
   "verification": {
-    "checked_at": "2026-12-10T22:53:00Z",
+    "checked_at": "2026-12-26T00:30:00Z",
     "method": "Host üzerinde GET + Content-Type + ilk 32 KiB'da ardışık MP3/ADTS çerçeve zinciri denetimi",
     "candidate_count": 37,
-    "accepted_count": 26,
+    "accepted_count": 30,
     "removed": [
       {
         "name": "TRT Türkü",
@@ -89,6 +89,36 @@
         "name": "Slow Türk",
         "url": "http://dijimedya.radyotvonline.net/turkslow",
         "reason": "düz http://"
+      },
+      {
+        "name": "Power FM",
+        "url": "https://listen.powerapp.com.tr/powerfm/mpeg/icecast.audio",
+        "reason": "rc50 host yoklaması: HTTP 404"
+      },
+      {
+        "name": "SomaFM Groove Salad",
+        "url": "https://ice2.somafm.com/groovesalad-128-mp3",
+        "reason": "rc50 host yoklaması: HTTP 403"
+      },
+      {
+        "name": "SomaFM Drone Zone",
+        "url": "https://ice2.somafm.com/dronezone-128-mp3",
+        "reason": "rc50 host yoklaması: HTTP 403"
+      },
+      {
+        "name": "SomaFM Secret Agent",
+        "url": "https://ice2.somafm.com/secretagent-128-mp3",
+        "reason": "rc50 host yoklaması: HTTP 403"
+      },
+      {
+        "name": "SomaFM Lush",
+        "url": "https://ice2.somafm.com/lush-128-mp3",
+        "reason": "rc50 host yoklaması: HTTP 403"
+      },
+      {
+        "name": "SomaFM Suburbs of Goa",
+        "url": "https://ice2.somafm.com/suburbsofgoa-128-mp3",
+        "reason": "rc50 host yoklaması: HTTP 403"
       }
     ],
     "device_acceptance": "Fiziksel Cardputer ADV'de kulakla dinleme kabulü hâlâ açık."
@@ -101,18 +131,17 @@
       "source_provenance_note": "Akışın HTTPS kökeni; ayrı yayıncı sayfası doğrulanmadı.",
       "status": "host_verified_pending_device",
       "stream_url": "https://trt.radyotvonline.net/trt_1.aac",
-      "format": "adts",
-      "codec": "AAC-LC",
+      "format": "mp3",
+      "codec": "MP3 (MPEG Layer III)",
       "device_compatibility": "host_verified",
-      "last_checked_at": "2026-12-10T22:53:00Z",
+      "last_checked_at": "2026-12-26T00:30:00Z",
       "kbps": 128,
       "genre": "Haber / kültür",
       "observed_delivery": {
         "protocol": "https-direct",
         "http_status": 200,
         "content_type": "audio/aacp",
-        "frame_chain": "3 ardışık geçerli çerçeve doğrulandı",
-        "adts_profile": 1
+        "frame_chain": "3 ardışık geçerli MP3 çerçevesi doğrulandı"
       }
     },
     {
@@ -122,18 +151,17 @@
       "source_provenance_note": "Akışın HTTPS kökeni; ayrı yayıncı sayfası doğrulanmadı.",
       "status": "host_verified_pending_device",
       "stream_url": "https://trt.radyotvonline.net/trt_fm.aac",
-      "format": "adts",
-      "codec": "AAC-LC",
+      "format": "mp3",
+      "codec": "MP3 (MPEG Layer III)",
       "device_compatibility": "host_verified",
-      "last_checked_at": "2026-12-10T22:53:00Z",
+      "last_checked_at": "2026-12-26T00:30:00Z",
       "kbps": 128,
       "genre": "Türkçe pop",
       "observed_delivery": {
         "protocol": "https-direct",
         "http_status": 200,
         "content_type": "audio/aacp",
-        "frame_chain": "3 ardışık geçerli çerçeve doğrulandı",
-        "adts_profile": 1
+        "frame_chain": "3 ardışık geçerli MP3 çerçevesi doğrulandı"
       }
     },
     {
@@ -143,18 +171,17 @@
       "source_provenance_note": "Akışın HTTPS kökeni; ayrı yayıncı sayfası doğrulanmadı.",
       "status": "host_verified_pending_device",
       "stream_url": "https://trt.radyotvonline.net/trt_haber.aac",
-      "format": "adts",
-      "codec": "AAC-LC",
+      "format": "mp3",
+      "codec": "MP3 (MPEG Layer III)",
       "device_compatibility": "host_verified",
-      "last_checked_at": "2026-12-10T22:53:00Z",
+      "last_checked_at": "2026-12-26T00:30:00Z",
       "kbps": 128,
       "genre": "Haber",
       "observed_delivery": {
         "protocol": "https-direct",
         "http_status": 200,
         "content_type": "audio/aacp",
-        "frame_chain": "3 ardışık geçerli çerçeve doğrulandı",
-        "adts_profile": 1
+        "frame_chain": "3 ardışık geçerli MP3 çerçevesi doğrulandı"
       }
     },
     {
@@ -167,14 +194,14 @@
       "format": "adts",
       "codec": "AAC-LC",
       "device_compatibility": "host_verified",
-      "last_checked_at": "2026-12-10T22:53:00Z",
+      "last_checked_at": "2026-12-26T00:30:00Z",
       "kbps": 128,
       "genre": "Türkçe pop",
       "observed_delivery": {
         "protocol": "https-direct",
-        "http_status": 206,
+        "http_status": 200,
         "content_type": "audio/aac",
-        "frame_chain": "3 ardışık geçerli çerçeve doğrulandı",
+        "frame_chain": "3 ardışık geçerli ADTS çerçevesi doğrulandı",
         "adts_profile": 1
       }
     },
@@ -188,15 +215,14 @@
       "format": "mp3",
       "codec": "MP3 (MPEG Layer III)",
       "device_compatibility": "host_verified",
-      "last_checked_at": "2026-12-10T22:53:00Z",
+      "last_checked_at": "2026-12-26T00:30:00Z",
       "kbps": 64,
       "genre": "Türkçe pop",
       "observed_delivery": {
         "protocol": "https-direct",
-        "http_status": 206,
+        "http_status": 200,
         "content_type": "audio/mpeg",
-        "frame_chain": "3 ardışık geçerli çerçeve doğrulandı",
-        "adts_profile": null
+        "frame_chain": "3 ardışık geçerli MP3 çerçevesi doğrulandı"
       }
     },
     {
@@ -209,15 +235,14 @@
       "format": "mp3",
       "codec": "MP3 (MPEG Layer III)",
       "device_compatibility": "host_verified",
-      "last_checked_at": "2026-12-10T22:53:00Z",
+      "last_checked_at": "2026-12-26T00:30:00Z",
       "kbps": 64,
       "genre": "Slow",
       "observed_delivery": {
         "protocol": "https-direct",
-        "http_status": 206,
+        "http_status": 200,
         "content_type": "audio/mpeg",
-        "frame_chain": "3 ardışık geçerli çerçeve doğrulandı",
-        "adts_profile": null
+        "frame_chain": "3 ardışık geçerli MP3 çerçevesi doğrulandı"
       }
     },
     {
@@ -230,15 +255,14 @@
       "format": "mp3",
       "codec": "MP3 (MPEG Layer III)",
       "device_compatibility": "host_verified",
-      "last_checked_at": "2026-12-10T22:53:00Z",
+      "last_checked_at": "2026-12-26T00:30:00Z",
       "kbps": 64,
       "genre": "Türkçe pop",
       "observed_delivery": {
         "protocol": "https-direct",
-        "http_status": 206,
+        "http_status": 200,
         "content_type": "audio/mpeg",
-        "frame_chain": "3 ardışık geçerli çerçeve doğrulandı",
-        "adts_profile": null
+        "frame_chain": "3 ardışık geçerli MP3 çerçevesi doğrulandı"
       }
     },
     {
@@ -248,18 +272,17 @@
       "source_provenance_note": "Akışın HTTPS kökeni; ayrı yayıncı sayfası doğrulanmadı.",
       "status": "host_verified_pending_device",
       "stream_url": "https://listen.powerapp.com.tr/powerturk/mpeg/icecast.audio",
-      "format": "adts",
-      "codec": "AAC-LC",
+      "format": "mp3",
+      "codec": "MP3 (MPEG Layer III)",
       "device_compatibility": "host_verified",
-      "last_checked_at": "2026-12-10T22:53:00Z",
+      "last_checked_at": "2026-12-26T00:30:00Z",
       "kbps": 256,
       "genre": "Türkçe pop",
       "observed_delivery": {
         "protocol": "https-direct",
         "http_status": 200,
         "content_type": "audio/aacp",
-        "frame_chain": "3 ardışık geçerli çerçeve doğrulandı",
-        "adts_profile": 1
+        "frame_chain": "3 ardışık geçerli MP3 çerçevesi doğrulandı"
       }
     },
     {
@@ -269,18 +292,17 @@
       "source_provenance_note": "Akışın HTTPS kökeni; ayrı yayıncı sayfası doğrulanmadı.",
       "status": "host_verified_pending_device",
       "stream_url": "https://listen.powerapp.com.tr/powerturktaptaze/mpeg/icecast.audio",
-      "format": "adts",
-      "codec": "AAC-LC",
+      "format": "mp3",
+      "codec": "MP3 (MPEG Layer III)",
       "device_compatibility": "host_verified",
-      "last_checked_at": "2026-12-10T22:53:00Z",
+      "last_checked_at": "2026-12-26T00:30:00Z",
       "kbps": 256,
       "genre": "Yeni pop",
       "observed_delivery": {
         "protocol": "https-direct",
         "http_status": 200,
         "content_type": "audio/aacp",
-        "frame_chain": "3 ardışık geçerli çerçeve doğrulandı",
-        "adts_profile": 1
+        "frame_chain": "3 ardışık geçerli MP3 çerçevesi doğrulandı"
       }
     },
     {
@@ -293,15 +315,14 @@
       "format": "mp3",
       "codec": "MP3 (MPEG Layer III)",
       "device_compatibility": "host_verified",
-      "last_checked_at": "2026-12-10T22:53:00Z",
+      "last_checked_at": "2026-12-26T00:30:00Z",
       "kbps": 256,
       "genre": "Nostalji",
       "observed_delivery": {
         "protocol": "https-direct",
         "http_status": 200,
         "content_type": "audio/mpeg",
-        "frame_chain": "3 ardışık geçerli çerçeve doğrulandı",
-        "adts_profile": null
+        "frame_chain": "3 ardışık geçerli MP3 çerçevesi doğrulandı"
       }
     },
     {
@@ -311,18 +332,17 @@
       "source_provenance_note": "Akışın HTTPS kökeni; ayrı yayıncı sayfası doğrulanmadı.",
       "status": "host_verified_pending_device",
       "stream_url": "https://listen.powerapp.com.tr/powerturkslow/mpeg/icecast.audio",
-      "format": "adts",
-      "codec": "AAC-LC",
+      "format": "mp3",
+      "codec": "MP3 (MPEG Layer III)",
       "device_compatibility": "host_verified",
-      "last_checked_at": "2026-12-10T22:53:00Z",
+      "last_checked_at": "2026-12-26T00:30:00Z",
       "kbps": 256,
       "genre": "Slow",
       "observed_delivery": {
         "protocol": "https-direct",
         "http_status": 200,
         "content_type": "audio/aacp",
-        "frame_chain": "3 ardışık geçerli çerçeve doğrulandı",
-        "adts_profile": 1
+        "frame_chain": "3 ardışık geçerli MP3 çerçevesi doğrulandı"
       }
     },
     {
@@ -332,18 +352,17 @@
       "source_provenance_note": "Akışın HTTPS kökeni; ayrı yayıncı sayfası doğrulanmadı.",
       "status": "host_verified_pending_device",
       "stream_url": "https://listen.powerapp.com.tr/powerturkakustik/mpeg/icecast.audio",
-      "format": "adts",
-      "codec": "AAC-LC",
+      "format": "mp3",
+      "codec": "MP3 (MPEG Layer III)",
       "device_compatibility": "host_verified",
-      "last_checked_at": "2026-12-10T22:53:00Z",
+      "last_checked_at": "2026-12-26T00:30:00Z",
       "kbps": 256,
       "genre": "Akustik",
       "observed_delivery": {
         "protocol": "https-direct",
         "http_status": 200,
         "content_type": "audio/aacp",
-        "frame_chain": "3 ardışık geçerli çerçeve doğrulandı",
-        "adts_profile": 1
+        "frame_chain": "3 ardışık geçerli MP3 çerçevesi doğrulandı"
       }
     },
     {
@@ -356,15 +375,14 @@
       "format": "mp3",
       "codec": "MP3 (MPEG Layer III)",
       "device_compatibility": "host_verified",
-      "last_checked_at": "2026-12-10T22:53:00Z",
+      "last_checked_at": "2026-12-26T00:30:00Z",
       "kbps": 256,
       "genre": "Türkçe rock",
       "observed_delivery": {
         "protocol": "https-direct",
         "http_status": 200,
         "content_type": "audio/mpeg",
-        "frame_chain": "3 ardışık geçerli çerçeve doğrulandı",
-        "adts_profile": null
+        "frame_chain": "3 ardışık geçerli MP3 çerçevesi doğrulandı"
       }
     },
     {
@@ -377,15 +395,14 @@
       "format": "mp3",
       "codec": "MP3 (MPEG Layer III)",
       "device_compatibility": "host_verified",
-      "last_checked_at": "2026-12-10T22:53:00Z",
+      "last_checked_at": "2026-12-26T00:30:00Z",
       "kbps": 256,
       "genre": "Türkçe rap",
       "observed_delivery": {
         "protocol": "https-direct",
         "http_status": 200,
         "content_type": "audio/mpeg",
-        "frame_chain": "3 ardışık geçerli çerçeve doğrulandı",
-        "adts_profile": null
+        "frame_chain": "3 ardışık geçerli MP3 çerçevesi doğrulandı"
       }
     },
     {
@@ -395,18 +412,18 @@
       "source_provenance_note": "Akışın HTTPS kökeni; ayrı yayıncı sayfası doğrulanmadı.",
       "status": "host_verified_pending_device",
       "stream_url": "https://listen.powerapp.com.tr/powerturkdans/mpeg/icecast.audio",
-      "format": "mp3",
-      "codec": "MP3 (MPEG Layer III)",
+      "format": "adts",
+      "codec": "AAC-LC",
       "device_compatibility": "host_verified",
-      "last_checked_at": "2026-12-10T22:53:00Z",
+      "last_checked_at": "2026-12-26T00:30:00Z",
       "kbps": 256,
       "genre": "Türkçe dans",
       "observed_delivery": {
         "protocol": "https-direct",
         "http_status": 200,
         "content_type": "audio/mpeg",
-        "frame_chain": "3 ardışık geçerli çerçeve doğrulandı",
-        "adts_profile": null
+        "frame_chain": "3 ardışık geçerli ADTS çerçevesi doğrulandı",
+        "adts_profile": 1
       }
     },
     {
@@ -416,18 +433,18 @@
       "source_provenance_note": "Akışın HTTPS kökeni; ayrı yayıncı sayfası doğrulanmadı.",
       "status": "host_verified_pending_device",
       "stream_url": "https://hepsibest.radyotvonline.net/bestslow",
-      "format": "mp3",
-      "codec": "MP3 (MPEG Layer III)",
+      "format": "adts",
+      "codec": "AAC-LC",
       "device_compatibility": "host_verified",
-      "last_checked_at": "2026-12-10T22:53:00Z",
+      "last_checked_at": "2026-12-26T00:30:00Z",
       "kbps": 128,
       "genre": "Slow",
       "observed_delivery": {
         "protocol": "https-direct",
         "http_status": 200,
         "content_type": "audio/mpeg",
-        "frame_chain": "3 ardışık geçerli çerçeve doğrulandı",
-        "adts_profile": null
+        "frame_chain": "3 ardışık geçerli ADTS çerçevesi doğrulandı",
+        "adts_profile": 1
       }
     },
     {
@@ -440,15 +457,14 @@
       "format": "mp3",
       "codec": "MP3 (MPEG Layer III)",
       "device_compatibility": "host_verified",
-      "last_checked_at": "2026-12-10T22:53:00Z",
+      "last_checked_at": "2026-12-26T00:30:00Z",
       "kbps": 64,
-      "genre": "Türkçe pop",
+      "genre": "Yabancı hit",
       "observed_delivery": {
         "protocol": "https-direct",
-        "http_status": 206,
+        "http_status": 200,
         "content_type": "audio/mpeg",
-        "frame_chain": "3 ardışık geçerli çerçeve doğrulandı",
-        "adts_profile": null
+        "frame_chain": "3 ardışık geçerli MP3 çerçevesi doğrulandı"
       }
     },
     {
@@ -461,14 +477,14 @@
       "format": "adts",
       "codec": "AAC-LC",
       "device_compatibility": "host_verified",
-      "last_checked_at": "2026-12-10T22:53:00Z",
+      "last_checked_at": "2026-12-26T00:30:00Z",
       "kbps": 130,
       "genre": "Türkçe pop",
       "observed_delivery": {
         "protocol": "https-direct",
         "http_status": 200,
         "content_type": "audio/aac",
-        "frame_chain": "3 ardışık geçerli çerçeve doğrulandı",
+        "frame_chain": "3 ardışık geçerli ADTS çerçevesi doğrulandı",
         "adts_profile": 1
       }
     },
@@ -482,14 +498,14 @@
       "format": "adts",
       "codec": "AAC-LC",
       "device_compatibility": "host_verified",
-      "last_checked_at": "2026-12-10T22:53:00Z",
+      "last_checked_at": "2026-12-26T00:30:00Z",
       "kbps": 56,
       "genre": "Türkçe pop",
       "observed_delivery": {
         "protocol": "https-direct",
         "http_status": 200,
         "content_type": "audio/aacp",
-        "frame_chain": "3 ardışık geçerli çerçeve doğrulandı",
+        "frame_chain": "3 ardışık geçerli ADTS çerçevesi doğrulandı",
         "adts_profile": 1
       }
     },
@@ -503,14 +519,14 @@
       "format": "adts",
       "codec": "AAC-LC",
       "device_compatibility": "host_verified",
-      "last_checked_at": "2026-12-10T22:53:00Z",
+      "last_checked_at": "2026-12-26T00:30:00Z",
       "kbps": 128,
       "genre": "Türkçe pop",
       "observed_delivery": {
         "protocol": "https-direct",
         "http_status": 200,
         "content_type": "audio/aac",
-        "frame_chain": "3 ardışık geçerli çerçeve doğrulandı",
+        "frame_chain": "3 ardışık geçerli ADTS çerçevesi doğrulandı",
         "adts_profile": 1
       }
     },
@@ -524,14 +540,14 @@
       "format": "adts",
       "codec": "AAC-LC",
       "device_compatibility": "host_verified",
-      "last_checked_at": "2026-12-10T22:53:00Z",
+      "last_checked_at": "2026-12-26T00:30:00Z",
       "kbps": 128,
       "genre": "Dans",
       "observed_delivery": {
         "protocol": "https-direct",
-        "http_status": 206,
+        "http_status": 200,
         "content_type": "audio/aacp",
-        "frame_chain": "3 ardışık geçerli çerçeve doğrulandı",
+        "frame_chain": "3 ardışık geçerli ADTS çerçevesi doğrulandı",
         "adts_profile": 1
       }
     },
@@ -542,18 +558,18 @@
       "source_provenance_note": "Akışın HTTPS kökeni; ayrı yayıncı sayfası doğrulanmadı.",
       "status": "host_verified_pending_device",
       "stream_url": "https://radyofitrat.radyotvonline.net/",
-      "format": "mp3",
-      "codec": "MP3 (MPEG Layer III)",
+      "format": "adts",
+      "codec": "AAC-LC",
       "device_compatibility": "host_verified",
-      "last_checked_at": "2026-12-10T22:53:00Z",
+      "last_checked_at": "2026-12-26T00:30:00Z",
       "kbps": 64,
       "genre": "Rock",
       "observed_delivery": {
         "protocol": "https-direct",
         "http_status": 200,
         "content_type": "audio/mpeg",
-        "frame_chain": "3 ardışık geçerli çerçeve doğrulandı",
-        "adts_profile": null
+        "frame_chain": "3 ardışık geçerli ADTS çerçevesi doğrulandı",
+        "adts_profile": 1
       }
     },
     {
@@ -566,14 +582,14 @@
       "format": "adts",
       "codec": "AAC-LC",
       "device_compatibility": "host_verified",
-      "last_checked_at": "2026-12-10T22:53:00Z",
+      "last_checked_at": "2026-12-26T00:30:00Z",
       "kbps": 128,
       "genre": "Türkü / arabesk",
       "observed_delivery": {
         "protocol": "https-direct",
         "http_status": 200,
         "content_type": "audio/aacp",
-        "frame_chain": "3 ardışık geçerli çerçeve doğrulandı",
+        "frame_chain": "3 ardışık geçerli ADTS çerçevesi doğrulandı",
         "adts_profile": 1
       }
     },
@@ -584,18 +600,18 @@
       "source_provenance_note": "Akışın HTTPS kökeni; ayrı yayıncı sayfası doğrulanmadı.",
       "status": "host_verified_pending_device",
       "stream_url": "https://officialbabaradyo.radyotvonline.net/babaofficial",
-      "format": "mp3",
-      "codec": "MP3 (MPEG Layer III)",
+      "format": "adts",
+      "codec": "AAC-LC",
       "device_compatibility": "host_verified",
-      "last_checked_at": "2026-12-10T22:53:00Z",
+      "last_checked_at": "2026-12-26T00:30:00Z",
       "kbps": 128,
       "genre": "Arabesk",
       "observed_delivery": {
         "protocol": "https-direct",
-        "http_status": 206,
+        "http_status": 200,
         "content_type": "audio/mpeg",
-        "frame_chain": "3 ardışık geçerli çerçeve doğrulandı",
-        "adts_profile": null
+        "frame_chain": "3 ardışık geçerli ADTS çerçevesi doğrulandı",
+        "adts_profile": 1
       }
     },
     {
@@ -608,14 +624,14 @@
       "format": "adts",
       "codec": "AAC-LC",
       "device_compatibility": "host_verified",
-      "last_checked_at": "2026-12-10T22:53:00Z",
+      "last_checked_at": "2026-12-26T00:30:00Z",
       "kbps": 128,
       "genre": "Arabesk",
       "observed_delivery": {
         "protocol": "https-direct",
         "http_status": 200,
         "content_type": "audio/aac",
-        "frame_chain": "3 ardışık geçerli çerçeve doğrulandı",
+        "frame_chain": "3 ardışık geçerli ADTS çerçevesi doğrulandı",
         "adts_profile": 1
       }
     },
@@ -629,16 +645,94 @@
       "format": "mp3",
       "codec": "MP3 (MPEG Layer III)",
       "device_compatibility": "host_verified",
-      "last_checked_at": "2026-12-10T22:53:00Z",
+      "last_checked_at": "2026-12-26T00:30:00Z",
       "kbps": 64,
       "genre": "Arabesk / türkü",
       "observed_delivery": {
         "protocol": "https-direct",
-        "http_status": 206,
+        "http_status": 200,
         "content_type": "audio/mpeg",
-        "frame_chain": "3 ardışık geçerli çerçeve doğrulandı",
-        "adts_profile": null
+        "frame_chain": "3 ardışık geçerli MP3 çerçevesi doğrulandı"
       }
+    },
+    {
+      "id": "rc50-27",
+      "display_name": "BBC World Service",
+      "publisher_page_url": "https://www.bbc.co.uk/worldserviceradio",
+      "source_provenance_note": "Akışın HTTPS kökeni; ayrı yayıncı sayfası doğrulanmadı.",
+      "status": "host_verified_pending_device",
+      "stream_url": "https://stream.live.vc.bbcmedia.co.uk/bbc_world_service",
+      "device_compatibility": "host_verified",
+      "kbps": 64,
+      "genre": "Dünya haber",
+      "observed_delivery": {
+        "protocol": "https-direct",
+        "http_status": 200,
+        "frame_chain": "3 ardışık geçerli ADTS çerçevesi doğrulandı",
+        "adts_profile": 1
+      },
+      "last_checked_at": "2026-12-26T00:30:00Z",
+      "codec": "AAC-LC",
+      "format": "adts"
+    },
+    {
+      "id": "rc50-28",
+      "display_name": "NPR News Live",
+      "publisher_page_url": "https://www.npr.org/",
+      "source_provenance_note": "Akışın HTTPS kökeni; ayrı yayıncı sayfası doğrulanmadı.",
+      "status": "host_verified_pending_device",
+      "stream_url": "https://npr-ice.streamguys1.com/live.mp3",
+      "device_compatibility": "host_verified",
+      "kbps": 128,
+      "genre": "Uluslararası haber",
+      "observed_delivery": {
+        "protocol": "https-direct",
+        "http_status": 200,
+        "frame_chain": "3 ardışık geçerli ADTS çerçevesi doğrulandı",
+        "adts_profile": 1
+      },
+      "last_checked_at": "2026-12-26T00:30:00Z",
+      "codec": "AAC-LC",
+      "format": "adts"
+    },
+    {
+      "id": "rc50-29",
+      "display_name": "Power Gold",
+      "publisher_page_url": "https://www.powerapp.com.tr/",
+      "source_provenance_note": "Akışın HTTPS kökeni; ayrı yayıncı sayfası doğrulanmadı.",
+      "status": "host_verified_pending_device",
+      "stream_url": "https://listen.powerapp.com.tr/powergold/mpeg/icecast.audio",
+      "device_compatibility": "host_verified",
+      "kbps": 256,
+      "genre": "Global klasik hit",
+      "observed_delivery": {
+        "protocol": "https-direct",
+        "http_status": 200,
+        "frame_chain": "3 ardışık geçerli ADTS çerçevesi doğrulandı",
+        "adts_profile": 1
+      },
+      "last_checked_at": "2026-12-26T00:30:00Z",
+      "codec": "AAC-LC",
+      "format": "adts"
+    },
+    {
+      "id": "rc50-30",
+      "display_name": "Radio Paradise Main",
+      "publisher_page_url": "https://radioparadise.com/",
+      "source_provenance_note": "Akışın HTTPS kökeni; ayrı yayıncı sayfası doğrulanmadı.",
+      "status": "host_verified_pending_device",
+      "stream_url": "https://stream.radioparadise.com/mp3-128",
+      "device_compatibility": "host_verified",
+      "kbps": 128,
+      "genre": "Eclectic / rock",
+      "observed_delivery": {
+        "protocol": "https-direct",
+        "http_status": 200,
+        "frame_chain": "3 ardışık geçerli MP3 çerçevesi doğrulandı"
+      },
+      "last_checked_at": "2026-12-26T00:30:00Z",
+      "codec": "MP3 (MPEG Layer III)",
+      "format": "mp3"
     }
   ]
 }
