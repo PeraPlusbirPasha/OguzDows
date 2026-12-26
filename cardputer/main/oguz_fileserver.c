@@ -221,8 +221,7 @@ static esp_err_t handle_cfg_post(httpd_req_t *req) {
     if (httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK)
         perr = httpd_query_key_value(q, "token", tok, sizeof(tok));
     if (perr == ESP_OK) {
-        if (strlen(tok) > sizeof(s_cfg.token) - 1u) tok[sizeof(s_cfg.token) - 1u] = '\0';
-        snprintf(s_cfg.token, sizeof(s_cfg.token), "%s", tok);
+        snprintf(s_cfg.token, sizeof(s_cfg.token), "%.*s", (int)(sizeof(s_cfg.token) - 1u), tok);
         ESP_LOGI(TAG, "Portal cfg: token guncellendi (uzunluk %u)", (unsigned)strlen(tok));
     }
     httpd_resp_set_type(req, "application/json; charset=utf-8");
