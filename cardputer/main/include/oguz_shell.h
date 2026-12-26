@@ -30,9 +30,6 @@ typedef enum {
     OGUZ_SHELL_TOOLS,
     OGUZ_SHELL_GAMES,
     OGUZ_SHELL_SETTINGS,
-    OGUZ_SHELL_RAM_CLEAN,
-    OGUZ_SHELL_MLAUNCHER,
-    OGUZ_SHELL_SD_APPS,
 } oguz_shell_page_t;
 
 typedef enum {
@@ -104,7 +101,7 @@ typedef enum {
     OGUZ_ACTION_FILES_UP,     /* üst klasör */
 } oguz_shell_action_t;
 
-#define OGUZ_SHELL_HOME_ITEM_COUNT 9
+#define OGUZ_SHELL_HOME_ITEM_COUNT 6
 #define OGUZ_SHELL_SETTINGS_COUNT 8
 #define OGUZ_SHELL_TOOLS_COUNT 10
 #define OGUZ_SHELL_MAX_LIST 32

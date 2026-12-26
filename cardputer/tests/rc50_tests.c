@@ -5,7 +5,6 @@
 #include "oguz_bt_notify.h"
 #include "oguz_fileserver.h"
 #include "oguz_games_v3.h"
-#include "oguz_mlaunch.h"
 #include "oguz_radio_catalog.h"
 #include "oguz_session.h"
 #include "oguz_shell.h"
@@ -85,6 +84,13 @@ static void test_fileserver_paths_and_dns(void) {
            resp[rlen - 2] == 4 && resp[rlen - 1] == 1);
     assert(oguz_filesrv_dns_handle_packet(query, 8, resp, sizeof(resp)) == 0);
     assert(oguz_filesrv_dns_handle_packet(NULL, sizeof(query), resp, sizeof(resp)) == 0);
+    /* rc52: AAAA sorgusu NODATA alir (sahte A cevabi bazi istemcileri bozar) */
+    unsigned char query6[64];
+    memcpy(query6, query, sizeof(query));
+    query6[25] = 0; query6[26] = 28; /* QTYPE=AAAA (12 hdr + 13 qname sonrasi) */
+    const size_t rlen6 = oguz_filesrv_dns_handle_packet(query6, sizeof(query), resp, sizeof(resp));
+    assert(rlen6 == 12u + 17u);
+    assert(resp[7] == 0); /* ANCOUNT=0 */
 
     assert(oguz_filesrv_is_captive_probe("/generate_204"));
     assert(oguz_filesrv_is_captive_probe("/hotspot-detect.html"));
@@ -153,49 +159,14 @@ static void test_bt_gatt_payload(void) {
     assert(!oguz_bt_parse_gatt_payload(""));
 }
 
-static void test_mlaunch_catalog(void) {
-    oguz_mlaunch_entry_t entries[OGUZ_MLAUNCH_MAX];
-    const size_t n = oguz_mlaunch_builtin(entries, OGUZ_MLAUNCH_MAX);
-    assert(n >= 3);
-    bool saw_doom = false;
-    bool saw_launcher_bin = false;
-    for (size_t i = 0; i < n; ++i) {
-        if (strstr(entries[i].name, "Doom")) saw_doom = true;
-        if (oguz_mlaunch_is_bin_url(entries[i].url)) {
-            /* rc51: tek gerçek .bin kaydı M5Launcher olabilir (uydurma değil) */
-            char dest[160];
-            assert(strstr(entries[i].name, "M5Launcher") != NULL);
-            assert(oguz_mlaunch_dest_path(entries[i].url, dest, sizeof(dest)));
-            saw_launcher_bin = true;
-        }
-    }
-    assert(saw_doom);
-    assert(saw_launcher_bin);
-
-    const char *path = "/tmp/oguz_rc50_magaza.json";
-    FILE *f = fopen(path, "wb");
-    assert(f);
-    fputs("{\"name\":\"Ozel Oyun\",\"url\":\"https://ornek.example/oyun.bin\",\"note\":\"test\"}\n", f);
-    fputs("{\"name\":\"Ozel Oyun\",\"url\":\"https://ornek.example/oyun.bin\",\"note\":\"kopya\"}\n", f);
-    fputs("{\"name\":\"Sayfa\",\"url\":\"http://ornek.example/sayfa.html\",\"note\":\"https degil\"}\n", f);
-    fclose(f);
-    const size_t loaded = oguz_mlaunch_load_json(path, entries, OGUZ_MLAUNCH_MAX);
-    assert(loaded == 1);
-    assert(oguz_mlaunch_is_bin_url(entries[0].url));
-    char dest[160];
-    assert(oguz_mlaunch_dest_path(entries[0].url, dest, sizeof(dest)));
-    assert(strcmp(dest, "/sdcard/apps/oyun.bin") == 0);
-    assert(!oguz_mlaunch_is_bin_url("https://ornek.example/sayfa.html"));
-    assert(!oguz_mlaunch_dest_path("https://e.example/../kotuy.bin", dest, sizeof(dest)));
-}
-
 static void test_shell_games_and_session(void) {
     oguz_shell_state_t state;
     oguz_shell_init(&state, OGUZ_THEME_NIGHT);
-    assert(OGUZ_SHELL_HOME_ITEM_COUNT == 9);
-    assert(strcmp(oguz_shell_home_item(6), "BELLEK") == 0);
-    assert(strcmp(oguz_shell_home_item(7), "MAĞAZA") == 0);
-    assert(strcmp(oguz_shell_home_item(8), "SD UYGULAMALARI") == 0);
+    /* rc52: HOME sadelestirildi - 6 karo; BELLEK/MAGAZA/SD UYGULAMALARI kaldirildi. */
+    assert(OGUZ_SHELL_HOME_ITEM_COUNT == 6);
+    assert(strcmp(oguz_shell_home_item(0), "MEDYA") == 0);
+    assert(strcmp(oguz_shell_home_item(5), "AYARLAR") == 0);
+    assert(strcmp(oguz_shell_home_item(6), "") == 0);
     oguz_shell_enter_page(&state, OGUZ_SHELL_GAMES);
     assert(state.view == OGUZ_VIEW_GAMES_V3);
     assert(OGUZ_SHELL_TOOLS_COUNT == 10);
@@ -214,7 +185,7 @@ static void test_shell_games_and_session(void) {
     assert(sol.tab_len[0] + sol.tab_len[1] > 0 || sol.stock_len > 0);
 
     assert(oguz_session_budget(OGUZ_SESSION_RADIO) == 32768u);
-    assert(oguz_session_min_block(OGUZ_SESSION_RADIO) == 16384u);
+    assert(oguz_session_min_block(OGUZ_SESSION_RADIO) == 24576u);
     assert(oguz_session_reserve() == 4096u);
     assert(oguz_session_required(OGUZ_SESSION_RADIO) == 32768u + 4096u);
 }
@@ -309,6 +280,32 @@ static void test_games_rc51(void) {
         sol.stock_len = 1; sol.stock[0] = 1; sol.stock_pos = 0;
         oguz_solitaire_input(&sol, OGUZ_SHELL_KEY_DOWN);
         assert(sol.found[0] == 1 && sol.stock_len == 0);
+        /* rc52: tek kart yerine gecerli yuzuy dizi tum olarak tasinir */
+        memset(sol.tableau, 0, sizeof(sol.tableau));
+        memset(sol.tab_len, 0, sizeof(sol.tab_len));
+        memset(sol.tab_hidden, 0, sizeof(sol.tab_hidden));
+        memset(sol.found, 0, sizeof(sol.found));
+        sol.tableau[0][0] = 38; sol.tableau[0][1] = 11; sol.tableau[0][2] = 23;
+        sol.tab_len[0] = 3; /* Q-diamonds(kirmizi) J-spades(siyah) 10-hearts(kirmizi) */
+        sol.tableau[1][0] = 13; sol.tab_len[1] = 1; /* K-spades(siyah) */
+        sol.cursor_col = 0; sol.selected_col = -1;
+        oguz_solitaire_input(&sol, OGUZ_SHELL_KEY_ENTER);
+        sol.cursor_col = 1;
+        oguz_solitaire_input(&sol, OGUZ_SHELL_KEY_ENTER);
+        assert(sol.tab_len[0] == 0 && sol.tab_len[1] == 4);
+        assert(sol.tableau[1][1] == 38 && sol.tableau[1][3] == 23);
+        /* gizli kart diziye giremez: dizi gizli kartin ustunden baslar */
+        memset(sol.tableau, 0, sizeof(sol.tableau));
+        memset(sol.tab_len, 0, sizeof(sol.tab_len));
+        memset(sol.tab_hidden, 0, sizeof(sol.tab_hidden));
+        sol.tableau[2][0] = 40; sol.tableau[2][1] = 21; sol.tableau[2][2] = 7;
+        sol.tab_len[2] = 3; sol.tab_hidden[2] = 1; /* 8-kupa(kirmizi) 7-mac(kirmizi degil: siyah) gizli 1 */
+        sol.tableau[3][0] = 9; sol.tab_len[3] = 1; /* 9-mac(siyah) */
+        sol.cursor_col = 2; sol.selected_col = -1;
+        oguz_solitaire_input(&sol, OGUZ_SHELL_KEY_ENTER);
+        sol.cursor_col = 3;
+        oguz_solitaire_input(&sol, OGUZ_SHELL_KEY_ENTER);
+        assert(sol.tab_len[2] == 1 && sol.tab_len[3] == 3); /* 2 kart tasindi, gizli kaldi */
     }
     /* Okey: çek-at turu ve gerçek kazanç denetimi */
     {
@@ -392,10 +389,9 @@ int main(void) {
     test_fileserver_paths_and_dns();
     test_ai_offline_and_cloud();
     test_bt_gatt_payload();
-    test_mlaunch_catalog();
     test_shell_games_and_session();
     test_ai_cloud_rc51();
     test_games_rc51();
-    printf("PASS: rc50 host contracts (radio80/dns/ai/cloud/bt/mlaunch/shell/session)\n");
+    printf("PASS: rc50 host contracts (radio80/dns/ai/cloud/bt/shell/session)\n");
     return 0;
 }

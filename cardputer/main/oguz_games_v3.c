@@ -120,11 +120,21 @@ void oguz_pacman_step(oguz_pacman_t *g) {
         if (g->gx[i] == g->px && g->gy[i] == g->py) {
             if (g->power_ticks > 0) {
                 g->score += 200;
-                g->gx[i] = 9; g->gy[i] = 5; g->gdx[i] = 0; g->gdy[i] = 0;
+                /* rc52: dogus hucresi pac'in ustundeyse yan hucreye koy;
+                 * ayni karede tekrar yeme dongusu (puan farming) olusmasin. */
+                static const int kHome[3][2] = {{9, 5}, {8, 5}, {10, 5}};
+                int hx = 9, hy = 5;
+                for (int k = 0; k < 3; ++k) {
+                    if (!(kHome[k][0] == g->px && kHome[k][1] == g->py)) { hx = kHome[k][0]; hy = kHome[k][1]; break; }
+                }
+                g->gx[i] = hx; g->gy[i] = hy; g->gdx[i] = 0; g->gdy[i] = 0;
             } else {
                 if (g->lives > 0) --g->lives;
                 if (g->lives == 0) { g->over = true; return; }
                 g->px = 9; g->py = 7; g->pdx = 1; g->pdy = 0; g->qdx = 1; g->qdy = 0;
+                /* rc52: olumde guç suresi ve hayalet bolucu de sifirlanir;
+                 * yoksa yeniden dolusta hayaletler kacmaya devam ediyordu. */
+                g->power_ticks = 0; g->ghost_tick = 0;
                 g->gx[0] = 8; g->gy[0] = 5; g->gdx[0] = 1; g->gdy[0] = 0;
                 g->gx[1] = 10; g->gy[1] = 5; g->gdx[1] = -1; g->gdy[1] = 0;
             }
@@ -199,18 +209,28 @@ void oguz_doom_input(oguz_doom_t *g, oguz_shell_key_t key) {
 }
 
 float oguz_doom_cast_ray(const oguz_doom_t *g, float rel_angle, uint8_t *hit_type) {
+    /* rc52: DDA ızgara yürüyüşü — eski 0.08'lik adımlama ışın başına ~200
+     * yineleme + duvar kalınlığında olabilir hata veriyordu; DDA tam
+     * sınır mesafesini ~12 adımda verir (çizimde sütun başına çağrılır). */
     float a = g->angle + rel_angle;
     float dx = cosf(a), dy = sinf(a);
-    float dist = 0.1f;
-    while (dist < 16.0f) {
-        int mx = (int)(g->px + dx * dist);
-        int my = (int)(g->py + dy * dist);
-        uint8_t w = oguz_doom_wall_at(mx, my);
+    int mx = (int)g->px, my = (int)g->py;
+    const float ddx = dx != 0.0f ? fabsf(1.0f / dx) : 1e9f;
+    const float ddy = dy != 0.0f ? fabsf(1.0f / dy) : 1e9f;
+    const int stepx = dx < 0.0f ? -1 : 1;
+    const int stepy = dy < 0.0f ? -1 : 1;
+    float sdx = dx < 0.0f ? (g->px - (float)mx) * ddx : ((float)mx + 1.0f - g->px) * ddx;
+    float sdy = dy < 0.0f ? (g->py - (float)my) * ddy : ((float)my + 1.0f - g->py) * ddy;
+    float dist = 0.0f;
+    for (int i = 0; i < 64; ++i) {
+        if (sdx < sdy) { dist = sdx; sdx += ddx; mx += stepx; }
+        else           { dist = sdy; sdy += ddy; my += stepy; }
+        const uint8_t w = oguz_doom_wall_at(mx, my);
         if (w != 0) {
             if (hit_type) *hit_type = w;
             return dist;
         }
-        dist += 0.08f;
+        if (dist > 16.0f) break;
     }
     if (hit_type) *hit_type = 0;
     return 16.0f;
@@ -333,14 +353,30 @@ void oguz_solitaire_input(oguz_solitaire_t *g, oguz_shell_key_t key) {
                     --g->tab_len[sc];
                     g->score += 10;
                     sol_found_check(g);
-                } else if (g->tab_len[c] < 12 &&
-                           sol_can_stack(card, g->tab_len[c] ? g->tableau[c][g->tab_len[c] - 1] : 0)) {
-                    g->tableau[c][g->tab_len[c]++] = card;
-                    --g->tab_len[sc];
-                    g->score += 5;
                 } else {
-                    g->selected_col = -1;
-                    return;
+                    /* rc52: yalniz ust kart degil, gecerli dizilmis yuzuy
+                     * alt-dizi (descending/alternating) tum olarak tasinir.
+                     * Gizli kartlar diziye giremez. */
+                    int run_start = (int)g->tab_len[sc] - 1;
+                    const int face_up_from = g->tab_hidden[sc];
+                    while (run_start > face_up_from) {
+                        const uint8_t upper = g->tableau[sc][run_start];
+                        const uint8_t lower = g->tableau[sc][run_start - 1];
+                        if (!sol_can_stack(upper, lower)) break;
+                        --run_start;
+                    }
+                    const int run_len = (int)g->tab_len[sc] - run_start;
+                    const uint8_t bottom = g->tableau[sc][run_start];
+                    if (g->tab_len[c] + run_len <= 12 &&
+                        sol_can_stack(bottom, g->tab_len[c] ? g->tableau[c][g->tab_len[c] - 1] : 0)) {
+                        for (int k = 0; k < run_len; ++k)
+                            g->tableau[c][g->tab_len[c]++] = g->tableau[sc][run_start + k];
+                        g->tab_len[sc] = (uint8_t)run_start;
+                        g->score += 5;
+                    } else {
+                        g->selected_col = -1;
+                        return;
+                    }
                 }
                 if (g->tab_hidden[sc] >= g->tab_len[sc] && g->tab_hidden[sc] > 0) --g->tab_hidden[sc];
                 ++g->moves;
@@ -586,7 +622,7 @@ void oguz_pinball_input(oguz_pinball_t *g, oguz_shell_key_t key) {
     if (g->over) return;
     if (key == OGUZ_SHELL_KEY_ENTER && !g->launched) {
         g->launched = true;
-        g->vx = -55.0f; g->vy = -125.0f;
+        g->vx = -55.0f; g->vy = -150.0f; /* rc52: daha canlı fırlatma */
     }
     if (key == OGUZ_SHELL_KEY_LEFT)  g->left_flip = 1.0f;
     if (key == OGUZ_SHELL_KEY_RIGHT) g->right_flip = 1.0f;
@@ -601,7 +637,7 @@ void oguz_pinball_step(oguz_pinball_t *g, float dt) {
     for (int s = 0; s < steps; ++s) {
         if (g->left_flip > 0.0f) g->left_flip -= h * 4.0f;
         if (g->right_flip > 0.0f) g->right_flip -= h * 4.0f;
-        g->vy += 150.0f * h;
+        g->vy += 190.0f * h; /* rc52: yerçekimi 150->190, top daha az süzülür */
         g->bx += g->vx * h;
         g->by += g->vy * h;
         if (g->bx < 8.0f) { g->bx = 8.0f; g->vx = fabsf(g->vx) * 0.9f; }
@@ -613,22 +649,22 @@ void oguz_pinball_step(oguz_pinball_t *g, float dt) {
             float d2 = dx * dx + dy * dy;
             if (d2 < 196.0f && d2 > 0.1f) {
                 float d = sqrtf(d2);
-                g->vx = (dx / d) * 110.0f;
-                g->vy = (dy / d) * 110.0f;
+                g->vx = (dx / d) * 130.0f;
+                g->vy = (dy / d) * 130.0f;
                 ++g->combo;
                 g->score = (uint16_t)(g->score + 50 * (g->combo > 5 ? 5 : g->combo));
             }
         }
         if (g->by > 114.0f && g->by < 131.0f) {
             if (g->left_flip > 0.0f && g->bx >= 68.0f && g->bx <= 118.0f) {
-                g->vy = -150.0f;
-                g->vx += (g->bx - 93.0f) * 1.6f;
+                g->vy = -175.0f;
+                g->vx += (g->bx - 93.0f) * 1.8f;
                 if (g->vx < -175.0f) g->vx = -175.0f;
                 if (g->vx > 175.0f) g->vx = 175.0f;
             }
             if (g->right_flip > 0.0f && g->bx >= 122.0f && g->bx <= 172.0f) {
-                g->vy = -150.0f;
-                g->vx += (g->bx - 147.0f) * 1.6f;
+                g->vy = -175.0f;
+                g->vx += (g->bx - 147.0f) * 1.8f;
                 if (g->vx < -175.0f) g->vx = -175.0f;
                 if (g->vx > 175.0f) g->vx = 175.0f;
             }

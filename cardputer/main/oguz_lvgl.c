@@ -17,6 +17,7 @@
 #include "esp_lcd_panel_vendor.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
@@ -47,7 +48,6 @@
 #include <math.h>
 #include "oguz_bt_notify.h"
 #include "oguz_fileserver.h"
-#include "oguz_mlaunch.h"
 
 #define DRAW_LINES 8
 #define DRAW_PIXELS (OGUZ_LCD_WIDTH * DRAW_LINES)
@@ -1517,8 +1517,7 @@ static void fill_context_help_lines(void) {
     copy_str(s_app.diag[n++], sizeof(s_app.diag[0]), "Alt panel: tek tuş ? Nedir? = bu ekran.");
     switch (s->page) {
         case OGUZ_SHELL_HOME:
-            copy_str(s_app.diag[n++], sizeof(s_app.diag[0]), "9 karo: Medya, Radyo, Haber, Araçlar, Oyun,");
-            copy_str(s_app.diag[n++], sizeof(s_app.diag[0]), "Ayarlar, Bellek, Mağaza, SD Uygulamaları.");
+            copy_str(s_app.diag[n++], sizeof(s_app.diag[0]), "6 karo: Medya, Radyo, Haber, Araçlar, Oyun, Ayarlar.");
             break;
         case OGUZ_SHELL_MEDIA:
             copy_str(s_app.diag[n++], sizeof(s_app.diag[0]), "SD karttaki MP3/WAV dosyaları çalar.");
@@ -1543,15 +1542,6 @@ static void fill_context_help_lines(void) {
         case OGUZ_SHELL_SETTINGS:
             copy_str(s_app.diag[n++], sizeof(s_app.diag[0]), "Tema, ses, Wi-Fi, saat, öz-test.");
             break;
-        case OGUZ_SHELL_RAM_CLEAN:
-            copy_str(s_app.diag[n++], sizeof(s_app.diag[0]), "ENTER: oturumları kapat, canlı RAM göster.");
-            break;
-        case OGUZ_SHELL_MLAUNCHER:
-            copy_str(s_app.diag[n++], sizeof(s_app.diag[0]), "magaza.json / yerleşik liste; .bin SD'ye iner.");
-            break;
-        case OGUZ_SHELL_SD_APPS:
-            copy_str(s_app.diag[n++], sizeof(s_app.diag[0]), "/sdcard/apps/*.bin: yönet/sil (boot sınırı ekranda).");
-            break;
         default: break;
     }
     copy_str(s_app.diag[n++], sizeof(s_app.diag[0]), "TEK GÖREV: yeni iş başlarken radyo, MP3,");
@@ -1570,6 +1560,8 @@ static void fill_context_help_lines(void) {
 static void run_diagnostics(void) {
     uint8_t n = 0;
     const oguz_board_profile_t *bp = oguz_board_profile();
+    /* rc52: son reset nedeni (PANIC/WDT/BROWNOUT ayırımı için). */
+    snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " Reset nedeni: %d", (int)esp_reset_reason());
     snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " Kart: %.24s", bp->name);
     snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " Flash: %lu MiB · PSRAM: yok", (unsigned long)(bp->flash_size_bytes >> 20));
     snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " Heap boş: %lu B (min %lu B)",
@@ -1746,143 +1738,6 @@ static void build_ai(void) {
 }
 
 
-/* --- rc50: BELLEK / M.LAUNCHER / SD APPS ekranlari (statik, heap'siz) --- */
-static oguz_mlaunch_entry_t s_mlaunch[OGUZ_MLAUNCH_MAX];
-static uint8_t s_mlaunch_count;
-static bool s_mlaunch_from_file;
-#define OGUZ_SDAPPS_MAX 12
-static oguz_file_entry_t s_sdapps[OGUZ_SDAPPS_MAX];
-static uint8_t s_sdapps_count;
-
-static void refresh_ram_clean(void) {
-    char line[96];
-    set_label(w.lines[0], "BELLEK TAZELE");
-    snprintf(line, sizeof(line), "Boş RAM: %lu KiB",
-             (unsigned long)(oguz_session_free_heap() / 1024u));
-    set_label(w.lines[1], line);
-    snprintf(line, sizeof(line), "En büyük blok: %lu KiB",
-             (unsigned long)(oguz_session_largest_free_block() / 1024u));
-    set_label(w.lines[2], line);
-    snprintf(line, sizeof(line), "Aktif oturum: %s",
-             oguz_session_name(oguz_session_current()));
-    set_label(w.lines[3], line);
-    snprintf(line, sizeof(line), "Radyo: %lu KiB (blok %lu KiB, rezerv %lu KiB)",
-             (unsigned long)(oguz_session_budget(OGUZ_SESSION_RADIO) / 1024u),
-             (unsigned long)(oguz_session_min_block(OGUZ_SESSION_RADIO) / 1024u),
-             (unsigned long)(oguz_session_reserve() / 1024u));
-    set_label(w.lines[4], line);
-    set_label(w.lines[5], "ENTER: oturumları kapat + tazele");
-}
-
-static void mlaunch_scan(void) {
-    s_mlaunch_count = (uint8_t)oguz_mlaunch_load_json(OGUZ_MLAUNCH_JSON_PATH,
-                                                      s_mlaunch, OGUZ_MLAUNCH_MAX);
-    s_mlaunch_from_file = s_mlaunch_count > 0;
-    if (!s_mlaunch_from_file) {
-        s_mlaunch_count = (uint8_t)oguz_mlaunch_builtin(s_mlaunch, OGUZ_MLAUNCH_MAX);
-    }
-    if (s_app.shell.cursor >= s_mlaunch_count && s_mlaunch_count > 0) {
-        s_app.shell.cursor = (uint8_t)(s_mlaunch_count - 1u);
-    }
-}
-
-static void refresh_mlaunch(void) {
-    char line[96];
-    snprintf(line, sizeof(line), "MAĞAZA · %s (%u)",
-             s_mlaunch_from_file ? "magaza.json" : "yerleşik liste",
-             (unsigned)s_mlaunch_count);
-    set_label(w.lines[0], line);
-    for (uint8_t i = 0; i < 4u; ++i) {
-        const uint8_t idx = (uint8_t)(s_app.shell.cursor + i);
-        if (idx < s_mlaunch_count) {
-            const oguz_mlaunch_entry_t *e = &s_mlaunch[idx];
-            snprintf(line, sizeof(line), "%s%s %s%s",
-                     i == 0 ? ">" : " ", idx == s_app.shell.cursor ? "" : "",
-                     e->name, oguz_mlaunch_is_bin_url(e->url) ? " [indir]" : "");
-            set_label(w.lines[1u + i], line);
-        } else {
-            set_label(w.lines[1u + i], "");
-        }
-    }
-    if (s_mlaunch_count > 0 && s_app.shell.cursor < s_mlaunch_count) {
-        set_label(w.lines[5], s_mlaunch[s_app.shell.cursor].note);
-    } else {
-        set_label(w.lines[5], "magaza.json boş; yerleşik liste gösteriliyor");
-    }
-}
-
-static bool has_bin_suffix(const char *name) {
-    const size_t len = strlen(name);
-    return len > 4u && strcmp(name + len - 4u, ".bin") == 0;
-}
-
-static void sdapps_scan_dir(const char *dir) {
-    DIR *d = opendir(dir);
-    if (!d) return;
-    struct dirent *ent;
-    while ((ent = readdir(d)) != NULL && s_sdapps_count < OGUZ_SDAPPS_MAX) {
-        if (!strcmp(ent->d_name, ".") || !strcmp(ent->d_name, "..")) continue;
-        if (!has_bin_suffix(ent->d_name)) continue;
-        oguz_file_entry_t *e = &s_sdapps[s_sdapps_count];
-        memset(e, 0, sizeof(*e));
-        const size_t dlen = strlen(dir);
-        const size_t nlen = strlen(ent->d_name);
-        if (dlen + 1u + nlen + 1u > sizeof(e->path)) continue;
-        memcpy(e->path, dir, dlen);
-        e->path[dlen] = '/';
-        memcpy(e->path + dlen + 1u, ent->d_name, nlen + 1u);
-        copy_str(e->name, sizeof(e->name), ent->d_name);
-        struct stat st;
-        if (stat(e->path, &st) != 0 || !S_ISREG(st.st_mode)) continue;
-        e->size_bytes = (uint32_t)st.st_size;
-        bool duplicate = false;
-        for (uint8_t i = 0; i < s_sdapps_count; ++i) {
-            if (strcmp(s_sdapps[i].path, e->path) == 0) duplicate = true;
-        }
-        if (duplicate) continue;
-        ++s_sdapps_count;
-    }
-    closedir(d);
-}
-
-static void sdapps_scan(void) {
-    s_sdapps_count = 0;
-    memset(s_sdapps, 0, sizeof(s_sdapps));
-    if (oguz_storage_is_mounted()) {
-        sdapps_scan_dir(OGUZ_SD_APPS_DIR);
-        sdapps_scan_dir(OGUZ_SD_MOUNT_POINT);
-    }
-    if (s_sdapps_count > 0 && s_app.shell.cursor >= s_sdapps_count) {
-        s_app.shell.cursor = (uint8_t)(s_sdapps_count - 1u);
-    }
-}
-
-static void refresh_sdapps(void) {
-    char line[96];
-    snprintf(line, sizeof(line), "SD UYGULAMALARI · %u .bin", (unsigned)s_sdapps_count);
-    set_label(w.lines[0], line);
-    if (s_sdapps_count == 0) {
-        set_label(w.lines[1], "/sdcard/apps altinda .bin yok");
-        set_label(w.lines[2], "Mağazadan indirin");
-    } else {
-        const uint8_t start = s_app.shell.cursor > 3u ? (uint8_t)(s_app.shell.cursor - 3u) : 0;
-        for (uint8_t i = 0; i < 4u; ++i) {
-            const uint8_t idx = (uint8_t)(start + i);
-            if (idx < s_sdapps_count) {
-                char sz[16];
-                oguz_file_entry_t *e = &s_sdapps[idx];
-                fmt_size(e->size_bytes, sz, sizeof(sz));
-                snprintf(line, sizeof(line), "%s%s %s", idx == s_app.shell.cursor ? ">" : " ",
-                         e->name, sz);
-                set_label(w.lines[1u + i], line);
-            } else {
-                set_label(w.lines[1u + i], "");
-            }
-        }
-    }
-    set_label(w.lines[5], "Boot: M5Launcher SD gerekir; OTA açamaz");
-}
-
 static void rebuild_screen(void) {
     const palette_t *c = pal();
     lv_obj_scroll_to_y(w.body,0,LV_ANIM_OFF);
@@ -1980,9 +1835,6 @@ static void rebuild_screen(void) {
             build_list("Yuk/Aş: seç · Enter: aç · `: geri");
             break;
         case OGUZ_VIEW_ROOT:
-            if(s->page==OGUZ_SHELL_RAM_CLEAN){build_lines_view(6,"ENTER: tazele · ` geri");refresh_ram_clean();return;}
-            if(s->page==OGUZ_SHELL_MLAUNCHER){mlaunch_scan();build_lines_view(6,"Yuk/Aş seç · ENTER indir · ` geri");refresh_mlaunch();return;}
-            if(s->page==OGUZ_SHELL_SD_APPS){sdapps_scan();build_lines_view(6,"Yuk/Aş seç · Sağ sil · ENTER bilgi");refresh_sdapps();return;}
             if(s->page==OGUZ_SHELL_NEWS){build_news_list();refresh_news_list();return;}
             if(s->page==OGUZ_SHELL_RADIO){build_pocket_list();refresh_list();return;}
             if (s->page == OGUZ_SHELL_SETTINGS) build_list("Sol/Sağ: değiştir · Enter: uygula · `: ana");
@@ -2271,9 +2123,6 @@ static void refresh_live(void) {
         case OGUZ_VIEW_CONTEXT_HELP: refresh_scroll_text(); break;
         case OGUZ_VIEW_ROOT:
             if (s->page == OGUZ_SHELL_GAMES) { if (w.canvas) lv_obj_invalidate(w.canvas); }
-            else if(s->page==OGUZ_SHELL_RAM_CLEAN)refresh_ram_clean();
-            else if(s->page==OGUZ_SHELL_MLAUNCHER)refresh_mlaunch();
-            else if(s->page==OGUZ_SHELL_SD_APPS)refresh_sdapps();
             else if(s->page==OGUZ_SHELL_NEWS)refresh_news_list();
             else refresh_list();
             break;
@@ -2923,80 +2772,6 @@ static void handle_nav_key(oguz_shell_key_t key) {
                  oguz_radio_category_name((oguz_radio_cat_t)s_app.radio_cat),
                  (unsigned)radio_filtered_count());
         show_toast(catmsg);
-        return;
-    }
-    if (s->view == OGUZ_VIEW_ROOT && s->page == OGUZ_SHELL_RAM_CLEAN) {
-        if (key == OGUZ_SHELL_KEY_ENTER) {
-            s_pending_station = -1;
-            if (oguz_filesrv_is_running()) oguz_filesrv_stop();
-            oguz_session_reset_all();
-            oguz_net_stop_radio();
-            oguz_audio_stop();
-            show_toast("Bellek tazelendi: oturumlar kapatıldı");
-            refresh_ram_clean();
-        } else if (key == OGUZ_SHELL_KEY_BACK) {
-            oguz_shell_handle_key(s, key);
-            rebuild_screen();
-        }
-        return;
-    }
-    if (s->view == OGUZ_VIEW_ROOT && s->page == OGUZ_SHELL_MLAUNCHER) {
-        if (key == OGUZ_SHELL_KEY_UP && s->cursor > 0) --s->cursor;
-        else if (key == OGUZ_SHELL_KEY_DOWN && s->cursor + 1u < s_mlaunch_count) ++s->cursor;
-        else if (key == OGUZ_SHELL_KEY_ENTER) {
-            if (s->cursor < s_mlaunch_count) {
-                const oguz_mlaunch_entry_t *e = &s_mlaunch[s->cursor];
-                char dest[OGUZ_STORAGE_PATH_BYTES];
-                if (!oguz_mlaunch_is_bin_url(e->url)) {
-                    show_toast("Doğrudan .bin URL gerekli: magaza.json");
-                } else if (!oguz_storage_is_mounted()) {
-                    show_toast("SD kart yok");
-                } else if (!oguz_mlaunch_dest_path(e->url, dest, sizeof(dest))) {
-                    show_toast("Geçersiz .bin hedefi");
-                } else if (!session_gate(OGUZ_SESSION_FILES)) {
-                    /* bellek kapisi toast'i session_gate icinde */
-                } else {
-                    (void)mkdir(OGUZ_SD_APPS_DIR, 0775);
-                    uint32_t bytes = 0;
-                    const esp_err_t derr = oguz_net_download_file(e->url, dest, &bytes);
-                    if (derr == ESP_OK) {
-                        char msg[64];
-                        snprintf(msg, sizeof(msg), "İndi: %lu KB -> /sdcard/apps",
-                                 (unsigned long)(bytes / 1024u));
-                        show_toast(msg);
-                    } else {
-                        show_toast("İndirme başarısız (bkz. log)");
-                    }
-                }
-            }
-        } else if (key == OGUZ_SHELL_KEY_BACK) {
-            oguz_shell_handle_key(s, key);
-            rebuild_screen();
-            return;
-        }
-        refresh_mlaunch();
-        return;
-    }
-    if (s->view == OGUZ_VIEW_ROOT && s->page == OGUZ_SHELL_SD_APPS) {
-        if (key == OGUZ_SHELL_KEY_UP && s->cursor > 0) --s->cursor;
-        else if (key == OGUZ_SHELL_KEY_DOWN && s->cursor + 1u < s_sdapps_count) ++s->cursor;
-        else if (key == OGUZ_SHELL_KEY_ENTER) {
-            show_toast("USB ile flaşlayın: önce PC'ye kopyalayın");
-        } else if (key == OGUZ_SHELL_KEY_RIGHT) {
-            if (s->cursor < s_sdapps_count) {
-                if (unlink(s_sdapps[s->cursor].path) == 0) {
-                    show_toast("Dosya silindi");
-                    sdapps_scan();
-                } else {
-                    show_toast("Silinemedi");
-                }
-            }
-        } else if (key == OGUZ_SHELL_KEY_BACK) {
-            oguz_shell_handle_key(s, key);
-            rebuild_screen();
-            return;
-        }
-        refresh_sdapps();
         return;
     }
     /* Stop the file player on the spot. The queued MEDIA_STOP action stays as a

@@ -44,7 +44,7 @@ static const size_t MIN_BLOCK[OGUZ_SESSION_COUNT] = {
     0,      /* NONE */
     4096,   /* FILES · FATFS */
     8192,   /* MEDIA · I2S DMA */
-    16384,  /* RADIO · mbedTLS el sıkışması için 16 KiB bitişik blok */
+    24576,  /* RADIO · 24 KiB ring tek malloc; rc52: kapı ring kurulumunu garanti etmeli */
     8192,   /* NEWS · TLS + CA */
     8192,   /* KOPRU · TLS sunucusu */
     8192,   /* RECORDER */
