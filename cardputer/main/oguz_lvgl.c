@@ -1608,8 +1608,13 @@ static void sdapps_scan_dir(const char *dir) {
         if (!has_bin_suffix(ent->d_name)) continue;
         oguz_file_entry_t *e = &s_sdapps[s_sdapps_count];
         memset(e, 0, sizeof(*e));
-        snprintf(e->path, sizeof(e->path), "%s/%s", dir, ent->d_name);
-        snprintf(e->name, sizeof(e->name), "%s", ent->d_name);
+        const size_t dlen = strlen(dir);
+        const size_t nlen = strlen(ent->d_name);
+        if (dlen + 1u + nlen + 1u > sizeof(e->path)) continue;
+        memcpy(e->path, dir, dlen);
+        e->path[dlen] = '/';
+        memcpy(e->path + dlen + 1u, ent->d_name, nlen + 1u);
+        copy_str(e->name, sizeof(e->name), ent->d_name);
         struct stat st;
         if (stat(e->path, &st) != 0 || !S_ISREG(st.st_mode)) continue;
         e->size_bytes = (uint32_t)st.st_size;

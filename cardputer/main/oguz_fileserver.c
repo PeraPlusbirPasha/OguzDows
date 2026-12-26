@@ -18,7 +18,7 @@
 #include <netinet/in.h>
 static const char *TAG = "oguz_filesrv";
 static httpd_handle_t s_server = NULL;
-static volatile TaskHandle_t s_dns_task = NULL;
+static TaskHandle_t s_dns_task = NULL;
 static volatile bool s_dns_stop = false;
 static bool s_ap_active = false;
 static unsigned char s_dns_req[512];
@@ -329,16 +329,20 @@ static void dns_captive_task(void *arg) {
 static bool start_dns_captive(void) {
     if (s_dns_task) return true;
     s_dns_stop = false;
-    return xTaskCreate(dns_captive_task, "oguz_dns", 3072, NULL, 4, &s_dns_task) == pdPASS;
+    TaskHandle_t created = NULL;
+    const BaseType_t ok = xTaskCreate(dns_captive_task, "oguz_dns", 3072, NULL, 4, &created);
+    if (ok == pdPASS) s_dns_task = created;
+    return ok == pdPASS;
 }
 
 static void stop_dns_captive(void) {
     if (!s_dns_task) return;
     s_dns_stop = true;
-    TaskHandle_t task = s_dns_task;
-    while (task != NULL) {
+    for (;;) {
+        TaskHandle_t task = NULL;
+        memcpy(&task, (const volatile void *)&s_dns_task, sizeof(task));
+        if (task == NULL) break;
         vTaskDelay(pdMS_TO_TICKS(50));
-        task = s_dns_task;
     }
 }
 
