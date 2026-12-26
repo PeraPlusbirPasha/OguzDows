@@ -33,6 +33,19 @@ fi
     -Wframe-larger-than=65536 \
     $SAN_FLAGS -I "$ROOT/cardputer/main/include" \
     $SOURCES "$ROOT/cardputer/tests/host_tests.c" -o "$TMP/host_tests"
+
+# rc50: radyo tekilligi, captive DNS, ai.json bulut, GATT yuk, M.LAUNCH, shell.
+# shellcheck disable=SC2086
+"$CC_BIN" -std=c11 -O1 -g -Wall -Wextra -Werror -Wshadow -Wconversion -Wno-sign-conversion \
+    -Wframe-larger-than=65536 -DOGUZ_SESSION_HOST_TEST \
+    $SAN_FLAGS -I "$ROOT/cardputer/main/include" \
+    "$ROOT/cardputer/main/oguz_ai.c" "$ROOT/cardputer/main/oguz_bt_notify.c" \
+    "$ROOT/cardputer/main/oguz_calc.c" "$ROOT/cardputer/main/oguz_fileserver.c" \
+    "$ROOT/cardputer/main/oguz_games_v3.c" "$ROOT/cardputer/main/oguz_mlaunch.c" \
+    "$ROOT/cardputer/main/oguz_m3u.c" "$ROOT/cardputer/main/oguz_radio_catalog.c" \
+    "$ROOT/cardputer/main/oguz_session.c" "$ROOT/cardputer/main/oguz_shell.c" \
+    "$ROOT/cardputer/tests/rc50_tests.c" -o "$TMP/rc50_tests" -lm
+"$TMP/rc50_tests"
 "$TMP/host_tests"
 
 # Compile the real preferences implementation against a deterministic NVS stub.

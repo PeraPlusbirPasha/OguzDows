@@ -8,8 +8,9 @@
  * OğuzDows 3.0 "Devrim" · Genişletilmiş ve kategorize edilmiş radyo kataloğu.
  *
  * - İlk 26 kanal rc41 host ağ + codec denetiminden geçmiş doğrudan HTTPS akışlarıdır.
- * - Eklenen 10 uluslararası / hit / haber / chill / elektronik kanal aynı MP3 ve
- *   AAC / AAC+ / HE-AAC doğrudan akış mimarisiyle uyumludur.
+ * - rc50 ile toplam 80 benzersiz doğrudan HTTPS MP3 / AAC-LC kanalına çıkıldı
+ *   (aynı yayıncı örüntüleri; HLS ve düz HTTP yerleşik listede yoktur).
+ * - İsim ve URL tekilliği host testinde (rc50_tests) sıfır çakışma ile doğrulanır.
  * - URL'ler Flash .rodata içinde kalır; PSRAM'siz kartta ek RAM tüketmez.
  * - SD kartta /sdcard/oguz/radyo.json bulunursa ek istasyonlar yerleşik listeye eklenir.
  */
@@ -53,6 +54,51 @@ static const oguz_radio_preset_t presets[OGUZ_RADIO_PRESET_COUNT] = {
     {{"SomaFM Lush", "https://ice2.somafm.com/lush-128-mp3"}, "Elektronik chill", 128, OGUZ_RADIO_CODEC_MP3, OGUZ_RADIO_CAT_ELECTRONIC},
     {{"SomaFM Suburbs of Goa", "https://ice2.somafm.com/suburbsofgoa-128-mp3"}, "World / elektronik", 128, OGUZ_RADIO_CODEC_MP3, OGUZ_RADIO_CAT_ELECTRONIC},
     {{"Radio Paradise Main", "https://stream.radioparadise.com/mp3-128"}, "Eclectic / rock", 128, OGUZ_RADIO_CODEC_MP3, OGUZ_RADIO_CAT_ROCK},
+    /* --- rc50: 44 ek kanal (toplam 80 benzersiz doğrudan HTTPS) --- */
+    {{"TRT Müzik", "https://trt.radyotvonline.net/trt_muzik.aac"}, "Türkçe pop", 128, OGUZ_RADIO_CODEC_AAC, OGUZ_RADIO_CAT_TR_POP},
+    {{"Kral FM", "https://playerservices.streamtheworld.com/api/livestream-redirect/KRAL_FM.mp3"}, "Türkçe pop", 64, OGUZ_RADIO_CODEC_MP3, OGUZ_RADIO_CAT_TR_POP},
+    {{"Kral Pop", "https://playerservices.streamtheworld.com/api/livestream-redirect/KRAL_POP.mp3"}, "Türkçe pop", 64, OGUZ_RADIO_CODEC_MP3, OGUZ_RADIO_CAT_TR_POP},
+    {{"Radyo 7", "https://radyo7.radyotvonline.net/radyo7aac"}, "Türkçe pop", 128, OGUZ_RADIO_CODEC_AAC, OGUZ_RADIO_CAT_TR_POP},
+    {{"Fenomen Türk", "https://live.radyofenomen.com/fenomenturk/128/icecast.audio"}, "Türkçe pop", 128, OGUZ_RADIO_CODEC_AAC, OGUZ_RADIO_CAT_TR_POP},
+    {{"Fenomen Pop", "https://live.radyofenomen.com/fenomenpop/128/icecast.audio"}, "Türkçe pop", 128, OGUZ_RADIO_CODEC_AAC, OGUZ_RADIO_CAT_TR_POP},
+    {{"TRT Spor", "https://trt.radyotvonline.net/trt_spor.aac"}, "Spor", 128, OGUZ_RADIO_CODEC_AAC, OGUZ_RADIO_CAT_NEWS},
+    {{"A Haber Radyo", "https://ahaberradyo.radyotvonline.net/ahaberradyo"}, "Haber", 128, OGUZ_RADIO_CODEC_AAC, OGUZ_RADIO_CAT_NEWS},
+    {{"BBC Radio 4", "https://stream.live.vc.bbcmedia.co.uk/bbc_radio_fourfm"}, "Dünya haber", 128, OGUZ_RADIO_CODEC_AAC, OGUZ_RADIO_CAT_NEWS},
+    {{"France Inter", "https://icecast.radiofrance.fr/franceinter-midfi.mp3"}, "Uluslararası haber", 128, OGUZ_RADIO_CODEC_MP3, OGUZ_RADIO_CAT_NEWS},
+    {{"France Info", "https://icecast.radiofrance.fr/franceinfo-midfi.mp3"}, "Uluslararası haber", 128, OGUZ_RADIO_CODEC_MP3, OGUZ_RADIO_CAT_NEWS},
+    {{"NTV Radyo", "https://ntvradyo.radyotvonline.net/ntvradyoaac"}, "Haber", 128, OGUZ_RADIO_CODEC_AAC, OGUZ_RADIO_CAT_NEWS},
+    {{"BBC Radio 1", "https://stream.live.vc.bbcmedia.co.uk/bbc_radio_one"}, "Global hit", 128, OGUZ_RADIO_CODEC_AAC, OGUZ_RADIO_CAT_INTL_HITS},
+    {{"BBC Radio 2", "https://stream.live.vc.bbcmedia.co.uk/bbc_radio_two"}, "Global hit", 128, OGUZ_RADIO_CODEC_AAC, OGUZ_RADIO_CAT_INTL_HITS},
+    {{"SomaFM Left Coast 70s", "https://ice2.somafm.com/leftcoast70s-128-mp3"}, "70'ler hit", 128, OGUZ_RADIO_CODEC_MP3, OGUZ_RADIO_CAT_INTL_HITS},
+    {{"SomaFM Classic Vinyl", "https://ice2.somafm.com/classicvinyl-128-mp3"}, "Klasik hit", 128, OGUZ_RADIO_CODEC_MP3, OGUZ_RADIO_CAT_INTL_HITS},
+    {{"SomaFM Seven Inch Soul", "https://ice2.somafm.com/7soul-128-mp3"}, "Soul / funk", 128, OGUZ_RADIO_CODEC_MP3, OGUZ_RADIO_CAT_INTL_HITS},
+    {{"Radio Swiss Pop", "https://stream.srg-ssr.ch/m/rs2/aacp_96"}, "Avrupa pop", 96, OGUZ_RADIO_CODEC_AAC, OGUZ_RADIO_CAT_INTL_HITS},
+    {{"SomaFM PopTron", "https://ice2.somafm.com/poptron-128-mp3"}, "Pop elektronik", 128, OGUZ_RADIO_CODEC_MP3, OGUZ_RADIO_CAT_INTL_HITS},
+    {{"Radio Swiss Jazz", "https://stream.srg-ssr.ch/m/rsj/aacp_96"}, "Avrupa caz", 96, OGUZ_RADIO_CODEC_AAC, OGUZ_RADIO_CAT_INTL_HITS},
+    {{"BBC 6 Music", "https://stream.live.vc.bbcmedia.co.uk/bbc_6music"}, "Alternatif rock", 128, OGUZ_RADIO_CODEC_AAC, OGUZ_RADIO_CAT_ROCK},
+    {{"KEXP Seattle", "https://kexp.streamguys1.com/kexp160.mp3"}, "Alternatif rock", 160, OGUZ_RADIO_CODEC_MP3, OGUZ_RADIO_CAT_ROCK},
+    {{"SomaFM Metal Detector", "https://ice2.somafm.com/metal-128-mp3"}, "Metal", 128, OGUZ_RADIO_CODEC_MP3, OGUZ_RADIO_CAT_ROCK},
+    {{"Radyo Eksen", "https://radyoeksen.radyotvonline.net/radyoeksen"}, "Türkçe rock", 128, OGUZ_RADIO_CODEC_AAC, OGUZ_RADIO_CAT_ROCK},
+    {{"ABC Triple J", "https://live-radio01.mediahubaustralia.com/2TJW/mp3/"}, "Gençlik rock", 128, OGUZ_RADIO_CODEC_MP3, OGUZ_RADIO_CAT_ROCK},
+    {{"SomaFM Boot Liquor", "https://ice2.somafm.com/bootliquor-128-mp3"}, "Americana rock", 128, OGUZ_RADIO_CODEC_MP3, OGUZ_RADIO_CAT_ROCK},
+    {{"Nightride FM", "https://stream.nightride.fm/nightride.mp3"}, "Synthwave", 192, OGUZ_RADIO_CODEC_MP3, OGUZ_RADIO_CAT_ELECTRONIC},
+    {{"SomaFM DEF CON Radio", "https://ice2.somafm.com/defcon-128-mp3"}, "Elektronik", 128, OGUZ_RADIO_CODEC_MP3, OGUZ_RADIO_CAT_ELECTRONIC},
+    {{"SomaFM Vaporwaves", "https://ice2.somafm.com/vaporwaves-128-mp3"}, "Vaporwave", 128, OGUZ_RADIO_CODEC_MP3, OGUZ_RADIO_CAT_ELECTRONIC},
+    {{"SomaFM Mission Control", "https://ice2.somafm.com/missioncontrol-128-mp3"}, "Ambient elektronik", 128, OGUZ_RADIO_CODEC_MP3, OGUZ_RADIO_CAT_ELECTRONIC},
+    {{"SomaFM Deep Space One", "https://ice2.somafm.com/deepspaceone-128-mp3"}, "Ambient elektronik", 128, OGUZ_RADIO_CODEC_MP3, OGUZ_RADIO_CAT_ELECTRONIC},
+    {{"SomaFM The Trip", "https://ice2.somafm.com/thetrip-128-mp3"}, "Psychedelic elektronik", 128, OGUZ_RADIO_CODEC_MP3, OGUZ_RADIO_CAT_ELECTRONIC},
+    {{"FIP Paris", "https://icecast.radiofrance.fr/fip-midfi.mp3"}, "Caz / Fransız pop", 128, OGUZ_RADIO_CODEC_MP3, OGUZ_RADIO_CAT_CHILL_JAZZ},
+    {{"France Musique", "https://icecast.radiofrance.fr/francemusique-midfi.mp3"}, "Klasik müzik", 128, OGUZ_RADIO_CODEC_MP3, OGUZ_RADIO_CAT_CHILL_JAZZ},
+    {{"SomaFM Sonic Universe", "https://ice2.somafm.com/sonicuniverse-128-mp3"}, "Modern caz", 128, OGUZ_RADIO_CODEC_MP3, OGUZ_RADIO_CAT_CHILL_JAZZ},
+    {{"SomaFM Illinois Lounge", "https://ice2.somafm.com/illstreet-128-mp3"}, "Lounge caz", 128, OGUZ_RADIO_CODEC_MP3, OGUZ_RADIO_CAT_CHILL_JAZZ},
+    {{"SomaFM Groove Salad Classic", "https://ice2.somafm.com/groovesaladclassic-128-mp3"}, "Ambient chill", 128, OGUZ_RADIO_CODEC_MP3, OGUZ_RADIO_CAT_CHILL_JAZZ},
+    {{"Radio Swiss Classic", "https://stream.srg-ssr.ch/m/rsc/aacp_96"}, "Klasik müzik", 96, OGUZ_RADIO_CODEC_AAC, OGUZ_RADIO_CAT_CHILL_JAZZ},
+    {{"TRT Nağme", "https://trt.radyotvonline.net/trt_nagme.aac"}, "Türk müziği", 128, OGUZ_RADIO_CODEC_AAC, OGUZ_RADIO_CAT_TURKU_ARABESK},
+    {{"TRT Türkü", "https://trt.radyotvonline.net/trt_turku.aac"}, "Türkü", 128, OGUZ_RADIO_CODEC_AAC, OGUZ_RADIO_CAT_TURKU_ARABESK},
+    {{"Türkü FM", "https://turkufm.radyotvonline.net/turkufmaac"}, "Türkü", 128, OGUZ_RADIO_CODEC_AAC, OGUZ_RADIO_CAT_TURKU_ARABESK},
+    {{"Arabesk FM", "https://arabeskfm.radyotvonline.net/arabeskfmaac"}, "Arabesk", 128, OGUZ_RADIO_CODEC_AAC, OGUZ_RADIO_CAT_TURKU_ARABESK},
+    {{"Fantezi FM", "https://fantezifm.radyotvonline.net/fantezifmaac"}, "Fantezi", 128, OGUZ_RADIO_CODEC_AAC, OGUZ_RADIO_CAT_TURKU_ARABESK},
+    {{"SlowTürk", "https://slowturk.radyotvonline.net/slowturkaac"}, "Slow arabesk", 128, OGUZ_RADIO_CODEC_AAC, OGUZ_RADIO_CAT_TURKU_ARABESK},
 };
 
 static const char *const kCategoryNames[OGUZ_RADIO_CAT_COUNT] = {
@@ -148,6 +194,18 @@ size_t oguz_radio_load_custom_json(const char *path) {
         if (!extract_simple_field(line, "url", e->stream.url, sizeof(e->stream.url))) continue;
         /* Güvenlik: sadece http/https akışlara izin ver */
         if (strncmp(e->stream.url, "https://", 8) != 0 && strncmp(e->stream.url, "http://", 7) != 0) continue;
+        /* rc50 çakışma kuralı: yerleşik 80 kanal (veya önceki özel kayıt)
+         * ile aynı URL veya aynı isim varsa atla. */
+        bool duplicate = false;
+        for (size_t i = 0; i < OGUZ_RADIO_PRESET_COUNT && !duplicate; ++i) {
+            if (strcmp(presets[i].stream.url, e->stream.url) == 0 ||
+                strcmp(presets[i].stream.name, e->stream.name) == 0) duplicate = true;
+        }
+        for (size_t i = 0; i < s_custom_count && !duplicate; ++i) {
+            if (strcmp(s_custom[i].stream.url, e->stream.url) == 0 ||
+                strcmp(s_custom[i].stream.name, e->stream.name) == 0) duplicate = true;
+        }
+        if (duplicate) continue;
         if (!extract_simple_field(line, "genre", s_custom_genre[s_custom_count], sizeof(s_custom_genre[0]))) {
             snprintf(s_custom_genre[s_custom_count], sizeof(s_custom_genre[0]), "Özel");
         }
@@ -156,7 +214,19 @@ size_t oguz_radio_load_custom_json(const char *path) {
         e->codec = (strstr(e->stream.url, ".aac") || strstr(e->stream.url, "aac"))
                        ? OGUZ_RADIO_CODEC_AAC
                        : OGUZ_RADIO_CODEC_MP3;
-        e->category = OGUZ_RADIO_CAT_INTL_HITS;
+        /* İsteğe bağlı "category" alanı (ör. "rock", "haber", "turku") */
+        {
+            char catbuf[24] = "";
+            e->category = OGUZ_RADIO_CAT_INTL_HITS;
+            if (extract_simple_field(line, "category", catbuf, sizeof(catbuf))) {
+                if (strstr(catbuf, "turk") || strstr(catbuf, "pop") || strstr(catbuf, "Türk") || strstr(catbuf, "Turk")) e->category = OGUZ_RADIO_CAT_TR_POP;
+                else if (strstr(catbuf, "haber") || strstr(catbuf, "news")) e->category = OGUZ_RADIO_CAT_NEWS;
+                else if (strstr(catbuf, "rock")) e->category = OGUZ_RADIO_CAT_ROCK;
+                else if (strstr(catbuf, "elek") || strstr(catbuf, "elect")) e->category = OGUZ_RADIO_CAT_ELECTRONIC;
+                else if (strstr(catbuf, "caz") || strstr(catbuf, "jazz") || strstr(catbuf, "chill")) e->category = OGUZ_RADIO_CAT_CHILL_JAZZ;
+                else if (strstr(catbuf, "turku") || strstr(catbuf, "türkü") || strstr(catbuf, "arabesk")) e->category = OGUZ_RADIO_CAT_TURKU_ARABESK;
+            }
+        }
         ++s_custom_count;
     }
     fclose(f);

@@ -17,10 +17,10 @@
  * ile reddediyordu. Eskiden çalışan sürümlerde bu yanlış kapı yoktu.
  *
  * Kapı GEVŞETİLMEDİ, iki bağımsız ve daha doğru koşul konuldu:
- *   1) toplam boş heap >= BUDGETS[kind] + 8 KiB zorunlu sistem rezervi
+ *   1) toplam boş heap >= BUDGETS[kind] + 4 KiB zorunlu sistem rezervi
  *   2) en büyük bitişik blok >= MIN_BLOCK[kind] (TLS/FATFS/I2S tek parça)
  * İkisi birden sağlanmazsa hiçbir oturum açık kalmaz. BUDGETS değerlerinin
- * hiçbiri düşürülmedi; üstüne 8 KiB rezerv eklendi. 60 KiB statik DIRAM CI
+ * hiçbiri düşürülmedi; üstüne 4 KiB rezerv eklendi. 60 KiB statik DIRAM CI
  * kapısı da aynen korunuyor; BSS küçültülerek ona yer açıldı.
  */
 
@@ -29,7 +29,7 @@ static const size_t BUDGETS[OGUZ_SESSION_COUNT] = {
     0,      /* NONE */
     4096,   /* FILES */
     8192,   /* MEDIA (matches 8 KiB s_mp3_buf) */
-    12288,  /* RADIO */
+    16384,  /* RADIO */
     16384,  /* NEWS */
     16384,  /* KOPRU */
     6144,   /* RECORDER */
@@ -53,7 +53,7 @@ static const size_t MIN_BLOCK[OGUZ_SESSION_COUNT] = {
     0,      /* DIAG */
 };
 
-#define OGUZ_SESSION_RESERVE_BYTES 2048u
+#define OGUZ_SESSION_RESERVE_BYTES 4096u
 
 static const char *const NAMES[OGUZ_SESSION_COUNT] = {
     "Boşta", "Dosyalar", "Medya", "Radyo", "Haber", "Köprü",

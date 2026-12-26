@@ -4,11 +4,11 @@
 #include <stdint.h>
 #include "oguz_m3u.h"
 
-/* OğuzDows 3.0 "Devrim": 36 kanallık Flash .rodata katalog (0 bayt SRAM).
+/* OğuzDows 3.0 "Devrim": 80 kanallık Flash .rodata katalog (0 bayt SRAM).
  * Yerel + Uluslararası + Hit Listeler + Haber + Tür bazlı kategoriler.
  * İsteğe bağlı SD kart JSON yapılandırması (/sdcard/oguz/radyo.json) ile
  * yerleşik katalog üzerine eklenebilir/güncellenebilir. */
-#define OGUZ_RADIO_PRESET_COUNT 36
+#define OGUZ_RADIO_PRESET_COUNT 80
 #define OGUZ_RADIO_CODEC_MP3 1
 #define OGUZ_RADIO_CODEC_AAC 2
 #define OGUZ_RADIO_CUSTOM_MAX 16

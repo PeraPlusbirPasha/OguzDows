@@ -9,10 +9,10 @@ static const char *const HOME_ITEMS[OGUZ_SHELL_HOME_ITEM_COUNT] = {
 
 static const char *const HOME_DETAILS[OGUZ_SHELL_HOME_ITEM_COUNT] = {
     "SD karttan MP3/WAV çal veya mikrofonla WAV kaydet.",
-    "26 doğrulanmış kanal: yalnızca doğrudan HTTPS MP3 / AAC-LC.",
+    "80 kanal: yalnızca doğrudan HTTPS MP3 / AAC-LC. A/D: kategori.",
     "Wi-Fi açıkken TRT Haber gündem, ekonomi, spor ve teknoloji başlıkları.",
     "SD dosya yöneticisi, hesap makinesi, notlar, kronometre.",
-    "Çay Molası: ROM gerektirmeyen yerleşik yılan oyunu.",
+    "Pixel-art 7 oyun: Pac-Man, Doom, Solitaire, Okey, Mayın, Pinball, Angry Birds.",
     "Tema, parlaklık, ses, Wi-Fi, saat ve donanım öz-testi.",
     "Tüm aktif oturumları kapatıp belleği manuel tazele.",
     "M.Launcher: /sdcard/oguz/magaza.json ve bağımsız .bin oyunlar.",
@@ -51,7 +51,6 @@ static const char *const TOOL_LABELS[OGUZ_SHELL_TOOLS_COUNT] = {
     "Klavye ve Türkçe kılavuzu",
     "Köprü · yakındaki cihaz",
     "Oğuz AI (yerel + web)",
-    "Oyunlar 3.0 (Pixel Art)",
     "Bildirim / Arama (BLE+Wi-Fi)",
     "Wi-Fi Dosya Sunucusu",
 };
@@ -159,6 +158,10 @@ void oguz_shell_enter_page(oguz_shell_state_t *s, oguz_shell_page_t page) {
             break;
         case OGUZ_SHELL_GAMES:
             s->snake_dirty = false;
+            /* rc50: OYUN sekmesi doğrudan 7 oyunluk V3 kütüphanesini açar. */
+            s->view = OGUZ_VIEW_GAMES_V3;
+            s->cursor = 0;
+            s->scroll = 0;
             break;
         case OGUZ_SHELL_SETTINGS:
             s->list_count = OGUZ_SHELL_SETTINGS_COUNT;
@@ -241,7 +244,6 @@ static void activate_root(oguz_shell_state_t *s) {
                 case OGUZ_TOOL_HELP: s->view = OGUZ_VIEW_HELP; break;
                 case OGUZ_TOOL_KOPRU: s->view = OGUZ_VIEW_KOPRU; s->cursor = 0; s->list_count = 1; break;
                 case OGUZ_TOOL_AI: s->view = OGUZ_VIEW_AI; s->cursor = 0; s->scroll = 0; break;
-                case OGUZ_TOOL_GAMES_V3: s->view = OGUZ_VIEW_GAMES_V3; s->cursor = 0; s->scroll = 0; break;
                 case OGUZ_TOOL_BT_NOTIFY: s->view = OGUZ_VIEW_BT_NOTIFY; s->cursor = 0; s->scroll = 0; break;
                 case OGUZ_TOOL_FILESRV: s->view = OGUZ_VIEW_FILESRV; s->cursor = 0; s->scroll = 0; break;
                 default: break;
@@ -260,6 +262,8 @@ static void activate_root(oguz_shell_state_t *s) {
             }
             break;
         case OGUZ_SHELL_GAMES:
+            s->view = OGUZ_VIEW_GAMES_V3; s->cursor = 0; s->scroll = 0;
+            break;
         default:
             break;
     }
@@ -292,13 +296,20 @@ bool oguz_shell_handle_key(oguz_shell_state_t *s, oguz_shell_key_t key) {
 
     if (s->view == OGUZ_VIEW_GAMES_V3 || s->view == OGUZ_VIEW_BT_NOTIFY || s->view == OGUZ_VIEW_FILESRV) {
         if (key == OGUZ_SHELL_KEY_BACK) {
-            uint8_t cur = OGUZ_TOOL_GAMES_V3;
-            if (s->view == OGUZ_VIEW_BT_NOTIFY) cur = OGUZ_TOOL_BT_NOTIFY;
-            else if (s->view == OGUZ_VIEW_FILESRV) cur = OGUZ_TOOL_FILESRV;
-            s->page = OGUZ_SHELL_TOOLS;
-            s->view = OGUZ_VIEW_ROOT;
-            s->cursor = cur;
-            s->scroll = 0;
+            if (s->view == OGUZ_VIEW_GAMES_V3) {
+                /* rc50: oyunlar OYUN sekmesinde yaşar; araçlara dönmez. */
+                s->page = OGUZ_SHELL_HOME;
+                s->view = OGUZ_VIEW_ROOT;
+                s->cursor = 0;
+                s->scroll = 0;
+            } else {
+                uint8_t cur = OGUZ_TOOL_BT_NOTIFY;
+                if (s->view == OGUZ_VIEW_FILESRV) cur = OGUZ_TOOL_FILESRV;
+                s->page = OGUZ_SHELL_TOOLS;
+                s->view = OGUZ_VIEW_ROOT;
+                s->cursor = cur;
+                s->scroll = 0;
+            }
         }
         return true;
     }
@@ -528,7 +539,7 @@ const char *oguz_shell_page_detail(const oguz_shell_state_t *s) {
         case OGUZ_SHELL_MLAUNCHER: return "SD kart .bin mağaza/yükleyici.";
         case OGUZ_SHELL_SD_APPS: return "/sdcard/apps/*.bin listesi.";
         case OGUZ_SHELL_MEDIA: return s->sd_mounted ? "MP3/WAV listede. Enter: çal · Geri: durdur." : "SD kart takılı değil. Kart takıp Yenile'yi seçin.";
-        case OGUZ_SHELL_RADIO: return "26 doğrulanmış kanal; /sdcard/oguz/radyo.m3u ek akış verir.";
+        case OGUZ_SHELL_RADIO: return "80 kanal; A/D kategori, ENTER çal; /sdcard/oguz/radyo.json ekler.";
         case OGUZ_SHELL_NEWS: return s->wifi_connected ? "Enter: seç · İlk satır: RSS yenile." : "Wi-Fi kapalı. Ayarlar > Wi-Fi ile kullanıcı onaylı bağlanın.";
         case OGUZ_SHELL_TOOLS: return "Dosya yöneticisi SD'nin tamamını gösterir; mikrofon/ağ açılmaz.";
         case OGUZ_SHELL_GAMES: return "Enter: başlat/duraklat · WASD: yön · Geri: çık.";

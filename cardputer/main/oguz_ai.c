@@ -816,3 +816,127 @@ bool oguz_ai_parse_wiki_json(const char *json, size_t len, oguz_ai_result_t *out
     out->needs_web = false;
     return true;
 }
+
+/* --- rc50: ai.json tabanlı çevrimiçi AI (uç nokta/model/anahtar gömülmez) --- */
+static bool ai_extract_cfg_field(const char *line, const char *key, char *dst, size_t cap) {
+    char pat[20];
+    const int pn = snprintf(pat, sizeof(pat), "\"%s\"", key);
+    if (pn <= 0 || (size_t)pn >= sizeof(pat)) return false;
+    const char *p = strstr(line, pat);
+    if (!p) return false;
+    p += (size_t)pn;
+    while (*p == ' ' || *p == '\t' || *p == ':') ++p;
+    if (*p != '"') return false;
+    ++p;
+    size_t n = 0;
+    while (*p && *p != '"' && n + 1u < cap) {
+        if (*p == '\\' && p[1]) ++p;
+        dst[n++] = *p++;
+    }
+    dst[n] = '\0';
+    return n > 0;
+}
+
+bool oguz_ai_load_cloud_config(const char *path, oguz_ai_cloud_cfg_t *out) {
+    if (!out) return false;
+    memset(out, 0, sizeof(*out));
+    if (!path || !path[0]) path = OGUZ_AI_CLOUD_JSON_PATH;
+    FILE *f = fopen(path, "rb");
+    if (!f) return false;
+    char line[512];
+    bool have_endpoint = false;
+    bool have_model = false;
+    while (fgets(line, sizeof(line), f) != NULL) {
+        if (ai_extract_cfg_field(line, "endpoint", out->endpoint, sizeof(out->endpoint))) {
+            have_endpoint = true;
+        }
+        if (ai_extract_cfg_field(line, "model", out->model, sizeof(out->model))) {
+            have_model = true;
+        }
+        (void)ai_extract_cfg_field(line, "api_key", out->api_key, sizeof(out->api_key));
+    }
+    fclose(f);
+    return have_endpoint && have_model &&
+           strncmp(out->endpoint, "https://", 8) == 0;
+}
+
+static bool ai_append_json_escaped(char *out, size_t cap, size_t *pos, const char *src) {
+    for (const unsigned char *p = (const unsigned char *)src; *p; ++p) {
+        char esc[2] = {0, 0};
+        const char *rep = NULL;
+        char one[2];
+        switch (*p) {
+            case '"': rep = "\\\""; break;
+            case '\\': rep = "\\\\"; break;
+            case '\n': rep = "\\n"; break;
+            case '\r': rep = "\\r"; break;
+            case '\t': rep = "\\t"; break;
+            default:
+                if (*p < 0x20u) {
+                    esc[0] = '?';
+                    rep = esc;
+                } else {
+                    one[0] = (char)*p;
+                    one[1] = '\0';
+                    rep = one;
+                }
+                break;
+        }
+        const size_t rlen = strlen(rep);
+        if (*pos + rlen + 1u > cap) return false;
+        memcpy(out + *pos, rep, rlen);
+        *pos += rlen;
+    }
+    out[*pos] = '\0';
+    return true;
+}
+
+static bool ai_append_literal(char *out, size_t cap, size_t *pos, const char *lit) {
+    const size_t llen = strlen(lit);
+    if (*pos + llen + 1u > cap) return false;
+    memcpy(out + *pos, lit, llen);
+    *pos += llen;
+    out[*pos] = '\0';
+    return true;
+}
+
+bool oguz_ai_build_chat_request(const oguz_ai_cloud_cfg_t *cfg, const char *question,
+                                char *out, size_t cap, size_t *out_len) {
+    if (!cfg || !question || !out || cap < 64u) return false;
+    if (strncmp(cfg->endpoint, "https://", 8) != 0 || !cfg->model[0]) return false;
+    size_t pos = 0;
+    out[0] = '\0';
+    const char *head = "{\"model\":\"";
+    if (!ai_append_literal(out, cap, &pos, head)) return false;
+    if (!ai_append_json_escaped(out, cap, &pos, cfg->model)) return false;
+    const char *mid = "\",\"messages\":[{\"role\":\"system\",\"content\":\""
+                      "Sen OguzDows Cep asistanisin. Kisa, dogal ve yardimci Turkce yanit ver.\"},"
+                      "{\"role\":\"user\",\"content\":\"";
+    if (!ai_append_literal(out, cap, &pos, mid)) return false;
+    if (!ai_append_json_escaped(out, cap, &pos, question)) return false;
+    const char *tail = "\"}],\"max_tokens\":256,\"temperature\":0.4}";
+    if (!ai_append_literal(out, cap, &pos, tail)) return false;
+    if (out_len) *out_len = pos;
+    return true;
+}
+
+bool oguz_ai_parse_chat_json(const char *json, size_t len, oguz_ai_result_t *out) {
+    if (!json || !len || !out) return false;
+    memset(out, 0, sizeof(*out));
+    size_t body_len = len;
+    if (body_len >= sizeof(out->answer)) body_len = sizeof(out->answer) - 1u;
+    /* extract_json_str içerik alanını ilk "content"ten okur; yanıt gövdesi
+     * extract_json_str'in kendi sınırlarıyla işlenir. */
+    (void)body_len;
+    if (!extract_json_str(json, len, "content", out->answer, sizeof(out->answer))) return false;
+    if (!out->answer[0]) return false;
+    (void)extract_json_str(json, len, "title", out->title, sizeof(out->title));
+    if (!out->title[0]) snprintf(out->title, sizeof(out->title), "Çevrimiçi AI");
+    out->source = OGUZ_AI_SRC_WEB;
+    out->intent = OGUZ_AI_INTENT_WEB;
+    out->confidence = 85;
+    out->score = 85;
+    out->found = true;
+    out->needs_web = false;
+    return true;
+}

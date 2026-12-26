@@ -81,3 +81,13 @@ esp_err_t oguz_net_fetch_news_source(uint8_t source);
 
 esp_err_t oguz_net_wifi_connect_ap(const oguz_ap_info_t *ap,const char *password);
 esp_err_t oguz_net_ai_query(const char *question);
+
+/* rc50: SoftAP (oguz_fileserver captive portal icin). APSTA modu kullanilir;
+ * mevcut STA baglantisi korunur. Parola <8 karakter ise acik ag. */
+esp_err_t oguz_net_ap_start(const char *ssid, const char *password);
+void oguz_net_ap_stop(void);
+bool oguz_net_ap_active(void);
+
+/* rc50: M.LAUNCHER .bin indirme (HTTPS GET -> dosya, yonlendirme izlenir).
+ * UI gorevinden cagrilir; yalnizca dosyayi diske yazar, kendi basina baslatmaz. */
+esp_err_t oguz_net_download_file(const char *url, const char *dest_path, uint32_t *out_bytes);
