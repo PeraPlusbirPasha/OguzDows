@@ -926,7 +926,7 @@ static void draw_games_v3_cb(lv_event_t *e) {
             fill_rect(layer, fx, o.y1 + 3, fx + 23, o.y1 + 19, 0xF2F2F2, 2);
             fill_rect(layer, fx, o.y1 + 3, fx + 23, o.y1 + 4, sc, 2);
             if (s_v3_u.sol.found[f]) {
-                char rb[3]; px_rank_str(rb, sizeof(rb), s_v3_u.sol.found[f]);
+                char rb[4]; px_rank_str(rb, sizeof(rb), s_v3_u.sol.found[f]);
                 px_str_c(layer, fx + 12, o.y1 + 6, rb, sc);
                 px_char(layer, fx + 9, o.y1 + 13, kSuitL[f], sc);
             } else {
@@ -942,7 +942,7 @@ static void draw_games_v3_cb(lv_event_t *e) {
             const uint8_t rank = (uint8_t)(((card - 1) % 13) + 1);
             const uint32_t sc = (suit == 1 || suit == 2) ? kRed : kBlack;
             const int tx2 = stx + 28;
-            char rb[3]; px_rank_str(rb, sizeof(rb), rank);
+            char rb[4]; px_rank_str(rb, sizeof(rb), rank);
             fill_rect(layer, tx2, o.y1 + 3, tx2 + 23, o.y1 + 19, 0xF2F2F2, 2);
             px_str_c(layer, tx2 + 12, o.y1 + 6, rb, sc);
             px_char(layer, tx2 + 9, o.y1 + 13, kSuitL[suit], sc);
@@ -966,7 +966,7 @@ static void draw_games_v3_cb(lv_event_t *e) {
                     fill_rect(layer, cx, ry, cx + 27, ry + 12, 0xF2F2F2, 1);
                     fill_rect(layer, cx, ry, cx + 2, ry + 12, sc, 0);
                     if (r + 1 == len) {
-                        char rb[3]; px_rank_str(rb, sizeof(rb), (uint8_t)(((card - 1) % 13) + 1));
+                        char rb[4]; px_rank_str(rb, sizeof(rb), (uint8_t)(((card - 1) % 13) + 1));
                         px_str(layer, cx + 4, ry + 2, rb, sc);
                         px_char(layer, cx + 20, ry + 2, kSuitL[suit], sc);
                         if (sel) {
