@@ -80,11 +80,19 @@ jobs:
           log="$RUNNER_TEMP/cardputer-pr-build.log"
           if ! idf.py build >"$log" 2>&1; then
             cat "$log"
+            detail=$(grep -E 'error:|warning:|undefined reference|FAILED:|ninja:' "$log" | tail -n 40)
+            if [ -z "$detail" ]; then
+              detail=$(tail -n 24 "$log")
+            fi
+            detail=$(printf '%s' "$detail" | cut -c1-900 | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g')
+            echo "::error title=Cardputer build failed::$detail"
             exit 1
           fi
           tail -n 20 "$log"
           if grep -E "warning: " "$log"; then
-            echo "::error title=Compiler warning in Cardputer build::Warnings are not accepted in the firmware build."
+            detail=$(grep -E 'error:|warning:|undefined reference|FAILED:|ninja:' "$log" | tail -n 40)
+            detail=$(printf '%s' "$detail" | cut -c1-900 | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g')
+            echo "::error title=Compiler warning in Cardputer build::Warnings are not accepted in the firmware build. $detail"
             exit 1
           fi
           grep -E 'CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y|CONFIG_MBEDTLS_DYNAMIC_BUFFER=y|CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_FULL=y' sdkconfig

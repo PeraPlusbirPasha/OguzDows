@@ -3,17 +3,19 @@
 #include <stdio.h>
 #include <string.h>
 
-/* Yerleşik kürasyon: doğrudan .bin adresi uydurulmuyor; kullanıcı
- * magaza.json'a yayıncının güncel sürüm adresini yazar. */
+/* Yerleşik kürasyon (rc51): M5Launcher'ın Cardputer ADV sürümü gerçek
+ * sürüm adresiyle doğrudan indirilebilir kayıt olarak durur; diğer
+ * oyunlar için .bin adresi uydurulmuyor, kullanıcı magaza.json'a yazar. */
 static const oguz_mlaunch_entry_t kBuiltin[] = {
+    {"M5Launcher (Cardputer ADV)",
+     "https://github.com/bmorcelli/Launcher/releases/download/3.1.0/Launcher-m5stack-cardputer.bin",
+     "Ayrı firmware · USB/web ile flaşla"},
     {"Cardputer Doom (MAX)", "https://github.com/MAXXTANG/CardPuterAdvancedDoom/releases",
      ".bin URL'sini magaza.json'a ekle"},
     {"Pocket Apocalypse", "https://github.com/therezor/pocket-apocalypse/releases",
      "therezor portu; .bin URL ekle"},
     {"M5Cardputer Doom", "https://github.com/romalik/m5cardputer_doom/releases",
      "romalik portu; .bin URL ekle"},
-    {"M5Launcher (SD boot)", "https://github.com/hasenradball/m5launcher",
-     "SD .bin başlatıcı (M5Launcher)"},
 };
 
 size_t oguz_mlaunch_builtin(oguz_mlaunch_entry_t *out, size_t max_entries) {

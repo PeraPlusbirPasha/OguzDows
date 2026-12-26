@@ -2,7 +2,7 @@
   "schema_version": 1,
   "catalog_id": "oguzdows-tr-radio",
   "title": "OğuzDows Cep · doğrulanmış Türkiye radyo kataloğu (rc41)",
-  "updated_at": "2026-12-10T22:53:00Z",
+  "updated_at": "2026-12-26T00:00:00Z",
   "scope": "Yalnızca cihazın çözebildiği, doğrudan HTTPS MP3 / AAC-LC ADTS akışları.",
   "policy": {
     "not_a_complete_directory": true,
@@ -91,7 +91,12 @@
         "reason": "düz http://"
       }
     ],
-    "device_acceptance": "Fiziksel Cardputer ADV'de kulakla dinleme kabulü hâlâ açık."
+    "device_acceptance": "Fiziksel Cardputer ADV'de kulakla dinleme kabulü hâlâ açık.",
+    "firmware_catalog": {
+      "preset_count": 80,
+      "host_verified_count": 26,
+      "note": "rc50/rc51 yerleşik katalog (oguz_radio_catalog.c) 80 kanaldır. Bu dosya yalnızca rc41 host denetiminden (GET + codec çerçeve zinciri) geçmiş 26 kanalı doğrulanmış olarak listeler; kalan 54 kanal aynı yayıncı örüntüleriyle eklendi, host codec doğrulamasından geçmedi ve burada doğrulanmış sayılmaz. Firmware tarafı radyo.m3u ile kullanıcı akışı da kabul eder."
+    }
   },
   "stations": [
     {

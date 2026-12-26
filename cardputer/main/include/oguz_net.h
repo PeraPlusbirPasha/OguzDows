@@ -81,6 +81,8 @@ esp_err_t oguz_net_fetch_news_source(uint8_t source);
 
 esp_err_t oguz_net_wifi_connect_ap(const oguz_ap_info_t *ap,const char *password);
 esp_err_t oguz_net_ai_query(const char *question);
+/* rc51: son bulut AI hatasi (bos ise hata yok). */
+const char *oguz_net_ai_cloud_error(void);
 
 /* rc50: SoftAP (oguz_fileserver captive portal icin). APSTA modu kullanilir;
  * mevcut STA baglantisi korunur. Parola <8 karakter ise acik ag. */

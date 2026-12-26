@@ -98,3 +98,10 @@ bool oguz_ai_build_chat_request(const oguz_ai_cloud_cfg_t *cfg, const char *ques
 /* {"choices":[{"message":{"content":"…"}}]} yanıtından metni ayıklar;
  * hata/boş yanıtta false (çağıran çevrimdışı moda düşer). */
 bool oguz_ai_parse_chat_json(const char *json, size_t len, oguz_ai_result_t *out);
+
+/* rc51 bulut durumu yardımcıları (ai.json elle düzenleme akışı için). */
+bool oguz_ai_cloud_file_exists(const char *path);
+/* Yapılandırma hazırsa true; endpoint ana bilgisayar adını doldurur. */
+bool oguz_ai_cloud_configured(const char *path, char *endpoint_host, size_t cap);
+/* Boş endpoint/model'li başlangıç şablonu yazar. SD yoksa false. */
+bool oguz_ai_write_cloud_template(const char *path);

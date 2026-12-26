@@ -383,9 +383,8 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
     RingbufHandle_t ring = session ? session->ring : NULL;
     publish_mode(ring ? OGUZ_AUDIO_STREAMING : OGUZ_AUDIO_PLAYING, 0, 0, 0, title);
     if(ring){
-        const int64_t until=esp_timer_get_time()+1500000;
-        size_t cap=xRingbufferGetMaxItemSize(ring),target=cap/4;
-        if(target>4096)target=4096;
+        const int64_t until=esp_timer_get_time()+2500000;
+        size_t cap=xRingbufferGetMaxItemSize(ring),target=cap-(cap/4u);
         while(!s_abort && !session->abort && !session->producer_done && esp_timer_get_time()<until){
             size_t free_bytes=xRingbufferGetCurFreeSize(ring);
             if(cap>free_bytes && cap-free_bytes>=target)break;
@@ -696,6 +695,10 @@ esp_err_t oguz_audio_init(void) {
      * fragmented the no-PSRAM heap. It stays on the heap because TLS needs the
      * remaining internal DRAM during radio playback. */
     if (!s_mp3_workspace) s_mp3_workspace = malloc(sizeof(mp3dec_scratch_t));
+    /* rc51: AAC arenasini boot'ta bir kez ayirip omur boyu tut. Eskiden ilk
+     * AAC kanalinda (TLS+ring sonrasi) malloc deneniyordu; heap parcalaninca
+     * 21 KiB bitisik blok bulunamiyor ve "AAC BELLEK YETERSIZ" goruluyordu. */
+    (void)oguz_audio_prepare_aac();
     memset(&s_status, 0, sizeof(s_status));
     s_status.volume = s_volume;
     s_cmds = xQueueCreate(4, sizeof(audio_cmd_t));
@@ -751,9 +754,8 @@ esp_err_t oguz_audio_prepare_aac(void) {
 }
 
 void oguz_audio_release_aac(void) {
-    s_aac = NULL;
-    free(s_aac_arena);
-    s_aac_arena = NULL;
+    /* rc51: arena boot'ta ayrilir ve firmware omru boyunca tutulur; oturum
+     * sonu serbest birakmak yeniden gec malloc riski dogurur. */
 }
 
 bool oguz_audio_present(void) {

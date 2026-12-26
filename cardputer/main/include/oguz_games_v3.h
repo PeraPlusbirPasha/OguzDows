@@ -39,6 +39,10 @@ typedef struct {
     uint16_t score;
     uint8_t lives;
     uint8_t power_ticks;
+    int qdx, qdy;          /*rc51: tamponlanan yon (köşe dönüşü) */
+    int gdx[2], gdy[2];    /*rc51: hayalet son yönü (geri dönüş freni) */
+    uint8_t anim;          /*rc51: ağız animasyonu sayacı */
+    uint8_t ghost_tick;    /*rc51: hayalet hız bölücü */
     bool over, won;
 } oguz_pacman_t;
 
@@ -52,6 +56,8 @@ typedef struct {
     uint8_t ammo;
     uint16_t score;
     uint8_t enemies_alive;
+    uint8_t tick;         /*rc51: düşman adım sayacı */
+    uint8_t atk_cd;       /*rc51: saldırı bekleme süresi */
     float ex[3], ey[3];
     bool ealive[3];
     bool over, won;
@@ -72,7 +78,7 @@ typedef struct {
 } oguz_solitaire_t;
 
 /* Okey (Cardputer uyarlama: 14 taşlık ıstaka) */
-#define OGUZ_OKEY_RACK 14
+#define OGUZ_OKEY_RACK 15 /*rc51: çekince 15 taş (14 + çekilen) */
 typedef struct {
     uint8_t rack[OGUZ_OKEY_RACK]; /* 0=boş, kod=(renk*13 + sayi) -> 1..52, 53=sahte */
     uint8_t indicator;
@@ -80,6 +86,8 @@ typedef struct {
     uint8_t discard_top;
     uint8_t cursor;
     uint8_t draw_pile_left;
+    uint8_t bag[90];      /*rc51: desteden kalan taşlar (kopyasız dağıtım) */
+    uint8_t bag_len;
     uint16_t turns, score;
     bool drawn_this_turn;
     bool won;
@@ -95,6 +103,7 @@ typedef struct {
     int cx, cy;
     uint16_t revealed, flags;
     bool over, won, started;
+    uint32_t seed;        /*rc51: mayınlar ilk açılışta (güvenli hücre) yerleşir */
 } oguz_mines_t;
 
 /* Pinball (240x135 ölçekli fizik) */
@@ -128,6 +137,7 @@ void oguz_pacman_step(oguz_pacman_t *g);
 
 void oguz_doom_init(oguz_doom_t *g);
 void oguz_doom_input(oguz_doom_t *g, oguz_shell_key_t key);
+void oguz_doom_step(oguz_doom_t *g); /*rc51: düşmanlar yaklaşır ve saldırır */
 uint8_t oguz_doom_wall_at(int x, int y);
 float oguz_doom_cast_ray(const oguz_doom_t *g, float rel_angle, uint8_t *hit_type);
 

@@ -29,7 +29,7 @@ static const size_t BUDGETS[OGUZ_SESSION_COUNT] = {
     0,      /* NONE */
     4096,   /* FILES */
     8192,   /* MEDIA (matches 8 KiB s_mp3_buf) */
-    16384,  /* RADIO */
+    32768,  /* RADIO · rc51: 24 KiB ring + TLS kayıtları; MP3/AAC paket kaybı ve arena hatasını onler */
     16384,  /* NEWS */
     16384,  /* KOPRU */
     6144,   /* RECORDER */
@@ -44,7 +44,7 @@ static const size_t MIN_BLOCK[OGUZ_SESSION_COUNT] = {
     0,      /* NONE */
     4096,   /* FILES · FATFS */
     8192,   /* MEDIA · I2S DMA */
-    8192,   /* RADIO · TLS (4 KiB dynamic) */
+    16384,  /* RADIO · mbedTLS el sıkışması için 16 KiB bitişik blok */
     8192,   /* NEWS · TLS + CA */
     8192,   /* KOPRU · TLS sunucusu */
     8192,   /* RECORDER */

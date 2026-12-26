@@ -9,7 +9,7 @@
  * Tarayıcıdan (OğuzDows, Android, macOS, Windows, Linux) SD kart / dahili depolama
  * üzerinde listeleme, yükleme, indirme, silme ve klasör oluşturma imkanı verir. */
 
-#define OGUZ_FILESRV_DEFAULT_PORT 8080
+#define OGUZ_FILESRV_DEFAULT_PORT 80 /* rc51: telefon problari 80'e gider; 8080 portal hic acilmiyordu */
 #define OGUZ_FILESRV_DEFAULT_SSID "OguzDows-Cep"
 #define OGUZ_FILESRV_ROOT_DIR     "/sdcard"
 #define OGUZ_FILESRV_AP_IP        "192.168.4.1"

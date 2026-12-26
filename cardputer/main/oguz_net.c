@@ -78,7 +78,7 @@ static oguz_stream_session_t *s_radio_session;
 /* Archy Radio allocates its stream buffer before Wi-Fi and TLS fragment the
  * heap. This 12 KiB static ring is the same idea: one contiguous block for the
  * firmware lifetime, never a per-session malloc on the no-PSRAM board. */
-#define RADIO_RING_BYTES (12u * 1024u)
+#define RADIO_RING_BYTES (24u * 1024u)
 
 /* One session object for the firmware lifetime. It is only reused after the
  * audio task acknowledged the previous consumer_done, so no heap calloc/free
@@ -558,15 +558,30 @@ static void run_news_job(uint8_t source) {
 }
 
 
+static char s_ai_cloud_err[48] = "";
+static void ai_cloud_set_err(const char *msg) {
+    snprintf(s_ai_cloud_err, sizeof(s_ai_cloud_err), "%s", msg ? msg : "");
+}
+
 /* rc50: ai.json tanimli ise once bulut API denenir; hata/timeout durumunda
  * cagiran eski Wikipedia ozetine (ardindan cevrimdisi yerele) duser. */
 static bool ai_try_cloud(const char *question, char *title, size_t tcap,
                          char *answer, size_t acap) {
     oguz_ai_cloud_cfg_t ccfg;
-    if (!oguz_ai_load_cloud_config(OGUZ_AI_CLOUD_JSON_PATH, &ccfg)) return false;
+    if (!oguz_ai_load_cloud_config(OGUZ_AI_CLOUD_JSON_PATH, &ccfg)) {
+        ai_cloud_set_err(oguz_ai_cloud_file_exists(OGUZ_AI_CLOUD_JSON_PATH)
+                             ? "ai.json eksik alanlar"
+                             : "ai.json yok (PgDn: sablon)");
+        return false;
+    }
     size_t body_len = 0;
     if (!oguz_ai_build_chat_request(&ccfg, question, (char *)s_io_buf,
                                     OGUZ_AI_CLOUD_REQ_BYTES, &body_len)) {
+        ai_cloud_set_err("istek kurulamadi (soru uzun?)");
+        return false;
+    }
+    if (heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) < 24576u) {
+        ai_cloud_set_err("bellek: TLS alani yok");
         return false;
     }
     set_job(OGUZ_NET_JOB_AI, "AI BULUTA SORULUYOR");
@@ -611,17 +626,31 @@ static bool ai_try_cloud(const char *question, char *title, size_t tcap,
     esp_http_client_close(c);
     esp_http_client_cleanup(c);
     if (err != ESP_OK || total == 0) {
+        char det[48];
+        if (status >= 400) snprintf(det, sizeof(det), "HTTP %d", status);
+        else snprintf(det, sizeof(det), "%s", esp_err_to_name(err));
+        ai_cloud_set_err(det);
         ESP_LOGW(TAG, "bulut AI HTTP %d: %s", status, esp_err_to_name(err));
         return false;
     }
     const size_t clean_len = oguz_ai_strip_chunked((const char *)s_io_buf, total,
                                                    (char *)s_io_buf, sizeof(s_io_buf));
     oguz_ai_result_t res;
-    if (!oguz_ai_parse_chat_json((const char *)s_io_buf, clean_len, &res)) return false;
+    if (!oguz_ai_parse_chat_json((const char *)s_io_buf, clean_len, &res)) {
+        ai_cloud_set_err("yanit ayristirilamadi");
+        return false;
+    }
     oguz_ai_sanitize_utf8(res.title, title, tcap);
     oguz_ai_sanitize_utf8(res.answer, answer, acap);
-    return answer[0] != '\0';
+    if (answer[0] != '\0') {
+        s_ai_cloud_err[0] = '\0';
+        return true;
+    }
+    ai_cloud_set_err("bos yanit");
+    return false;
 }
+
+const char *oguz_net_ai_cloud_error(void) { return s_ai_cloud_err; }
 
 static void run_ai_web_job(const char *question) {
     if (s_status.wifi != OGUZ_WIFI_CONNECTED) {

@@ -4,7 +4,7 @@
 #include <string.h>
 
 static const char *const HOME_ITEMS[OGUZ_SHELL_HOME_ITEM_COUNT] = {
-    "MEDYA", "RADYO", "HABER", "ARAÇLAR", "OYUN", "AYARLAR", "BELLEK", "M.LAUNCH", "SD APPS",
+    "MEDYA", "RADYO", "HABER", "ARAÇLAR", "OYUN", "AYARLAR", "BELLEK", "MAĞAZA", "SD UYGULAMALARI",
 };
 
 static const char *const HOME_DETAILS[OGUZ_SHELL_HOME_ITEM_COUNT] = {
@@ -519,8 +519,8 @@ const char *oguz_shell_page_title(const oguz_shell_state_t *s) {
     switch (s->page) {
         case OGUZ_SHELL_HOME: return "OğuzDows Cep";
         case OGUZ_SHELL_RAM_CLEAN: return "Bellek Tazele";
-        case OGUZ_SHELL_MLAUNCHER: return "M.Launcher";
-        case OGUZ_SHELL_SD_APPS: return "İndirilenler";
+        case OGUZ_SHELL_MLAUNCHER: return "Mağaza";
+        case OGUZ_SHELL_SD_APPS: return "SD Uygulamaları";
         case OGUZ_SHELL_MEDIA: return "Medya";
         case OGUZ_SHELL_RADIO: return "Radyo";
         case OGUZ_SHELL_NEWS: return "Haber";
@@ -536,8 +536,8 @@ const char *oguz_shell_page_detail(const oguz_shell_state_t *s) {
     switch (s->page) {
         case OGUZ_SHELL_HOME: return "Klavye odaklı, Türkçe cep kabuğu.";
         case OGUZ_SHELL_RAM_CLEAN: return "Oturumları kapatıp RAM temizler.";
-        case OGUZ_SHELL_MLAUNCHER: return "SD kart .bin mağaza/yükleyici.";
-        case OGUZ_SHELL_SD_APPS: return "/sdcard/apps/*.bin listesi.";
+        case OGUZ_SHELL_MLAUNCHER: return "SD kart .bin mağazası. Enter: /sdcard/apps klasörüne indirir.";
+        case OGUZ_SHELL_SD_APPS: return "/sdcard/apps/*.bin listesi. Sağ: sil · Enter: flaş bilgisi.";
         case OGUZ_SHELL_MEDIA: return s->sd_mounted ? "MP3/WAV listede. Enter: çal · Geri: durdur." : "SD kart takılı değil. Kart takıp Yenile'yi seçin.";
         case OGUZ_SHELL_RADIO: return "80 kanal; A/D kategori, ENTER çal; /sdcard/oguz/radyo.json ekler.";
         case OGUZ_SHELL_NEWS: return s->wifi_connected ? "Enter: seç · İlk satır: RSS yenile." : "Wi-Fi kapalı. Ayarlar > Wi-Fi ile kullanıcı onaylı bağlanın.";
