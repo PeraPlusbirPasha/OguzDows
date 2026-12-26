@@ -580,7 +580,7 @@ static bool ai_try_cloud(const char *question, char *title, size_t tcap,
         ai_cloud_set_err("istek kurulamadi (soru uzun?)");
         return false;
     }
-    if (esp_heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) < 24576u) {
+    if (heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) < 24576u) {
         ai_cloud_set_err("bellek: TLS alani yok");
         return false;
     }

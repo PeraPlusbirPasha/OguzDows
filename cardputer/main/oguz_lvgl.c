@@ -27,6 +27,7 @@
 
 #include "oguz_audio.h"
 #include "oguz_battery.h"
+#include "oguz_boot_art.h" /* rc51: oguz_boot_pixel icin boot_palette/boot_pixels */
 #include "oguz_board.h"
 #include "oguz_cardputer_adv.h"
 #include "oguz_font_tr.h"
@@ -218,6 +219,9 @@ static int64_t now_ms(void) {
 /* --------------------------------------------------------------------------
  * Display plumbing
  * -------------------------------------------------------------------------- */
+/* rc51: oguz_scene.c silinirken birlikte giden boot-art yardimcisi geri tasindi
+ * (boot ekranindaki 240x135 branding cizimi bunu kullanir). */
+static uint32_t oguz_boot_pixel(int x,int y){if(x<0||x>=240||y<0||y>=134)return 0x0b101b;return boot_palette[boot_pixels[(y/2)*120+x/2]];}
 static esp_err_t lcd_draw_sync(int x1,int y1,int x2,int y2,const void *pixels) {
     return oguz_lcd_draw(x1,y1,x2,y2,pixels);
 }
@@ -2287,10 +2291,8 @@ static void mark_prefs_dirty(void) {
     s_app.prefs.brightness = s_app.shell.brightness;
     s_app.prefs.volume = s_app.shell.volume;
     s_app.prefs.key_sound = s_app.shell.key_sound;
-    s_app.prefs.snake_high_score = s_app.snake.high_score;
-    s_app.prefs.platform_high_score = s_app.arcade[0].high_score;
-    s_app.prefs.tetris_high_score = s_app.arcade[1].high_score;
-    s_app.prefs.race_high_score = s_app.arcade[2].high_score;
+    /* rc51: snake/arcade yuksek skor senkronu kaldirildi (oyunlar silindi);
+     * prefs alanlari NVS blob formati icin korunuyor. */
     s_app.prefs_dirty = true;
     s_app.prefs_dirty_since_ms = now_ms();
 }
@@ -2522,7 +2524,8 @@ static void stop_record_session(void) { oguz_audio_record_stop(); }
 static void stop_kopru_session(void) { oguz_kopru_stop(); }
 static void stop_game_session(void) {
     s_app.game_active = false;
-    for (unsigned i = 0; i < 3; ++i) s_app.arcade[i].running = false;
+    /* rc51: arcade[3] running bayraklari kaldirildi; games_v3 oturumlari
+     * kendi durumlarini reset ile kapatir. */
 }
 static bool session_gate(oguz_session_kind_t kind) {
     if (oguz_session_begin(kind)) {
