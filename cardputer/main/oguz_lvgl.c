@@ -481,6 +481,11 @@ static void fmt_size(uint32_t bytes, char *out, size_t cap) {
     else snprintf(out, cap, "%lu KB", (unsigned long)((bytes + 1023u) >> 10));
 }
 
+static size_t radio_filtered_count(void);
+static const oguz_radio_preset_t *radio_filtered_preset(size_t filtered_index);
+static int radio_filtered_global_index(size_t filtered_index);
+static const oguz_m3u_entry_t *radio_filtered_station(size_t filtered_index);
+
 static uint8_t current_list_total(void) {
     const oguz_shell_state_t *s = &s_app.shell;
     if (s->view == OGUZ_VIEW_WIFI_LIST) return (uint8_t)(1u + s_app.ap_count);

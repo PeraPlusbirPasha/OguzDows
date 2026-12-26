@@ -1453,7 +1453,8 @@ esp_err_t oguz_net_download_file(const char *url, const char *dest_path, uint32_
             status = esp_http_client_get_status_code(c);
         }
         if (err == ESP_OK && (status == 301 || status == 302 || status == 307 || status == 308)) {
-            const char *loc = esp_http_client_get_header(c, "Location");
+            char *loc_value = NULL;
+            const char *loc = esp_http_client_get_header(c, "Location", &loc_value) == ESP_OK ? loc_value : NULL;
             char next[384];
             bool have_next = false;
             if (loc && loc[0]) {
