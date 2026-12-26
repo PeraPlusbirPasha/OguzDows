@@ -2020,6 +2020,8 @@ static void build_ai(void) {
 }
 
 
+static bool session_gate(oguz_session_kind_t kind); /* rc53: haber auto-fetch rebuild icinden cagirir */
+
 static void rebuild_screen(void) {
     const palette_t *c = pal();
     lv_obj_scroll_to_y(w.body,0,LV_ANIM_OFF);
