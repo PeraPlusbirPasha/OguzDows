@@ -121,17 +121,22 @@ size_t oguz_filesrv_dns_handle_packet(const unsigned char *req, size_t req_len,
         pos += label;
     }
     if (pos + 4u > req_len) return 0;
+    const unsigned qtype = ((unsigned)req[pos] << 8) | req[pos + 1u];
     const size_t question_len = pos + 4u - 12u;
-    const size_t answer_len = 16u; /* ad isaretci + tip/sinif/ttl/rdlen + 4 ipv4 */
+    /* rc52: AAAA sorgusuna A cevabi vermek bazi istemcilerde DNS'i bozuk
+     * saydiriyor; NODATA (NOERROR + 0 yanit) don. */
+    const bool aaaa = (qtype == 28u);
+    const size_t answer_len = aaaa ? 0u : 16u; /* ad isaretci + tip/sinif/ttl/rdlen + 4 ipv4 */
     if (12u + question_len + answer_len > resp_cap) return 0;
     memcpy(resp, req, 12u);
     resp[2] = (unsigned char)(resp[2] | 0x80u); /* QR=1 */
     resp[3] = (unsigned char)((resp[3] & 0xF0u) | 0x00u); /* RCODE=0, RA cevrimi */
     resp[4] = 0; resp[5] = 1; /* QDCOUNT */
-    resp[6] = 0; resp[7] = 1; /* ANCOUNT */
+    resp[6] = 0; resp[7] = aaaa ? 0 : 1; /* ANCOUNT */
     resp[8] = 0; resp[9] = 0; /* NSCOUNT */
     resp[10] = 0; resp[11] = 0; /* ARCOUNT */
     memcpy(resp + 12, req + 12, question_len);
+    if (aaaa) return 12u + question_len;
     unsigned char *a = resp + 12u + question_len;
     a[0] = 0xC0u; a[1] = 0x0Cu; /* isim isaretcisi -> soru */
     a[2] = 0; a[3] = 1;         /* TYPE A */
@@ -176,6 +181,7 @@ static bool check_req_auth(httpd_req_t *req) {
 
 static esp_err_t handle_index(httpd_req_t *req) {
     httpd_resp_set_type(req, "text/html; charset=utf-8");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     return httpd_resp_send(req, kIndexHtml, HTTPD_RESP_USE_STRLEN);
 }
 
@@ -301,17 +307,18 @@ static esp_err_t handle_not_found(httpd_req_t *req, httpd_err_code_t err) {
     if (uri && strncmp(uri, "/api/", 5) == 0) {
         return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "Bulunamadi");
     }
-    httpd_resp_set_status(req, "302 Found");
-    httpd_resp_set_hdr(req, "Location", "http://" OGUZ_FILESRV_AP_IP "/");
+    /* rc52: IP adresine 302 atlama telefonlarda "siteye ulasilamiyor"a
+     * yol aciyordu; portali dogrudan ayni yanitta sun (Apple deseni). */
+    httpd_resp_set_type(req, "text/html; charset=utf-8");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-    return httpd_resp_sendstr(req, "Yonlendiriliyor");
+    return httpd_resp_send(req, kIndexHtml, HTTPD_RESP_USE_STRLEN);
 }
 
 static esp_err_t handle_captive(httpd_req_t *req) {
-    httpd_resp_set_status(req, "302 Found");
-    httpd_resp_set_hdr(req, "Location", "http://" OGUZ_FILESRV_AP_IP "/");
+    /* rc52: probe isteklerine de portal sayfasinin kendisini ver. */
+    httpd_resp_set_type(req, "text/html; charset=utf-8");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-    return httpd_resp_sendstr(req, "Yonlendiriliyor");
+    return httpd_resp_send(req, kIndexHtml, HTTPD_RESP_USE_STRLEN);
 }
 
 static void dns_captive_task(void *arg) {

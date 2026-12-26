@@ -580,7 +580,10 @@ static bool ai_try_cloud(const char *question, char *title, size_t tcap,
         ai_cloud_set_err("istek kurulamadi (soru uzun?)");
         return false;
     }
-    if (heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) < 24576u) {
+    /* rc52: mbedTLS dinamik tamponlarla calisir; 24 KiB bitisik blok
+     * sarti parcalanmis heap'te bulutu surekli reddediyordu. NEWS
+     * oturumuyla ayni 8 KiB baraji yeterli. */
+    if (heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) < 8192u) {
         ai_cloud_set_err("bellek: TLS alani yok");
         return false;
     }
@@ -595,7 +598,7 @@ static bool ai_try_cloud(const char *question, char *title, size_t tcap,
         .user_agent = "OguzDows-Cardputer/1.0",
     };
     esp_http_client_handle_t c = esp_http_client_init(&cfg);
-    if (!c) return false;
+    if (!c) { ai_cloud_set_err("HTTP istemcisi yok"); return false; }
     esp_http_client_set_header(c, "Content-Type", "application/json");
     char auth[OGUZ_AI_CLOUD_KEY_BYTES + 16];
     if (ccfg.api_key[0]) {
@@ -1009,7 +1012,11 @@ static void run_radio_job(const net_request_t *req) {
         aac_ready = oguz_audio_prepare_aac() == ESP_OK;
         if (!aac_ready) ESP_LOGW(TAG, "AAC arenasi ayrilamadi");
     }
+    /* rc52: 24 KiB tek blok bulunamazsa kucuk halkayla devam et; radyo
+     * tamamen bellek hatasiyla olmasin (parcalanmis heap'te direnc). */
     session->ring = xRingbufferCreate(RADIO_RING_BYTES, RINGBUF_TYPE_BYTEBUF);
+    if (!session->ring) session->ring = xRingbufferCreate(16u * 1024u, RINGBUF_TYPE_BYTEBUF);
+    if (!session->ring) session->ring = xRingbufferCreate(12u * 1024u, RINGBUF_TYPE_BYTEBUF);
     if (!session->ring) {
         set_job(OGUZ_NET_JOB_NONE, "BELLEK YOK");
         notify_user("Radyo için yeterli bellek yok");

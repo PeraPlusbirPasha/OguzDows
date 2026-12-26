@@ -17,6 +17,7 @@
 #include "esp_lcd_panel_vendor.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
@@ -47,7 +48,6 @@
 #include <math.h>
 #include "oguz_bt_notify.h"
 #include "oguz_fileserver.h"
-#include "oguz_mlaunch.h"
 
 #define DRAW_LINES 8
 #define DRAW_PIXELS (OGUZ_LCD_WIDTH * DRAW_LINES)
@@ -752,6 +752,7 @@ static union {
     oguz_mines_t mines;
     oguz_pinball_t pin;
     oguz_angry_t angry;
+    oguz_race_t race;
 } s_v3_u;
 static int8_t s_v3_active_game = -1;
 static bool s_filesrv_ap_mode = true;
@@ -765,6 +766,57 @@ static void bt_notify_tone_cb(oguz_notif_tone_t tone, void *ctx) {
     oguz_notif_tone_params(tone, &freq, &dur, &reps);
     (void)oguz_audio_beep(freq, dur);
 }
+/* rc52: oyun mantıgı sfx kodu yazar, burada oguz_audio_beep ile calınır. */
+static void v3_sfx_play(uint8_t sfx, uint8_t aux) {
+    switch ((oguz_sfx_t)sfx) {
+        case OGUZ_SFX_SHOOT:    (void)oguz_audio_beep(920, 45); break;
+        case OGUZ_SFX_MG:       (void)oguz_audio_beep(720, 30); break;
+        case OGUZ_SFX_FLAME:    (void)oguz_audio_beep(190, 130); break;
+        case OGUZ_SFX_MISSILE:  (void)oguz_audio_beep(320, 160); break;
+        case OGUZ_SFX_EMPTY:    (void)oguz_audio_beep(260, 60); break;
+        case OGUZ_SFX_EVIL_HIT: (void)oguz_audio_beep(520, 50); break;
+        case OGUZ_SFX_EVIL_DIE: (void)oguz_audio_beep(210, 180); break;
+        case OGUZ_SFX_HURT:     (void)oguz_audio_beep(150, 120); break;
+        case OGUZ_SFX_PICKUP:   (void)oguz_audio_beep(1250, 80); break;
+        case OGUZ_SFX_EXPLOSION:(void)oguz_audio_beep(85, 320); break;
+        case OGUZ_SFX_WAKA:     (void)oguz_audio_beep(aux ? 620 : 840, 40); break;
+        case OGUZ_SFX_POWER:    (void)oguz_audio_beep(600, 150); break;
+        case OGUZ_SFX_GHOST_EAT:(void)oguz_audio_beep(1050, 120); break;
+        case OGUZ_SFX_DEATH:    (void)oguz_audio_beep(125, 300); break;
+        case OGUZ_SFX_WIN:      (void)oguz_audio_beep(880, 110); (void)oguz_audio_beep(1320, 180); break;
+        case OGUZ_SFX_LAUNCH:   (void)oguz_audio_beep(500, 80); break;
+        case OGUZ_SFX_DASH:     (void)oguz_audio_beep(950, 100); break;
+        case OGUZ_SFX_SPLIT:    (void)oguz_audio_beep(1150, 80); break;
+        case OGUZ_SFX_BUMP:     (void)oguz_audio_beep((uint16_t)(700u + (unsigned)aux * 60u), 60); break;
+        case OGUZ_SFX_FLIP:     (void)oguz_audio_beep(620, 30); break;
+        case OGUZ_SFX_CRASH:    (void)oguz_audio_beep(115, 260); break;
+        case OGUZ_SFX_OVERTAKE: (void)oguz_audio_beep(1040, 70); break;
+        case OGUZ_SFX_CLICK:
+        default:                (void)oguz_audio_beep(1000, 25); break;
+    }
+}
+
+static void v3_sfx_drain(void) {
+    uint8_t *sf = NULL;
+    uint8_t *sa = NULL;
+    switch (s_v3_active_game) {
+        case OGUZ_V3_GAME_PACMAN:     sf = &s_v3_pac.sfx;          sa = &s_v3_pac.sfx_aux; break;
+        case OGUZ_V3_GAME_DOOM:       sf = &s_v3_u.doom.sfx;       sa = &s_v3_u.doom.sfx_aux; break;
+        case OGUZ_V3_GAME_SOLITAIRE:  sf = &s_v3_u.sol.sfx;        sa = &s_v3_u.sol.sfx_aux; break;
+        case OGUZ_V3_GAME_OKEY:       sf = &s_v3_u.okey.sfx;       sa = &s_v3_u.okey.sfx_aux; break;
+        case OGUZ_V3_GAME_MINESWEEPER:sf = &s_v3_u.mines.sfx;      sa = &s_v3_u.mines.sfx_aux; break;
+        case OGUZ_V3_GAME_PINBALL:    sf = &s_v3_u.pin.sfx;        sa = &s_v3_u.pin.sfx_aux; break;
+        case OGUZ_V3_GAME_ANGRY_BIRDS:sf = &s_v3_u.angry.sfx;      sa = &s_v3_u.angry.sfx_aux; break;
+        case OGUZ_V3_GAME_RACE:       sf = &s_v3_u.race.sfx;       sa = &s_v3_u.race.sfx_aux; break;
+        default: break;
+    }
+    if (sf && *sf != OGUZ_SFX_NONE) {
+        v3_sfx_play(*sf, sa ? *sa : 0);
+        *sf = OGUZ_SFX_NONE;
+        if (sa) *sa = 0;
+    }
+}
+
 static uint32_t s_v3_last_tick = 0;
 
 /* rc51: tuval içi 5x7 piksel yazıtımı (0-9, A-Z) — kart/taş/mayın değerleri */
@@ -863,6 +915,7 @@ static void draw_games_v3_cb(lv_event_t *e) {
         return;
     }
     if (s_v3_active_game == OGUZ_V3_GAME_DOOM) {
+        const oguz_doom_t *dm = &s_v3_u.doom;
         const int w_px = o.x2 - o.x1, h_px = o.y2 - o.y1;
         const int mid = o.y1 + h_px / 2;
         fill_rect(layer, o.x1, o.y1, o.x2, mid - 1, 0x1B1E28, 0);
@@ -870,7 +923,7 @@ static void draw_games_v3_cb(lv_event_t *e) {
         for (int i = 0; i < 48; ++i) {
             const float rel = ((float)i / 47.0f - 0.5f) * 1.1f;
             uint8_t hit = 0;
-            float d = oguz_doom_cast_ray(&s_v3_u.doom, rel, &hit);
+            float d = oguz_doom_cast_ray(dm, rel, &hit);
             if (d < 0.2f) d = 0.2f;
             int col_h = (int)((float)h_px / d);
             if (col_h > h_px) col_h = h_px;
@@ -883,38 +936,118 @@ static void draw_games_v3_cb(lv_event_t *e) {
             else wc = (hit == 2) ? 0xB04A3A : (hit == 3) ? 0x5E8C61 : 0x8A939C;
             if (hit == 0) wc = 0x333A42;
             fill_rect(layer, x1, y1, x2, y2, wc, 0);
-            fill_rect(layer, x1, y1, x2, y1 + 2, wc, 0);
         }
-        for (int i = 0; i < 3; ++i) {
-            if (!s_v3_u.doom.ealive[i]) continue;
-            const float dx = s_v3_u.doom.ex[i] - s_v3_u.doom.px;
-            const float dy = s_v3_u.doom.ey[i] - s_v3_u.doom.py;
+        /* rc52: düşen ödüller (cephane sarı kutu, can beyaz+haç) */
+        for (int s2 = 0; s2 < OGUZ_DOOM_LOOT; ++s2) {
+            if (dm->loot_kind[s2] == 0) continue;
+            const float dx = dm->loot_x[s2] - dm->px;
+            const float dy = dm->loot_y[s2] - dm->py;
             const float dist = sqrtf(dx * dx + dy * dy);
-            float rel = atan2f(dy, dx) - s_v3_u.doom.angle;
+            float rel = atan2f(dy, dx) - dm->angle;
             while (rel > 3.14159f) rel -= 6.28318f;
             while (rel < -3.14159f) rel += 6.28318f;
-            if (fabsf(rel) > 0.55f) continue;
-            if (dist > oguz_doom_cast_ray(&s_v3_u.doom, rel, NULL) + 0.2f) continue;
-            int eh = (int)((float)h_px * 1.15f / (dist > 0.3f ? dist : 0.3f));
-            if (eh > h_px) eh = h_px;
-            if (eh < 6) eh = 6;
-            const int ew = eh * 3 / 4;
+            if (fabsf(rel) > 0.55f || dist > oguz_doom_cast_ray(dm, rel, NULL) + 0.25f) continue;
+            int sz = (int)((float)h_px * 0.35f / (dist > 0.4f ? dist : 0.4f));
+            if (sz > h_px / 2) sz = h_px / 2;
+            if (sz < 5) sz = 5;
             const int sx = o.x1 + w_px / 2 + (int)(rel / 0.55f * (float)(w_px / 2));
-            const int ey1 = mid - eh / 2, ey2 = mid + eh / 2;
-            fill_rect(layer, sx - ew / 2, ey1 + eh / 4, sx + ew / 2, ey2, 0x8C2B23, 2);
-            fill_rect(layer, sx - ew / 3, ey1, sx + ew / 3, ey1 + eh / 3, 0xA63A2A, 2);
-            fill_rect(layer, sx - ew / 2, ey1, sx - ew / 2 + 2, ey1 + eh / 6, 0xD8D3C3, 0);
-            fill_rect(layer, sx + ew / 2 - 2, ey1, sx + ew / 2, ey1 + eh / 6, 0xD8D3C3, 0);
-            fill_rect(layer, sx - ew / 6 - 1, ey1 + eh / 6, sx - ew / 6 + 1, ey1 + eh / 6 + 2, 0xFFD93B, 0);
-            fill_rect(layer, sx + ew / 6 - 1, ey1 + eh / 6, sx + ew / 6 + 1, ey1 + eh / 6 + 2, 0xFFD93B, 0);
+            const int ly = mid + sz / 2;
+            if (dm->loot_kind[s2] == 1) {
+                fill_rect(layer, sx - sz / 2, ly - sz / 2, sx + sz / 2, ly + sz / 2, 0xE3B341, 1);
+                fill_rect(layer, sx - sz / 2, ly - 1, sx + sz / 2, ly + 1, 0x5A4632, 0);
+            } else {
+                fill_rect(layer, sx - sz / 2, ly - sz / 2, sx + sz / 2, ly + sz / 2, 0xF2EDE3, 1);
+                fill_rect(layer, sx - 1, ly - sz / 3, sx + 1, ly + sz / 3, 0xD64541, 0);
+                fill_rect(layer, sx - sz / 3, ly - 1, sx + sz / 3, ly + 1, 0xD64541, 0);
+            }
+        }
+        /* rc52: beş canavar — tipe göre renk/boy (virüs, koşucu, iri brute) */
+        for (int pass = 1; pass >= 0; --pass) {
+            for (int i = 0; i < OGUZ_DOOM_ENEMIES; ++i) {
+                if (!dm->ealive[i]) continue;
+                const int want_pass = (dm->etype[i] == OGUZ_EVIL_BRUTE) ? 0 : 1;
+                if (want_pass != pass) continue;
+                const float dx = dm->ex[i] - dm->px;
+                const float dy = dm->ey[i] - dm->py;
+                const float dist = sqrtf(dx * dx + dy * dy);
+                float rel = atan2f(dy, dx) - dm->angle;
+                while (rel > 3.14159f) rel -= 6.28318f;
+                while (rel < -3.14159f) rel += 6.28318f;
+                if (fabsf(rel) > 0.55f) continue;
+                if (dist > oguz_doom_cast_ray(dm, rel, NULL) + 0.2f) continue;
+                uint32_t body, head;
+                int wf;
+                if (dm->etype[i] == OGUZ_EVIL_RUNNER)      { body = 0xF39C3D; head = 0xFFB75E; wf = 3; }
+                else if (dm->etype[i] == OGUZ_EVIL_BRUTE)  { body = 0xA93226; head = 0xC0392B; wf = 5; }
+                else                                       { body = 0x5F9E46; head = 0x7BC950; wf = 4; }
+                if (dm->eflash[i] > 0) { body = 0xFFFFFF; head = 0xFFFFFF; }
+                int eh = (int)((float)h_px * 1.15f / (dist > 0.3f ? dist : 0.3f));
+                if (eh > h_px) eh = h_px;
+                if (eh < 8) eh = 8;
+                const int ew = eh * 3 / 4;
+                const int sx = o.x1 + w_px / 2 + (int)(rel / 0.55f * (float)(w_px / 2));
+                const int ey1 = mid - eh / 2, ey2 = mid + eh / 2;
+                fill_rect(layer, sx - ew / 2, ey1 + eh / 4, sx + ew / 2, ey2, body, 2);
+                fill_rect(layer, sx - ew / 3, ey1, sx + ew / 3, ey1 + eh / 3, head, 2);
+                /* antenler / boynuzlar */
+                fill_rect(layer, sx - ew / 2, ey1 - 2, sx - ew / 2 + 2, ey1 + eh / 6, 0xD8D3C3, 0);
+                fill_rect(layer, sx + ew / 2 - 2, ey1 - 2, sx + ew / 2, ey1 + eh / 6, 0xD8D3C3, 0);
+                /* gözler */
+                const int gw = ew / 6 + 1;
+                if (dm->eflash[i] == 0) {
+                    fill_rect(layer, sx - ew / 6 - gw / 2, ey1 + eh / 6, sx - ew / 6 + gw / 2, ey1 + eh / 6 + gw, 0xFFD93B, 0);
+                    fill_rect(layer, sx + ew / 6 - gw / 2, ey1 + eh / 6, sx + ew / 6 + gw / 2, ey1 + eh / 6 + gw, 0xFFD93B, 0);
+                }
+                /* ayak/pençe şeridi */
+                fill_rect(layer, sx - ew / 2, ey2 - eh / (wf + 4), sx + ew / 2, ey2, (uint32_t)(body & 0x9A9A9Au), 0);
+            }
         }
         const int cx = o.x1 + w_px / 2;
-        const int bob = (s_v3_u.doom.tick & 16u) ? 1 : 0;
-        fill_rect(layer, cx - 4, o.y2 - 15 - bob, cx + 4, o.y2 - 6 - bob, 0x3A3F47, 1);
-        fill_rect(layer, cx - 2, o.y2 - 21 - bob, cx + 2, o.y2 - 14 - bob, 0x565E68, 0);
-        fill_rect(layer, cx - 6, o.y2 - 5 - bob, cx + 6, o.y2 - bob, 0x2B2F36, 1);
+        const int bob = (dm->tick & 16u) ? 1 : 0;
+        const int wy = o.y2 - bob;
+        /* rc52: silaha göre alt görüntü + namlu alevi */
+        if (dm->weapon == OGUZ_WEP_FLAME) {
+            fill_rect(layer, cx - 5, wy - 8, cx + 5, wy, 0x8A5A2B, 1);
+            fill_rect(layer, cx - 3, wy - 16, cx + 3, wy - 8, 0x565E68, 0);
+            if (dm->muzzle) {
+                fill_rect(layer, cx - 4, mid - 4, cx + 4, mid + 4, 0xFF8C1A, 2);
+                fill_rect(layer, cx - 2, mid - 2, cx + 2, mid + 2, 0xFFD93B, 2);
+            }
+        } else if (dm->weapon == OGUZ_WEP_MISSILE) {
+            fill_rect(layer, cx - 8, wy - 13, cx + 8, wy, 0x4A5158, 1);
+            fill_rect(layer, cx - 8, wy - 13, cx + 8, wy - 9, 0x2B2F36, 1);
+            fill_rect(layer, cx - 2, wy - 16, cx + 2, wy - 13, 0x8A939C, 0);
+            if (dm->muzzle) px_circle(layer, cx, mid - 1, 5, 0xFFD93B);
+        } else if (dm->weapon == OGUZ_WEP_MG) {
+            fill_rect(layer, cx - 3, wy - 18, cx + 3, wy, 0x2B2F36, 1);
+            fill_rect(layer, cx - 1, wy - 24, cx + 1, wy - 18, 0x565E68, 0);
+            fill_rect(layer, cx - 6, wy - 5, cx + 6, wy, 0x3A3F47, 1);
+            if (dm->muzzle) px_circle(layer, cx, wy - 26, 4, 0xFFD93B);
+        } else {
+            fill_rect(layer, cx - 4, wy - 15, cx + 4, wy - 6, 0x3A3F47, 1);
+            fill_rect(layer, cx - 2, wy - 21, cx + 2, wy - 14, 0x565E68, 0);
+            fill_rect(layer, cx - 6, wy - 5, cx + 6, wy, 0x2B2F36, 1);
+            if (dm->muzzle) px_circle(layer, cx, wy - 23, 3, 0xFFD93B);
+        }
         fill_rect(layer, cx - 3, mid, cx + 3, mid + 1, c->accent, 0);
         fill_rect(layer, cx, mid - 3, cx + 1, mid + 3, c->accent, 0);
+        /* rc52 HUD: sol altta CAN barı, sağ altta cephane, üstte silah adı */
+        const int hy = o.y2 - 11;
+        fill_rect(layer, o.x1 + 4, hy, o.x1 + 107, hy + 6, 0x11151C, 1);
+        const int hpw = (int)dm->hp;
+        const uint32_t hpc = dm->hp > 50 ? 0x46C26A : (dm->hp > 25 ? 0xE3B341 : 0xE5484D);
+        if (hpw > 0) fill_rect(layer, o.x1 + 5, hy + 1, o.x1 + 5 + hpw, hy + 5, hpc, 1);
+        px_str(layer, o.x1 + 6, o.y1 + 2, "CAN", 0xF2EDE3);
+        char hud[20];
+        snprintf(hud, sizeof(hud), "%s %u", oguz_doom_weapon_name(dm->weapon), (unsigned)dm->ammo);
+        px_str(layer, o.x2 - 4 - (int)px_str_w(hud), o.y1 + 2, hud, 0xF2EDE3);
+        fill_rect(layer, o.x2 - 63, hy, o.x2 - 4, hy + 6, 0x11151C, 1);
+        const int has = dm->ammo;
+        fill_rect(layer, o.x2 - 62, hy + 1, o.x2 - 62 + (has > 59 ? 59 : has), hy + 5, 0xFFD93B, 1);
+        if (dm->over || dm->won) {
+            px_str_c(layer, o.x1 + w_px / 2, mid - 22, dm->won ? "TEMIZLENDI" : "OLDUNUZ", 0xFF5A4E);
+            px_str_c(layer, o.x1 + w_px / 2, mid - 12, "YENIDEN: ENTER", 0xF2EDE3);
+        }
         return;
     }
     if (s_v3_active_game == OGUZ_V3_GAME_SOLITAIRE) {
@@ -953,26 +1086,28 @@ static void draw_games_v3_cb(lv_event_t *e) {
             const bool sel = (col == s_v3_u.sol.selected_col);
             fill_rect(layer, cx, o.y1 + 25, cx + 27, o.y1 + 27, sel ? 0xE3B341 : (cur ? c->text : c->border), 0);
             const uint8_t len = s_v3_u.sol.tab_len[col];
-            for (uint8_t r = 0; r < len && r < 11; ++r) {
-                const int ry = o.y1 + 30 + r * 6;
+            /* rc52: kayma derinlige gore sikisir; her acik kart rank+suit gosterir */
+            const int rstep = (len <= 8) ? 7 : 6;
+            for (uint8_t r = 0; r < len && r < 12; ++r) {
+                const int ry = o.y1 + 29 + r * rstep;
+                if (ry + 12 > o.y2) break;
                 const uint8_t card = s_v3_u.sol.tableau[col][r];
                 const bool hid = (r < s_v3_u.sol.tab_hidden[col]);
                 if (hid) {
                     fill_rect(layer, cx, ry, cx + 27, ry + 12, 0x2B3A55, 1);
-                    fill_rect(layer, cx + 2, ry + 2, cx + 25, ry + 10, 0x3A4E75, 1);
+                    fill_rect(layer, cx + 2, ry + 3, cx + 25, ry + 10, 0x3A4E75, 1);
                 } else {
                     const uint8_t suit = (uint8_t)((card - 1) / 13);
                     const uint32_t sc = (suit == 1 || suit == 2) ? kRed : kBlack;
                     fill_rect(layer, cx, ry, cx + 27, ry + 12, 0xF2F2F2, 1);
                     fill_rect(layer, cx, ry, cx + 2, ry + 12, sc, 0);
-                    if (r + 1 == len) {
-                        char rb[4]; px_rank_str(rb, sizeof(rb), (uint8_t)(((card - 1) % 13) + 1));
-                        px_str(layer, cx + 4, ry + 2, rb, sc);
-                        px_char(layer, cx + 20, ry + 2, kSuitL[suit], sc);
-                        if (sel) {
-                            fill_rect(layer, cx - 1, ry - 1, cx + 28, ry - 1, 0xE3B341, 0);
-                            fill_rect(layer, cx - 1, ry + 12, cx + 28, ry + 12, 0xE3B341, 0);
-                        }
+                    /* rc52: ustte kalan 6-7px'e rank (sol) + suit (sag) sigdirildi */
+                    char rb[4]; px_rank_str(rb, sizeof(rb), (uint8_t)(((card - 1) % 13) + 1));
+                    px_str(layer, cx + 4, ry + 1, rb, sc);
+                    px_char(layer, cx + 20, ry + 1, kSuitL[suit], sc);
+                    if (sel && r + 1 == len) {
+                        fill_rect(layer, cx - 1, ry - 1, cx + 28, ry - 1, 0xE3B341, 0);
+                        fill_rect(layer, cx - 1, ry + 12, cx + 28, ry + 12, 0xE3B341, 0);
                     }
                 }
             }
@@ -1074,6 +1209,17 @@ static void draw_games_v3_cb(lv_event_t *e) {
                     fill_rect(layer, cx - 1, cy + 11, cx + 2, cy + 11, 0xE3B341, 0);
                     fill_rect(layer, cx + 8, cy + 11, cx + 11, cy + 11, 0xE3B341, 0);
                 }
+                /* rc52: patlama efekti — merkez hucrede alev topu + kivilcimlar */
+                if (s_v3_u.mines.over && s_v3_u.mines.boom_x == k && s_v3_u.mines.boom_y == r) {
+                    px_circle(layer, cx + 5, cy + 5, 7, 0xFF8C1A);
+                    px_circle(layer, cx + 5, cy + 5, 4, 0xFFD93B);
+                    fill_rect(layer, cx + 4, cy + 4, cx + 6, cy + 6, 0xFFFFFF, 1);
+                    static const int kSpark[8][2] = {{-9,-6},{9,-7},{-10,3},{10,4},{-5,-11},{6,-12},{-7,10},{8,11}};
+                    for (int sp = 0; sp < 8; ++sp) {
+                        const int sx = cx + 5 + kSpark[sp][0], sy = cy + 5 + kSpark[sp][1];
+                        fill_rect(layer, sx - 1, sy - 1, sx + 1, sy + 1, (sp & 1) ? 0xFFD93B : 0xE3541E, 0);
+                    }
+                }
             }
         }
         return;
@@ -1107,28 +1253,38 @@ static void draw_games_v3_cb(lv_event_t *e) {
         return;
     }
     if (s_v3_active_game == OGUZ_V3_GAME_ANGRY_BIRDS) {
+        static const uint32_t kBirdCol[OGUZ_BIRD_COUNT] = {0xE5484D, 0xFFC93B, 0x2B2B30, 0x3FA7DC};
+        const oguz_angry_t *ab = &s_v3_u.angry;
         const int gy = gmap_y(&o, 122);
         fill_rect(layer, o.x1, gy + 2, o.x2, o.y2, 0x4A3A2A, 0);
         fill_rect(layer, o.x1, gy, o.x2, gy + 2, 0x3FA34D, 0);
-        for (int i = 0; i < OGUZ_AB_TARGETS; ++i) {
-            if (!s_v3_u.angry.talive[i]) continue;
-            const int tx = o.x1 + (int)s_v3_u.angry.tx[i];
-            const int ty = gmap_y(&o, (int)s_v3_u.angry.ty[i]);
-            const int ty2 = gmap_y(&o, (int)s_v3_u.angry.ty[i] + 8);
+        /* rc52: domuzlar (thp=2 miğferli) */
+        for (int i2 = 0; i2 < OGUZ_AB_MAX_TARGETS; ++i2) {
+            if (!ab->talive[i2]) continue;
+            const int tx = o.x1 + (int)ab->tx[i2];
+            const int ty = gmap_y(&o, (int)ab->ty[i2]);
+            const int ty2 = gmap_y(&o, (int)ab->ty[i2] + 8);
             fill_rect(layer, tx - 9, ty2 - 1, tx + 9, ty2 + 4, 0x9A6B3F, 1);
+            if (ab->thp[i2] >= 2) {
+                /* miğferli domuz: gri yarık kubbe */
+                px_circle(layer, tx, ty - 1, 6, 0x8A939C);
+                fill_rect(layer, tx - 6, ty - 1, tx + 6, ty + 1, 0x8A939C, 0);
+            }
             px_circle(layer, tx, ty, 5, 0x6DBE5A);
             fill_rect(layer, tx - 2, ty - 1, tx + 2, ty + 2, 0xA9D68F, 1);
             fill_rect(layer, tx - 2, ty - 3, tx - 1, ty - 2, 0x111114, 0);
             fill_rect(layer, tx + 1, ty - 3, tx + 2, ty - 2, 0x111114, 0);
+            /* burun halkası */
+            fill_rect(layer, tx - 1, ty - 1, tx + 1, ty + 1, 0x4E8C3F, 0);
         }
         fill_rect(layer, o.x1 + 22, gmap_y(&o, 96), o.x1 + 26, gy, 0x6B4A2A, 0);
         fill_rect(layer, o.x1 + 18, gmap_y(&o, 94), o.x1 + 21, gmap_y(&o, 100), 0x6B4A2A, 0);
         fill_rect(layer, o.x1 + 27, gmap_y(&o, 94), o.x1 + 30, gmap_y(&o, 100), 0x6B4A2A, 0);
-        if (!s_v3_u.angry.flying) {
-            const float rad = s_v3_u.angry.angle_deg * 0.0174533f;
-            const float spd = s_v3_u.angry.power * 2.2f;
+        if (!ab->flying && !ab->over && !ab->won) {
+            const float rad = ab->angle_deg * 0.0174533f;
+            const float spd = ab->power * 2.2f;
             float px2 = 28.0f, py2 = 104.0f, vx = cosf(rad) * spd, vy = -sinf(rad) * spd;
-            for (int i = 0; i < 14; ++i) {
+            for (int i2 = 0; i2 < 14; ++i2) {
                 const float dt = 0.11f;
                 vy += 120.0f * dt; px2 += vx * dt; py2 += vy * dt;
                 if (px2 > 238.0f || py2 > 122.0f) break;
@@ -1136,13 +1292,135 @@ static void draw_games_v3_cb(lv_event_t *e) {
                           o.x1 + (int)px2 + 1, gmap_y(&o, (int)py2) + 1, 0xCFE3FF, 1);
             }
         }
-        const int bx = o.x1 + (int)s_v3_u.angry.bx;
-        const int by = gmap_y(&o, (int)s_v3_u.angry.by);
-        px_circle(layer, bx, by, 6, 0xE5484D);
-        fill_rect(layer, bx - 2, by + 3, bx + 3, by + 5, 0xF2D5A0, 1);
-        fill_rect(layer, bx + 3, by - 1, bx + 6, by + 1, 0xE3B341, 0);
-        fill_rect(layer, bx - 4, by - 5, bx + 1, by - 4, 0x111114, 0);
-        fill_rect(layer, bx + 1, by - 5, bx + 5, by - 4, 0x111114, 0);
+        /* rc52: kuşlar — tip rengine göre; bölününce 3 kuş birden */
+        const int n_show = ab->flying ? ab->nfly : 1;
+        for (int b = 0; b < n_show && b < OGUZ_AB_MAX_FLY; ++b) {
+            const int bx = o.x1 + (int)ab->bx[b];
+            const int by = gmap_y(&o, (int)ab->by[b]);
+            const uint32_t bc = kBirdCol[ab->bird_type];
+            px_circle(layer, bx, by, 6, bc);
+            fill_rect(layer, bx - 2, by + 3, bx + 3, by + 5, 0xF2D5A0, 1);
+            fill_rect(layer, bx + 3, by - 1, bx + 6, by + 1, 0xE3B341, 0);
+            fill_rect(layer, bx - 4, by - 5, bx + 1, by - 4, 0x111114, 0);
+            fill_rect(layer, bx + 1, by - 5, bx + 5, by - 4, 0x111114, 0);
+            if (ab->bird_type == OGUZ_BIRD_BLACK) {
+                fill_rect(layer, bx - 1, by - 8, bx, by - 5, 0xFFD93B, 0);
+            }
+        }
+        /* rc52: bölüm + sıradaki kuş kuyruğu (sol üst köşe) */
+        {
+            char lh[20];
+            snprintf(lh, sizeof(lh), "BOLUM %u", (unsigned)ab->level + 1u);
+            px_str(layer, o.x1 + 4, o.y1 + 3, lh, 0xF2EDE3);
+            int qx = o.x1 + 6;
+            for (int q = ab->bird_idx; q < ab->birds_total && q < OGUZ_AB_BIRD_QUEUE; ++q) {
+                px_circle(layer, qx + 3, o.y1 + 16, 3, kBirdCol[ab->bird_queue[q]]);
+                qx += 10;
+            }
+        }
+        if (ab->won) {
+            fill_rect(layer, o.x1 + 40, o.y1 + 34, o.x2 - 40, o.y1 + 62, 0x1B1F28, 2);
+            px_str_c(layer, o.x1 + (o.x2 - o.x1) / 2, o.y1 + 40, "GECTIN!", 0x46C26A);
+            px_str_c(layer, o.x1 + (o.x2 - o.x1) / 2, o.y1 + 50, "SONRAKI BOLUM: ENTER", 0xF2EDE3);
+        } else if (ab->over) {
+            fill_rect(layer, o.x1 + 40, o.y1 + 34, o.x2 - 40, o.y1 + 62, 0x1B1F28, 2);
+            px_str_c(layer, o.x1 + (o.x2 - o.x1) / 2, o.y1 + 40, "DOMUZLAR KAZANDI", 0xFF5A4E);
+            px_str_c(layer, o.x1 + (o.x2 - o.x1) / 2, o.y1 + 50, "TEKRAR DENE: ENTER", 0xF2EDE3);
+        }
+        return;
+    }
+    if (s_v3_active_game == OGUZ_V3_GAME_RACE) {
+        /* rc52: eski cep NFS tarzı pseudo-3D — gun batimi + perspektif yol */
+        static const uint32_t kCarCol[OGUZ_RACE_CARS] = {0x3FA7DC, 0xF39C3D, 0xE5484D, 0x9B7ED9, 0xF2EDE3, 0x46C26A};
+        const oguz_race_t *rc = &s_v3_u.race;
+        const int w_px = o.x2 - o.x1, h_px = o.y2 - o.y1;
+        const int horizon = o.y1 + h_px / 2 - 4;
+        const int bottom = o.y2;
+        fill_rect(layer, o.x1, o.y1, o.x2, horizon - 10, 0x1E1B4B, 0);
+        fill_rect(layer, o.x1, horizon - 10, o.x2, horizon - 3, 0x8C4A6B, 0);
+        fill_rect(layer, o.x1, horizon - 3, o.x2, horizon, 0xE8873B, 0);
+        px_circle(layer, o.x1 + w_px / 2 + (int)(rc->curve_acc * 0.3f), horizon - 4, 5, 0xFFB75E);
+        /* dağ silueti */
+        fill_rect(layer, o.x1 + 12, horizon - 10, o.x1 + 44, horizon, 0x2B2757, 0);
+        fill_rect(layer, o.x1 + 22, horizon - 14, o.x1 + 34, horizon - 10, 0x2B2757, 0);
+        fill_rect(layer, o.x2 - 40, horizon - 8, o.x2 - 12, horizon, 0x2B2757, 0);
+        fill_rect(layer, o.x2 - 32, horizon - 12, o.x2 - 22, horizon - 8, 0x2B2757, 0);
+        /* zemin */
+        fill_rect(layer, o.x1, horizon, o.x2, bottom, 0x2F7A35, 0);
+        const float shift = rc->curve_acc * 0.45f;
+        const int nseg = 9;
+        const unsigned segk = (unsigned)(rc->dist / 10.0f) + (rc->seg_off > 0.5f ? 1u : 0u);
+        for (int i2 = 0; i2 < nseg; ++i2) {
+            const float t0 = (float)i2 / (float)nseg, t1 = (float)(i2 + 1) / (float)nseg;
+            const int ya = horizon + (int)((float)(bottom - horizon) * t0 * t0);
+            const int yb = horizon + (int)((float)(bottom - horizon) * t1 * t1);
+            if (yb <= ya) continue;
+            const float tm = (t0 + t1) * 0.5f;
+            const int hw = 14 + (int)(96.0f * tm * tm);
+            const int mcx = o.x1 + w_px / 2 + (int)(shift * tm);
+            const int shade = ((segk + (unsigned)i2) & 1u) ? 0x3B3F47 : 0x434854;
+            fill_rect(layer, mcx - hw, ya, mcx + hw, yb, shade, 0);
+            const uint32_t edge = ((segk + (unsigned)i2) & 1u) ? 0xE5484D : 0xF2EDE3;
+            const int ew2 = 2 + (int)(tm * 5.0f);
+            fill_rect(layer, mcx - hw - ew2, ya, mcx - hw, yb, edge, 0);
+            fill_rect(layer, mcx + hw, ya, mcx + hw + ew2, yb, edge, 0);
+            if ((i2 & 1) == 0) {
+                const int lw2 = 1 + (int)(tm * 3.0f);
+                fill_rect(layer, mcx - lw2, ya, mcx + lw2, yb, 0xFFE9A8, 0);
+            }
+        }
+        /* rakipler: uzak önce çizilir */
+        for (int pass = 1; pass >= 0; --pass) {
+            for (int i2 = OGUZ_RACE_CARS - 1; i2 >= 0; --i2) {
+                if (!rc->car_on[i2]) continue;
+                float tz = 1.0f - rc->car_z[i2] / 340.0f;
+                if (tz < 0.0f || tz > 1.0f) continue;
+                const int far_car = rc->car_z[i2] > 170.0f ? 1 : 0;
+                if (far_car != pass) continue;
+                const int ya = horizon + (int)((float)(bottom - horizon) * tz * tz);
+                const int hw = 14 + (int)(96.0f * tz * tz);
+                const int mcx = o.x1 + w_px / 2 + (int)(shift * tz);
+                const int cx2 = mcx + (int)(rc->car_x[i2] * (float)hw * 0.8f);
+                const int cw = 4 + (int)(30.0f * tz);
+                const int chh = 3 + (int)(15.0f * tz);
+                const uint32_t bc = kCarCol[i2 % OGUZ_RACE_CARS];
+                fill_rect(layer, cx2 - cw / 2, ya - chh, cx2 + cw / 2, ya, bc, 1);
+                fill_rect(layer, cx2 - cw / 3, ya - chh - chh / 3, cx2 + cw / 3, ya - chh, bc, 1);
+                fill_rect(layer, cx2 - cw / 3, ya - chh - chh / 3, cx2 + cw / 3, ya - chh - 1, 0x1B2A3A, 0);
+                fill_rect(layer, cx2 - cw / 2, ya - 1 - chh / 4, cx2 - cw / 2 + 2, ya, 0x111114, 0);
+                fill_rect(layer, cx2 + cw / 2 - 2, ya - 1 - chh / 4, cx2 + cw / 2, ya, 0x111114, 0);
+            }
+        }
+        /* oyuncu arabası (arka görünüm) */
+        {
+            const int pcx = o.x1 + w_px / 2 + (int)(rc->player_x * 62.0f) + (int)(shift * 0.4f);
+            const int pyb = bottom - 3;
+            fill_rect(layer, pcx - 29, pyb - 15, pcx + 29, pyb, 0xC0392B, 2);
+            fill_rect(layer, pcx - 19, pyb - 23, pcx + 19, pyb - 15, 0x92261F, 1);
+            fill_rect(layer, pcx - 16, pyb - 22, pcx + 16, pyb - 17, 0x9FC4D8, 1);
+            fill_rect(layer, pcx - 31, pyb - 21, pcx + 31, pyb - 18, 0x2B2F36, 1);
+            fill_rect(layer, pcx - 27, pyb - 7, pcx - 19, pyb - 4, 0xFFD93B, 0);
+            fill_rect(layer, pcx + 19, pyb - 7, pcx + 27, pyb - 4, 0xFFD93B, 0);
+            fill_rect(layer, pcx - 30, pyb - 5, pcx - 24, pyb, 0x111114, 1);
+            fill_rect(layer, pcx + 24, pyb - 5, pcx + 30, pyb, 0x111114, 1);
+        }
+        /* HUD: hız / skor / canlar */
+        {
+            char hb[24];
+            snprintf(hb, sizeof(hb), "%u KM/H", (unsigned)(rc->speed * 180.0f));
+            px_str(layer, o.x2 - 6 - px_str_w(hb), o.y1 + 3, hb, 0xF2EDE3);
+            snprintf(hb, sizeof(hb), "%u", (unsigned)rc->score);
+            px_str(layer, o.x1 + 5, o.y1 + 3, hb, 0xF2EDE3);
+            for (int l2 = 0; l2 < 3; ++l2) {
+                const int lx = o.x1 + 5 + l2 * 12;
+                fill_rect(layer, lx, o.y1 + 12, lx + 8, o.y1 + 19, l2 < rc->lives ? 0xE5484D : 0x565E68, 1);
+            }
+        }
+        if (rc->over) {
+            fill_rect(layer, o.x1 + 50, o.y1 + 30, o.x2 - 50, o.y1 + 56, 0x1B1F28, 2);
+            px_str_c(layer, o.x1 + w_px / 2, o.y1 + 36, "YARIS BITTI", 0xFF5A4E);
+            px_str_c(layer, o.x1 + w_px / 2, o.y1 + 46, "TEKRAR: ENTER", 0xF2EDE3);
+        }
         return;
     }
 }
@@ -1517,8 +1795,7 @@ static void fill_context_help_lines(void) {
     copy_str(s_app.diag[n++], sizeof(s_app.diag[0]), "Alt panel: tek tuş ? Nedir? = bu ekran.");
     switch (s->page) {
         case OGUZ_SHELL_HOME:
-            copy_str(s_app.diag[n++], sizeof(s_app.diag[0]), "9 karo: Medya, Radyo, Haber, Araçlar, Oyun,");
-            copy_str(s_app.diag[n++], sizeof(s_app.diag[0]), "Ayarlar, Bellek, Mağaza, SD Uygulamaları.");
+            copy_str(s_app.diag[n++], sizeof(s_app.diag[0]), "6 karo: Medya, Radyo, Haber, Araçlar, Oyun, Ayarlar.");
             break;
         case OGUZ_SHELL_MEDIA:
             copy_str(s_app.diag[n++], sizeof(s_app.diag[0]), "SD karttaki MP3/WAV dosyaları çalar.");
@@ -1543,15 +1820,6 @@ static void fill_context_help_lines(void) {
         case OGUZ_SHELL_SETTINGS:
             copy_str(s_app.diag[n++], sizeof(s_app.diag[0]), "Tema, ses, Wi-Fi, saat, öz-test.");
             break;
-        case OGUZ_SHELL_RAM_CLEAN:
-            copy_str(s_app.diag[n++], sizeof(s_app.diag[0]), "ENTER: oturumları kapat, canlı RAM göster.");
-            break;
-        case OGUZ_SHELL_MLAUNCHER:
-            copy_str(s_app.diag[n++], sizeof(s_app.diag[0]), "magaza.json / yerleşik liste; .bin SD'ye iner.");
-            break;
-        case OGUZ_SHELL_SD_APPS:
-            copy_str(s_app.diag[n++], sizeof(s_app.diag[0]), "/sdcard/apps/*.bin: yönet/sil (boot sınırı ekranda).");
-            break;
         default: break;
     }
     copy_str(s_app.diag[n++], sizeof(s_app.diag[0]), "TEK GÖREV: yeni iş başlarken radyo, MP3,");
@@ -1570,6 +1838,8 @@ static void fill_context_help_lines(void) {
 static void run_diagnostics(void) {
     uint8_t n = 0;
     const oguz_board_profile_t *bp = oguz_board_profile();
+    /* rc52: son reset nedeni (PANIC/WDT/BROWNOUT ayırımı için). */
+    snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " Reset nedeni: %d", (int)esp_reset_reason());
     snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " Kart: %.24s", bp->name);
     snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " Flash: %lu MiB · PSRAM: yok", (unsigned long)(bp->flash_size_bytes >> 20));
     snprintf(s_app.diag[n++], sizeof(s_app.diag[0]), " Heap boş: %lu B (min %lu B)",
@@ -1746,143 +2016,6 @@ static void build_ai(void) {
 }
 
 
-/* --- rc50: BELLEK / M.LAUNCHER / SD APPS ekranlari (statik, heap'siz) --- */
-static oguz_mlaunch_entry_t s_mlaunch[OGUZ_MLAUNCH_MAX];
-static uint8_t s_mlaunch_count;
-static bool s_mlaunch_from_file;
-#define OGUZ_SDAPPS_MAX 12
-static oguz_file_entry_t s_sdapps[OGUZ_SDAPPS_MAX];
-static uint8_t s_sdapps_count;
-
-static void refresh_ram_clean(void) {
-    char line[96];
-    set_label(w.lines[0], "BELLEK TAZELE");
-    snprintf(line, sizeof(line), "Boş RAM: %lu KiB",
-             (unsigned long)(oguz_session_free_heap() / 1024u));
-    set_label(w.lines[1], line);
-    snprintf(line, sizeof(line), "En büyük blok: %lu KiB",
-             (unsigned long)(oguz_session_largest_free_block() / 1024u));
-    set_label(w.lines[2], line);
-    snprintf(line, sizeof(line), "Aktif oturum: %s",
-             oguz_session_name(oguz_session_current()));
-    set_label(w.lines[3], line);
-    snprintf(line, sizeof(line), "Radyo: %lu KiB (blok %lu KiB, rezerv %lu KiB)",
-             (unsigned long)(oguz_session_budget(OGUZ_SESSION_RADIO) / 1024u),
-             (unsigned long)(oguz_session_min_block(OGUZ_SESSION_RADIO) / 1024u),
-             (unsigned long)(oguz_session_reserve() / 1024u));
-    set_label(w.lines[4], line);
-    set_label(w.lines[5], "ENTER: oturumları kapat + tazele");
-}
-
-static void mlaunch_scan(void) {
-    s_mlaunch_count = (uint8_t)oguz_mlaunch_load_json(OGUZ_MLAUNCH_JSON_PATH,
-                                                      s_mlaunch, OGUZ_MLAUNCH_MAX);
-    s_mlaunch_from_file = s_mlaunch_count > 0;
-    if (!s_mlaunch_from_file) {
-        s_mlaunch_count = (uint8_t)oguz_mlaunch_builtin(s_mlaunch, OGUZ_MLAUNCH_MAX);
-    }
-    if (s_app.shell.cursor >= s_mlaunch_count && s_mlaunch_count > 0) {
-        s_app.shell.cursor = (uint8_t)(s_mlaunch_count - 1u);
-    }
-}
-
-static void refresh_mlaunch(void) {
-    char line[96];
-    snprintf(line, sizeof(line), "MAĞAZA · %s (%u)",
-             s_mlaunch_from_file ? "magaza.json" : "yerleşik liste",
-             (unsigned)s_mlaunch_count);
-    set_label(w.lines[0], line);
-    for (uint8_t i = 0; i < 4u; ++i) {
-        const uint8_t idx = (uint8_t)(s_app.shell.cursor + i);
-        if (idx < s_mlaunch_count) {
-            const oguz_mlaunch_entry_t *e = &s_mlaunch[idx];
-            snprintf(line, sizeof(line), "%s%s %s%s",
-                     i == 0 ? ">" : " ", idx == s_app.shell.cursor ? "" : "",
-                     e->name, oguz_mlaunch_is_bin_url(e->url) ? " [indir]" : "");
-            set_label(w.lines[1u + i], line);
-        } else {
-            set_label(w.lines[1u + i], "");
-        }
-    }
-    if (s_mlaunch_count > 0 && s_app.shell.cursor < s_mlaunch_count) {
-        set_label(w.lines[5], s_mlaunch[s_app.shell.cursor].note);
-    } else {
-        set_label(w.lines[5], "magaza.json boş; yerleşik liste gösteriliyor");
-    }
-}
-
-static bool has_bin_suffix(const char *name) {
-    const size_t len = strlen(name);
-    return len > 4u && strcmp(name + len - 4u, ".bin") == 0;
-}
-
-static void sdapps_scan_dir(const char *dir) {
-    DIR *d = opendir(dir);
-    if (!d) return;
-    struct dirent *ent;
-    while ((ent = readdir(d)) != NULL && s_sdapps_count < OGUZ_SDAPPS_MAX) {
-        if (!strcmp(ent->d_name, ".") || !strcmp(ent->d_name, "..")) continue;
-        if (!has_bin_suffix(ent->d_name)) continue;
-        oguz_file_entry_t *e = &s_sdapps[s_sdapps_count];
-        memset(e, 0, sizeof(*e));
-        const size_t dlen = strlen(dir);
-        const size_t nlen = strlen(ent->d_name);
-        if (dlen + 1u + nlen + 1u > sizeof(e->path)) continue;
-        memcpy(e->path, dir, dlen);
-        e->path[dlen] = '/';
-        memcpy(e->path + dlen + 1u, ent->d_name, nlen + 1u);
-        copy_str(e->name, sizeof(e->name), ent->d_name);
-        struct stat st;
-        if (stat(e->path, &st) != 0 || !S_ISREG(st.st_mode)) continue;
-        e->size_bytes = (uint32_t)st.st_size;
-        bool duplicate = false;
-        for (uint8_t i = 0; i < s_sdapps_count; ++i) {
-            if (strcmp(s_sdapps[i].path, e->path) == 0) duplicate = true;
-        }
-        if (duplicate) continue;
-        ++s_sdapps_count;
-    }
-    closedir(d);
-}
-
-static void sdapps_scan(void) {
-    s_sdapps_count = 0;
-    memset(s_sdapps, 0, sizeof(s_sdapps));
-    if (oguz_storage_is_mounted()) {
-        sdapps_scan_dir(OGUZ_SD_APPS_DIR);
-        sdapps_scan_dir(OGUZ_SD_MOUNT_POINT);
-    }
-    if (s_sdapps_count > 0 && s_app.shell.cursor >= s_sdapps_count) {
-        s_app.shell.cursor = (uint8_t)(s_sdapps_count - 1u);
-    }
-}
-
-static void refresh_sdapps(void) {
-    char line[96];
-    snprintf(line, sizeof(line), "SD UYGULAMALARI · %u .bin", (unsigned)s_sdapps_count);
-    set_label(w.lines[0], line);
-    if (s_sdapps_count == 0) {
-        set_label(w.lines[1], "/sdcard/apps altinda .bin yok");
-        set_label(w.lines[2], "Mağazadan indirin");
-    } else {
-        const uint8_t start = s_app.shell.cursor > 3u ? (uint8_t)(s_app.shell.cursor - 3u) : 0;
-        for (uint8_t i = 0; i < 4u; ++i) {
-            const uint8_t idx = (uint8_t)(start + i);
-            if (idx < s_sdapps_count) {
-                char sz[16];
-                oguz_file_entry_t *e = &s_sdapps[idx];
-                fmt_size(e->size_bytes, sz, sizeof(sz));
-                snprintf(line, sizeof(line), "%s%s %s", idx == s_app.shell.cursor ? ">" : " ",
-                         e->name, sz);
-                set_label(w.lines[1u + i], line);
-            } else {
-                set_label(w.lines[1u + i], "");
-            }
-        }
-    }
-    set_label(w.lines[5], "Boot: M5Launcher SD gerekir; OTA açamaz");
-}
-
 static void rebuild_screen(void) {
     const palette_t *c = pal();
     lv_obj_scroll_to_y(w.body,0,LV_ANIM_OFF);
@@ -1980,9 +2113,6 @@ static void rebuild_screen(void) {
             build_list("Yuk/Aş: seç · Enter: aç · `: geri");
             break;
         case OGUZ_VIEW_ROOT:
-            if(s->page==OGUZ_SHELL_RAM_CLEAN){build_lines_view(6,"ENTER: tazele · ` geri");refresh_ram_clean();return;}
-            if(s->page==OGUZ_SHELL_MLAUNCHER){mlaunch_scan();build_lines_view(6,"Yuk/Aş seç · ENTER indir · ` geri");refresh_mlaunch();return;}
-            if(s->page==OGUZ_SHELL_SD_APPS){sdapps_scan();build_lines_view(6,"Yuk/Aş seç · Sağ sil · ENTER bilgi");refresh_sdapps();return;}
             if(s->page==OGUZ_SHELL_NEWS){build_news_list();refresh_news_list();return;}
             if(s->page==OGUZ_SHELL_RADIO){build_pocket_list();refresh_list();return;}
             if (s->page == OGUZ_SHELL_SETTINGS) build_list("Sol/Sağ: değiştir · Enter: uygula · `: ana");
@@ -2271,9 +2401,6 @@ static void refresh_live(void) {
         case OGUZ_VIEW_CONTEXT_HELP: refresh_scroll_text(); break;
         case OGUZ_VIEW_ROOT:
             if (s->page == OGUZ_SHELL_GAMES) { if (w.canvas) lv_obj_invalidate(w.canvas); }
-            else if(s->page==OGUZ_SHELL_RAM_CLEAN)refresh_ram_clean();
-            else if(s->page==OGUZ_SHELL_MLAUNCHER)refresh_mlaunch();
-            else if(s->page==OGUZ_SHELL_SD_APPS)refresh_sdapps();
             else if(s->page==OGUZ_SHELL_NEWS)refresh_news_list();
             else refresh_list();
             break;
@@ -2925,80 +3052,6 @@ static void handle_nav_key(oguz_shell_key_t key) {
         show_toast(catmsg);
         return;
     }
-    if (s->view == OGUZ_VIEW_ROOT && s->page == OGUZ_SHELL_RAM_CLEAN) {
-        if (key == OGUZ_SHELL_KEY_ENTER) {
-            s_pending_station = -1;
-            if (oguz_filesrv_is_running()) oguz_filesrv_stop();
-            oguz_session_reset_all();
-            oguz_net_stop_radio();
-            oguz_audio_stop();
-            show_toast("Bellek tazelendi: oturumlar kapatıldı");
-            refresh_ram_clean();
-        } else if (key == OGUZ_SHELL_KEY_BACK) {
-            oguz_shell_handle_key(s, key);
-            rebuild_screen();
-        }
-        return;
-    }
-    if (s->view == OGUZ_VIEW_ROOT && s->page == OGUZ_SHELL_MLAUNCHER) {
-        if (key == OGUZ_SHELL_KEY_UP && s->cursor > 0) --s->cursor;
-        else if (key == OGUZ_SHELL_KEY_DOWN && s->cursor + 1u < s_mlaunch_count) ++s->cursor;
-        else if (key == OGUZ_SHELL_KEY_ENTER) {
-            if (s->cursor < s_mlaunch_count) {
-                const oguz_mlaunch_entry_t *e = &s_mlaunch[s->cursor];
-                char dest[OGUZ_STORAGE_PATH_BYTES];
-                if (!oguz_mlaunch_is_bin_url(e->url)) {
-                    show_toast("Doğrudan .bin URL gerekli: magaza.json");
-                } else if (!oguz_storage_is_mounted()) {
-                    show_toast("SD kart yok");
-                } else if (!oguz_mlaunch_dest_path(e->url, dest, sizeof(dest))) {
-                    show_toast("Geçersiz .bin hedefi");
-                } else if (!session_gate(OGUZ_SESSION_FILES)) {
-                    /* bellek kapisi toast'i session_gate icinde */
-                } else {
-                    (void)mkdir(OGUZ_SD_APPS_DIR, 0775);
-                    uint32_t bytes = 0;
-                    const esp_err_t derr = oguz_net_download_file(e->url, dest, &bytes);
-                    if (derr == ESP_OK) {
-                        char msg[64];
-                        snprintf(msg, sizeof(msg), "İndi: %lu KB -> /sdcard/apps",
-                                 (unsigned long)(bytes / 1024u));
-                        show_toast(msg);
-                    } else {
-                        show_toast("İndirme başarısız (bkz. log)");
-                    }
-                }
-            }
-        } else if (key == OGUZ_SHELL_KEY_BACK) {
-            oguz_shell_handle_key(s, key);
-            rebuild_screen();
-            return;
-        }
-        refresh_mlaunch();
-        return;
-    }
-    if (s->view == OGUZ_VIEW_ROOT && s->page == OGUZ_SHELL_SD_APPS) {
-        if (key == OGUZ_SHELL_KEY_UP && s->cursor > 0) --s->cursor;
-        else if (key == OGUZ_SHELL_KEY_DOWN && s->cursor + 1u < s_sdapps_count) ++s->cursor;
-        else if (key == OGUZ_SHELL_KEY_ENTER) {
-            show_toast("USB ile flaşlayın: önce PC'ye kopyalayın");
-        } else if (key == OGUZ_SHELL_KEY_RIGHT) {
-            if (s->cursor < s_sdapps_count) {
-                if (unlink(s_sdapps[s->cursor].path) == 0) {
-                    show_toast("Dosya silindi");
-                    sdapps_scan();
-                } else {
-                    show_toast("Silinemedi");
-                }
-            }
-        } else if (key == OGUZ_SHELL_KEY_BACK) {
-            oguz_shell_handle_key(s, key);
-            rebuild_screen();
-            return;
-        }
-        refresh_sdapps();
-        return;
-    }
     /* Stop the file player on the spot. The queued MEDIA_STOP action stays as a
      * second path, but the speaker must go quiet even if that action is lost. */
     if (s->page == OGUZ_SHELL_MEDIA && s->view == OGUZ_VIEW_PLAYER && key == OGUZ_SHELL_KEY_BACK) {
@@ -3134,9 +3187,18 @@ static void handle_nav_key(oguz_shell_key_t key) {
                 if (key == OGUZ_SHELL_KEY_ENTER && s_v3_u.pin.over) oguz_pinball_init(&s_v3_u.pin);
                 else oguz_pinball_input(&s_v3_u.pin, key);
             } else if (s_v3_active_game == OGUZ_V3_GAME_ANGRY_BIRDS) {
-                if (key == OGUZ_SHELL_KEY_ENTER && (s_v3_u.angry.over || s_v3_u.angry.won)) oguz_angry_init(&s_v3_u.angry);
-                else oguz_angry_input(&s_v3_u.angry, key);
+                /* rc52: gecicnte ENTER sonraki bolume, kalinca ayni bolumden tekrar */
+                if (key == OGUZ_SHELL_KEY_ENTER && s_v3_u.angry.won) {
+                    const uint8_t next = (uint8_t)(s_v3_u.angry.level + 1u);
+                    oguz_angry_load_level(&s_v3_u.angry, next < OGUZ_AB_LEVELS ? next : 0);
+                } else if (key == OGUZ_SHELL_KEY_ENTER && s_v3_u.angry.over) {
+                    oguz_angry_load_level(&s_v3_u.angry, s_v3_u.angry.level);
+                } else oguz_angry_input(&s_v3_u.angry, key);
+            } else if (s_v3_active_game == OGUZ_V3_GAME_RACE) {
+                if (key == OGUZ_SHELL_KEY_ENTER && s_v3_u.race.over) oguz_race_init(&s_v3_u.race, seed);
+                else oguz_race_input(&s_v3_u.race, key);
             }
+            v3_sfx_drain();
             if (w.canvas) lv_obj_invalidate(w.canvas);
             return;
         }
@@ -3156,6 +3218,7 @@ static void handle_nav_key(oguz_shell_key_t key) {
                 case OGUZ_V3_GAME_MINESWEEPER: oguz_mines_init(&s_v3_u.mines, seed); break;
                 case OGUZ_V3_GAME_PINBALL: oguz_pinball_init(&s_v3_u.pin); break;
                 case OGUZ_V3_GAME_ANGRY_BIRDS: oguz_angry_init(&s_v3_u.angry); break;
+                case OGUZ_V3_GAME_RACE: oguz_race_init(&s_v3_u.race, seed); break;
                 default: s_v3_active_game = -1; break;
             }
             if (s_v3_active_game >= 0) {
@@ -3616,7 +3679,12 @@ static void lvgl_task(void *arg) {
                 s_v3_last_tick = ms;
                 oguz_angry_step(&s_v3_u.angry, 0.033f);
                 if (w.canvas) lv_obj_invalidate(w.canvas);
+            } else if (s_v3_active_game == OGUZ_V3_GAME_RACE && !s_v3_u.race.over && ms - s_v3_last_tick >= 33) {
+                s_v3_last_tick = ms;
+                oguz_race_step(&s_v3_u.race, 0.033f);
+                if (w.canvas) lv_obj_invalidate(w.canvas);
             }
+            v3_sfx_drain();
         }
 
         if (s_app.shell.page == OGUZ_SHELL_HOME

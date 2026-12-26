@@ -502,6 +502,8 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
         if (!s_mp3_workspace) s_mp3_workspace = calloc(1, sizeof(mp3dec_scratch_t));
         if(!s_mp3_workspace){publish_mode(OGUZ_AUDIO_IDLE,0,0,0,"MP3 BELLEK YETERSIZ");goto decoder_done;}
         const int samples = mp3dec_decode_frame(&s_mp3, s_mp3_buf, (int)avail, s_pcm, &info);
+        /* rc52: bozuk cercevede frame_bytes avail'i asarsa memmove tasirir. */
+        if (info.frame_bytes < 0 || (size_t)info.frame_bytes > avail) break;
         if (info.frame_bytes > 0) {
             memmove(s_mp3_buf, s_mp3_buf + info.frame_bytes, avail - (size_t)info.frame_bytes);
             avail -= (size_t)info.frame_bytes;
@@ -707,7 +709,7 @@ esp_err_t oguz_audio_init(void) {
     if (oguz_i2c_bus() == NULL && oguz_i2c_init() != ESP_OK) return ESP_FAIL;
     if (oguz_i2c_probe(OGUZ_AUDIO_CODEC_I2C_ADDRESS) != ESP_OK) {
         ESP_LOGW(TAG, "ES8311 at 0x%02x absent; audio disabled safely", OGUZ_AUDIO_CODEC_I2C_ADDRESS);
-        if (xTaskCreate(audio_task, "oguz_audio", 8192, NULL, 4, NULL) != pdPASS) return ESP_ERR_NO_MEM;
+        if (xTaskCreate(audio_task, "oguz_audio", 12288, NULL, 4, NULL) != pdPASS) return ESP_ERR_NO_MEM;
         return ESP_OK;
     }
 
@@ -736,7 +738,7 @@ esp_err_t oguz_audio_init(void) {
     (void)i2s_channel_disable(s_tx);
     s_codec_present = true;
     s_status.codec_present = true;
-    if (xTaskCreate(audio_task, "oguz_audio", 8192, NULL, 4, NULL) != pdPASS) return ESP_ERR_NO_MEM;
+    if (xTaskCreate(audio_task, "oguz_audio", 12288, NULL, 4, NULL) != pdPASS) return ESP_ERR_NO_MEM;
     ESP_LOGI(TAG, "ES8311 + I2S std duplex ready (48 kHz playback, 16 kHz opt-in capture)");
     return ESP_OK;
 }

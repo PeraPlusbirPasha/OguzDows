@@ -5,7 +5,6 @@
 #include "oguz_bt_notify.h"
 #include "oguz_fileserver.h"
 #include "oguz_games_v3.h"
-#include "oguz_mlaunch.h"
 #include "oguz_radio_catalog.h"
 #include "oguz_session.h"
 #include "oguz_shell.h"
@@ -85,6 +84,13 @@ static void test_fileserver_paths_and_dns(void) {
            resp[rlen - 2] == 4 && resp[rlen - 1] == 1);
     assert(oguz_filesrv_dns_handle_packet(query, 8, resp, sizeof(resp)) == 0);
     assert(oguz_filesrv_dns_handle_packet(NULL, sizeof(query), resp, sizeof(resp)) == 0);
+    /* rc52: AAAA sorgusu NODATA alir (sahte A cevabi bazi istemcileri bozar) */
+    unsigned char query6[64];
+    memcpy(query6, query, sizeof(query));
+    query6[25] = 0; query6[26] = 28; /* QTYPE=AAAA (12 hdr + 13 qname sonrasi) */
+    const size_t rlen6 = oguz_filesrv_dns_handle_packet(query6, sizeof(query), resp, sizeof(resp));
+    assert(rlen6 == 12u + 17u);
+    assert(resp[7] == 0); /* ANCOUNT=0 */
 
     assert(oguz_filesrv_is_captive_probe("/generate_204"));
     assert(oguz_filesrv_is_captive_probe("/hotspot-detect.html"));
@@ -153,49 +159,14 @@ static void test_bt_gatt_payload(void) {
     assert(!oguz_bt_parse_gatt_payload(""));
 }
 
-static void test_mlaunch_catalog(void) {
-    oguz_mlaunch_entry_t entries[OGUZ_MLAUNCH_MAX];
-    const size_t n = oguz_mlaunch_builtin(entries, OGUZ_MLAUNCH_MAX);
-    assert(n >= 3);
-    bool saw_doom = false;
-    bool saw_launcher_bin = false;
-    for (size_t i = 0; i < n; ++i) {
-        if (strstr(entries[i].name, "Doom")) saw_doom = true;
-        if (oguz_mlaunch_is_bin_url(entries[i].url)) {
-            /* rc51: tek gerçek .bin kaydı M5Launcher olabilir (uydurma değil) */
-            char dest[160];
-            assert(strstr(entries[i].name, "M5Launcher") != NULL);
-            assert(oguz_mlaunch_dest_path(entries[i].url, dest, sizeof(dest)));
-            saw_launcher_bin = true;
-        }
-    }
-    assert(saw_doom);
-    assert(saw_launcher_bin);
-
-    const char *path = "/tmp/oguz_rc50_magaza.json";
-    FILE *f = fopen(path, "wb");
-    assert(f);
-    fputs("{\"name\":\"Ozel Oyun\",\"url\":\"https://ornek.example/oyun.bin\",\"note\":\"test\"}\n", f);
-    fputs("{\"name\":\"Ozel Oyun\",\"url\":\"https://ornek.example/oyun.bin\",\"note\":\"kopya\"}\n", f);
-    fputs("{\"name\":\"Sayfa\",\"url\":\"http://ornek.example/sayfa.html\",\"note\":\"https degil\"}\n", f);
-    fclose(f);
-    const size_t loaded = oguz_mlaunch_load_json(path, entries, OGUZ_MLAUNCH_MAX);
-    assert(loaded == 1);
-    assert(oguz_mlaunch_is_bin_url(entries[0].url));
-    char dest[160];
-    assert(oguz_mlaunch_dest_path(entries[0].url, dest, sizeof(dest)));
-    assert(strcmp(dest, "/sdcard/apps/oyun.bin") == 0);
-    assert(!oguz_mlaunch_is_bin_url("https://ornek.example/sayfa.html"));
-    assert(!oguz_mlaunch_dest_path("https://e.example/../kotuy.bin", dest, sizeof(dest)));
-}
-
 static void test_shell_games_and_session(void) {
     oguz_shell_state_t state;
     oguz_shell_init(&state, OGUZ_THEME_NIGHT);
-    assert(OGUZ_SHELL_HOME_ITEM_COUNT == 9);
-    assert(strcmp(oguz_shell_home_item(6), "BELLEK") == 0);
-    assert(strcmp(oguz_shell_home_item(7), "MAĞAZA") == 0);
-    assert(strcmp(oguz_shell_home_item(8), "SD UYGULAMALARI") == 0);
+    /* rc52: HOME sadelestirildi - 6 karo; BELLEK/MAGAZA/SD UYGULAMALARI kaldirildi. */
+    assert(OGUZ_SHELL_HOME_ITEM_COUNT == 6);
+    assert(strcmp(oguz_shell_home_item(0), "MEDYA") == 0);
+    assert(strcmp(oguz_shell_home_item(5), "AYARLAR") == 0);
+    assert(strcmp(oguz_shell_home_item(6), "") == 0);
     oguz_shell_enter_page(&state, OGUZ_SHELL_GAMES);
     assert(state.view == OGUZ_VIEW_GAMES_V3);
     assert(OGUZ_SHELL_TOOLS_COUNT == 10);
@@ -214,7 +185,7 @@ static void test_shell_games_and_session(void) {
     assert(sol.tab_len[0] + sol.tab_len[1] > 0 || sol.stock_len > 0);
 
     assert(oguz_session_budget(OGUZ_SESSION_RADIO) == 32768u);
-    assert(oguz_session_min_block(OGUZ_SESSION_RADIO) == 16384u);
+    assert(oguz_session_min_block(OGUZ_SESSION_RADIO) == 24576u);
     assert(oguz_session_reserve() == 4096u);
     assert(oguz_session_required(OGUZ_SESSION_RADIO) == 32768u + 4096u);
 }
@@ -309,6 +280,32 @@ static void test_games_rc51(void) {
         sol.stock_len = 1; sol.stock[0] = 1; sol.stock_pos = 0;
         oguz_solitaire_input(&sol, OGUZ_SHELL_KEY_DOWN);
         assert(sol.found[0] == 1 && sol.stock_len == 0);
+        /* rc52: tek kart yerine gecerli yuzuy dizi tum olarak tasinir */
+        memset(sol.tableau, 0, sizeof(sol.tableau));
+        memset(sol.tab_len, 0, sizeof(sol.tab_len));
+        memset(sol.tab_hidden, 0, sizeof(sol.tab_hidden));
+        memset(sol.found, 0, sizeof(sol.found));
+        sol.tableau[0][0] = 38; sol.tableau[0][1] = 11; sol.tableau[0][2] = 23;
+        sol.tab_len[0] = 3; /* Q-diamonds(kirmizi) J-spades(siyah) 10-hearts(kirmizi) */
+        sol.tableau[1][0] = 13; sol.tab_len[1] = 1; /* K-spades(siyah) */
+        sol.cursor_col = 0; sol.selected_col = -1;
+        oguz_solitaire_input(&sol, OGUZ_SHELL_KEY_ENTER);
+        sol.cursor_col = 1;
+        oguz_solitaire_input(&sol, OGUZ_SHELL_KEY_ENTER);
+        assert(sol.tab_len[0] == 0 && sol.tab_len[1] == 4);
+        assert(sol.tableau[1][1] == 38 && sol.tableau[1][3] == 23);
+        /* gizli kart diziye giremez: dizi gizli kartin ustunden baslar */
+        memset(sol.tableau, 0, sizeof(sol.tableau));
+        memset(sol.tab_len, 0, sizeof(sol.tab_len));
+        memset(sol.tab_hidden, 0, sizeof(sol.tab_hidden));
+        sol.tableau[2][0] = 40; sol.tableau[2][1] = 21; sol.tableau[2][2] = 7;
+        sol.tab_len[2] = 3; sol.tab_hidden[2] = 1; /* 8-kupa(kirmizi) 7-mac(kirmizi degil: siyah) gizli 1 */
+        sol.tableau[3][0] = 9; sol.tab_len[3] = 1; /* 9-mac(siyah) */
+        sol.cursor_col = 2; sol.selected_col = -1;
+        oguz_solitaire_input(&sol, OGUZ_SHELL_KEY_ENTER);
+        sol.cursor_col = 3;
+        oguz_solitaire_input(&sol, OGUZ_SHELL_KEY_ENTER);
+        assert(sol.tab_len[2] == 1 && sol.tab_len[3] == 3); /* 2 kart tasindi, gizli kaldi */
     }
     /* Okey: çek-at turu ve gerçek kazanç denetimi */
     {
@@ -380,9 +377,189 @@ static void test_games_rc51(void) {
         int guard = 0;
         while (ab.flying && guard++ < 400) {
             oguz_angry_step(&ab, 0.05f);
-            assert(ab.bx <= 240.0f || !ab.flying);
+            assert(ab.bx[0] <= 240.0f || !ab.flying);
         }
         assert(!ab.flying);
+    }
+}
+
+/* rc52: Doom canavar/silah/loot, Angry domuz/yetenek/bolum, Mines patlama, Race */
+static void test_games_rc52(void) {
+    /* ---- Doom: silah dongusu, tip hasari, loot, kazanma ---- */
+    {
+        oguz_doom_t d;
+        oguz_doom_init(&d);
+        assert(d.enemies_alive == OGUZ_DOOM_ENEMIES);
+        assert(d.etype[0] == OGUZ_EVIL_VIRUS && d.etype[4] == OGUZ_EVIL_BRUTE);
+        /* silah degistirme: PgDn 4 kez geri tabancaya doner */
+        for (int i = 0; i < 4; ++i) oguz_doom_input(&d, OGUZ_SHELL_KEY_PAGE_DOWN);
+        assert(d.weapon == OGUZ_WEP_PISTOL);
+        assert(strcmp(oguz_doom_weapon_name(OGUZ_WEP_FLAME), "ALEV") == 0);
+        /* bos sarjor: sesli uyarı, ates yok */
+        d.ammo = 0;
+        oguz_doom_input(&d, OGUZ_SHELL_KEY_ENTER);
+        assert(d.sfx == OGUZ_SFX_EMPTY);
+
+        /* dusmanin onune gecip tek tip hasari */
+        oguz_doom_init(&d);
+        d.px = 1.5f; d.py = 1.5f; d.angle = 0.0f;
+        d.ex[0] = 4.5f; d.ey[0] = 1.5f; d.ehp[0] = 3;
+        d.ammo = 40;
+        oguz_doom_input(&d, OGUZ_SHELL_KEY_ENTER);
+        assert(d.ehp[0] == 2);
+        assert(d.ealive[0] && d.ammo == 39);
+        d.fire_cd = 0;
+        oguz_doom_input(&d, OGUZ_SHELL_KEY_ENTER);
+        d.fire_cd = 0;
+        oguz_doom_input(&d, OGUZ_SHELL_KEY_ENTER);
+        assert(!d.ealive[0]);
+        assert(d.enemies_alive == OGUZ_DOOM_ENEMIES - 1);
+        /* ilk olus cephane dusurur, oyuncu ustune alinca toplar */
+        assert(d.loot_kind[0] == 1);
+        const uint8_t a0 = d.ammo;
+        d.px = d.loot_x[0]; d.py = d.loot_y[0];
+        oguz_doom_step(&d);
+        assert(d.ammo == a0 + 8);
+        assert(d.loot_kind[0] == 0);
+        assert(d.sfx == OGUZ_SFX_PICKUP);
+    }
+    {
+        /* alev silahi: konideki dusman yanar, arkadaki duvar vurmaz */
+        oguz_doom_t d;
+        oguz_doom_init(&d);
+        d.px = 1.5f; d.py = 1.5f; d.angle = 0.0f;
+        d.ex[1] = 2.9f; d.ey[1] = 1.5f; d.ehp[1] = 5;
+        d.weapon = OGUZ_WEP_FLAME; d.ammo = 40;
+        oguz_doom_input(&d, OGUZ_SHELL_KEY_ENTER);
+        assert(d.ehp[1] == 3); /* 2 hasar */
+        assert(d.sfx == OGUZ_SFX_FLAME);
+    }
+    {
+        /* tum dusmanlar yok olunca won */
+        oguz_doom_t d;
+        oguz_doom_init(&d);
+        d.px = 1.5f; d.py = 1.5f; d.angle = 0.0f;
+        d.weapon = OGUZ_WEP_MG; d.ammo = 99;
+        for (int e = 0; e < OGUZ_DOOM_ENEMIES; ++e) {
+            d.ehp[e] = 1;
+            d.ex[e] = 3.0f; d.ey[e] = 1.5f;
+            oguz_doom_input(&d, OGUZ_SHELL_KEY_ENTER);
+            assert(!d.ealive[e]);
+            d.fire_cd = 0;
+        }
+        assert(d.enemies_alive == 0);
+        assert(d.won);
+    }
+    /* ---- Angry: bolumler, yetenekler, gec/kal akisi ---- */
+    {
+        oguz_angry_t ab;
+        oguz_angry_init(&ab);
+        assert(ab.level == 0 && ab.targets_total == 2 && ab.birds_total == 3);
+        oguz_angry_load_level(&ab, 9);
+        assert(ab.level == 9 && ab.targets_total == 6 && ab.birds_total == 5);
+        /* SARI: hiz hucumu (vx 1.7x) */
+        oguz_angry_load_level(&ab, 2);
+        assert(ab.bird_type == OGUZ_BIRD_YELLOW);
+        oguz_angry_input(&ab, OGUZ_SHELL_KEY_ENTER);
+        const float vx0 = ab.vx[0];
+        oguz_angry_input(&ab, OGUZ_SHELL_KEY_ENTER);
+        assert(ab.vx[0] > vx0 * 1.5f);
+        assert(ab.sfx == OGUZ_SFX_DASH);
+        /* MAVI: uce bolun */
+        oguz_angry_load_level(&ab, 4);
+        assert(ab.bird_type == OGUZ_BIRD_BLUE);
+        oguz_angry_input(&ab, OGUZ_SHELL_KEY_ENTER);
+        oguz_angry_input(&ab, OGUZ_SHELL_KEY_ENTER);
+        assert(ab.nfly == OGUZ_AB_MAX_FLY);
+        assert(ab.sfx == OGUZ_SFX_SPLIT);
+        /* SIYAH: bomba domuzu oldurur, ucus biter */
+        oguz_angry_load_level(&ab, 3);
+        assert(ab.bird_type == OGUZ_BIRD_BLACK);
+        ab.tx[0] = 40.0f; ab.ty[0] = 104.0f; ab.thp[0] = 2;
+        oguz_angry_input(&ab, OGUZ_SHELL_KEY_ENTER);
+        oguz_angry_input(&ab, OGUZ_SHELL_KEY_ENTER);
+        assert(!ab.talive[0]);
+        assert(ab.flying == false);
+        /* tum domuzlar gidince won; sonraki bolum yuklenir */
+        oguz_angry_load_level(&ab, 0);
+        oguz_angry_input(&ab, OGUZ_SHELL_KEY_ENTER);
+        for (int i = 0; i < OGUZ_AB_MAX_TARGETS; ++i) ab.talive[i] = false;
+        ab.targets_alive = 0;
+        oguz_angry_step(&ab, 0.033f);
+        assert(ab.won);
+        oguz_angry_load_level(&ab, ab.level + 1);
+        assert(ab.level == 1 && ab.targets_total == 3);
+        /* kuslar bitip domuz kalirsa over */
+        oguz_angry_load_level(&ab, 0);
+        ab.bird_idx = ab.birds_total;
+        ab.flying = true; ab.nfly = 1;
+        ab.bx[0] = 28.0f; ab.by[0] = 104.0f; ab.vx[0] = 10.0f; ab.vy[0] = 0.0f;
+        ab.bx[0] = 300.0f;
+        oguz_angry_step(&ab, 0.033f);
+        assert(ab.over);
+        assert(strcmp(oguz_angry_bird_name(OGUZ_BIRD_BLACK), "SİYAH") == 0);
+    }
+    /* ---- Mines: patlama merkezi + sesi ---- */
+    {
+        oguz_mines_t m;
+        oguz_mines_init(&m, 12345u);
+        oguz_mines_input(&m, OGUZ_SHELL_KEY_ENTER, false);
+        assert(m.started);
+        int mx = -1, my = -1;
+        for (int y = 0; y < OGUZ_MINE_H && mx < 0; ++y)
+            for (int x = 0; x < OGUZ_MINE_W; ++x)
+                if (m.mines[y][x]) { mx = x; my = y; break; }
+        assert(mx >= 0);
+        m.cx = mx; m.cy = my;
+        oguz_mines_input(&m, OGUZ_SHELL_KEY_ENTER, false);
+        assert(m.over);
+        assert(m.boom_x == mx && m.boom_y == my);
+        assert(m.sfx == OGUZ_SFX_EXPLOSION);
+    }
+    /* ---- Race: gaz, gecme, carpma, game over ---- */
+    {
+        oguz_race_t r;
+        oguz_race_init(&r, 777u);
+        oguz_race_input(&r, OGUZ_SHELL_KEY_UP);
+        for (int i = 0; i < 40; ++i) oguz_race_step(&r, 0.05f);
+        assert(r.speed > 0.8f);
+        assert(r.dist > 0.0f);
+        /* gecme: hemen onumuzdeki arabayi solladik */
+        r.car_on[0] = true; r.car_z[0] = -5.0f; r.car_v[0] = 0.05f;
+        r.speed = 1.0f; r.crash_cd = 0; r.player_x = 0.8f;
+        const uint16_t ot0 = r.overtakes;
+        oguz_race_step(&r, 0.05f);
+        assert(r.overtakes > ot0);
+        /* carpma: seridimizdeki araba bizi vurur */
+        r.car_on[1] = true; r.car_x[1] = r.player_x;
+        r.car_z[1] = 3.0f; r.car_v[1] = 0.9f;
+        r.crash_cd = 0;
+        const uint8_t lv0 = r.lives;
+        oguz_race_step(&r, 0.016f);
+        assert(r.lives == lv0 - 1);
+        assert(r.sfx == OGUZ_SFX_CRASH);
+        /* son can da gidince over */
+        r.lives = 1;
+        r.car_on[2] = true; r.car_x[2] = r.player_x;
+        r.car_z[2] = 3.0f; r.car_v[2] = 0.9f;
+        r.crash_cd = 0;
+        oguz_race_step(&r, 0.016f);
+        assert(r.over);
+    }
+    /* ---- diger oyunlarda sfx izleri ---- */
+    {
+        oguz_pacman_t pac;
+        oguz_pacman_init(&pac, 1u);
+        oguz_pacman_step(&pac);
+        assert(pac.sfx == OGUZ_SFX_WAKA);
+        oguz_solitaire_t sol;
+        oguz_solitaire_init(&sol, 42u);
+        oguz_solitaire_input(&sol, OGUZ_SHELL_KEY_UP);
+        assert(sol.sfx == OGUZ_SFX_CLICK);
+        oguz_pinball_t pin;
+        oguz_pinball_init(&pin);
+        oguz_pinball_input(&pin, OGUZ_SHELL_KEY_ENTER);
+        assert(pin.sfx == OGUZ_SFX_LAUNCH);
     }
 }
 
@@ -392,10 +569,10 @@ int main(void) {
     test_fileserver_paths_and_dns();
     test_ai_offline_and_cloud();
     test_bt_gatt_payload();
-    test_mlaunch_catalog();
     test_shell_games_and_session();
     test_ai_cloud_rc51();
     test_games_rc51();
-    printf("PASS: rc50 host contracts (radio80/dns/ai/cloud/bt/mlaunch/shell/session)\n");
+    test_games_rc52();
+    printf("PASS: rc50 host contracts (radio80/dns/ai/cloud/bt/shell/session)\n");
     return 0;
 }
