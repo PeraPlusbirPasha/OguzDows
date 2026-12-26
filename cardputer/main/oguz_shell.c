@@ -41,11 +41,11 @@ static const char *const TOOL_LABELS[OGUZ_SHELL_TOOLS_COUNT] = {
     "Hesap makinesi",
     "Not defteri",
     "Kronometre",
-    "Hareket / BMI270 IMU",
+    "Çeviri + Sözlük",
     "Klavye ve Türkçe kılavuzu",
     "Köprü · yakındaki cihaz",
-    "Oğuz AI (yerel + web)",
-    "Bildirim / Arama (BLE+Wi-Fi)",
+    "Dünya Haritası (zoom)",
+    "Hava Durumu",
     "Wi-Fi Dosya Sunucusu",
 };
 
@@ -233,12 +233,12 @@ static void activate_root(oguz_shell_state_t *s) {
                                       queue(s, OGUZ_ACTION_SD_REFRESH); break;
                 case OGUZ_TOOL_NOTES: s->view = OGUZ_VIEW_NOTE_LIST; s->cursor = 0; queue(s, OGUZ_ACTION_NOTE_LIST); break;
                 case OGUZ_TOOL_STOPWATCH: s->view = OGUZ_VIEW_STOPWATCH; break;
-                case OGUZ_TOOL_IMU: s->view = OGUZ_VIEW_IMU; break;
+                case OGUZ_TOOL_TRANSLATE: s->view = OGUZ_VIEW_TRANSLATE; s->cursor = 0; s->scroll = 0; break;
                 case OGUZ_TOOL_CALC: s->view = OGUZ_VIEW_CALC; break;
                 case OGUZ_TOOL_HELP: s->view = OGUZ_VIEW_HELP; break;
                 case OGUZ_TOOL_KOPRU: s->view = OGUZ_VIEW_KOPRU; s->cursor = 0; s->list_count = 1; break;
-                case OGUZ_TOOL_AI: s->view = OGUZ_VIEW_AI; s->cursor = 0; s->scroll = 0; break;
-                case OGUZ_TOOL_BT_NOTIFY: s->view = OGUZ_VIEW_BT_NOTIFY; s->cursor = 0; s->scroll = 0; break;
+                case OGUZ_TOOL_MAP: s->view = OGUZ_VIEW_MAP; s->cursor = 0; s->scroll = 0; break;
+                case OGUZ_TOOL_WEATHER: s->view = OGUZ_VIEW_WEATHER; s->cursor = 0; s->scroll = 0; break;
                 case OGUZ_TOOL_FILESRV: s->view = OGUZ_VIEW_FILESRV; s->cursor = 0; s->scroll = 0; break;
                 default: break;
             }
@@ -288,7 +288,7 @@ bool oguz_shell_handle_key(oguz_shell_state_t *s, oguz_shell_key_t key) {
         return true;
     }
 
-    if (s->view == OGUZ_VIEW_GAMES_V3 || s->view == OGUZ_VIEW_BT_NOTIFY || s->view == OGUZ_VIEW_FILESRV) {
+    if (s->view == OGUZ_VIEW_GAMES_V3 || s->view == OGUZ_VIEW_WEATHER || s->view == OGUZ_VIEW_MAP || s->view == OGUZ_VIEW_FILESRV) {
         if (key == OGUZ_SHELL_KEY_BACK) {
             if (s->view == OGUZ_VIEW_GAMES_V3) {
                 /* rc50: oyunlar OYUN sekmesinde yaşar; araçlara dönmez. */
@@ -297,7 +297,8 @@ bool oguz_shell_handle_key(oguz_shell_state_t *s, oguz_shell_key_t key) {
                 s->cursor = 0;
                 s->scroll = 0;
             } else {
-                uint8_t cur = OGUZ_TOOL_BT_NOTIFY;
+                uint8_t cur = OGUZ_TOOL_WEATHER;
+                if (s->view == OGUZ_VIEW_MAP) cur = OGUZ_TOOL_MAP;
                 if (s->view == OGUZ_VIEW_FILESRV) cur = OGUZ_TOOL_FILESRV;
                 s->page = OGUZ_SHELL_TOOLS;
                 s->view = OGUZ_VIEW_ROOT;
@@ -316,7 +317,7 @@ bool oguz_shell_handle_key(oguz_shell_state_t *s, oguz_shell_key_t key) {
         if (s->page == OGUZ_SHELL_RADIO) queue(s, OGUZ_ACTION_RADIO_STOP);
         if (s->view == OGUZ_VIEW_KOPRU) queue(s, OGUZ_ACTION_KOPRU_REJECT);
         if (s->view != OGUZ_VIEW_ROOT) {
-            if (s->view == OGUZ_VIEW_NOTE_LIST || s->view == OGUZ_VIEW_STOPWATCH || s->view == OGUZ_VIEW_IMU
+            if (s->view == OGUZ_VIEW_NOTE_LIST || s->view == OGUZ_VIEW_STOPWATCH
                 || s->view == OGUZ_VIEW_HELP || s->view == OGUZ_VIEW_CALC || s->view == OGUZ_VIEW_KOPRU
                 || s->view == OGUZ_VIEW_FILES) {
                 s->page = OGUZ_SHELL_TOOLS;
@@ -393,11 +394,11 @@ bool oguz_shell_handle_key(oguz_shell_state_t *s, oguz_shell_key_t key) {
         }
         return true;
     }
-    if (s->view == OGUZ_VIEW_AI) {
+    if (s->view == OGUZ_VIEW_TRANSLATE) {
         if (key == OGUZ_SHELL_KEY_BACK) {
             s->page = OGUZ_SHELL_TOOLS;
             s->view = OGUZ_VIEW_ROOT;
-            s->cursor = OGUZ_TOOL_AI;
+            s->cursor = OGUZ_TOOL_TRANSLATE;
             s->scroll = 0;
         }
         return true;
@@ -432,7 +433,7 @@ bool oguz_shell_handle_key(oguz_shell_state_t *s, oguz_shell_key_t key) {
         }
         return true;
     }
-    if (s->view == OGUZ_VIEW_STOPWATCH || s->view == OGUZ_VIEW_IMU || s->view == OGUZ_VIEW_DIAG
+    if (s->view == OGUZ_VIEW_STOPWATCH || s->view == OGUZ_VIEW_DIAG
         || s->view == OGUZ_VIEW_HELP || s->view == OGUZ_VIEW_CALC) {
         if (s->view == OGUZ_VIEW_DIAG && key == OGUZ_SHELL_KEY_ENTER) queue(s, OGUZ_ACTION_DIAG_RUN);
         return s->view == OGUZ_VIEW_DIAG && key == OGUZ_SHELL_KEY_ENTER;
@@ -497,7 +498,7 @@ const char *oguz_shell_page_title(const oguz_shell_state_t *s) {
     if (s->view == OGUZ_VIEW_WIFI_PASS) return "Wi-Fi Parolası";
     if (s->view == OGUZ_VIEW_NOTE_LIST) return "Notlar";
     if (s->view == OGUZ_VIEW_NOTE_EDIT) return "Not Düzenle";
-    if (s->view == OGUZ_VIEW_IMU) return "BMI270 Hareket";
+    if (s->view == OGUZ_VIEW_TRANSLATE) return "Çeviri + Sözlük";
     if (s->view == OGUZ_VIEW_STOPWATCH) return "Kronometre";
     if (s->view == OGUZ_VIEW_DIAG) return "Donanım Öz-Testi";
     if (s->view == OGUZ_VIEW_CALC) return "Hesap Makinesi";
@@ -505,9 +506,9 @@ const char *oguz_shell_page_title(const oguz_shell_state_t *s) {
     if (s->view == OGUZ_VIEW_NEWS_ITEM) return "Haber Özeti";
     if (s->view == OGUZ_VIEW_KOPRU) return "OğuzKöprü";
     if (s->view == OGUZ_VIEW_FILES) return "SD Dosya Yöneticisi";
-    if (s->view == OGUZ_VIEW_AI) return "Oğuz AI";
+    if (s->view == OGUZ_VIEW_MAP) return "Dünya Haritası";
     if (s->view == OGUZ_VIEW_GAMES_V3) return "Oyunlar 3.0";
-    if (s->view == OGUZ_VIEW_BT_NOTIFY) return "Bildirim / Arama";
+    if (s->view == OGUZ_VIEW_WEATHER) return "Hava Durumu";
     if (s->view == OGUZ_VIEW_FILESRV) return "Wi-Fi Dosya Sunucusu";
     if (s->view == OGUZ_VIEW_CONTEXT_HELP) return "Nedir? / Bu ekran";
     switch (s->page) {

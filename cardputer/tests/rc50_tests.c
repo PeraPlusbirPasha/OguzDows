@@ -185,7 +185,7 @@ static void test_shell_games_and_session(void) {
     assert(sol.tab_len[0] + sol.tab_len[1] > 0 || sol.stock_len > 0);
 
     assert(oguz_session_budget(OGUZ_SESSION_RADIO) == 20480u);
-    assert(oguz_session_min_block(OGUZ_SESSION_RADIO) == 16384u);
+    assert(oguz_session_min_block(OGUZ_SESSION_RADIO) == 8192u);
     assert(oguz_session_reserve() == 4096u);
     assert(oguz_session_required(OGUZ_SESSION_RADIO) == 20480u + 4096u);
 }

@@ -1,4 +1,8 @@
 #include "oguz_fileserver.h"
+#ifdef ESP_PLATFORM
+#include "oguz_power.h"
+#include "oguz_storage.h"
+#endif
 
 #include <stdio.h>
 #include <string.h>
@@ -70,18 +74,20 @@ static const char kIndexHtml[] =
     "button{cursor:pointer;background:#1f6feb;border-color:#388bfd}"
     "#rb button{margin:3px 3px 0 0}"
     "table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px solid #203252;text-align:left}"
-    "</style></head><body><header><strong>OğuzDows 3.0 · Acil Dosya Sunucusu</strong><span>OğuzKöprü Fallback</span></header>"
+    "</style></head><body><header><strong>OğuzDows 3.0 · Acil Dosya Sunucusu</strong><span id='bat'>🔋 …</span><span>OğuzKöprü Fallback</span></header>"
     "<main><div class='card'><input id='tok' placeholder='Erişim Token (isteğe bağlı)'> "
     "<input id='dir' placeholder='Klasör yolu' value=''> <button onclick='load()'>Yenile</button></div>"
     "<div class='card'><input type='file' id='f'> <button onclick='up()'>Yükle</button> "
     "<input id='nd' placeholder='Yeni klasör'> <button onclick='mk()'>Oluştur</button></div>"
-    "<div class='card'><strong>Radyo — telefonda dinle</strong> <span id='rs'></span><br>"
+    "<div class='card'><strong>CFG — cihaz ayarları</strong> <span id='cfgs'></span><br><input id='ntok' placeholder='Yeni token (bos = kaldir)'> <button onclick='cfg()'>Kaydet</button> <span id='err' style='color:#ff9a93'></span></div><div class='card'><strong>Radyo — telefonda dinle</strong> <span id='rs'></span><br>"
     "<audio id='ap' controls style='width:100%;margin-top:6px'></audio><div id='rb'></div></div>"
     "<div class='card'><table id='t'><thead><tr><th>Ad</th><th>Boyut</th><th>İşlem</th></tr></thead><tbody></tbody></table></div></main>"
     "<script>"
     "function q(p){const t=encodeURIComponent(document.getElementById('tok').value);return 'path='+encodeURIComponent(p)+(t?'&token='+t:'');}"
-    "async function load(){const d=document.getElementById('dir').value;const r=await fetch('/api/list?'+q(d));"
+    "async function st(){try{const r=await fetch('/api/status');const j=await r.json();document.getElementById('bat').textContent='🔋 %'+j.battery+' ('+j.mv+'mV)';document.getElementById('cfgs').textContent='SSID: '+j.ssid+(j.ap?' · AP acik':' · AP kapali')+(j.sd?' · SD takili':' · SD yok');}catch(e){}} async function cfg(){const t=document.getElementById('ntok').value;const r=await fetch('/api/cfg?token='+encodeURIComponent(t),{method:'POST'});document.getElementById('err').textContent=r.ok?'Token guncellendi.':'Hata: '+r.status;} setInterval(st,10000);st(); async function load(){const d=document.getElementById('dir').value;const r=await fetch('/api/list?'+q(d));"
+    "if(!r.ok){document.getElementById('err').textContent='Liste alinamadi (HTTP '+r.status+'). SD takili mi?';return;}"
     "const j=await r.json();const tb=document.querySelector('#t tbody');tb.innerHTML='';"
+    "document.getElementById('err').textContent='';"
     "(j.entries||[]).forEach(e=>{const p=(d?d+'/':'')+e.name;const tr=document.createElement('tr');"
     "tr.innerHTML=`<td>${e.dir?'📁':'📄'} ${e.name}</td><td>${e.size||'-'}</td>`+"
     "`<td>${e.dir?`<button onclick=\"document.getElementById('dir').value='${p}';load()\">Aç</button>`:`<a style='color:#79c0ff' href='/api/download?${q(p)}'>İndir</a>`} `+"
@@ -183,6 +189,54 @@ static esp_err_t handle_index(httpd_req_t *req) {
     httpd_resp_set_type(req, "text/html; charset=utf-8");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     return httpd_resp_send(req, kIndexHtml, HTTPD_RESP_USE_STRLEN);
+}
+
+/* rc54: durum (pil/sd/heap) + cfg (portal uzerinden token degisimi) */
+static esp_err_t handle_status(httpd_req_t *req) {
+    unsigned bat_pct = 0, bat_mv = 0;
+#ifdef ESP_PLATFORM
+    { oguz_power_status_t ps; memset(&ps, 0, sizeof(ps));
+      if (oguz_power_read(&ps) == ESP_OK) { bat_pct = ps.percent; bat_mv = ps.millivolts; } }
+#endif
+    char buf[320];
+    snprintf(buf, sizeof(buf),
+             "{\"battery\":%u,\"mv\":%u,\"sd\":%s,\"ap\":%s,\"heap\":%lu,\"ssid\":\"%s\"}",
+             bat_pct, bat_mv,
+#ifdef ESP_PLATFORM
+             oguz_storage_is_mounted() ? "true" : "false",
+#else
+             "false",
+#endif
+             s_ap_active ? "true" : "false",
+             (unsigned long)esp_get_free_heap_size(), s_cfg.ssid);
+    httpd_resp_set_type(req, "application/json; charset=utf-8");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    return httpd_resp_sendstr(req, buf);
+}
+
+static esp_err_t handle_cfg(httpd_req_t *req) {
+    if (httpd_req_get_method(req) == HTTP_POST) {
+        if (!check_req_auth(req)) return httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED, "Yetkisiz");
+        char q[192] = {0}, tok[64] = {0};
+        esp_err_t perr = ESP_OK;
+        if (httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK)
+            perr = httpd_query_key_value(q, "token", tok, sizeof(tok));
+        if (perr == ESP_OK) {
+            if (strlen(tok) > sizeof(s_cfg.token) - 1u) tok[sizeof(s_cfg.token) - 1u] = '\0';
+            snprintf(s_cfg.token, sizeof(s_cfg.token), "%s", tok);
+            ESP_LOGI(TAG, "Portal cfg: token guncellendi (uzunluk %u)", (unsigned)strlen(tok));
+        }
+        httpd_resp_set_type(req, "application/json; charset=utf-8");
+        return httpd_resp_sendstr(req, "{\"ok\":true}");
+    }
+    char buf[256];
+    snprintf(buf, sizeof(buf),
+             "{\"ssid\":\"%s\",\"ap_mode\":%s,\"token_set\":%s,\"port\":%u}",
+             s_cfg.ssid, s_cfg.ap_mode ? "true" : "false",
+             s_cfg.token[0] ? "true" : "false", (unsigned)s_cfg.port);
+    httpd_resp_set_type(req, "application/json; charset=utf-8");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    return httpd_resp_sendstr(req, buf);
 }
 
 static esp_err_t handle_list(httpd_req_t *req) {
@@ -421,6 +475,9 @@ bool oguz_filesrv_start(const oguz_filesrv_cfg_t *cfg) {
     static const httpd_uri_t uris[] = {
         { .uri = "/", .method = HTTP_GET, .handler = handle_index },
         { .uri = "/api/list", .method = HTTP_GET, .handler = handle_list },
+        { .uri = "/api/status", .method = HTTP_GET, .handler = handle_status },
+        { .uri = "/api/cfg", .method = HTTP_GET, .handler = handle_cfg },
+        { .uri = "/api/cfg", .method = HTTP_POST, .handler = handle_cfg },
         { .uri = "/api/download", .method = HTTP_GET, .handler = handle_download },
         { .uri = "/api/upload", .method = HTTP_POST, .handler = handle_upload },
         { .uri = "/api/delete", .method = HTTP_DELETE, .handler = handle_delete },
