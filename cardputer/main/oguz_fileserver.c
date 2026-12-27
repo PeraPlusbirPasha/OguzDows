@@ -214,21 +214,21 @@ static esp_err_t handle_status(httpd_req_t *req) {
     return httpd_resp_sendstr(req, buf);
 }
 
-static esp_err_t handle_cfg(httpd_req_t *req) {
-    if (httpd_req_get_method(req) == HTTP_POST) {
-        if (!check_req_auth(req)) return httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED, "Yetkisiz");
-        char q[192] = {0}, tok[64] = {0};
-        esp_err_t perr = ESP_OK;
-        if (httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK)
-            perr = httpd_query_key_value(q, "token", tok, sizeof(tok));
-        if (perr == ESP_OK) {
-            if (strlen(tok) > sizeof(s_cfg.token) - 1u) tok[sizeof(s_cfg.token) - 1u] = '\0';
-            snprintf(s_cfg.token, sizeof(s_cfg.token), "%s", tok);
-            ESP_LOGI(TAG, "Portal cfg: token guncellendi (uzunluk %u)", (unsigned)strlen(tok));
-        }
-        httpd_resp_set_type(req, "application/json; charset=utf-8");
-        return httpd_resp_sendstr(req, "{\"ok\":true}");
+static esp_err_t handle_cfg_post(httpd_req_t *req) {
+    if (!check_req_auth(req)) return httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED, "Yetkisiz");
+    char q[192] = {0}, tok[64] = {0};
+    esp_err_t perr = ESP_OK;
+    if (httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK)
+        perr = httpd_query_key_value(q, "token", tok, sizeof(tok));
+    if (perr == ESP_OK) {
+        snprintf(s_cfg.token, sizeof(s_cfg.token), "%.*s", (int)(sizeof(s_cfg.token) - 1u), tok);
+        ESP_LOGI(TAG, "Portal cfg: token guncellendi (uzunluk %u)", (unsigned)strlen(tok));
     }
+    httpd_resp_set_type(req, "application/json; charset=utf-8");
+    return httpd_resp_sendstr(req, "{\"ok\":true}");
+}
+
+static esp_err_t handle_cfg(httpd_req_t *req) {
     char buf[256];
     snprintf(buf, sizeof(buf),
              "{\"ssid\":\"%s\",\"ap_mode\":%s,\"token_set\":%s,\"port\":%u}",
@@ -477,7 +477,7 @@ bool oguz_filesrv_start(const oguz_filesrv_cfg_t *cfg) {
         { .uri = "/api/list", .method = HTTP_GET, .handler = handle_list },
         { .uri = "/api/status", .method = HTTP_GET, .handler = handle_status },
         { .uri = "/api/cfg", .method = HTTP_GET, .handler = handle_cfg },
-        { .uri = "/api/cfg", .method = HTTP_POST, .handler = handle_cfg },
+        { .uri = "/api/cfg", .method = HTTP_POST, .handler = handle_cfg_post },
         { .uri = "/api/download", .method = HTTP_GET, .handler = handle_download },
         { .uri = "/api/upload", .method = HTTP_POST, .handler = handle_upload },
         { .uri = "/api/delete", .method = HTTP_DELETE, .handler = handle_delete },
