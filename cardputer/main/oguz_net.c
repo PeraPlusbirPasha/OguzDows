@@ -191,13 +191,25 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
     }
 }
 
+static void net_heap_settle(void); /* rc68: tanimi asagida; wifi init oncesi kullanilir */
+
 static bool ensure_wifi_initialized(void) {
     if (s_wifi_initialized) return true;
+    /* rc68: gecikmis (lazy) init, UI gezinmesi sonrasi parcali heap'te
+     * ESP_ERR_NO_MEM verebiliyordu ("Wi-Fi icin yeterli bellek yok").
+     * Once toparla; ilk deneme duserse bir kez daha toparlayip dene.
+     * Heap sayilari her durumda loga duser (tani icin). */
+    net_heap_settle();
     ESP_LOGI(TAG,"Wi-Fi pre-init heap=%u largest=%u",(unsigned)esp_get_free_heap_size(),(unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
     const wifi_init_config_t cfg=WIFI_INIT_CONFIG_DEFAULT();
     esp_err_t err=esp_wifi_init(&cfg);
     if (err!=ESP_OK) {
-        ESP_LOGE(TAG,"Wi-Fi init deferred request failed: %s",esp_err_to_name(err));
+        ESP_LOGW(TAG,"Wi-Fi init ilk deneme: %s heap=%u largest=%u; settle sonrasi tekrar",esp_err_to_name(err),(unsigned)esp_get_free_heap_size(),(unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+        net_heap_settle();
+        err=esp_wifi_init(&cfg);
+    }
+    if (err!=ESP_OK) {
+        ESP_LOGE(TAG,"Wi-Fi init basarisiz: %s heap=%u largest=%u",esp_err_to_name(err),(unsigned)esp_get_free_heap_size(),(unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
         notify_user("Wi-Fi için yeterli bellek yok veya sürücü açılamadı");
         return false;
     }
