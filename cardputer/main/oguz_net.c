@@ -834,8 +834,10 @@ static void run_translate_job(const net_request_t *req) {
     /* rc63: Ctrl+ENTER sozlugu — ozel sl=tdk yolu. Once TDK'ya dogrudan
      * sorulur; bulunamazsa kelime Turkceye cevrilip TDK'da oyle aranir. */
     if (!strcmp(sl, "tdk")) {
-        static char tdk[1024];
-        static char term[256];
+        /* rc63: anlam listesi dogrudan result'a ayristirilir, "TDK: "
+         * on eki basta yer acarak eklenir (yeni statik tampon yok —
+         * DIRAM kapisi 60 KiB sinirinda). */
+        char term[256];
         char term_enc[384];
         esp_err_t derr = ESP_FAIL;
         oguz_ai_url_encode(term_enc, sizeof(term_enc), req->title);
@@ -843,8 +845,10 @@ static void run_translate_job(const net_request_t *req) {
         derr = small_http_get_ex(url, OGUZ_NET_JOB_TRANSLATE, "SOZLUK ARANIYOR", &total, &status, false);
         if (derr == ESP_OK && total > 0u) {
             const size_t clean_len = oguz_ai_strip_chunked((const char *)s_io_buf, total, (char *)s_io_buf, sizeof(s_io_buf));
-            if (oguz_ai_parse_tdk((const char *)s_io_buf, clean_len, tdk, sizeof(tdk))) {
-                snprintf(result, sizeof(result), "TDK: %s", tdk);
+            if (oguz_ai_parse_tdk((const char *)s_io_buf, clean_len, result, sizeof(result) - 5u)) {
+                const size_t mlen = strlen(result);
+                memmove(result + 5, result, mlen + 1u);
+                memcpy(result, "TDK: ", 5);
                 if (cb) cb(result, ESP_OK, s_cb_ctx);
                 return;
             }
@@ -870,8 +874,14 @@ static void run_translate_job(const net_request_t *req) {
             derr = small_http_get_ex(url, OGUZ_NET_JOB_TRANSLATE, "SOZLUK ARANIYOR", &total, &status, false);
             if (derr == ESP_OK && total > 0u) {
                 const size_t clean_len = oguz_ai_strip_chunked((const char *)s_io_buf, total, (char *)s_io_buf, sizeof(s_io_buf));
-                if (oguz_ai_parse_tdk((const char *)s_io_buf, clean_len, tdk, sizeof(tdk))) {
-                    snprintf(result, sizeof(result), "TDK (%s): %s", term, tdk);
+                char prefix[288];
+                snprintf(prefix, sizeof(prefix), "TDK (%s): ", term);
+                const size_t plen = strlen(prefix);
+                if (plen + 1u < sizeof(result) &&
+                    oguz_ai_parse_tdk((const char *)s_io_buf, clean_len, result, sizeof(result) - plen)) {
+                    const size_t mlen = strlen(result);
+                    memmove(result + plen, result, mlen + 1u);
+                    memcpy(result, prefix, plen);
                     if (cb) cb(result, ESP_OK, s_cb_ctx);
                     return;
                 }
@@ -899,7 +909,7 @@ static void run_translate_job(const net_request_t *req) {
             {"ru", "Rusça"}, {"ar", "Arapça"}, {"zh-CN", "Çince"},
             {"ja", "Japonca"}, {"ko", "Korece"}, {"hi", "Hintçe"},
         };
-        static char one[512];
+        char one[512];
         bool any = false;
         esp_err_t merr = ESP_FAIL;
         int mstatus = 0;
@@ -1074,7 +1084,7 @@ static bool wx_try_url(const char *url, bool verify_first, wx_parser_fn parser,
 
 /* rc63: her kaynak "@@ETIKET|tek satir" bolumu olarak eklenir; Fn tusu
  * arayuzde bu bolumler arasinda dolasir. Bolum basina 110 bayt siniri
- * dort kaynagin da 512 baytlik sonuc alanina sigmasi icindir. */
+ * dort kaynagin da 640 baytlik sonuc alanina sigmasi icindir. */
 static bool wx_append_section(char *result, size_t cap, const char *tag, const char *parsed) {
     const size_t used = strlen(result);
     if (used + 1u >= cap) return false;
@@ -1107,7 +1117,7 @@ static void run_weather_job(const net_request_t *req) {
      * (HTTP), wttr.in (HTTPS). Hicbiri basaramazsa Open-Meteo HTTPS
      * bir kez daha denenir. AccuWeather/Google resmi API'leri anahtar
      * istedigi icin anahtarsiz ulasilabilir saglayicilar kullanilir. */
-    static char result[1024];
+    static char result[640];
     result[0] = '\0';
     oguz_net_text_cb_t cb = s_weather_cb;
     if (s_status.wifi != OGUZ_WIFI_CONNECTED) {
