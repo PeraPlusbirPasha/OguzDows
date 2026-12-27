@@ -1165,3 +1165,148 @@ bool oguz_ai_write_cloud_template(const char *path) {
           "}\n", f);
     return fclose(f) == 0;
 }
+
+/* rc55: ceviri/hava saf yardimcilari -------------------------------------- */
+
+void oguz_ai_url_encode(char *out, size_t cap, const char *in) {
+    static const char HEX[] = "0123456789ABCDEF";
+    if (!out || cap == 0u) return;
+    out[0] = '\0';
+    if (!in) return;
+    size_t o = 0u;
+    for (size_t i = 0u; in[i] != '\0' && o + 3u < cap; ++i) {
+        const unsigned char c = (unsigned char)in[i];
+        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+            c == '-' || c == '_' || c == '.' || c == '~') {
+            out[o++] = (char)c;
+        } else if (c == ' ') {
+            out[o++] = '%'; out[o++] = '2'; out[o++] = '0';
+        } else {
+            out[o++] = '%'; out[o++] = HEX[c >> 4u]; out[o++] = HEX[c & 15u];
+        }
+    }
+    out[o] = '\0';
+}
+
+/* JSON dizesini coz: \uXXXX (BMP) → UTF-8, basit kacislar tek karakter. */
+static size_t ai_json_decode(const char *s, size_t len, char *out, size_t cap) {
+    if (!out || cap == 0u) return 0u;
+    size_t o = 0u;
+    size_t i = 0u;
+    while (i < len && o + 1u < cap) {
+        const unsigned char c = (unsigned char)s[i];
+        if (c < 0x20u) { ++i; continue; }
+        if (c == '\\' && i + 1u < len) {
+            const char n = s[i + 1u];
+            if (n == 'u' && i + 5u < len) {
+                unsigned cp = 0u;
+                bool ok = true;
+                for (int k = 0; k < 4; ++k) {
+                    const char h = s[i + 2u + (size_t)k];
+                    cp <<= 4u;
+                    if (h >= '0' && h <= '9') cp |= (unsigned)(h - '0');
+                    else if (h >= 'a' && h <= 'f') cp |= (unsigned)(h - 'a' + 10);
+                    else if (h >= 'A' && h <= 'F') cp |= (unsigned)(h - 'A' + 10);
+                    else { ok = false; break; }
+                }
+                if (ok) {
+                    if (cp >= 0x80u && cp < 0x800u && o + 2u < cap) {
+                        out[o++] = (char)(0xC0u | (cp >> 6u));
+                        out[o++] = (char)(0x80u | (cp & 0x3Fu));
+                    } else if (cp >= 0x800u && cp < 0x10000u && o + 3u < cap) {
+                        out[o++] = (char)(0xE0u | (cp >> 12u));
+                        out[o++] = (char)(0x80u | ((cp >> 6u) & 0x3Fu));
+                        out[o++] = (char)(0x80u | (cp & 0x3Fu));
+                    } else if (cp >= 0x20u && cp < 0x80u && o + 1u < cap) {
+                        out[o++] = (char)cp;
+                    }
+                    i += 6u;
+                    continue;
+                }
+            }
+            if (n == 'n') out[o++] = '\n';
+            else if (n == 't') out[o++] = ' ';
+            else if (n == 'r') out[o++] = ' ';
+            else out[o++] = n;
+            i += 2u;
+            continue;
+        }
+        out[o++] = (char)c;
+        ++i;
+    }
+    out[o] = '\0';
+    return o;
+}
+
+/* Acilstan sonraki dizenin [start,end) sinirlarini bul (kacis duyarli). */
+static bool ai_json_string_bounds(const char *json, size_t len, size_t from,
+                                  size_t *start, size_t *end) {
+    size_t i = from;
+    while (i < len && json[i] != '"') ++i;
+    if (i >= len) return false;
+    ++i;
+    *start = i;
+    while (i < len) {
+        if (json[i] == '\\' && i + 1u < len) { i += 2u; continue; }
+        if (json[i] == '"') { *end = i; return true; }
+        ++i;
+    }
+    return false;
+}
+
+bool oguz_ai_parse_gtx(const char *json, size_t len, char *out, size_t cap) {
+    if (!json || !out || cap == 0u) return false;
+    out[0] = '\0';
+    /* Ilk dize genelde cevirinin kendisidir; tek karakterlik meta dizeler
+     * (or. "en") atlanir, ilk anlamli (>=2 cozulmus karakter) segment alinir. */
+    size_t pos = 0u;
+    char first[8];
+    bool have_first = false;
+    while (pos < len) {
+        size_t st = 0u, en = 0u;
+        if (!ai_json_string_bounds(json, len, pos, &st, &en)) break;
+        if (en > st) {
+            const size_t got = ai_json_decode(json + st, en - st, out, cap);
+            if (got >= 2u) return out[0] != '\0';
+            if (!have_first && got == 1u) {
+                (void)ai_json_decode(json + st, en - st, first, sizeof(first));
+                have_first = true;
+            }
+        }
+        pos = en + 1u;
+    }
+    if (have_first) { snprintf(out, cap, "%s", first); return out[0] != '\0'; }
+    return false;
+}
+
+bool oguz_ai_parse_mymemory(const char *json, size_t len, char *out, size_t cap) {
+    if (!json || !out || cap == 0u) return false;
+    out[0] = '\0';
+    const char *key = "\"translatedText\"";
+    const size_t klen = 16u;
+    for (size_t i = 0u; i + klen <= len; ++i) {
+        if (memcmp(json + i, key, klen) == 0) {
+            size_t st = 0u, en = 0u;
+            if (ai_json_string_bounds(json, len, i + klen, &st, &en) && en > st) {
+                (void)ai_json_decode(json + st, en - st, out, cap);
+                return out[0] != '\0';
+            }
+            return false;
+        }
+    }
+    return false;
+}
+
+bool oguz_ai_parse_wttr(const char *body, size_t len, char *out, size_t cap) {
+    if (!body || !out || cap == 0u) return false;
+    size_t o = 0u;
+    for (size_t i = 0u; i < len && o + 1u < cap; ++i) {
+        const char c = body[i];
+        if (c == '\n' || c == '\r') break;
+        if (c == '<') break; /* </s> gibi kok kalintilari */
+        out[o++] = c;
+    }
+    while (o > 0u && out[o - 1u] == ' ') --o;
+    out[o] = '\0';
+    return o >= 2u;
+}

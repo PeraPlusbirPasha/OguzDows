@@ -86,6 +86,21 @@ static oguz_stream_session_t *s_radio_session;
  * audio task acknowledged the previous consumer_done, so no heap calloc/free
  * is needed for each station change. */
 static oguz_stream_session_t s_radio_session_storage;
+
+/* rc55: onceki radyo oturumu tamamen birakilmadan (ring silinmeden) TLS
+ * acma; heap parcaliysa RSS/radio handshake'i ESP_FAIL ile duser. */
+static void wait_radio_retired(void) {
+    for (unsigned i = 0u; i < 60u; ++i) {
+        taskENTER_CRITICAL(&s_lock);
+        oguz_stream_session_t *s = s_radio_session;
+        taskEXIT_CRITICAL(&s_lock);
+        if (!s) return;
+        vTaskDelay(pdMS_TO_TICKS(50));
+    }
+    ESP_LOGW(TAG, "radio retired wait timed out (heap %u largest %u)",
+             (unsigned)esp_get_free_heap_size(),
+             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+}
 static volatile bool s_radio_job_alive;
 
 typedef enum {
@@ -540,20 +555,35 @@ static void run_news_job(uint8_t source) {
         return;
     }
 
+    /* rc55: radyo halkasi/TLS kalintisi tamamen birakilsin; sonra bir kez
+     * daha tum zincir denenir (parcali heap'te ilk deneme ESP_FAIL verebiliyor). */
+    wait_radio_retired();
+    ESP_LOGI(TAG, "RSS start heap=%u largest=%u",
+             (unsigned)esp_get_free_heap_size(),
+             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
     const char *const urls[2] = {
         NEWS_URLS[source < OGUZ_NEWS_SOURCES ? source : 0], OGUZ_TRT_FALLBACK_URL
     };
     oguz_rss_parser_t *parser = &s_rss_parser;
     esp_err_t err = ESP_FAIL;
     int status = 0;
-    for (unsigned attempt = 0; attempt < 2; ++attempt) {
-        status = 0;
-        err = read_one_feed(urls[attempt], parser, &status);
+    for (unsigned round = 0u; round < 2u; ++round) {
+        for (unsigned attempt = 0u; attempt < 2u; ++attempt) {
+            status = 0;
+            err = read_one_feed(urls[attempt], parser, &status);
+            if (err == ESP_OK && parser->count) break;
+            if (attempt == 0u && round == 0u) {
+                ESP_LOGW(TAG, "RSS source %u empty/failed (HTTP %d, TLS 0x%x); trying Son Dakika",
+                         (unsigned)source, status, s_http_meta.tls_code);
+                notify_user("Kaynak boş; TRT Son Dakika deneniyor...");
+            }
+        }
         if (err == ESP_OK && parser->count) break;
-        if (attempt == 0) {
-            ESP_LOGW(TAG, "RSS source %u empty/failed (HTTP %d, TLS 0x%x); trying Son Dakika",
-                     (unsigned)source, status, s_http_meta.tls_code);
-            notify_user("Kaynak boş; TRT Son Dakika deneniyor...");
+        if (round == 0u) {
+            ESP_LOGW(TAG, "RSS round1 failed (%s HTTP %d TLS 0x%x); reclaim+retry",
+                     esp_err_to_name(err), status, s_http_meta.tls_code);
+            wait_radio_retired();
+            vTaskDelay(pdMS_TO_TICKS(400));
         }
     }
     if (err != ESP_OK) {
@@ -673,27 +703,10 @@ static bool ai_try_cloud(const char *question, char *title, size_t tcap,
 const char *oguz_net_ai_cloud_error(void) { return s_ai_cloud_err; }
 
 
-/* rc54: URL icin yuzde query-encoding (kucuk alt cubuklar korunur) */
-static void we_url_encode(char *out, size_t cap, const char *in) {
-    static const char HEX[] = "0123456789ABCDEF";
-    size_t o = 0;
-    for (size_t i = 0; in[i] && o + 3u < cap; ++i) {
-        unsigned char c = (unsigned char)in[i];
-        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
-            c == '-' || c == '_' || c == '.' || c == '~') {
-            out[o++] = (char)c;
-        } else if (c == ' ') {
-            out[o++] = '%'; out[o++] = '2'; out[o++] = '0';
-        } else {
-            out[o++] = '%'; out[o++] = HEX[c >> 4]; out[o++] = HEX[c & 15u];
-        }
-    }
-    out[o] = '\0';
-}
 
 /* rc54: kucuk GET + govdeyi s_io_buf'a oku (REQ_TRANSLATE/WEATHER ortak) */
 static esp_err_t we_http_get(const char *url, const char *busy_msg, size_t *out_total, int *out_status) {
-    if (heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) < 8192u) return ESP_ERR_NO_MEM;
+    if (heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) < 6144u) return ESP_ERR_NO_MEM; /* rc55: NEWS oturum kapisiyla ayni */
     set_job(OGUZ_NET_JOB_TRANSLATE, busy_msg);
     esp_http_client_config_t cfg = {
         .url = url,
@@ -740,73 +753,50 @@ static void run_translate_job(const net_request_t *req) {
         if (cb) cb(NULL, ESP_ERR_INVALID_STATE, s_cb_ctx);
         return;
     }
+    wait_radio_retired();
     char enc[384];
-    we_url_encode(enc, sizeof(enc), req->title);
+    oguz_ai_url_encode(enc, sizeof(enc), req->title);
     char url[OGUZ_HLS_URL];
-    snprintf(url, sizeof(url), "https://translate.googleapis.com/translate_a/single?client=gtx&%.31s&dt=t&q=%.*s",
-             req->url, (int)(sizeof(enc) - 1u), enc);
     size_t total = 0;
     int status = 0;
-    esp_err_t err = we_http_get(url, "CEVIRI YAPILIYOR", &total, &status);
-    if (err != ESP_OK || total == 0) {
-        if (cb) cb(NULL, err != ESP_OK ? err : ESP_ERR_NOT_FOUND, s_cb_ctx);
-        return;
-    }
-    const size_t clean_len = oguz_ai_strip_chunked((const char *)s_io_buf, total, (char *)s_io_buf, sizeof(s_io_buf));
-    /* [["<ceviri>","<kaynak>",...],...] — ilk anlamli dizeyi coz */
-    size_t i = 0;
-    size_t o = 0;
-    while (i < clean_len && o == 0u) {
-        if (s_io_buf[i] != '"') { ++i; continue; }
-        ++i;
-        const size_t start = i;
-        size_t end = i;
-        while (end < clean_len && s_io_buf[end] != '"') {
-            if (s_io_buf[end] == '\\' && end + 1u < clean_len) end += 2u;
-            else ++end;
+    esp_err_t err = ESP_FAIL;
+    /* 1) Google gtx ucu */
+    snprintf(url, sizeof(url), "https://translate.googleapis.com/translate_a/single?client=gtx&%.31s&dt=t&q=%.*s",
+             req->url, (int)(sizeof(enc) - 1u), enc);
+    err = we_http_get(url, "CEVIRI YAPILIYOR", &total, &status);
+    if (err == ESP_OK && total > 0u) {
+        const size_t clean_len = oguz_ai_strip_chunked((const char *)s_io_buf, total, (char *)s_io_buf, sizeof(s_io_buf));
+        if (oguz_ai_parse_gtx((const char *)s_io_buf, clean_len, result, sizeof(result))) {
+            if (cb) cb(result, ESP_OK, s_cb_ctx);
+            return;
         }
-        if (end - start >= 2u) {
-            size_t m = start;
-            while (m < end && o + 1u < sizeof(result)) {
-                const unsigned char c = (unsigned char)s_io_buf[m];
-                if (c == '\\' && m + 1u < end) {
-                    const char n = s_io_buf[m + 1u];
-                    if (n == 'u' && m + 5u < end + 1u && m + 6u <= end) {
-                        unsigned cp = 0;
-                        for (int k = 0; k < 4; ++k) {
-                            const char h = s_io_buf[m + 2u + k];
-                            cp <<= 4;
-                            if (h >= '0' && h <= '9') cp |= (unsigned)(h - '0');
-                            else if (h >= 'a' && h <= 'f') cp |= (unsigned)(h - 'a' + 10);
-                            else if (h >= 'A' && h <= 'F') cp |= (unsigned)(h - 'A' + 10);
-                        }
-                        if (cp >= 0x80u && cp < 0x800u && o + 2u < sizeof(result)) {
-                            result[o++] = (char)(0xC0u | (cp >> 6));
-                            result[o++] = (char)(0x80u | (cp & 0x3Fu));
-                        } else if (cp >= 0x800u && o + 3u < sizeof(result)) {
-                            result[o++] = (char)(0xE0u | (cp >> 12));
-                            result[o++] = (char)(0x80u | ((cp >> 6) & 0x3Fu));
-                            result[o++] = (char)(0x80u | (cp & 0x3Fu));
-                        } else if (cp >= 0x20u && cp < 0x80u && o + 1u < sizeof(result)) {
-                            result[o++] = (char)cp;
-                        }
-                        m += 6u;
-                        continue;
-                    }
-                    if (n == 'n') result[o++] = '\n';
-                    else if (n == 't') result[o++] = ' ';
-                    else result[o++] = n;
-                    m += 2u;
-                    continue;
-                }
-                result[o++] = (char)c;
-                ++m;
+        err = ESP_ERR_INVALID_RESPONSE;
+    }
+    /* 2) MyMemory yedegi (farkli saglayici, ayni metin) */
+    {
+        char lp[32];
+        const char *sl = strstr(req->url, "sl=");
+        const char *tl = strstr(req->url, "tl=");
+        snprintf(lp, sizeof(lp), "%.2s|%.2s", sl ? sl + 3 : "tr", tl ? tl + 3 : "en");
+        char lp_enc[48];
+        oguz_ai_url_encode(lp_enc, sizeof(lp_enc), lp);
+        snprintf(url, sizeof(url), "https://api.mymemory.translated.net/get?q=%.*s&langpair=%s",
+                 (int)(sizeof(enc) - 1u), enc, lp_enc);
+        total = 0u; status = 0;
+        const esp_err_t err2 = we_http_get(url, "CEVIRI YAPILIYOR", &total, &status);
+        if (err2 == ESP_OK && total > 0u) {
+            const size_t clean_len = oguz_ai_strip_chunked((const char *)s_io_buf, total, (char *)s_io_buf, sizeof(s_io_buf));
+            if (oguz_ai_parse_mymemory((const char *)s_io_buf, clean_len, result, sizeof(result))) {
+                if (cb) cb(result, ESP_OK, s_cb_ctx);
+                return;
             }
+            err = ESP_ERR_INVALID_RESPONSE;
+        } else if (err == ESP_FAIL) {
+            err = err2;
         }
-        i = end + 1u;
     }
-    result[o] = '\0';
-    if (cb) cb(result[0] ? result : NULL, result[0] ? ESP_OK : ESP_ERR_NOT_FOUND, s_cb_ctx);
+    ESP_LOGW(TAG, "translate failed: %s (HTTP %d)", esp_err_to_name(err), status);
+    if (cb) cb(NULL, err, s_cb_ctx);
 }
 
 
@@ -819,27 +809,25 @@ static void run_weather_job(const net_request_t *req) {
         if (cb) cb(NULL, ESP_ERR_INVALID_STATE, s_cb_ctx);
         return;
     }
+    wait_radio_retired();
     char enc[128];
-    we_url_encode(enc, sizeof(enc), req->title);
+    oguz_ai_url_encode(enc, sizeof(enc), req->title);
     char url[OGUZ_HLS_URL];
-    snprintf(url, sizeof(url), "https://wttr.in/%s?format=%%s%%t%%h%%w%%C&&lang=tr", enc);
+    /* format: kosul,sicaklik,nem,ruzgar — virguller ayirici */
+    snprintf(url, sizeof(url), "https://wttr.in/%s?format=%%C,%%t,%%h,%%w&lang=tr", enc);
     size_t total = 0;
     int status = 0;
     esp_err_t err = we_http_get(url, "HAVA DURUMU ALINIYOR", &total, &status);
-    if (err != ESP_OK || total == 0) {
+    if (err != ESP_OK || total == 0u) {
         if (cb) cb(NULL, err != ESP_OK ? err : ESP_ERR_NOT_FOUND, s_cb_ctx);
         return;
     }
-    /* wttr sarti: ilk satir (format'in ilk satiri) */
-    size_t o = 0;
-    for (size_t i = 0; i < total && s_io_buf[i] && s_io_buf[i] != '\n' && o + 1u < sizeof(result); ++i) {
-        result[o++] = (char)s_io_buf[i];
+    const size_t clean_len = oguz_ai_strip_chunked((const char *)s_io_buf, total, (char *)s_io_buf, sizeof(s_io_buf));
+    if (oguz_ai_parse_wttr((const char *)s_io_buf, clean_len, result, sizeof(result))) {
+        if (cb) cb(result, ESP_OK, s_cb_ctx);
+    } else {
+        if (cb) cb(NULL, ESP_ERR_INVALID_RESPONSE, s_cb_ctx);
     }
-    result[o] = '\0';
-    /* </s> kokunu kaldir */
-    char *p = strstr(result, "</s>");
-    if (p) *p = '\0';
-    if (cb) cb(result[0] ? result : NULL, result[0] ? ESP_OK : ESP_ERR_NOT_FOUND, s_cb_ctx);
 }
 
 void oguz_net_set_translate_cb(oguz_net_text_cb_t cb) { s_translate_cb = cb; }

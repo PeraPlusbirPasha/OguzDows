@@ -7,6 +7,7 @@
 #include "oguz_games_v3.h"
 #include "oguz_radio_catalog.h"
 #include "oguz_session.h"
+#include "oguz_tts.h"
 #include "oguz_shell.h"
 
 #include <assert.h>
@@ -184,10 +185,10 @@ static void test_shell_games_and_session(void) {
     oguz_solitaire_init(&sol, 11u);
     assert(sol.tab_len[0] + sol.tab_len[1] > 0 || sol.stock_len > 0);
 
-    assert(oguz_session_budget(OGUZ_SESSION_RADIO) == 20480u);
+    assert(oguz_session_budget(OGUZ_SESSION_RADIO) == 12288u);
     assert(oguz_session_min_block(OGUZ_SESSION_RADIO) == 8192u);
     assert(oguz_session_reserve() == 4096u);
-    assert(oguz_session_required(OGUZ_SESSION_RADIO) == 20480u + 4096u);
+    assert(oguz_session_required(OGUZ_SESSION_RADIO) == 12288u + 4096u);
 }
 
 
@@ -563,6 +564,67 @@ static void test_games_rc52(void) {
     }
 }
 
+static size_t tts_sink_count;
+static long tts_sink_energy;
+static void tts_count_sink(const int16_t *samples, size_t count, void *ctx) {
+    (void)ctx;
+    tts_sink_count += count;
+    for (size_t i = 0u; i < count; ++i) {
+        const int v = samples[i];
+        tts_sink_energy += v < 0 ? -(long)v : (long)v;
+    }
+}
+
+static void test_translate_weather_tts_rc55(void) {
+    char enc[128];
+    oguz_ai_url_encode(enc, sizeof(enc), "Güneşli bir gün");
+    assert(strstr(enc, "%C3%9C") == NULL); /* ü = C3 BC olmali, asagi dogrula */
+    assert(strstr(enc, "%C3%BC") != NULL);
+    assert(strstr(enc, "%20") != NULL);
+
+    char out[256];
+    const char *gtx = "[[[\"Hello world\",\"Merhaba d\\u00fcnya\",null,null,3]],null,\"tr\"]";
+    assert(oguz_ai_parse_gtx(gtx, strlen(gtx), out, sizeof(out)));
+    assert(strcmp(out, "Hello world") == 0);
+    const char *gtx2 = "[[[\"G\\u00fcne\\u015f\",\"Sun\",null,null,3]],null,\"en\"]";
+    assert(oguz_ai_parse_gtx(gtx2, strlen(gtx2), out, sizeof(out)));
+    assert(strcmp(out, "Güneş") == 0);
+    assert(!oguz_ai_parse_gtx("[[[null]]]", 9, out, sizeof(out)));
+
+    const char *mm = "{\"responseData\":{\"translatedText\":\"HELLO \\\"WORLD\\\"\",\"match\":1},\"responseStatus\":200}";
+    assert(oguz_ai_parse_mymemory(mm, strlen(mm), out, sizeof(out)));
+    assert(strcmp(out, "HELLO \"WORLD\"") == 0);
+    assert(!oguz_ai_parse_mymemory("{\"x\":1}", 7, out, sizeof(out)));
+
+    const char *wt = "Parçalı bulutlu,+18°C,%65,12 km/sa</s>\nLang=tr";
+    assert(oguz_ai_parse_wttr(wt, strlen(wt), out, sizeof(out)));
+    assert(strcmp(out, "Parçalı bulutlu,+18°C,%65,12 km/sa") == 0);
+
+    /* TTS fonemleri */
+    uint8_t ph[64];
+    size_t n = oguz_tts_to_phonemes("Venüs", ph, sizeof(ph));
+    assert(n == 5u);
+    assert(ph[0] == OGUZ_TTS_PH_V && ph[1] == OGUZ_TTS_PH_E && ph[2] == OGUZ_TTS_PH_N);
+    assert(ph[3] == OGUZ_TTS_PH_UU && ph[4] == OGUZ_TTS_PH_S);
+    n = oguz_tts_to_phonemes("Dünya", ph, sizeof(ph));
+    assert(n == 5u && ph[0] == OGUZ_TTS_PH_D && ph[1] == OGUZ_TTS_PH_UU && ph[4] == OGUZ_TTS_PH_A);
+    n = oguz_tts_to_phonemes("8", ph, sizeof(ph)); /* sekiz */
+    assert(n == 5u && ph[0] == OGUZ_TTS_PH_S && ph[4] == OGUZ_TTS_PH_Z);
+    n = oguz_tts_to_phonemes("dağ", ph, sizeof(ph));
+    assert(n == 3u && ph[2] == OGUZ_TTS_PH_GH);
+    n = oguz_tts_to_phonemes("Saat 12.", ph, sizeof(ph));
+    assert(n > 6u && ph[n - 1u] == OGUZ_TTS_PH_SENT);
+
+    /* Render: ornek uretilmeli, enerji sifir olmamali */
+    tts_sink_count = 0u; tts_sink_energy = 0;
+    oguz_tts_render("Venüs sıcak bir gezegendir.", tts_count_sink, NULL);
+    assert(tts_sink_count > 4000u && tts_sink_count < 60000u);
+    assert(tts_sink_energy > 1000000L);
+    tts_sink_count = 0u; tts_sink_energy = 0;
+    oguz_tts_render("", tts_count_sink, NULL);
+    assert(tts_sink_count == 0u);
+}
+
 int main(void) {
     test_radio_catalog();
     test_radio_custom_dedup();
@@ -573,6 +635,7 @@ int main(void) {
     test_ai_cloud_rc51();
     test_games_rc51();
     test_games_rc52();
+    test_translate_weather_tts_rc55();
     printf("PASS: rc50 host contracts (radio80/dns/ai/cloud/bt/shell/session)\n");
     return 0;
 }

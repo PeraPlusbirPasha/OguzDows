@@ -402,8 +402,13 @@ static void test_keymap(void) {
     for (unsigned mode=0;mode<2;++mode) {
         for(uint8_t r=0;r<4;++r) for(uint8_t c=0;c<14;++c) {
             oguz_keymap_init(&km);
-            CHECK(!oguz_keymap_feed(&km,raw_for(2,0,true),mode,&out));
-            CHECK(km.fn_down && out.action==OGUZ_KEY_ACTION_NONE);
+            CHECK(oguz_keymap_feed(&km,raw_for(2,0,true),mode,&out)); /* rc55: Fn basisi FN_PRESS uretir */
+            CHECK(km.fn_down && out.action==OGUZ_KEY_ACTION_FN_PRESS);
+            if (r==2 && c==0) { /* Fn'in kendisi: basisi olay uretir, birakma sessiz */
+                CHECK(!oguz_keymap_feed(&km,raw_for(2,0,false),mode,&out));
+                CHECK(!km.fn_down);
+                continue;
+            }
             CHECK(!oguz_keymap_feed(&km,raw_for(r,c,true),mode,&out));
             CHECK(out.action==OGUZ_KEY_ACTION_NONE);
             CHECK(!oguz_keymap_repeat(&km,mode,&out));
@@ -415,13 +420,15 @@ static void test_keymap(void) {
     /* Fn cancels a held key, and release never replays a suppressed key. */
     oguz_keymap_init(&km);
     CHECK(oguz_keymap_feed(&km,raw_for(1,2,true),false,&out));
-    CHECK(!oguz_keymap_feed(&km,raw_for(2,0,true),false,&out));
+    CHECK(oguz_keymap_feed(&km,raw_for(2,0,true),false,&out));
+    CHECK(out.action==OGUZ_KEY_ACTION_FN_PRESS);
     CHECK(!oguz_keymap_repeat(&km,false,&out));
     CHECK(!oguz_keymap_feed(&km,raw_for(2,0,false),false,&out));
     CHECK(!oguz_keymap_repeat(&km,false,&out));
     /* Releasing a modifier under Fn must not leave it stuck. */
     hold(&km,2,1,true);
-    CHECK(!oguz_keymap_feed(&km,raw_for(2,0,true),true,&out));
+    CHECK(oguz_keymap_feed(&km,raw_for(2,0,true),true,&out));
+    CHECK(out.action==OGUZ_KEY_ACTION_FN_PRESS);
     CHECK(!oguz_keymap_feed(&km,raw_for(2,1,false),true,&out));
     CHECK(!oguz_keymap_feed(&km,raw_for(2,0,false),true,&out));
     CHECK(!km.modifiers);

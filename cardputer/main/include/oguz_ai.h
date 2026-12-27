@@ -99,6 +99,15 @@ bool oguz_ai_build_chat_request(const oguz_ai_cloud_cfg_t *cfg, const char *ques
  * hata/boş yanıtta false (çağıran çevrimdışı moda düşer). */
 bool oguz_ai_parse_chat_json(const char *json, size_t len, oguz_ai_result_t *out);
 
+/* rc55: ceviri/hava icin saf yardimcilar (host testli, heap'siz). */
+void oguz_ai_url_encode(char *out, size_t cap, const char *in);
+/* Google gtx yaniti [[["<ceviri>",...]]] — ilk anlamli dizeyi coz. */
+bool oguz_ai_parse_gtx(const char *json, size_t len, char *out, size_t cap);
+/* MyMemory yaniti {"responseData":{"translatedText":"..."}} ayikla. */
+bool oguz_ai_parse_mymemory(const char *json, size_t len, char *out, size_t cap);
+/* wttr.in duz metni: ilk satir, </s> kokleri kirpilir. */
+bool oguz_ai_parse_wttr(const char *body, size_t len, char *out, size_t cap);
+
 /* rc51 bulut durumu yardımcıları (ai.json elle düzenleme akışı için). */
 bool oguz_ai_cloud_file_exists(const char *path);
 /* Yapılandırma hazırsa true; endpoint ana bilgisayar adını doldurur. */
