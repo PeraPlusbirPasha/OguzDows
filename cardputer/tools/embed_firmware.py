@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Embed a built Cardputer .bin into the website installer (rc65).
+"""Embed a built Cardputer .bin into the website installer (rc66).
 
 Replaces the fw-b64 blob + FW_SHA in website/assets/rc41-installer.html,
 the current-firmware hash/labels in tests/test_website_rc29.py (the frozen
-rc29 hash 55f519... is never touched) and rc64 labels in
-website/cardputer_install.py. Run by the cardputer-rc65-embed workflow in
+rc29 hash 55f519... is never touched) and rc65 labels in
+website/cardputer_install.py. Run by the cardputer-rc66-embed workflow in
 CI (where release assets are downloadable), or locally with a local .bin.
 """
 import base64
@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-OLD_SHA = "7926b029c88a4fff090e4ab54242cfbbae5f588d1577779f8256679ab31ed87a"
+OLD_SHA = "288e43362df599512682809e9ed59444b283383af54b05c65b50879acbe7bb06"
 FROZEN_RC29_SHA = "55f519fd63eedd219000c82a4fc04d8313838ad82459a0ab888eae84d9bb6b56"
 
 
@@ -48,23 +48,23 @@ def main() -> int:
         raise SystemExit("embed: fw-b64 bulunamadı")
     html = replace_required(html, f'const FW_SHA = "{OLD_SHA}"',
                             f'const FW_SHA = "{sha}"', "FW_SHA")
-    html = html.replace("cardputer-v0.2.0-rc64", "cardputer-v0.2.0-rc65")
-    html = html.replace("Gömülü rc64 imajının", "Gömülü rc65 imajının")
+    html = html.replace("cardputer-v0.2.0-rc65", "cardputer-v0.2.0-rc66")
+    html = html.replace("Gömülü rc65 imajının", "Gömülü rc66 imajının")
     installer.write_text(html, encoding="utf-8")
 
     test_file = ROOT / "tests/test_website_rc29.py"
     test = test_file.read_text(encoding="utf-8")
     test = replace_required(test, OLD_SHA, sha, "test guncel hash")
-    test = test.replace("rc64 yükle", "rc65 yükle")
+    test = test.replace("rc65 yükle", "rc66 yükle")
     if FROZEN_RC29_SHA not in test:
         raise SystemExit("embed: dondurulmuş rc29 hash kayboldu; geri alınıyor")
     test_file.write_text(test, encoding="utf-8")
 
     install_py = ROOT / "website/cardputer_install.py"
     py = install_py.read_text(encoding="utf-8")
-    py = py.replace("rc64 yükle", "rc65 yükle")
-    py = py.replace("rc64 deneysel ön sürüm", "rc65 deneysel ön sürüm")
-    py = py.replace("cardputer-v0.2.0-rc64", "cardputer-v0.2.0-rc65")
+    py = py.replace("rc65 yükle", "rc66 yükle")
+    py = py.replace("rc65 deneysel ön sürüm", "rc66 deneysel ön sürüm")
+    py = py.replace("cardputer-v0.2.0-rc65", "cardputer-v0.2.0-rc66")
     install_py.write_text(py, encoding="utf-8")
     print("embed tamam: installer + test_website_rc29 + cardputer_install guncellendi")
     print(f"FW_SHA={sha}")
