@@ -522,26 +522,29 @@ esp_err_t oguz_storage_news_cache_load(oguz_rss_parser_t *feed, uint8_t *source)
     FILE *f = fopen(NEWS_CACHE_PATH, "rb");
     if (!f) return ESP_ERR_NOT_FOUND;
     struct { char magic[10]; uint8_t source, version; } head;
-    oguz_rss_parser_t tmp;
+    /* rc67: ara kopya (~5.6K) stack'te acma; dogrudan hedefe oku ve sonra
+     * dogrula. Cagiran feed'i yalniz ESP_OK'te kullanir; hata yolunda
+     * icerik onemsizdir (dosya zaten silinir). */
     bool ok = fread(&head, 1, sizeof(head), f) == sizeof(head)
-              && fread(&tmp, 1, sizeof(tmp), f) == sizeof(tmp);
+              && memcmp(head.magic, NEWS_CACHE_MAGIC, 9) == 0
+              && head.version == 1 && head.source < OGUZ_NEWS_SOURCES
+              && fread(feed, 1, sizeof(*feed), f) == sizeof(*feed);
     fclose(f);
-    if (!ok || memcmp(head.magic, NEWS_CACHE_MAGIC, 9) || head.version != 1
-        || head.source >= OGUZ_NEWS_SOURCES || tmp.count > OGUZ_RSS_MAX_ITEMS
-        || !cache_string_ok(tmp.channel_title, sizeof(tmp.channel_title))) {
+    if (!ok || feed->count > OGUZ_RSS_MAX_ITEMS
+        || !cache_string_ok(feed->channel_title, sizeof(feed->channel_title))) {
         (void)remove(NEWS_CACHE_PATH);
         return ESP_ERR_INVALID_CRC;
     }
-    for (uint8_t i = 0; i < tmp.count; ++i) {
-        if (!cache_string_ok(tmp.items[i].title, sizeof(tmp.items[i].title))
-            || !cache_string_ok(tmp.items[i].date, sizeof(tmp.items[i].date))
-            || !cache_string_ok(tmp.items[i].summary, sizeof(tmp.items[i].summary))
-            || !cache_string_ok(tmp.items[i].link, sizeof(tmp.items[i].link))) {
+    for (uint8_t i = 0; i < feed->count; ++i) {
+        if (!cache_string_ok(feed->items[i].title, sizeof(feed->items[i].title))
+            || !cache_string_ok(feed->items[i].date, sizeof(feed->items[i].date))
+            || !cache_string_ok(feed->items[i].summary, sizeof(feed->items[i].summary))
+            || !cache_string_ok(feed->items[i].link, sizeof(feed->items[i].link))) {
             (void)remove(NEWS_CACHE_PATH);
             return ESP_ERR_INVALID_CRC;
         }
     }
-    *feed = tmp;
     if (source) *source = head.source;
     return ESP_OK;
 }
+
