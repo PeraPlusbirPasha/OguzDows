@@ -3518,6 +3518,23 @@ static void app_exit_reclaim(void) {
 
 static void rebuild_screen(void) {
     app_exit_reclaim();
+    /* rc72: SD mount boot'tan cikarildi (olculdu: mount kalintisi 37 KiB,
+     * liste/oncebellek sifir ek tutuyor). SD isteyen gorunum ilk acilisinda
+     * baglar; radyo katalog BSS'inden calisir, mount gerekmez. Boylece boot
+     * heap'i radio/news oturmuna dolgun kalir (rc41 gecikmeli mount deseni). */
+    {
+        const oguz_shell_view_t v = s_app.shell.view;
+        const bool sd_view = (v == OGUZ_VIEW_FILES || v == OGUZ_VIEW_NOTE_LIST
+            || (v == OGUZ_VIEW_ROOT && (s_app.shell.page == OGUZ_SHELL_MEDIA
+                                     || s_app.shell.page == OGUZ_SHELL_NEWS)));
+        if (sd_view && !oguz_storage_is_mounted()) {
+            refresh_sd_lists();
+            if (oguz_storage_is_mounted()) show_toast("SD kart algılandı");
+        }
+        if (v == OGUZ_VIEW_ROOT && s_app.shell.page == OGUZ_SHELL_RADIO && !s_app.radio_count) {
+            s_app.radio_count = (uint8_t)(oguz_radio_total_count() + s_app.radio_custom_count);
+        }
+    }
     s_built_view = s_app.shell.view;
     s_built_page = s_app.shell.page;
     const palette_t *c = pal();
@@ -5408,8 +5425,7 @@ static void lvgl_task(void *arg) {
     lv_refr_now(s_disp);
     ESP_LOGI(TAG,"BOOT after home heap=%u largest=%u",(unsigned)esp_get_free_heap_size(),(unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
     ESP_LOGI(TAG,"BOOT: first UI frame sent, stack margin=%u",(unsigned)uxTaskGetStackHighWaterMark(NULL));
-    refresh_sd_lists();
-    ESP_LOGI(TAG,"BOOT after sd lists heap=%u largest=%u",(unsigned)esp_get_free_heap_size(),(unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+    /* rc72: SD mount ertelendi; refresh_sd_lists ilk SD'li gorunumde cagrilir. */
     const esp_err_t net_err=net_init_hook();
     ESP_LOGI(TAG,"BOOT after net init heap=%u largest=%u",(unsigned)esp_get_free_heap_size(),(unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
     if (net_err!=ESP_OK) {
@@ -5516,18 +5532,9 @@ static void lvgl_task(void *arg) {
         oguz_power_idle_tick();
         reap_sessions();
 
-        /* rc41: kart sonradan takıldıysa 5 sn'de bir, yalnızca başka iş yokken
-         * yeniden dene. Radyo/RSS/Köprü açıkken SPI/TLS çakışması yaratmaz. */
-        static int64_t last_sd_probe;
-        if (!oguz_storage_is_mounted() && ms - last_sd_probe >= 5000
-            && oguz_session_current() == OGUZ_SESSION_NONE) {
-            last_sd_probe = ms;
-            if (oguz_storage_mount() == ESP_OK) {
-                refresh_sd_lists();
-                show_toast("SD kart algılandı");
-                rebuild_screen();
-            }
-        }
+        /* rc72: SD otomatik/bosta baglanmaz (37 KiB kalinti boot heap'ini
+         * yiyor); kart ilk SD'li gorunum acilisinda rebuild_screen kancasindan
+         * baglanir. */
 
         /* Stopwatch / player / recorder live text updates (10 Hz). */
         if (ms - last_live >= 100) {
