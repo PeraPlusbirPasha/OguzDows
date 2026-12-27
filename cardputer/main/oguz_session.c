@@ -29,8 +29,8 @@ static const size_t BUDGETS[OGUZ_SESSION_COUNT] = {
     0,      /* NONE */
     4096,   /* FILES */
     8192,   /* MEDIA (matches 8 KiB s_mp3_buf) */
-    12288,  /* RADIO · rc55: dinamik gercege indi — 8K fallback ring + TLS dinamik tamponlar; kalan heap birakilir, kapı 16K toplam ister */
-    12288,  /* NEWS · rc55: ayni duzen; RSS govde + TLS ayni anda ~12K dinamik ister */
+    8192,   /* RADIO · rc60: olculen dinamik ihtiyac (TLS dinamik tamponlar; ring/arena statik BSS) */
+    8192,   /* NEWS · rc60: RSS akisi statik 4K tampon + TLS dinamik; ~8K dinamik yeter */
     12288,  /* KOPRU · rc55 */
     4096,   /* RECORDER · rc55 */
     8192,   /* WIFI */
