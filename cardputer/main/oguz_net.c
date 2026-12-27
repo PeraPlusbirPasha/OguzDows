@@ -397,6 +397,18 @@ static esp_err_t on_http_event(esp_http_client_event_t *ev) {
 static bool is_http_url(const char *url) {
     return url && (!strncmp(url,"http://",7) || !strncmp(url,"https://",8));
 }
+/* rc61: heap toparlama — IDF 5.4'te trim API'si yok; en buyuk bloga yakin
+ * gecici tahsis/birakma komsu bos bloklarin birlesmesini tetikler. */
+static void net_heap_settle(void) {
+    for (int i = 0; i < 3; ++i) {
+        const size_t largest = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
+        if (largest < 8192u) return;
+        void *probe = heap_caps_malloc(largest - 1024u, MALLOC_CAP_INTERNAL);
+        if (!probe) return;
+        heap_caps_free(probe);
+    }
+}
+
 static esp_err_t open_url_once(const char *url, esp_http_client_handle_t *out_client,
                                char *final_url, size_t final_cap, size_t max_body, int *out_status,
                                bool insecure) {
@@ -496,7 +508,7 @@ static esp_err_t open_url(const char *url, esp_http_client_handle_t *out_client,
     if (err == ESP_ERR_INVALID_ARG || err == ESP_ERR_INVALID_SIZE || err == ESP_ERR_HTTP_MAX_REDIRECT) return err;
     if (err == ESP_FAIL && *out_status >= 400) return err;
     ESP_LOGW(TAG, "Verified TLS failed (%s); retrying insecure for public feed", esp_err_to_name(err));
-    (void)heap_caps_trim_heap(); /* rc61: CA paketi ayristirmasinin biraktiklarini topla */
+    net_heap_settle();
     return open_url_once(url, out_client, final_url, final_cap, max_body, out_status, true);
 }
 
@@ -931,7 +943,7 @@ static void run_weather_job(const net_request_t *req) {
     float lat = 0.0f, lon = 0.0f;
     bool have_coords = wx_find_city(req->title, &lat, &lon);
     if (!have_coords) {
-        (void)heap_caps_trim_heap();
+        net_heap_settle();
         snprintf(url, sizeof(url), "https://geocoding-api.open-meteo.com/v1/search?name=%s&count=1&language=tr&format=json", enc);
         total = 0u; status = 0;
         const esp_err_t gerr = small_http_get(url, OGUZ_NET_JOB_WEATHER, "SEHIR ARANIYOR", &total, &status);
@@ -942,7 +954,7 @@ static void run_weather_job(const net_request_t *req) {
         if (!have_coords) ESP_LOGW(TAG, "weather: geocode bulunamadi (%s)", esp_err_to_name(gerr));
     }
     if (have_coords) {
-        (void)heap_caps_trim_heap();
+        net_heap_settle();
         snprintf(url, sizeof(url),
                  "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&timezone=Europe%%2FIstanbul",
                  (double)lat, (double)lon);
@@ -963,7 +975,7 @@ static void run_weather_job(const net_request_t *req) {
     }
     /* 2) wttr.in yedek (2 deneme) */
     for (int attempt = 0; attempt < 2 && err != ESP_OK; ++attempt) {
-        (void)heap_caps_trim_heap();
+        net_heap_settle();
         snprintf(url, sizeof(url), "https://wttr.in/%s?format=%%C,%%t,%%h,%%w&lang=tr&m", enc);
         total = 0u; status = 0;
         err = small_http_get(url, OGUZ_NET_JOB_WEATHER, "HAVA DURUMU ALINIYOR", &total, &status);
@@ -1577,7 +1589,7 @@ static void run_radio_job(const net_request_t *req) {
             if (s_radio_abort || session->abort || (started && session->consumer_done)) break;
         }
 
-        (void)heap_caps_trim_heap(); /* rc61: kopma sonrasi parcalanmis heap'i topla */
+        net_heap_settle(); /* rc61: kopma sonrasi heap toparla */
         esp_http_client_handle_t client = NULL;
         char final_url[OGUZ_HLS_URL];
         int status = 0;
