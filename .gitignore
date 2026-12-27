@@ -23,6 +23,11 @@ __pycache__/
 # Deneysel ARM portlama katmanları
 /build-arm-*/
 
+# İş başvurusu otomasyonu — kişisel veriler Git'e eklenmez
+job-automation/cv.pdf
+job-automation/.env
+job-automation/applications.json
+
 # ESP-IDF Cardputer ADV yapı ve yayın-adayı çıktıları
 /cardputer/build/
 /cardputer/sdkconfig
@@ -31,3 +36,10 @@ __pycache__/
 # OğuzDows Cep (Pocket) çalışma alanı ve SD imajları
 /pocket/build-pocket-*/
 /pocket/OguzDows-Pocket-*.img*
+
+# Tam otomatik iş başvuru modu — oturum çerezleri ve hata ekran görüntüleri Git'e eklenmez
+job-automation/session/
+job-automation/screenshots/
+
+# İş başvuru otomasyonu — KİŞİSEL VERİ: klasörün tamamı asla Git'e eklenmez
+job-automation/
