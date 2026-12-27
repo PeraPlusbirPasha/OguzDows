@@ -3369,7 +3369,7 @@ static void wx_select_source(void) {
     if (navail == 0u) {
         s_app.wx_source_count = 1u;
         s_app.wx_source_idx = 0u;
-        snprintf(sec, sizeof(sec), "%s", s_app.wx_result);
+        snprintf(sec, sizeof(sec), "%.255s", s_app.wx_result);
     } else {
         if (s_app.wx_source_idx >= navail) s_app.wx_source_idx = (uint8_t)(navail - 1u);
         const uint8_t ti = avail[s_app.wx_source_idx];
