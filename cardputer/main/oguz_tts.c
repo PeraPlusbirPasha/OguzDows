@@ -314,6 +314,7 @@ void oguz_tts_render(const char *text,
     reso_t r1 = {0.0f, 0.0f}, r2 = {0.0f, 0.0f}, r3 = {0.0f, 0.0f};
     float last_vowel[3] = {730.0f, 1090.0f, 2440.0f};
     float saw_phase = 0.0f;
+    float exc_lp = 0.0f; /* rc60: uyarim dusuk-geciren durumu (spektral egim) */
     uint32_t rng = 22222u;
     unsigned sent_ms = 0u; /* cümle içi konum (ms) — perde düşüşü için */
     float trill_phase = 0.0f;
@@ -329,8 +330,10 @@ void oguz_tts_render(const char *text,
         /* rc56: perde cumle boyunca 118 -> 96 Hz yumusakca duser (eski
          * modulo kodu her ~7 fonemde ani ziplama yapip "bozuk" duyuluyordu). */
         const float fall = (float)(sent_ms > 900u ? 900u : sent_ms) / 900.0f;
-        const float f0 = 118.0f - 22.0f * fall;
+        const float f0 = 138.0f - 30.0f * fall; /* rc60: daha yuksek, daha dogal perde */
         sent_ms += sp.dur_ms;
+        rng = rng * 1103515245u + 12345u;
+        const float f0j = f0 * (0.97f + 0.06f * (float)((rng >> 16u) & 0xFFu) / 255.0f); /* rc60: fonem basi kucuk perde titremesi */
 
         const float pi = 3.14159265f;
         const float fr[3] = {sp.f1, sp.f2, sp.f3};
@@ -345,7 +348,7 @@ void oguz_tts_render(const char *text,
         const float cc2 = (k2 > 0.0f) ? 2.0f * k2 * cosf(2.0f * pi * fr[1] / TTS_FS) : 0.0f;
         const float cc3 = (k3 > 0.0f) ? 2.0f * k3 * cosf(2.0f * pi * fr[2] / TTS_FS) : 0.0f;
 
-        const unsigned total = sp.dur_ms * 16u; /* 16 örnek/ms */
+        const unsigned total = (sp.dur_ms * 16u * 118u) / 100u; /* rc60: %18 yavas — daha anlasilir */ /* 16 örnek/ms */
         const unsigned fade = (total / 6u) < 160u ? (total / 6u) : 160u;
         for (unsigned s = 0u; s < total; ++s) {
             float env = 1.0f;
@@ -357,7 +360,7 @@ void oguz_tts_render(const char *text,
             }
             float v = 0.0f;
             if (sp.dur_ms > 0u && (sp.voiced > 0.0f || sp.noise > 0.0f)) {
-                saw_phase += f0 / TTS_FS;
+                saw_phase += f0j / TTS_FS;
                 if (saw_phase >= 1.0f) saw_phase -= 1.0f;
                 rng = rng * 1103515245u + 12345u;
                 const float nz = ((float)((rng >> 16u) & 0x7FFFu) / 16383.5f) - 1.0f;
@@ -367,7 +370,9 @@ void oguz_tts_render(const char *text,
                  * RMS=%52 square-wave gurultusune ceviriyordu ("bozuk").
                  * (1-k) normalizasyonu her rezonatorun tepe kazancini ~6x ile
                  * sinirlar; toplam RMS host olcumunde ~0.17 FS olur. */
-                const float exc = (sp.voiced * saw * 0.55f + sp.noise * nz * 0.45f) * 0.15f;
+                float exc = (sp.voiced * saw * 0.55f + sp.noise * nz * 0.45f) * 0.15f;
+                exc_lp += 0.38f * (exc - exc_lp); /* rc60: testere buzz'ini yumusat (ses teli egimi) */
+                exc = exc_lp;
                 float y = 0.0f;
                 if (k1 > 0.0f) y += sp.a1 * (1.0f - k1) * 6.0f * reso_run(&r1, exc, cc1, t1);
                 if (k2 > 0.0f) y += sp.a2 * (1.0f - k2) * 6.0f * reso_run(&r2, exc, cc2, t2);
@@ -384,7 +389,7 @@ void oguz_tts_render(const char *text,
             /* yumuşak kırpma */
             float ac = v < 0.0f ? -v : v;
             if (ac > 0.95f) { const float over = ac - 0.95f; v = (v > 0.0f ? 1.0f : -1.0f) * (0.95f + (over / (1.0f + over)) * 0.05f); }
-            float scaled = v * 30000.0f;
+            float scaled = v * 27000.0f; /* rc60: kirpma sertligini azalt */
             if (scaled > 32767.0f) scaled = 32767.0f;
             if (scaled < -32768.0f) scaled = -32768.0f;
             chunk[cn++] = (int16_t)scaled;

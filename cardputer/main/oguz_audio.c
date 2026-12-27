@@ -275,12 +275,15 @@ static void wait_if_paused(void) {
     }
 }
 
-/* rc55: TTS PCM (16 kHz mono) -> 48 kHz stereo, en yakin komsu yukseltme */
+/* rc55/rc60: TTS PCM (16 kHz mono) -> stereo; 48 kHz yolunda dogrusal
+ * enterpolasyon (eski en-yakin-komsu merdiveni robotik/sert duyuluyordu). */
 typedef struct {
     int16_t stereo[IO_FRAMES * 2];
     size_t n; /* kare sayisi */
     uint32_t frames_out; /* toplam yazilan kare (tani icin) */
-    unsigned repeats; /* rc57: 16k native=1, 48k yukseltme=3 */
+    unsigned repeats; /* rc60: 48k enterpolasyon=3, 16k native=1 */
+    int16_t prev; /* rc60: enterpolasyon onceki ornegi */
+    bool have_prev;
 } tts_sink_t;
 
 static void tts_sink_flush(tts_sink_t *c) {
@@ -294,13 +297,28 @@ static void tts_sink_flush(tts_sink_t *c) {
 static void tts_sink_cb(const int16_t *samples, size_t count, void *ctx) {
     tts_sink_t *c = (tts_sink_t *)ctx;
     for (size_t i = 0u; i < count; ++i) {
-        const int16_t v = samples[i];
-        for (unsigned k = 0u; k < c->repeats; ++k) {
-            c->stereo[c->n * 2u] = v;
-            c->stereo[c->n * 2u + 1u] = v;
-            ++c->n;
-            if (c->n >= IO_FRAMES) tts_sink_flush(c);
+        const int32_t v = samples[i];
+        if (c->repeats == 3u && c->have_prev) {
+            /* rc60: 16k -> 48k dogrusal enterpolasyon (ZOH merdiveni yerine) */
+            const int32_t pv = c->prev;
+            const int32_t d = v - pv;
+            const int16_t seq[3] = {(int16_t)(pv + d / 3), (int16_t)(pv + (2 * d) / 3), (int16_t)v};
+            for (unsigned k = 0u; k < 3u; ++k) {
+                c->stereo[c->n * 2u] = seq[k];
+                c->stereo[c->n * 2u + 1u] = seq[k];
+                ++c->n;
+                if (c->n >= IO_FRAMES) tts_sink_flush(c);
+            }
+        } else {
+            for (unsigned k = 0u; k < c->repeats; ++k) {
+                c->stereo[c->n * 2u] = (int16_t)v;
+                c->stereo[c->n * 2u + 1u] = (int16_t)v;
+                ++c->n;
+                if (c->n >= IO_FRAMES) tts_sink_flush(c);
+            }
         }
+        c->prev = (int16_t)v;
+        c->have_prev = true;
     }
 }
 
@@ -707,31 +725,30 @@ static void audio_task(void *arg) {
                 record_wav(cmd.text, cmd.arg);
                 break;
             case CMD_SPEAK: {
-                /* rc57: alternatif yol — once 16 kHz NATIV (TTS ornek hizi):
-                 * eski 48 kHz yolu her ornegi 3 kez yazip merdiven/aliasing
-                 * uretiyor ve write_stereo_frames fade mantigina takiliyordu.
-                 * Native baslamazsa eski 48 kHz yoluna otomatik dusulur.
-                 * Sink statik BSS'te; her iki yol da logda ayirt edilir. */
+                /* rc60: once 48 kHz + dogrusal enterpolasyon — codec bu hizda
+                 * kanitlanmis (ton/radyo yolu) ve interpolasyon merdiveni
+                 * kaldirir; acilmazsa 16 kHz native dusulur. Sink statik BSS'te. */
                 static tts_sink_t sink;
                 sink.n = 0u;
                 sink.frames_out = 0u;
-                const esp_err_t se16 = codec_start(16000);
-                if (se16 == ESP_OK) {
-                    publish_mode(OGUZ_AUDIO_TONE, 16000, 1, 0, "KONUS");
-                    sink.repeats = 1u;
-                    ESP_LOGI(TAG, "TTS16 basliyor (%u karakter)", (unsigned)strlen(cmd.text));
+                sink.have_prev = false;
+                const esp_err_t se48 = codec_start(48000);
+                if (se48 == ESP_OK) {
+                    publish_mode(OGUZ_AUDIO_TONE, 48000, 1, 0, "KONUS");
+                    sink.repeats = 3u;
+                    ESP_LOGI(TAG, "TTS48 basliyor (%u karakter)", (unsigned)strlen(cmd.text));
                     oguz_tts_render(cmd.text, tts_sink_cb, &sink);
                     tts_sink_flush(&sink);
-                    ESP_LOGI(TAG, "TTS16 bitti (kare=%u abort=%d)", (unsigned)sink.frames_out, s_abort ? 1 : 0);
+                    ESP_LOGI(TAG, "TTS48 bitti (kare=%u abort=%d)", (unsigned)sink.frames_out, s_abort ? 1 : 0);
                 } else {
-                    ESP_LOGW(TAG, "TTS16 codec acilamadi (%s); 48k yola dusuluyor", esp_err_to_name(se16));
-                    const esp_err_t se = codec_start(48000);
+                    ESP_LOGW(TAG, "TTS48 codec acilamadi (%s); 16k native yola dusuluyor", esp_err_to_name(se48));
+                    const esp_err_t se = codec_start(16000);
                     if (se == ESP_OK) {
-                        publish_mode(OGUZ_AUDIO_TONE, 48000, 1, 0, "KONUS");
-                        sink.repeats = 3u;
+                        publish_mode(OGUZ_AUDIO_TONE, 16000, 1, 0, "KONUS");
+                        sink.repeats = 1u;
                         oguz_tts_render(cmd.text, tts_sink_cb, &sink);
                         tts_sink_flush(&sink);
-                        ESP_LOGI(TAG, "TTS48 bitti (kare=%u abort=%d)", (unsigned)sink.frames_out, s_abort ? 1 : 0);
+                        ESP_LOGI(TAG, "TTS16 bitti (kare=%u abort=%d)", (unsigned)sink.frames_out, s_abort ? 1 : 0);
                     } else {
                         ESP_LOGE(TAG, "TTS codec baslatilamadi: %s", esp_err_to_name(se));
                     }
