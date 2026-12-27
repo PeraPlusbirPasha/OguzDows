@@ -1842,6 +1842,7 @@ static void run_radio_job(const net_request_t *req) {
         if (err != ESP_OK) {
             /* 404/410 and other 4xx answers will not improve by retrying. */
             if (status >= 400 && status < 500 && status != 408 && status != 429) break;
+            if (!started && attempt >= 1u) break; /* rc79: tek otomatik yeniden baglanma */
             ++attempt;
             continue;
         }
@@ -1981,12 +1982,14 @@ static void run_radio_job(const net_request_t *req) {
         notify_user("AAC/TLS için yeterli bellek yok");
     } else {
         char detail[100];
-        if (s_http_meta.http_status >= 400)
-            snprintf(detail, sizeof(detail), "Radyo sunucusu HTTP %d döndürdü", s_http_meta.http_status);
-        else if (s_http_meta.tls_code)
-            snprintf(detail, sizeof(detail), "TLS 0x%x · radyo açılmadı", s_http_meta.tls_code);
+        if (s_http_meta.tls_code)
+            snprintf(detail, sizeof(detail), "TLS hatası 0x%x · kanal açılamadı", s_http_meta.tls_code);
+        else if (s_http_meta.http_status >= 400)
+            snprintf(detail, sizeof(detail), "Sunucu HTTP %d döndürdü", s_http_meta.http_status);
+        else if (err == ESP_ERR_TIMEOUT)
+            snprintf(detail, sizeof(detail), "Zaman aşımı · kanal açılamadı");
         else
-            snprintf(detail, sizeof(detail), "Akış durdu: %s", esp_err_to_name(err));
+            snprintf(detail, sizeof(detail), "Bağlantı hatası: %s", esp_err_to_name(err));
         ESP_LOGW(TAG, "Radio stop: err=%s status=%d tls=0x%x heap=%u", esp_err_to_name(err),
                  s_http_meta.http_status, s_http_meta.tls_code, (unsigned)esp_get_free_heap_size());
         notify_user(detail);

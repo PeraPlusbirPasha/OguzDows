@@ -15,17 +15,17 @@
 #include <string.h>
 
 static void test_radio_catalog(void) {
-    assert(OGUZ_RADIO_PRESET_COUNT == 80);
+    assert(OGUZ_RADIO_PRESET_COUNT == 50);
     size_t total_by_cat = 0;
     for (int c = 0; c < OGUZ_RADIO_CAT_COUNT; ++c) {
         total_by_cat += oguz_radio_count_by_category((oguz_radio_cat_t)c == OGUZ_RADIO_CAT_ALL
                                                          ? OGUZ_RADIO_CAT_TR_POP
                                                          : (oguz_radio_cat_t)c);
         if (c != OGUZ_RADIO_CAT_ALL) {
-            assert(oguz_radio_count_by_category((oguz_radio_cat_t)c) > 0);
+            assert(oguz_radio_count_by_category((oguz_radio_cat_t)c) >= 4u);
         }
     }
-    assert(total_by_cat > 80); /* ALL (80) + kategoriler (80) */
+    assert(total_by_cat > 50); /* ALL (50) + kategoriler (50) */
     for (size_t i = 0; i < OGUZ_RADIO_PRESET_COUNT; ++i) {
         const oguz_radio_preset_t *p = oguz_radio_preset(i);
         assert(p && p->stream.name[0] && p->stream.url[0]);
@@ -444,6 +444,38 @@ static void test_games_rc51(void) {
         assert(bk.inv[OGUZ_BLOK_WOOD] == 1u && bk.inv[OGUZ_BLOK_PLANKS] >= 4u);
     }
 
+    /* rc79: pixel-art agaclar, akici gunduz, odun envanteri */
+    {
+        oguz_blok_t bt;
+        oguz_blok_init(&bt, 777u);
+        oguz_blok_new_world(&bt, 777u);
+        int wood = 0, leaves = 0;
+        for (int i = 0; i < OGUZ_BLOK_WORLD_BYTES; ++i) {
+            if (bt.world[i] == OGUZ_BLOK_WOOD) ++wood;
+            else if (bt.world[i] == OGUZ_BLOK_LEAVES) ++leaves;
+        }
+        assert(wood >= 30 && leaves >= 60);
+        bt.time = 1200u; assert(oguz_blok_dayness(&bt) == 255);
+        bt.time = 100u; assert(oguz_blok_dayness(&bt) < 40);
+        bt.time = 550u; assert(oguz_blok_dayness(&bt) > 80 && oguz_blok_dayness(&bt) < 200);
+        bt.time = 1850u; assert(oguz_blok_dayness(&bt) > 80 && oguz_blok_dayness(&bt) < 200);
+        assert(!oguz_blok_is_night(&bt));
+        bt.time = 100u; assert(oguz_blok_is_night(&bt));
+        /* govde odunu: alti da odun olan hucreyi tepeden (pitch -1.45) kir */
+        int tx = -1, ty2 = -1, tz = -1;
+        for (int z = 0; z < OGUZ_BLOK_D && tx < 0; ++z)
+            for (int x = 0; x < OGUZ_BLOK_W && tx < 0; ++x)
+                for (int y = 2; y < OGUZ_BLOK_H; ++y)
+                    if (oguz_blok_block_at(&bt, x, y, z) == OGUZ_BLOK_WOOD &&
+                        oguz_blok_block_at(&bt, x, y - 1, z) == OGUZ_BLOK_WOOD) { tx = x; ty2 = y; tz = z; break; }
+        assert(tx >= 0);
+        const uint16_t w0 = bt.inv[OGUZ_BLOK_WOOD];
+        bt.px = (float)tx + 0.5f; bt.pz = (float)tz + 0.5f; bt.py = (float)ty2 - 0.12f;
+        bt.pitch = -1.45f; bt.yaw = 0.0f; bt.mode = OGUZ_BLOK_MODE_PLAY; bt.dead = false;
+        oguz_blok_break_block(&bt);
+        assert(bt.inv[OGUZ_BLOK_WOOD] == w0 + 1u);
+    }
+
     /* Angry Birds: kuş uçuşu taşma yapmadan biter */
     {
         oguz_angry_t ab;
@@ -792,6 +824,6 @@ int main(void) {
     test_games_rc51();
     test_games_rc52();
     test_translate_weather_tts_rc55();
-    printf("PASS: rc50 host contracts (radio80/dns/ai/cloud/bt/shell/session)\n");
+    printf("PASS: rc50 host contracts (radio50/dns/ai/cloud/bt/shell/session)\n");
     return 0;
 }
