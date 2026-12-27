@@ -216,10 +216,12 @@ static bool ensure_wifi_initialized(void) {
     s_wifi_initialized=true;
     (void)esp_wifi_set_storage(WIFI_STORAGE_RAM);
     (void)esp_wifi_set_ps(WIFI_PS_NONE);
-    /* rc75: esp_wifi_set_country (eski/deprecated yol) "invalid country
-     * code string cc=TR" uyarisini kapatmadi; IDF 5.4'un gercek yolu
-     * esp_wifi_set_country_code (sp_wifi.h:1569). "TR" + 802.11d acik. */
-    ESP_LOGI(TAG, "Wi-Fi country TR: %s", esp_err_to_name(esp_wifi_set_country_code("TR", true)));
+    /* rc77: IDF 5.4 destekli ulke tablosunda "TR" yok (esp_wifi.h:1569
+     * listesi AT..US) -> set_country_code("TR") ESP_ERR_INVALID_ARG dondu ve
+     * phy_init "TR" dizgesi "invalid country code string cc=TR" uyarisi
+     * uretti. TR ile ayni ETSI kanal planini (1-13) kullanan destekli kod
+     * "DE" secildi; 802.11d kapali (AP ulke IE'si runtime'i degistirmesin). */
+    ESP_LOGI(TAG, "Wi-Fi country DE(ETSI): %s", esp_err_to_name(esp_wifi_set_country_code("DE", false)));
     return true;
 }
 

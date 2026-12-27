@@ -565,7 +565,8 @@ static void list_row_text(uint8_t index, char *out, size_t cap) {
         if (index == 0) copy_str(out, cap, "[Ağları yeniden tara]");
         else if (index - 1u < s_app.ap_count) {
             const oguz_ap_info_t *ap = &s_app.aps[index - 1u];
-            snprintf(out, cap, "%s %.*s (%d)", ap->secure ? "[kilit]" : "[açık] ", (int)cap - 20, ap->ssid, ap->rssi);
+            const char *name = ap->ssid[0] ? ap->ssid : "<Gizli Ağ>"; /* rc77 */
+            snprintf(out, cap, "%s %.*s (%d)", ap->secure ? "[kilit]" : "[açık] ", (int)cap - 20, name, ap->rssi);
         }
         return;
     }
@@ -2887,7 +2888,7 @@ static void build_wifi_pass(void) {
     char ssid_line[48];
     const uint8_t idx = s_app.shell.cursor ? (uint8_t)(s_app.shell.cursor - 1u) : 0;
     if (idx < s_app.ap_count) {
-        snprintf(ssid_line, sizeof(ssid_line), "Ağ: %.28s", s_app.aps[idx].ssid);
+        snprintf(ssid_line, sizeof(ssid_line), "Ağ: %.28s", s_app.aps[idx].ssid[0] ? s_app.aps[idx].ssid : "<Gizli Ağ>"); /* rc77 */
     } else copy_str(ssid_line, sizeof(ssid_line), "Ağ seçilmedi");
     w.heading = small_label(w.body, 2, 0, 228, ssid_line, c->accent);
     box(w.body, 2, 14, 230, 22, c->panel, c->border, 1, 3);

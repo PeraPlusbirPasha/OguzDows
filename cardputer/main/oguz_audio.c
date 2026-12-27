@@ -837,7 +837,7 @@ esp_err_t oguz_audio_init(void) {
 
     i2s_chan_config_t chan_cfg = I2S_CHANNEL_DEFAULT_CONFIG(OGUZ_AUDIO_I2S_PORT, I2S_ROLE_MASTER);
     chan_cfg.dma_desc_num = 8;   /* rc75: I2S DMA cushion (varsayilan 6x240) */
-    chan_cfg.dma_frame_num = 384;
+    chan_cfg.dma_frame_num = 256; /* rc77: 384->256 heap geri kazanimi */
     esp_err_t err = i2s_new_channel(&chan_cfg, &s_tx, &s_rx);
     if (err != ESP_OK) return err;
     const i2s_std_config_t std_cfg = {
