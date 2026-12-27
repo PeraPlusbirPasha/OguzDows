@@ -20,6 +20,8 @@ typedef enum {
     OGUZ_V3_GAME_PINBALL,
     OGUZ_V3_GAME_ANGRY_BIRDS,
     OGUZ_V3_GAME_RACE,
+    OGUZ_V3_GAME_UNO,      /* rc78: klasik UNO (1P/2P) */
+    OGUZ_V3_GAME_BLOK,     /* rc78: Blok Dunya voxel sandbox */
     OGUZ_V3_GAME_COUNT
 } oguz_v3_game_id_t;
 
@@ -150,6 +152,11 @@ typedef struct {
     uint8_t okey_tile;
     uint8_t discard_top;
     uint8_t cursor;
+    /* rc78: 4 kisilik masa — 3 botun istakasi + sira; winner 0=yok 1=oyuncu 2..4=bot */
+    uint8_t bot_rack[3][OGUZ_OKEY_RACK];
+    uint8_t bot_count[3];
+    uint8_t turn_player;
+    uint8_t winner;
     uint8_t draw_pile_left;
     uint8_t bag[90];      /*rc51: desteden kalan taşlar (kopyasız dağıtım) */
     uint8_t bag_len;
@@ -178,6 +185,8 @@ typedef struct {
 typedef struct {
     float bx, by, vx, vy;
     float left_flip, right_flip;
+    bool charging;        /* rc78: ENTER basili tutulurken yay gerilir */
+    float charge;         /* rc78: 0..1 firlatma gucu */
     uint16_t score, combo;
     uint8_t balls_left;
     bool launched, over;
@@ -277,3 +286,150 @@ const char *oguz_angry_bird_name(uint8_t type);
 void oguz_race_init(oguz_race_t *g, uint32_t seed);
 void oguz_race_input(oguz_race_t *g, oguz_shell_key_t key);
 void oguz_race_step(oguz_race_t *g, float dt);
+
+/* rc78: pinball yay birakma (ENTER basili-tut sari) */
+void oguz_pinball_release(oguz_pinball_t *g);
+
+/* rc78: okey 4-kisilik — bot hamlesi, SPACE yer degistir, sure-dolumu otomatik at */
+bool oguz_okey_bot_turn(oguz_okey_t *g);
+void oguz_okey_swap(oguz_okey_t *g);
+void oguz_okey_auto_play(oguz_okey_t *g);
+bool oguz_okey_rack_can_open(const uint8_t *rack, uint8_t okey_tile);
+
+/* =========================== UNO (rc78) =========================== */
+/* Kart kodu: renk*15 + deger; renk 0=Kirmizi 1=Sari 2=Yesi 3=Mavi 4=Wild.
+ * Deger: 0..9 sayi, 10=+2, 11=Atla, 12= Yon, 13=Renk Sec (wild), 14=Wild+4. */
+#define OGUZ_UNO_PLAYERS 4
+#define OGUZ_UNO_HAND_MAX 40
+typedef enum {
+    OGUZ_UNO_ST_MENU = 0,
+    OGUZ_UNO_ST_PLAY,
+    OGUZ_UNO_ST_PICK_COLOR,
+    OGUZ_UNO_ST_HIDDEN, /* 2P: sira diger oyuncuya gecince gizleme ekrani */
+    OGUZ_UNO_ST_OVER
+} oguz_uno_state_t;
+typedef struct {
+    uint8_t hands[OGUZ_UNO_PLAYERS][OGUZ_UNO_HAND_MAX];
+    uint8_t hand_len[OGUZ_UNO_PLAYERS];
+    uint8_t deck[108];
+    uint8_t deck_pos;
+    uint8_t discard_top;
+    uint8_t cur_color;   /* 0..3 (wild oynaninca secilir) */
+    uint8_t current;     /* siradaki oyuncu 0..3 */
+    int8_t dir;          /* +1 / -1 */
+    uint8_t cursor;      /* insan imleci (hand_len = cekme yuvasi) */
+    uint8_t humans;      /* 1 veya 2 */
+    uint8_t menu_sel;    /* 0=1 KISILIK 1=2 KISILIK */
+    uint8_t state;       /* oguz_uno_state_t */
+    uint8_t pick_color;  /* wild renk secimi imleci */
+    uint8_t pending_kind;/* 0 yok, 10 (+2), 14 (+4) */
+    uint8_t pending_draw;
+    uint8_t winner;      /* 0..3, 255 yok */
+    uint8_t uno_flags;   /* bitmask: eli 1 kart kalanlar */
+    uint8_t sfx, sfx_aux;
+    bool over;
+    uint32_t rng;
+} oguz_uno_t;
+
+void oguz_uno_init(oguz_uno_t *g, uint32_t seed);
+void oguz_uno_input(oguz_uno_t *g, oguz_shell_key_t key);
+bool oguz_uno_bot_turn(oguz_uno_t *g);
+void oguz_uno_auto_play(oguz_uno_t *g);
+bool oguz_uno_is_human(const oguz_uno_t *g, uint8_t player);
+uint8_t oguz_uno_card_color(uint8_t card);
+uint8_t oguz_uno_card_value(uint8_t card);
+bool oguz_uno_playable(const oguz_uno_t *g, uint8_t card);
+
+/* =========================== BLOK DUNYA (rc78) =========================== */
+#define OGUZ_BLOK_W 24
+#define OGUZ_BLOK_H 11
+#define OGUZ_BLOK_D 24
+#define OGUZ_BLOK_WORLD_BYTES (OGUZ_BLOK_W * OGUZ_BLOK_H * OGUZ_BLOK_D)
+#define OGUZ_BLOK_MOBS 3
+typedef enum {
+    OGUZ_BLOK_AIR = 0,
+    OGUZ_BLOK_GRASS,
+    OGUZ_BLOK_DIRT,
+    OGUZ_BLOK_STONE,
+    OGUZ_BLOK_WOOD,
+    OGUZ_BLOK_PLANKS,
+    OGUZ_BLOK_LEAVES,
+    OGUZ_BLOK_TORCH,
+    OGUZ_BLOK_GLASS,
+    OGUZ_BLOK_TABLE,
+    OGUZ_BLOK_COUNT
+} oguz_blok_block_t;
+/* hareket maskesi bitleri (LVGL katmani basili tuslardan doldurur) */
+enum {
+    OGUZ_BLOK_IN_FWD = 1u << 0,
+    OGUZ_BLOK_IN_BACK = 1u << 1,
+    OGUZ_BLOK_IN_LEFT = 1u << 2,
+    OGUZ_BLOK_IN_RIGHT = 1u << 3,
+    OGUZ_BLOK_IN_JUMP = 1u << 4,
+    OGUZ_BLOK_IN_SNEAK = 1u << 5,
+    OGUZ_BLOK_IN_RUN = 1u << 6,
+    OGUZ_BLOK_IN_TURN_L = 1u << 7,
+    OGUZ_BLOK_IN_TURN_R = 1u << 8,
+    OGUZ_BLOK_IN_LOOK_UP = 1u << 9,
+    OGUZ_BLOK_IN_LOOK_DN = 1u << 10
+};
+typedef enum {
+    OGUZ_BLOK_MODE_MENU = 0,
+    OGUZ_BLOK_MODE_PLAY,
+    OGUZ_BLOK_MODE_INV
+} oguz_blok_mode_t;
+typedef enum {
+    OGUZ_BLOK_MOB_ZOMBIE = 0,
+    OGUZ_BLOK_MOB_SKELETON,
+    OGUZ_BLOK_MOB_CREEPER
+} oguz_blok_mob_t;
+typedef struct {
+    float x, y, z;
+    uint8_t type;     /* oguz_blok_mob_t */
+    int8_t hp;
+    uint16_t fuse;    /* creeper fitil sayaci (tick) */
+    uint16_t shoot_cd;
+    uint16_t hurt_cd;
+    bool alive;
+} oguz_blok_mob_state_t;
+typedef struct {
+    uint8_t world[OGUZ_BLOK_WORLD_BYTES];
+    float px, py, pz;      /* oyuncu ayak konumu */
+    float sx, sy, sz;      /* dogus noktasi */
+    float yaw, pitch;      /* radyan */
+    float vy;
+    bool grounded;
+    bool sneak;
+    int8_t hp;             /* 0..20 (kalp = 2) */
+    uint16_t inv[OGUZ_BLOK_COUNT]; /* blok id ile indeksli sayaclar */
+    uint8_t hotbar[9];     /* sira: toprak tas odun tahta yaprak mesale cam masa */
+    uint8_t sel;           /* hotbar imleci 0..8 */
+    uint8_t mode;          /* oguz_blok_mode_t */
+    uint8_t menu_sel;      /* 0 DEVAM ET 1 YENI DUNYA 2 KAYDET 3 CIKIS */
+    uint8_t inv_sel;       /* uretim listesi imleci 0..3 */
+    uint16_t time;         /* 0..2399 gun zamani */
+    bool sword;
+    bool dead;
+    bool want_exit;        /* menu CIKIS secildiginde LVGL cikisi yapar */
+    oguz_blok_mob_state_t mobs[OGUZ_BLOK_MOBS];
+    uint32_t rng;
+    uint16_t blocks_broken;
+    uint8_t sfx, sfx_aux;
+} oguz_blok_t;
+
+void oguz_blok_init(oguz_blok_t *g, uint32_t seed);
+void oguz_blok_new_world(oguz_blok_t *g, uint32_t seed);
+void oguz_blok_step(oguz_blok_t *g, float dt, uint32_t input_mask);
+uint8_t oguz_blok_input(oguz_blok_t *g, oguz_shell_key_t key); /* menu/inv eylem kodu */
+void oguz_blok_break_block(oguz_blok_t *g);
+void oguz_blok_place_block(oguz_blok_t *g);
+void oguz_blok_respawn(oguz_blok_t *g);
+uint8_t oguz_blok_block_at(const oguz_blok_t *g, int x, int y, int z);
+bool oguz_blok_raycast(const oguz_blok_t *g, float ox, float oy, float oz,
+                       float dx, float dy, float dz, float max_dist,
+                       int *bx, int *by, int *bz, int *nx, int *ny, int *nz, float *dist);
+#define OGUZ_BLOK_SAVE_BYTES (16u + OGUZ_BLOK_WORLD_BYTES + 80u)
+size_t oguz_blok_save_image(const oguz_blok_t *g, uint8_t *out, size_t cap);
+bool oguz_blok_load_image(oguz_blok_t *g, const uint8_t *buf, size_t len);
+const char *oguz_blok_block_name(uint8_t block);
+bool oguz_blok_block_solid(uint8_t block);
