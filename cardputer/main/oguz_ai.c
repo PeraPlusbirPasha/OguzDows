@@ -1257,25 +1257,37 @@ static bool ai_json_string_bounds(const char *json, size_t len, size_t from,
 bool oguz_ai_parse_gtx(const char *json, size_t len, char *out, size_t cap) {
     if (!json || !out || cap == 0u) return false;
     out[0] = '\0';
-    /* Ilk dize genelde cevirinin kendisidir; tek karakterlik meta dizeler
-     * (or. "en") atlanir, ilk anlamli (>=2 cozulmus karakter) segment alinir. */
+    /* rc56: gtx yaniti [[[parca, kaynak, ...],[parca2, ...]], null, "tr"].
+     * Her segment dizisinin ILK dizesi ceviri parcasidir; oncesindeki ilk
+     * anlamli karakter '[' olur. Kaynak dizeler ',' sonrasi gelir ve
+     * atlanir. Eski kod yalniz ilk parcayi aliyordu (uzun metin kesiliyordu). */
+    size_t appended = 0u;
     size_t pos = 0u;
-    char first[8];
-    bool have_first = false;
+    bool any_piece = false;
+    while (pos < len) {
+        size_t st = 0u, en = 0u;
+        if (!ai_json_string_bounds(json, len, pos, &st, &en)) break;
+        long back = (long)st - 2;
+        while (back >= 0 && (json[back] == ' ' || json[back] == '\t')) --back;
+        const bool is_piece = back >= 0 && json[back] == '[';
+        if (is_piece && en > st) {
+            const size_t got = ai_json_decode(json + st, en - st, out + appended, cap - appended);
+            if (got > 0u) { appended += got; any_piece = true; }
+        }
+        pos = en + 1u;
+    }
+    if (any_piece && appended > 0u) { if (appended < cap) out[appended] = '\0'; return true; }
+    /* Yedek: ilk anlamli dizeyi (eski davranis) al. */
+    pos = 0u;
     while (pos < len) {
         size_t st = 0u, en = 0u;
         if (!ai_json_string_bounds(json, len, pos, &st, &en)) break;
         if (en > st) {
             const size_t got = ai_json_decode(json + st, en - st, out, cap);
             if (got >= 2u) return out[0] != '\0';
-            if (!have_first && got == 1u) {
-                (void)ai_json_decode(json + st, en - st, first, sizeof(first));
-                have_first = true;
-            }
         }
         pos = en + 1u;
     }
-    if (have_first) { snprintf(out, cap, "%s", first); return out[0] != '\0'; }
     return false;
 }
 
@@ -1299,14 +1311,200 @@ bool oguz_ai_parse_mymemory(const char *json, size_t len, char *out, size_t cap)
 
 bool oguz_ai_parse_wttr(const char *body, size_t len, char *out, size_t cap) {
     if (!body || !out || cap == 0u) return false;
+    /* rc56: "Kosul,+18°C,%65,12km/sa" -> "Kosul · 18C · Nem %65 · Ruzgar 12km/sa".
+     * Virgulle ayrilmis alan yoksa ilk satir oldugu gibi (</s> kirpilir).
+     * Unicode oklar (↙ gibi 3 baytliklar) fontta olmadigi icin atlanir. */
+    size_t line_len = 0u;
+    while (line_len < len && body[line_len] != '\n' && body[line_len] != '\r' && body[line_len] != '<') ++line_len;
+    while (line_len > 0u && (body[line_len - 1u] == ' ' || body[line_len - 1u] == '\t')) --line_len;
+    if (line_len < 2u) { out[0] = '\0'; return false; }
+    unsigned commas = 0u;
+    for (size_t i = 0u; i < line_len; ++i) if (body[i] == ',') ++commas;
     size_t o = 0u;
-    for (size_t i = 0u; i < len && o + 1u < cap; ++i) {
-        const char c = body[i];
-        if (c == '\n' || c == '\r') break;
-        if (c == '<') break; /* </s> gibi kok kalintilari */
-        out[o++] = c;
+    const char *sep = (commas >= 3u) ? " · " : NULL;
+    const char *labels[4] = {"", "", "Nem ", "Ruzgar "};
+    unsigned field = 0u;
+    for (size_t i = 0u; i < line_len && o + 1u < cap; ++i) {
+        const unsigned char c = (unsigned char)body[i];
+        if (c == ',') {
+            ++field;
+            if (sep && o + 4u < cap) { memcpy(out + o, sep, 4u); o += 4u; }
+            const char *lab = (field < 4u) ? labels[field] : "";
+            while (*lab && o + 1u < cap) out[o++] = *lab++;
+            continue;
+        }
+        if (c >= 0x80u) {
+            /* 2 baytlik UTF-8 (örn. °, ş) korunur; 3+ baytlik oklar atlanir */
+            if ((c & 0xE0u) == 0xC0u && i + 1u < line_len && o + 2u < cap) {
+                out[o++] = (char)c; out[o++] = body[i + 1u]; ++i; continue;
+            }
+            continue;
+        }
+        out[o++] = (char)c;
     }
     while (o > 0u && out[o - 1u] == ' ') --o;
     out[o] = '\0';
     return o >= 2u;
+}
+
+/* rc56: çevrimdışı çekirdek sözlük (TR <-> EN). Ağ/TLS tamamen düşse bile
+ * çeviri ekranı boş kalmaz; bilinen kelimeler çevrilir, geri kalanı aynen
+ * bırakılır. Kelime biçimi: küçük harf, Türkçe karakterler UTF-8. */
+typedef struct { const char *tr; const char *en; } oguz_offline_word_t;
+static const oguz_offline_word_t OFFLINE_WORDS[] = {
+    {"merhaba", "hello"}, {"günaydın", "good morning"}, {"iyi", "good"},
+    {"kötü", "bad"}, {"teşekkür", "thank"}, {"evet", "yes"}, {"hayır", "no"},
+    {"dünya", "world"}, {"güneş", "sun"}, {"ay", "moon"}, {"yıldız", "star"},
+    {"gökyüzü", "sky"}, {"bulut", "cloud"}, {"yağmur", "rain"}, {"kar", "snow"},
+    {"rüzgar", "wind"}, {"hava", "weather"}, {"deniz", "sea"}, {"dağ", "mountain"},
+    {"orman", "forest"}, {"ağaç", "tree"}, {"çiçek", "flower"}, {"toprak", "earth"},
+    {"ateş", "fire"}, {"su", "water"}, {"ev", "house"}, {"şehir", "city"},
+    {"köy", "village"}, {"ülke", "country"}, {"yol", "road"}, {"araba", "car"},
+    {"uçak", "plane"}, {"tren", "train"}, {"gemi", "ship"}, {"kitap", "book"},
+    {"okul", "school"}, {"öğretmen", "teacher"}, {"öğrenci", "student"},
+    {"arkadaş", "friend"}, {"dost", "friend"}, {"aile", "family"}, {"çocuk", "child"},
+    {"insan", "person"}, {"kişi", "person"}, {"adam", "man"}, {"kadın", "woman"},
+    {"gün", "day"}, {"gece", "night"}, {"sabah", "morning"}, {"akşam", "evening"},
+    {"bugün", "today"}, {"yarın", "tomorrow"}, {"dün", "yesterday"}, {"zaman", "time"},
+    {"yıl", "year"}, {"saat", "clock"}, {"para", "money"}, {"fiyat", "price"},
+    {"iş", "work"}, {"yemek", "food"}, {"ekmek", "bread"}, {"süt", "milk"},
+    {"çay", "tea"}, {"kahve", "coffee"}, {"şeker", "sugar"}, {"tuz", "salt"},
+    {"hayvan", "animal"}, {"köpek", "dog"}, {"kedi", "cat"}, {"kuş", "bird"},
+    {"balık", "fish"}, {"sıcak", "hot"}, {"soğuk", "cold"}, {"büyük", "big"},
+    {"küçük", "small"}, {"yeni", "new"}, {"eski", "old"}, {"hızlı", "fast"},
+    {"yavaş", "slow"}, {"güçlü", "strong"}, {"zayıf", "weak"}, {"güzel", "beautiful"},
+    {"mutlu", "happy"}, {"üzgün", "sad"}, {"hasta", "sick"}, {"sağlıklı", "healthy"},
+    {"aç", "hungry"}, {"susuz", "thirsty"}, {"sevgi", "love"}, {"aşk", "love"},
+    {"şans", "luck"}, {"barış", "peace"}, {"savaş", "war"}, {"özgürlük", "freedom"},
+    {"bilgi", "knowledge"}, {"sorun", "problem"}, {"yardım", "help"},
+    {"tehlike", "danger"}, {"güven", "trust"}, {"umut", "hope"},
+    {"şimdi", "now"}, {"sonra", "later"}, {"önce", "before"},
+    {"nerede", "where"}, {"nasıl", "how"}, {"neden", "why"}, {"kim", "who"},
+    {"ne", "what"}, {"kaç", "how much"}, {"her", "every"}, {"bir", "one"},
+    {"ve", "and"}, {"veya", "or"}, {"ama", "but"}, {"çok", "very"},
+    {"ben", "I"}, {"sen", "you"}, {"biz", "we"}, {"siz", "you"},
+};
+
+/* Kelimeyi karşılaştırma için katlar: ASCII küçük harf + İ->i, I->ı ve
+ * çok baytlı Türkçe harflerin ikinci baytını korur, nokta birleştirici
+ * işaretleri (U+0300..U+036F, C3 80..BF bölgesi) atar. */
+static size_t ai_fold_word(const char *in, size_t len, char *out, size_t cap) {
+    size_t o = 0u;
+    for (size_t i = 0u; i < len && o + 1u < cap;) {
+        const unsigned char c = (unsigned char)in[i];
+        if (c >= 0x80u && i + 1u < len) {
+            const unsigned char n = (unsigned char)in[i + 1u];
+            if (c == 0xC4u && n == 0xB0u) { out[o++] = 'i'; i += 2u; continue; }        /* İ -> i */
+            if (c == 0xC5u && n == 0x9Eu) { out[o++] = (char)0xC5u; out[o++] = (char)0x9Fu; i += 2u; continue; } /* Ş -> ş */
+            if (c == 0xC4u && n == 0x9Eu) { out[o++] = (char)0xC4u; out[o++] = (char)0x9Fu; i += 2u; continue; } /* Ğ -> ğ */
+            if (c == 0xC3u && n == 0x87u) { out[o++] = (char)0xC3u; out[o++] = (char)0xA7u; i += 2u; continue; } /* Ç -> ç */
+            if (c == 0xC3u && n == 0x96u) { out[o++] = (char)0xC3u; out[o++] = (char)0xB6u; i += 2u; continue; } /* Ö -> ö */
+            if (c == 0xC3u && n == 0x9Cu) { out[o++] = (char)0xC3u; out[o++] = (char)0xBCu; i += 2u; continue; } /* Ü -> ü */
+            if (c == 0xCCu && n >= 0x80u && n <= 0xBFu) { i += 2u; continue; }          /* birleştirici */
+            if (o + 2u < cap) { out[o++] = in[i]; out[o++] = in[i + 1u]; }
+            i += 2u; continue;
+        }
+        if (c >= 0x80u) { ++i; continue; }
+        char l = (char)c;
+        if (l >= 'A' && l <= 'Z') l = (char)(l - 'A' + 'a');
+        out[o++] = l;
+        ++i;
+    }
+    if (o < cap) out[o] = '\0';
+    return o;
+}
+
+/* i <-> ı varyantını dener (ASCII klavyeden yazılan Türkçe): ilk eşleşeni döner. */
+static const char *ai_dict_lookup(const char *folded, bool en_to_tr) {
+    for (size_t k = 0u; k < sizeof(OFFLINE_WORDS) / sizeof(OFFLINE_WORDS[0]); ++k) {
+        const char *key = en_to_tr ? OFFLINE_WORDS[k].en : OFFLINE_WORDS[k].tr;
+        if (strcmp(folded, key) == 0) return en_to_tr ? OFFLINE_WORDS[k].tr : OFFLINE_WORDS[k].en;
+    }
+    /* i -> ı (çok baytlı) varyantı */
+    char variant[40];
+    size_t o = 0u;
+    for (size_t i = 0u; folded[i] && o + 2u < sizeof(variant); ++i) {
+        if (folded[i] == 'i') { variant[o++] = (char)0xC4u; variant[o++] = (char)0xB1u; }
+        else variant[o++] = folded[i];
+    }
+    variant[o] = '\0';
+    for (size_t k = 0u; k < sizeof(OFFLINE_WORDS) / sizeof(OFFLINE_WORDS[0]); ++k) {
+        const char *key = en_to_tr ? OFFLINE_WORDS[k].en : OFFLINE_WORDS[k].tr;
+        if (strcmp(variant, key) == 0) return en_to_tr ? OFFLINE_WORDS[k].tr : OFFLINE_WORDS[k].en;
+    }
+    /* ucuncu gecis: ASCII katlanmis yazim (soguk -> soguk anahtari) */
+    {
+        char skel[40];
+        size_t so = 0u;
+        for (size_t i = 0u; folded[i] && so + 1u < sizeof(skel);) {
+            const unsigned char c = (unsigned char)folded[i];
+            unsigned char n = 0u;
+            if (c >= 0x80u && folded[i + 1u]) n = (unsigned char)folded[i + 1u];
+            char mapped = 0;
+            if (c == 0xC3u && (n == 0xA7u || n == 0x87u)) mapped = 'c';
+            else if (c == 0xC3u && (n == 0xB6u || n == 0x96u)) mapped = 'o';
+            else if (c == 0xC3u && (n == 0xBCu || n == 0x9Cu)) mapped = 'u';
+            else if (c == 0xC4u && (n == 0x9Fu || n == 0x9Eu)) mapped = 'g';
+            else if (c == 0xC4u && (n == 0xB1u || n == 0xB0u)) mapped = 'i';
+            else if (c == 0xC5u && (n == 0x9Fu || n == 0x9Eu)) mapped = 's';
+            if (mapped) { skel[so++] = mapped; i += 2u; }
+            else if (c >= 0x80u) { ++i; }
+            else { skel[so++] = (char)c; ++i; }
+        }
+        skel[so] = '\0';
+        for (size_t k = 0u; k < sizeof(OFFLINE_WORDS) / sizeof(OFFLINE_WORDS[0]); ++k) {
+            const char *key = en_to_tr ? OFFLINE_WORDS[k].en : OFFLINE_WORDS[k].tr;
+            /* anahtarin iskeletini de katla (yalnizca ilk bayt ciftlerini) */
+            char kskel[40]; size_t ko = 0u;
+            for (size_t i = 0u; key[i] && ko + 1u < sizeof(kskel);) {
+                const unsigned char c = (unsigned char)key[i];
+                unsigned char n = 0u;
+                if (c >= 0x80u && key[i + 1u]) n = (unsigned char)key[i + 1u];
+                char mapped = 0;
+                if (c == 0xC3u && (n == 0xA7u || n == 0x87u)) mapped = 'c';
+                else if (c == 0xC3u && (n == 0xB6u || n == 0x96u)) mapped = 'o';
+                else if (c == 0xC3u && (n == 0xBCu || n == 0x9Cu)) mapped = 'u';
+                else if (c == 0xC4u && (n == 0x9Fu || n == 0x9Eu)) mapped = 'g';
+                else if (c == 0xC4u && (n == 0xB1u || n == 0xB0u)) mapped = 'i';
+                else if (c == 0xC5u && (n == 0x9Fu || n == 0x9Eu)) mapped = 's';
+                if (mapped) { kskel[ko++] = mapped; i += 2u; }
+                else if (c >= 0x80u) { ++i; }
+                else { kskel[ko++] = (char)c; ++i; }
+            }
+            kskel[ko] = '\0';
+            if (strcmp(skel, kskel) == 0) return en_to_tr ? OFFLINE_WORDS[k].tr : OFFLINE_WORDS[k].en;
+        }
+    }
+    return NULL;
+}
+
+bool oguz_ai_translate_offline(const char *text, const char *src, const char *dst, char *out, size_t cap) {
+    if (!text || !out || cap == 0u) return false;
+    out[0] = '\0';
+    const bool en_to_tr = src && dst && strcmp(src, "en") == 0 && strcmp(dst, "tr") == 0;
+    size_t o = 0u;
+    size_t i = 0u;
+    bool any = false;
+    while (text[i] != '\0' && o + 1u < cap) {
+        const unsigned char c = (unsigned char)text[i];
+        const bool word_start = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c >= 0x80u;
+        if (!word_start) { out[o++] = (char)c; ++i; continue; }
+        size_t j = i;
+        while (text[j] != '\0') {
+            const unsigned char w = (unsigned char)text[j];
+            if ((w >= 'A' && w <= 'Z') || (w >= 'a' && w <= 'z') || w >= 0x80u) ++j;
+            else break;
+        }
+        char folded[32];
+        (void)ai_fold_word(text + i, j - i, folded, sizeof(folded));
+        const char *repl = ai_dict_lookup(folded, en_to_tr);
+        const char *emit = repl ? repl : (text + i);
+        size_t emit_len = repl ? strlen(repl) : (j - i);
+        if (repl) any = true;
+        for (size_t t = 0u; t < emit_len && o + 1u < cap; ++t) out[o++] = emit[t];
+        i = j;
+    }
+    out[o] = '\0';
+    (void)src; (void)dst;
+    return any && o > 0u;
 }

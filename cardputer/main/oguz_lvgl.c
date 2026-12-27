@@ -126,6 +126,7 @@ typedef struct {
     bool wx_busy;
     bool tr_dirty, wx_dirty; /* rc55: net callback sonucu UI'a isaretli */
     int16_t map_px, map_py;
+    int16_t map_lon, map_lat; /* rc56: kure merkezi (derece) — ok tuslari dondurur */
     uint8_t map_zoom; /* 0: tam, 1: 2x, 2: 4x */
     uint8_t map_focus; /* rc55: 0=Dunya, 1..8 gezegen, 9=Ay */
     oguz_ap_info_t aps[OGUZ_NET_MAX_APS];
@@ -1652,7 +1653,12 @@ static void speak_map_focus(void) {
     const char *text = (s_app.map_focus == 0u || s_app.map_focus > (uint8_t)(OGUZ_MAP_FOCUS_COUNT - 1u))
                            ? kEarthSpeak
                            : kMapBodies[s_app.map_focus - 1u].speak;
-    if (oguz_audio_speak(text) != ESP_OK) show_toast("Ses meşgul; önce durdurun");
+    {
+        const esp_err_t se = oguz_audio_speak(text);
+        if (se == ESP_ERR_NOT_FOUND) show_toast("Konusma yok: ses donanimi bulunamadi");
+        else if (se == ESP_ERR_INVALID_STATE) show_toast("Ses meşgul; önce durdurun");
+        else if (se != ESP_OK) show_toast("Konusma baslatilamadi");
+    }
 }
 
 static int map_isqrt(int v) {
@@ -1818,6 +1824,96 @@ static void draw_map_planet(lv_layer_t *layer, const lv_area_t *o, const map_bod
     }
 }
 
+
+/* rc56: Dunya — Google Earth (eski) tarzi elips kure: 120x48 lon/lat dokusu
+ * ortografik projeksiyonla kure diskinin uzerine sarilir. ENTER yakinlastirir
+ * (yaricap buyur), ok tuslari kureyi dondurur (merkez lon/lat degisir).
+ * Aydinlanma sol-ustten; kenarda atmosfer halesi, okyanusta izgara (30°). */
+static void draw_map_globe(lv_layer_t *layer, const lv_area_t *o) {
+    const palette_t *c = pal();
+    fill_rect(layer, o->x1, o->y1, o->x2, o->y2, 0x0B1026, 2);
+    const int cw = o->x2 - o->x1 + 1, ch = o->y2 - o->y1 + 1;
+    for (int i = 0; i < 46; ++i) {
+        const int sx = o->x1 + ((i * 97 + 29) % (cw > 0 ? cw : 1));
+        const int sy = o->y1 + ((i * 57 + 7) % (ch > 0 ? ch : 1));
+        fill_rect(layer, sx, sy, sx, sy, (i & 3) ? 0x3D4E6E : 0xAEBBDB, 0);
+    }
+    static const int radii[3] = {36, 54, 80};
+    const int R = radii[s_app.map_zoom <= 2u ? s_app.map_zoom : 0u];
+    const int cx = o->x1 + cw / 2, cy = o->y1 + ch / 2;
+    const float d2r = 0.0174532925f;
+    const float clon = (float)s_app.map_lon * d2r, clat = (float)s_app.map_lat * d2r;
+    const float sp1 = sinf(clat), cp1 = cosf(clat), sl1 = sinf(clon), cl1 = cosf(clon);
+    /* gorunur yarimkurenin dikey (Z) ve saga/yukari eksenleri (earth frame) */
+    const float Cx = cp1 * cl1, Cy = cp1 * sl1, Cz = sp1;
+    const float Rx = -sl1, Ry = cl1;
+    const float Ux = -sp1 * cl1, Uy = -sp1 * sl1, Uz = cp1;
+    const float invR = 1.0f / (float)R;
+    const int dy0 = (-R < o->y1 - cy) ? (o->y1 - cy) : -R;
+    const int dy1 = (R > o->y2 - cy) ? (o->y2 - cy) : R;
+    const int dx0 = (-R < o->x1 - cx) ? (o->x1 - cx) : -R;
+    const int dx1 = (R > o->x2 - cx) ? (o->x2 - cx) : R;
+    for (int dy = dy0; dy <= dy1; ++dy) {
+        const float ys = -(float)dy * invR;
+        uint32_t prev = 0xFFFFFFFFu;
+        int run = cx + dx0;
+        const int yrow = cy + dy;
+        for (int dx = dx0; dx <= dx1; ++dx) {
+            const float xs = (float)dx * invR;
+            const float rr = xs * xs + ys * ys;
+            const int px2 = cx + dx;
+            if (rr > 1.14f) { /* canvas diski: acik kosuyu kapat */
+                if (prev != 0xFFFFFFFFu) { fill_rect(layer, run, yrow, px2 - 1, yrow, prev, 0); prev = 0xFFFFFFFFu; }
+                continue;
+            }
+            uint32_t col;
+            if (rr > 1.0f) {
+                col = 0x14384Au; /* atmosfer halesi */
+            } else {
+                const float zs = sqrtf(1.0f - rr);
+                const float pxv = xs * Rx + ys * Ux + zs * Cx;
+                const float pyv = xs * Ry + ys * Uy + zs * Cy;
+                const float pzv = ys * Uz + zs * Cz;
+                const float lat_r = asinf(pzv < -1.0f ? -1.0f : (pzv > 1.0f ? 1.0f : pzv));
+                const float lon_r = atan2f(pyv, pxv);
+                const int lat_d = (int)(lat_r / d2r + (lat_r >= 0 ? 0.5f : -0.5f));
+                const int lon_d = (int)(lon_r / d2r + (lon_r >= 0 ? 0.5f : -0.5f));
+                int tx_ = (int)((lon_d + 180) * (120.0f / 360.0f));
+                int ty_ = (int)((90 - lat_d) * (48.0f / 180.0f));
+                if (tx_ < 0) tx_ = 0;
+                if (tx_ > 119) tx_ = 119;
+                if (ty_ < 0) ty_ = 0;
+                if (ty_ > 47) ty_ = 47;
+                const bool land = (kWorldMap[ty_][tx_ >> 3] & (uint8_t)(0x80u >> (tx_ & 7))) != 0;
+                const bool bord = (kWorldBorders[ty_][tx_ >> 3] & (uint8_t)(0x80u >> (tx_ & 7))) != 0;
+                float li = -0.50f * xs + 0.35f * ys + 0.80f * zs;
+                if (li < 0.0f) li = 0.0f;
+                if (li > 1.0f) li = 1.0f;
+                const int shade = 38 + (int)(li * 8.0f) * 8;
+                uint32_t base;
+                if (bord) base = 0x243512u;
+                else if (land) base = c->ok;
+                else if ((lon_d % 30) == 0 || (lat_d % 30) == 0) base = 0x27627Fu;
+                else base = 0x1D5373u;
+                col = map_shade(base, shade, 100);
+                if (rr > 0.94f) col = map_shade(0xDBF2FFu, shade, 100);
+            }
+            if (col != prev) {
+                if (prev != 0xFFFFFFFFu) fill_rect(layer, run, yrow, px2 - 1, yrow, prev, 0);
+                prev = col; run = px2;
+            }
+        }
+        if (prev != 0xFFFFFFFFu) fill_rect(layer, run, yrow, cx + dx1, yrow, prev, 0);
+    }
+    px_str(layer, o->x1 + 4, o->y1 + 3, "DUNYA", c->accent);
+    char zh[20];
+    snprintf(zh, sizeof(zh), "x%u", 1u << s_app.map_zoom);
+    px_str(layer, o->x2 - 4 - px_str_w(zh), o->y1 + 3, zh, c->accent);
+    px_str(layer, o->x1 + 4, o->y2 - 9, "TAB: gezegen FN: anlat", c->muted);
+    snprintf(zh, sizeof(zh), "%d,%d", (int)s_app.map_lon, (int)s_app.map_lat);
+    px_str(layer, o->x2 - 4 - px_str_w(zh), o->y2 - 9, zh, c->muted);
+}
+
 static void draw_map_cb(lv_event_t *e) {
     lv_layer_t *layer = lv_event_get_param(e);
     lv_obj_t *obj = lv_event_get_current_target(e);
@@ -1827,40 +1923,7 @@ static void draw_map_cb(lv_event_t *e) {
         draw_map_planet(layer, &o, &kMapBodies[s_app.map_focus - 1u]);
         return;
     }
-    const palette_t *c = pal();
-    fill_rect(layer, o.x1, o.y1, o.x2, o.y2, 0x0E2A3F, 2);
-    const int cw = o.x2 - o.x1 + 1, ch = o.y2 - o.y1 + 1;
-    const int scale = 2 << s_app.map_zoom;
-    const int vw = cw / scale, vh = ch / scale;
-    int ox = s_app.map_px, oy = s_app.map_py;
-    if (ox < 0) ox = 0;
-    if (oy < 0) oy = 0;
-    if (ox > 120 - vw) ox = 120 - vw;
-    if (oy > 48 - vh) oy = 48 - vh;
-    if (ox < 0) ox = 0;
-    if (oy < 0) oy = 0;
-    for (int sy = 0; sy < vh; ++sy) {
-        const int yy = oy + sy;
-        if (yy < 0 || yy >= 48) continue;
-        for (int sx = 0; sx < vw; ++sx) {
-            const int xx = ox + sx;
-            if (xx < 0 || xx >= 120) continue;
-            const bool land = (kWorldMap[yy][xx >> 3] & (uint8_t)(0x80u >> (xx & 7))) != 0;
-            const bool bord = (kWorldBorders[yy][xx >> 3] & (uint8_t)(0x80u >> (xx & 7))) != 0;
-            uint32_t col;
-            if (bord) col = 0x1E3312u;
-            else if (land) col = c->ok;
-            else if (yy == 28) col = 0x1D4E6Bu;      /* ekvator cizgisi */
-            else if ((xx % 10) == 0) col = 0x143A52u; /* boyam paralelleri */
-            else continue;
-            fill_rect(layer, o.x1 + sx * scale, o.y1 + sy * scale,
-                      o.x1 + sx * scale + scale - 1, o.y1 + sy * scale + scale - 1, col, 0);
-        }
-    }
-    char zh[24];
-    snprintf(zh, sizeof(zh), "x%u", 1u << s_app.map_zoom);
-    px_str(layer, o.x2 - 4 - px_str_w(zh), o.y2 - 9, zh, c->accent);
-    px_str(layer, o.x1 + 4, o.y2 - 9, "TAB: gezegenler", c->muted);
+    draw_map_globe(layer, &o);
 }
 
 
@@ -2145,7 +2208,7 @@ static void build_map(void) {
     w.canvas = box(w.body, 0, 0, 234, 86, c->panel, c->border, 1, 4);
     lv_obj_add_event_cb(w.canvas, draw_map_cb, LV_EVENT_DRAW_MAIN, NULL);
     lv_obj_invalidate(w.canvas);
-    set_footer("ENTER yakin · BS uzak · TAB gezegen · FN anlat · Ctrl+Q geri");
+    set_footer("ENTER yakin · BS uzak · oklar kureyi dondurur · TAB gezegen · FN anlat");
 }
 
 
@@ -2410,13 +2473,17 @@ static bool session_gate(oguz_session_kind_t kind); /* rc53: haber auto-fetch re
  * onceki ekran/parca degistiyse o uygulamanin oturumunu kapatir (Wi-Fi ve
  * dosya sunucusu gibi kalici servisler haric — onlarin stop'u yoktur). */
 static oguz_shell_view_t s_built_view = OGUZ_VIEW_ROOT;
+static int64_t s_news_retry_at_ms; /* rc56: mesgulken ertelenen haber cekmesi */
 static oguz_shell_page_t s_built_page = OGUZ_SHELL_HOME;
 static void app_exit_reclaim(void) {
     const oguz_shell_view_t pv = s_built_view;
     const oguz_shell_page_t pp = s_built_page;
     const oguz_shell_state_t *s = &s_app.shell;
     if (s->view == pv && s->page == pp) return;
-    if (pv == OGUZ_VIEW_PLAYER) oguz_audio_stop();
+    /* rc56: radyo oyuncusundan (pp==RADIO) listeye donunce radyo cep
+     * radyosu gibi arka planda calmaya devam eder — rc55 bunu kesiyordu.
+     * Yalnizca medya oyuncusu (pp==MEDIA) cikista durdurulur. */
+    if (pv == OGUZ_VIEW_PLAYER && pp == OGUZ_SHELL_MEDIA) oguz_audio_stop();
     if (pv == OGUZ_VIEW_RECORDER) oguz_audio_record_stop();
     if (pv == OGUZ_VIEW_KOPRU) oguz_kopru_stop();
     if (pv == OGUZ_VIEW_GAMES_V3) s_app.game_active = false;
@@ -2424,7 +2491,7 @@ static void app_exit_reclaim(void) {
     const bool radio_exited = (pp == OGUZ_SHELL_RADIO && s->page != OGUZ_SHELL_RADIO);
     if (radio_exited) oguz_net_stop_radio();
     oguz_session_kind_t k = OGUZ_SESSION_NONE;
-    if (pv == OGUZ_VIEW_PLAYER) k = OGUZ_SESSION_MEDIA;
+    if (pv == OGUZ_VIEW_PLAYER && pp == OGUZ_SHELL_MEDIA) k = OGUZ_SESSION_MEDIA;
     else if (pv == OGUZ_VIEW_RECORDER) k = OGUZ_SESSION_RECORDER;
     else if (pv == OGUZ_VIEW_KOPRU) k = OGUZ_SESSION_KOPRU;
     else if (pv == OGUZ_VIEW_GAMES_V3) k = OGUZ_SESSION_GAME;
@@ -2541,13 +2608,17 @@ static void rebuild_screen(void) {
         case OGUZ_VIEW_ROOT:
             if(s->page==OGUZ_SHELL_NEWS){
                 /* rc53: Wi-Fi bagliyken haber yoksa otomatik cek (eskiden
-                 * yalniz ENTER ile geliyordu; onbellegisiz bos gorunuyordu) */
-                static bool news_auto_tried;
+                 * yalniz ENTER ile geliyordu; onbellegisiz bos gorunuyordu).
+                 * rc56: "bir kez/boot" yerine 30 sn geri cekilme — ilk deneme
+                 * NTP/TLS'e takilirsa sayfaya yeniden girince tekrar denenir,
+                 * ayni giriste sonsuz dongu olmaz. */
+                static int64_t s_news_auto_last_ms;
                 build_news_list();refresh_news_list();
-                if (!news_auto_tried && s_app.news.count == 0 && !s_app.news_loading) {
+                if (s_app.news.count == 0 && !s_app.news_loading
+                    && now_ms() - s_news_auto_last_ms > 30000) {
                     oguz_net_status_t nst; oguz_net_get_status(&nst);
                     if (nst.wifi == OGUZ_WIFI_CONNECTED) {
-                        news_auto_tried = true;
+                        s_news_auto_last_ms = now_ms();
                         if (session_gate(OGUZ_SESSION_NEWS) &&
                             oguz_net_fetch_news_source(s_app.prefs.last_news_feed) == ESP_OK) {
                             s_app.news_loading = true;
@@ -3229,7 +3300,7 @@ static void execute_actions(void) {
                     oguz_net_status_t net; oguz_net_get_status(&net);
                     if (net.wifi != OGUZ_WIFI_CONNECTED) { show_toast("Önce Ayarlar > Wi-Fi ile bağlanın"); break; }
                     s_pending_station = radio_filtered_global_index(s_app.shell.cursor - 2u);
-                    s_station_deadline=now_ms()+20000;
+                    s_station_deadline=now_ms()+60000;
                     oguz_net_stop_radio();
                     s_app.shell.view=OGUZ_VIEW_PLAYER;
                 } else {
@@ -3249,7 +3320,10 @@ static void execute_actions(void) {
                                                 : "Wi-Fi yok · Ayarlar > Wi-Fi ile bağlanın");
                     break;
                 }
-                if (oguz_net_fetch_news_source(s_app.prefs.last_news_feed) != ESP_OK) show_toast("Ağ meşgul veya hazır değil");
+                if (oguz_net_fetch_news_source(s_app.prefs.last_news_feed) != ESP_OK) {
+                    show_toast("Ağ meşgul; birkac saniye sonra otomatik denenecek");
+                    s_news_retry_at_ms = now_ms() + 4000; /* rc56 */
+                }
                 else { s_app.news_loading=true; show_toast("Seçili haber kaynağı yenileniyor..."); }
                 break;
             }
@@ -3487,7 +3561,7 @@ static void handle_nav_key(oguz_shell_key_t key) {
         if((key==OGUZ_SHELL_KEY_LEFT || key==OGUZ_SHELL_KEY_RIGHT) && s_app.radio_count){
             int base=s_pending_station>=0?s_pending_station:s_app.prefs.last_radio_station;
             int index=(base+s_app.radio_count+(key==OGUZ_SHELL_KEY_RIGHT?1:-1))%s_app.radio_count;
-            s_pending_station=index;s_station_deadline=now_ms()+20000;
+            s_pending_station=index;s_station_deadline=now_ms()+60000;
             oguz_net_stop_radio();
             refresh_live();return;
         }
@@ -3741,6 +3815,7 @@ static void process_key(const oguz_key_output_t *ev) {
                 return;
             }
             if (!session_gate(OGUZ_SESSION_NEWS)) { refresh_translate(); return; }
+            s_app.tr_result[0] = '\0';
             s_app.tr_busy = true;
             const esp_err_t qe = oguz_net_translate(s_app.tr_buf.data, kTrSrc[s_app.tr_pair % 6u], kTrDst[s_app.tr_pair % 6u]);
             if (qe != ESP_OK) {
@@ -3779,6 +3854,7 @@ static void process_key(const oguz_key_output_t *ev) {
                 return;
             }
             if (!session_gate(OGUZ_SESSION_NEWS)) { refresh_weather(); return; }
+            s_app.wx_result[0] = '\0';
             s_app.wx_busy = true;
             const esp_err_t qe = oguz_net_weather(s_app.wx_buf.data);
             if (qe != ESP_OK) {
@@ -3838,14 +3914,19 @@ static void process_key(const oguz_key_output_t *ev) {
             return;
         }
         if (ev->action == OGUZ_KEY_ACTION_NAV) {
-            const int16_t step = (int16_t)(s_app.map_zoom == 0u ? 16 : (s_app.map_zoom == 1u ? 8 : 4));
+            /* rc56: ok tuslari duz haritayi kaydirmaz, kureyi dondurur */
+            const int16_t step = (int16_t)(s_app.map_zoom == 0u ? 12 : (s_app.map_zoom == 1u ? 8 : 4));
             if (s_app.map_focus == 0u) {
-                if (ev->nav == OGUZ_SHELL_KEY_LEFT) s_app.map_px -= step;
-                else if (ev->nav == OGUZ_SHELL_KEY_RIGHT) s_app.map_px += step;
-                else if (ev->nav == OGUZ_SHELL_KEY_UP) s_app.map_py -= step / 2;
-                else if (ev->nav == OGUZ_SHELL_KEY_DOWN) s_app.map_py += step / 2;
+                if (ev->nav == OGUZ_SHELL_KEY_LEFT) s_app.map_lon -= step;
+                else if (ev->nav == OGUZ_SHELL_KEY_RIGHT) s_app.map_lon += step;
+                else if (ev->nav == OGUZ_SHELL_KEY_UP) s_app.map_lat += step / 2;
+                else if (ev->nav == OGUZ_SHELL_KEY_DOWN) s_app.map_lat -= step / 2;
                 else if (ev->nav == OGUZ_SHELL_KEY_PAGE_UP && s_app.map_zoom < 2u) ++s_app.map_zoom;
                 else if (ev->nav == OGUZ_SHELL_KEY_PAGE_DOWN && s_app.map_zoom > 0u) --s_app.map_zoom;
+                if (s_app.map_lon > 180) s_app.map_lon -= 360;
+                if (s_app.map_lon < -180) s_app.map_lon += 360;
+                if (s_app.map_lat > 70) s_app.map_lat = 70;
+                if (s_app.map_lat < -70) s_app.map_lat = -70;
             }
             if (ev->nav == OGUZ_SHELL_KEY_BACK) { handle_nav_key(ev->nav); return; }
             if (w.canvas) lv_obj_invalidate(w.canvas);
@@ -3853,13 +3934,17 @@ static void process_key(const oguz_key_output_t *ev) {
         }
         if (ev->action == OGUZ_KEY_ACTION_TEXT && ev->text[0] && s_app.map_focus == 0u) {
             /* metin modunda ok tuslari isaret olarak gelir: , . / ; */
-            const int16_t step = (int16_t)(s_app.map_zoom == 0u ? 16 : (s_app.map_zoom == 1u ? 8 : 4));
+            const int16_t step = (int16_t)(s_app.map_zoom == 0u ? 12 : (s_app.map_zoom == 1u ? 8 : 4));
             bool moved = true;
-            if (ev->text[0] == ',') s_app.map_px -= step;
-            else if (ev->text[0] == '/') s_app.map_px += step;
-            else if (ev->text[0] == ';') s_app.map_py -= step / 2;
-            else if (ev->text[0] == '.') s_app.map_py += step / 2;
+            if (ev->text[0] == ',') s_app.map_lon -= step;
+            else if (ev->text[0] == '/') s_app.map_lon += step;
+            else if (ev->text[0] == ';') s_app.map_lat += step / 2;
+            else if (ev->text[0] == '.') s_app.map_lat -= step / 2;
             else moved = false;
+            if (s_app.map_lon > 180) s_app.map_lon -= 360;
+            if (s_app.map_lon < -180) s_app.map_lon += 360;
+            if (s_app.map_lat > 70) s_app.map_lat = 70;
+            if (s_app.map_lat < -70) s_app.map_lat = -70;
             if (moved && w.canvas) lv_obj_invalidate(w.canvas);
             return;
         }
@@ -3959,7 +4044,11 @@ static void on_translate_done(const char *text, esp_err_t result, void *ctx) {
     } else if (result == ESP_ERR_NO_MEM) {
         snprintf(s_app.tr_result, sizeof(s_app.tr_result), "Bellek yetersiz, tekrar deneyin.");
     } else {
-        snprintf(s_app.tr_result, sizeof(s_app.tr_result), "Ceviri alinamadi (%s).", esp_err_to_name(result));
+        oguz_net_status_t nst; oguz_net_get_status(&nst);
+        if (nst.message[0] && strncmp(nst.message, "HAZIR", 5) != 0)
+            snprintf(s_app.tr_result, sizeof(s_app.tr_result), "Ceviri alinamadi: %s", nst.message);
+        else
+            snprintf(s_app.tr_result, sizeof(s_app.tr_result), "Ceviri alinamadi (%s).", esp_err_to_name(result));
     }
     xSemaphoreGive(s_news_mutex);
 }
@@ -3976,7 +4065,11 @@ static void on_weather_done(const char *text, esp_err_t result, void *ctx) {
     } else if (result == ESP_ERR_NO_MEM) {
         snprintf(s_app.wx_result, sizeof(s_app.wx_result), "Bellek yetersiz, tekrar deneyin.");
     } else {
-        snprintf(s_app.wx_result, sizeof(s_app.wx_result), "Hava durumu alinamadi (%s).", esp_err_to_name(result));
+        oguz_net_status_t nst; oguz_net_get_status(&nst);
+        if (nst.message[0] && strncmp(nst.message, "HAZIR", 5) != 0)
+            snprintf(s_app.wx_result, sizeof(s_app.wx_result), "Hava alinamadi: %s", nst.message);
+        else
+            snprintf(s_app.wx_result, sizeof(s_app.wx_result), "Hava durumu alinamadi (%s).", esp_err_to_name(result));
     }
     xSemaphoreGive(s_news_mutex);
 }
@@ -4034,8 +4127,12 @@ static void process_event(const ui_event_t *ev) {
                 s_app.news_from_cache = false;
                 (void)oguz_storage_news_cache_save(&s_app.news, s_app.prefs.last_news_feed);
             } else {
-                char failure[96];
-                snprintf(failure,sizeof(failure),"RSS alınamadı: %s",esp_err_to_name(ev->result));
+                char failure[128];
+                oguz_net_status_t nst; oguz_net_get_status(&nst);
+                if (nst.message[0] && strncmp(nst.message, "RSS", 3) == 0)
+                    snprintf(failure,sizeof(failure),"RSS alinamadi: %s", nst.message);
+                else
+                    snprintf(failure,sizeof(failure),"RSS alınamadı: %s",esp_err_to_name(ev->result));
                 show_toast(failure);
             }
             oguz_session_end(OGUZ_SESSION_NEWS);
@@ -4118,6 +4215,22 @@ static void lvgl_task(void *arg) {
         }
 
         const int64_t ms = now_ms();
+        /* rc56: ag mesgulken (orn. saat senkronu) baslatilamayan haber
+         * cekmesini sessizce dusurme; 4 sn arayla kendiliginden dene. */
+        if (s_news_retry_at_ms && ms >= s_news_retry_at_ms) {
+            s_news_retry_at_ms = 0;
+            if (s_app.shell.page == OGUZ_SHELL_NEWS && !s_app.news_loading) {
+                oguz_net_status_t nst; oguz_net_get_status(&nst);
+                if (nst.wifi == OGUZ_WIFI_CONNECTED && nst.job == OGUZ_NET_JOB_NONE
+                    && session_gate(OGUZ_SESSION_NEWS)
+                    && oguz_net_fetch_news_source(s_app.prefs.last_news_feed) == ESP_OK) {
+                    s_app.news_loading = true;
+                    show_toast("Haber yenileniyor...");
+                } else if (nst.wifi == OGUZ_WIFI_CONNECTED) {
+                    s_news_retry_at_ms = ms + 4000;
+                }
+            }
+        }
         if(s_pending_station>=0){
             if(s_app.shell.page!=OGUZ_SHELL_RADIO || s_pending_station>=s_app.radio_count || ms>s_station_deadline){
                 s_pending_station=-1;show_toast("İstasyon geçişi iptal edildi");
@@ -4126,7 +4239,8 @@ static void lvgl_task(void *arg) {
                 if(net.job==OGUZ_NET_JOB_NONE){
                     const int index=s_pending_station;
                     const oguz_m3u_entry_t *st=radio_station_at((unsigned)index);
-                    esp_err_t result=oguz_net_play_radio(st->url,st->name);
+                    const oguz_radio_preset_t *pr=oguz_radio_entry((unsigned)index);
+                    esp_err_t result=oguz_net_play_radio_ex(st->url,st->name, pr ? pr->codec : 0);
                     if(result==ESP_OK){
                         s_pending_station=-1;s_app.shell.cursor=index+2;
                         copy_str(s_app.media_path,sizeof(s_app.media_path),st->name);
@@ -4235,6 +4349,7 @@ esp_err_t oguz_lvgl_init(const oguz_preferences_t *preferences) {
     if (preferences) s_app.prefs = *preferences;
     if (s_app.prefs.last_news_feed >= OGUZ_NEWS_SOURCES) s_app.prefs.last_news_feed=0;
     oguz_shell_init(&s_app.shell, s_app.prefs.theme);
+    s_app.map_lon = 28; s_app.map_lat = 34; /* rc56: kure Turkiye merkezli acilsin */
     snprintf(s_app.files_dir, sizeof(s_app.files_dir), "%s", OGUZ_SD_MOUNT_POINT);
     oguz_session_register_stop(OGUZ_SESSION_MEDIA, stop_media_session);
     oguz_session_register_stop(OGUZ_SESSION_RADIO, stop_radio_session);

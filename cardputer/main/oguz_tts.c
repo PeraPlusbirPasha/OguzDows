@@ -315,7 +315,8 @@ void oguz_tts_render(const char *text,
     float last_vowel[3] = {730.0f, 1090.0f, 2440.0f};
     float saw_phase = 0.0f;
     uint32_t rng = 22222u;
-    unsigned sent_idx = 0u;
+    unsigned sent_ms = 0u; /* cümle içi konum (ms) — perde düşüşü için */
+    float trill_phase = 0.0f;
 
     for (size_t i = 0u; i < nph; ++i) {
         const uint8_t id = ph[i];
@@ -324,10 +325,12 @@ void oguz_tts_render(const char *text,
         if (tts_is_vowel(id)) {
             last_vowel[0] = sp.f1; last_vowel[1] = sp.f2; last_vowel[2] = sp.f3;
         }
-        if (id == OGUZ_TTS_PH_SENT) sent_idx = 0u;
-        /* cümle içi perde düşüşü: 112 Hz → 92 Hz */
-        const float f0 = 112.0f - (float)((sent_idx * 3u) % 20u);
-        ++sent_idx;
+        if (id == OGUZ_TTS_PH_SENT) sent_ms = 0u;
+        /* rc56: perde cumle boyunca 118 -> 96 Hz yumusakca duser (eski
+         * modulo kodu her ~7 fonemde ani ziplama yapip "bozuk" duyuluyordu). */
+        const float fall = (float)(sent_ms > 900u ? 900u : sent_ms) / 900.0f;
+        const float f0 = 118.0f - 22.0f * fall;
+        sent_ms += sp.dur_ms;
 
         const float pi = 3.14159265f;
         const float fr[3] = {sp.f1, sp.f2, sp.f3};
@@ -359,26 +362,29 @@ void oguz_tts_render(const char *text,
                 rng = rng * 1103515245u + 12345u;
                 const float nz = ((float)((rng >> 16u) & 0x7FFFu) / 16383.5f) - 1.0f;
                 const float saw = 2.0f * saw_phase - 1.0f;
-                const float exc = sp.voiced * saw * 0.55f + sp.noise * nz * 0.45f;
+                /* rc56: kazanc kalibrasyonu — eski (1.0x, normalizasyonsuz)
+                 * rezonatorler sinyali buyuk pozitif geri beslemeyle kirpip
+                 * RMS=%52 square-wave gurultusune ceviriyordu ("bozuk").
+                 * (1-k) normalizasyonu her rezonatorun tepe kazancini ~6x ile
+                 * sinirlar; toplam RMS host olcumunde ~0.17 FS olur. */
+                const float exc = (sp.voiced * saw * 0.55f + sp.noise * nz * 0.45f) * 0.15f;
                 float y = 0.0f;
-                if (k1 > 0.0f) y += sp.a1 * reso_run(&r1, exc, cc1, t1);
-                if (k2 > 0.0f) y += sp.a2 * reso_run(&r2, exc, cc2, t2);
-                if (k3 > 0.0f) y += sp.a3 * reso_run(&r3, exc, cc3, t3);
+                if (k1 > 0.0f) y += sp.a1 * (1.0f - k1) * 6.0f * reso_run(&r1, exc, cc1, t1);
+                if (k2 > 0.0f) y += sp.a2 * (1.0f - k2) * 6.0f * reso_run(&r2, exc, cc2, t2);
+                if (k3 > 0.0f) y += sp.a3 * (1.0f - k3) * 6.0f * reso_run(&r3, exc, cc3, t3);
                 v = y * sp.amp;
                 if (id == OGUZ_TTS_PH_R) {
-                    /* titreme: ~28 Hz genlik modülasyonu */
-                    static const float ph_step = 2.0f * 3.14159265f * 28.0f / TTS_FS;
-                    static float tr_phase = 0.0f;
-                    tr_phase += ph_step;
-                    if (tr_phase > 6.2831853f) tr_phase -= 6.2831853f;
-                    v *= 0.55f + 0.45f * sinf(tr_phase);
+                    /* titreme: ~28 Hz genlik modülasyonu (durum yerel) */
+                    trill_phase += 2.0f * 3.14159265f * 28.0f / TTS_FS;
+                    if (trill_phase > 6.2831853f) trill_phase -= 6.2831853f;
+                    v *= 0.55f + 0.45f * sinf(trill_phase);
                 }
             }
             v *= env;
             /* yumuşak kırpma */
             float ac = v < 0.0f ? -v : v;
-            if (ac > 1.0f) v = (v > 0.0f ? 1.0f : -1.0f) * (1.0f - 1.0f / (1.0f + ac));
-            float scaled = v * 26000.0f;
+            if (ac > 0.95f) { const float over = ac - 0.95f; v = (v > 0.0f ? 1.0f : -1.0f) * (0.95f + (over / (1.0f + over)) * 0.05f); }
+            float scaled = v * 30000.0f;
             if (scaled > 32767.0f) scaled = 32767.0f;
             if (scaled < -32768.0f) scaled = -32768.0f;
             chunk[cn++] = (int16_t)scaled;

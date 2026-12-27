@@ -107,6 +107,10 @@ bool oguz_ai_parse_gtx(const char *json, size_t len, char *out, size_t cap);
 bool oguz_ai_parse_mymemory(const char *json, size_t len, char *out, size_t cap);
 /* wttr.in duz metni: ilk satir, </s> kokleri kirpilir. */
 bool oguz_ai_parse_wttr(const char *body, size_t len, char *out, size_t cap);
+/* rc56: agsiz cevrimdisi sozluk (TR<->EN cekirdek kelimeler). Ag hatasinda
+ * ceviri ekrani bos kalmasin diye son care olarak kullanilir. Bilinen
+ * kelimeler cevrilir, bilinmeyenler oldugu gibi birakilir. */
+bool oguz_ai_translate_offline(const char *text, const char *src, const char *dst, char *out, size_t cap);
 
 /* rc51 bulut durumu yardımcıları (ai.json elle düzenleme akışı için). */
 bool oguz_ai_cloud_file_exists(const char *path);

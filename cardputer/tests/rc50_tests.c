@@ -598,7 +598,22 @@ static void test_translate_weather_tts_rc55(void) {
 
     const char *wt = "Parçalı bulutlu,+18°C,%65,12 km/sa</s>\nLang=tr";
     assert(oguz_ai_parse_wttr(wt, strlen(wt), out, sizeof(out)));
-    assert(strcmp(out, "Parçalı bulutlu,+18°C,%65,12 km/sa") == 0);
+    assert(strcmp(out, "Parçalı bulutlu · +18°C · Nem %65 · Ruzgar 12 km/sa") == 0);
+
+    /* rc56: gtx cok segment — tum parcalar birlesmeli (eski kod ilkini alirdi) */
+    {
+        const char *gtx3 = "[[[\"Hello \",\"Merhaba \",null,null,3],[\"world\",\"dünya\",null,null,3]],null,\"tr\"]";
+        assert(oguz_ai_parse_gtx(gtx3, strlen(gtx3), out, sizeof(out)));
+        assert(strcmp(out, "Hello world") == 0);
+    }
+    /* rc56: cevrimdisi cekirdek sozluk her iki yonde de calisir */
+    assert(oguz_ai_translate_offline("Merhaba dünya", "tr", "en", out, sizeof(out)));
+    assert(strcmp(out, "hello world") == 0);
+    assert(oguz_ai_translate_offline("hello world", "en", "tr", out, sizeof(out)));
+    assert(strcmp(out, "merhaba dünya") == 0);
+    assert(oguz_ai_translate_offline("sicak hava ve soguk su", "tr", "en", out, sizeof(out)));
+    assert(strstr(out, "hot") && strstr(out, "cold water"));
+    assert(!oguz_ai_translate_offline("bilinmeyenxyz", "tr", "en", out, sizeof(out)));
 
     /* TTS fonemleri */
     uint8_t ph[64];
@@ -620,6 +635,12 @@ static void test_translate_weather_tts_rc55(void) {
     oguz_tts_render("Venüs sıcak bir gezegendir.", tts_count_sink, NULL);
     assert(tts_sink_count > 4000u && tts_sink_count < 60000u);
     assert(tts_sink_energy > 1000000L);
+    /* rc56: ortalama |genlik| FS'in ~%3..%30 araliginda olmali — eski
+     * kirpilmamis hali %50+ RMS ("bozuk" gurultu) uretiyordu. */
+    {
+        const long avg = tts_sink_energy / (long)tts_sink_count;
+        assert(avg > 900L && avg < 10000L);
+    }
     tts_sink_count = 0u; tts_sink_energy = 0;
     oguz_tts_render("", tts_count_sink, NULL);
     assert(tts_sink_count == 0u);

@@ -704,12 +704,19 @@ static void audio_task(void *arg) {
                 record_wav(cmd.text, cmd.arg);
                 break;
             case CMD_SPEAK: {
-                if (codec_start(48000) == ESP_OK) {
+                /* rc56: sink statik BSS'te (audio gorev yiginindan 2K dus) ve
+                 * basarisizliklar artik sessizce yutulmuyor — logda gorunur. */
+                static tts_sink_t sink;
+                const esp_err_t se = codec_start(48000);
+                if (se == ESP_OK) {
                     publish_mode(OGUZ_AUDIO_TONE, 48000, 1, 0, "KONUS");
-                    tts_sink_t sink;
                     sink.n = 0u;
+                    ESP_LOGI(TAG, "TTS basliyor (%u karakter)", (unsigned)strlen(cmd.text));
                     oguz_tts_render(cmd.text, tts_sink_cb, &sink);
                     tts_sink_flush(&sink);
+                    ESP_LOGI(TAG, "TTS bitti");
+                } else {
+                    ESP_LOGE(TAG, "TTS codec baslatilamadi: %s", esp_err_to_name(se));
                 }
                 break;
             }
@@ -855,7 +862,8 @@ esp_err_t oguz_audio_beep(uint16_t freq_hz, uint16_t duration_ms) {
 }
 
 esp_err_t oguz_audio_speak(const char *text) {
-    if (!s_codec_present || !text || !text[0]) return ESP_ERR_INVALID_ARG;
+    if (!text || !text[0]) return ESP_ERR_INVALID_ARG;
+    if (!s_codec_present) return ESP_ERR_NOT_FOUND; /* rc56: UI ayirt edebilsin */
     taskENTER_CRITICAL(&s_lock);
     const oguz_audio_mode_t m = s_status.mode;
     taskEXIT_CRITICAL(&s_lock);

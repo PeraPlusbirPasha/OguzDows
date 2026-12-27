@@ -75,6 +75,8 @@ esp_err_t oguz_net_wifi_connect(const char *ssid, const char *password);
 void oguz_net_wifi_disconnect(void);
 esp_err_t oguz_net_fetch_news(void);
 esp_err_t oguz_net_play_radio(const char *url, const char *title);
+/* rc56: preset_codec = OGUZ_RADIO_CODEC_* (AAC ise tuketici AAC yolu acar) */
+esp_err_t oguz_net_play_radio_ex(const char *url, const char *title, uint8_t preset_codec);
 void oguz_net_stop_radio(void);
 esp_err_t oguz_net_sync_time(void);
 

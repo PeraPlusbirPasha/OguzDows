@@ -2,6 +2,7 @@
 #include "oguz_ai.h"
 #include "oguz_audio.h"
 #include "oguz_hls.h"
+#include "oguz_radio_catalog.h" /* rc56: preset codec degerleri */
 #include "oguz_wifi_flow.h"
 
 #include <stdio.h>
@@ -121,6 +122,7 @@ typedef struct {
     char url[OGUZ_HLS_URL];
     char title[192]; /* rc54: ceviri metni/soru uzun olabilir */
     uint8_t source;
+    uint8_t codec; /* rc56: 0=bilinmiyor/MP3, OGUZ_RADIO_CODEC_AAC=2 */
     char ssid[OGUZ_SSID_BYTES],password[OGUZ_PASS_BYTES];
     uint8_t channel,bssid[6];
     bool pinned;
@@ -475,6 +477,18 @@ static esp_err_t open_url(const char *url, esp_http_client_handle_t *out_client,
     if (!verify_first) {
         return open_url_once(url, out_client, final_url, final_cap, max_body, out_status, true);
     }
+    /* rc56: tam CA paketi PSRAM'siz kartta onceki denemeyi bellek baskisiyla
+     * zehirliyordu (paket ayristirma heap'i parcaliyor, guvenli deneme de
+     * dusuyordu). Paket yalnizca en buyuk blok bolken VE saat gecerliyken
+     * denenir; diger durumlarda dogrudan guvenli-fre profil (Archy Radio
+     * duzeni: herkese acik akis/RSS/ceviri, gizli bilgi yok). */
+    const size_t largest = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
+    const bool clock_ok = time(NULL) > 1735689600;
+    if (!clock_ok || largest < 40960u) {
+        ESP_LOGI(TAG, "TLS: CA paketi atlaniyor (largest=%u clock_ok=%d) -> guvensiz profil",
+                 (unsigned)largest, clock_ok ? 1 : 0);
+        return open_url_once(url, out_client, final_url, final_cap, max_body, out_status, true);
+    }
     esp_err_t err = open_url_once(url, out_client, final_url, final_cap, max_body, out_status, false);
     if (err == ESP_OK) return ESP_OK;
     if (err == ESP_ERR_INVALID_ARG || err == ESP_ERR_INVALID_SIZE || err == ESP_ERR_HTTP_MAX_REDIRECT) return err;
@@ -705,51 +719,59 @@ const char *oguz_net_ai_cloud_error(void) { return s_ai_cloud_err; }
 
 
 /* rc54: kucuk GET + govdeyi s_io_buf'a oku (REQ_TRANSLATE/WEATHER ortak) */
-static esp_err_t we_http_get(const char *url, const char *busy_msg, size_t *out_total, int *out_status) {
-    if (heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) < 6144u) return ESP_ERR_NO_MEM; /* rc55: NEWS oturum kapisiyla ayni */
+/* rc56: kucuk GET helper'i — open_url (yonlendirme + TLS politikasi) uzerinden.
+ * Eski we_http_get yalnizca CA-paketli TLS kullaniyor, yonlendirme izlemiyor
+ * ve hata nedenini gizliyordu: saat senkronsuzken tum sertifikalar reddedilip
+ * ceviri/hava sessizce ESP_FAIL ile dusuyordu. */
+static esp_err_t small_http_get(const char *url, const char *busy_msg, size_t *out_total, int *out_status) {
     set_job(OGUZ_NET_JOB_TRANSLATE, busy_msg);
-    esp_http_client_config_t cfg = {
-        .url = url,
-        .method = HTTP_METHOD_GET,
-        .timeout_ms = 10000,
-        .buffer_size = 1024,
-        .buffer_size_tx = 512,
-        .crt_bundle_attach = esp_crt_bundle_attach,
-        .user_agent = "OguzDows-Cardputer/1.0",
-    };
-    esp_http_client_handle_t c = esp_http_client_init(&cfg);
-    if (!c) return ESP_ERR_NO_MEM;
-    esp_err_t err = esp_http_client_open(c, 0);
-    size_t total = 0;
+    esp_http_client_handle_t c = NULL;
+    char final_url[OGUZ_HLS_URL];
     int status = 0;
+    /* max_body=0: uzun govdeler (orn. MyMemory matches[]) reddedilmez;
+     * okuma asagida s_io_buf kapasitesinde kesilir, ayristiricilar ilk
+     * anlamli parcada zaten durur. */
+    esp_err_t err = open_url(url, &c, final_url, sizeof(final_url), 0, &status, true);
+    size_t total = 0;
     if (err == ESP_OK) {
-        (void)esp_http_client_fetch_headers(c);
-        status = esp_http_client_get_status_code(c);
-        if (status == 200) {
-            while (total + 1u < sizeof(s_io_buf)) {
-                const int n = esp_http_client_read(c, (char *)s_io_buf + total,
-                                                   (int)(sizeof(s_io_buf) - 1u - total));
-                if (n <= 0) break;
-                total += (size_t)n;
-            }
-            s_io_buf[total] = '\0';
-        } else {
-            err = status == 404 ? ESP_ERR_NOT_FOUND : ESP_FAIL;
+        while (total + 1u < sizeof(s_io_buf)) {
+            const int n = esp_http_client_read(c, (char *)s_io_buf + total,
+                                               (int)(sizeof(s_io_buf) - 1u - total));
+            if (n < 0) { err = ESP_FAIL; break; }
+            if (n == 0) break;
+            total += (size_t)n;
         }
+        s_io_buf[total] = '\0';
+        esp_http_client_cleanup(c);
     }
-    esp_http_client_close(c);
-    esp_http_client_cleanup(c);
+    if (out_total) *out_total = total;
+    if (out_status) *out_status = status;
+    if (err != ESP_OK || total == 0u) {
+        char detail[64];
+        if (status >= 400) snprintf(detail, sizeof(detail), "%s HTTP %d", busy_msg, status);
+        else if (s_http_meta.tls_code) snprintf(detail, sizeof(detail), "%s TLS 0x%x", busy_msg, s_http_meta.tls_code);
+        else snprintf(detail, sizeof(detail), "%s %s", busy_msg, esp_err_to_name(err != ESP_OK ? err : ESP_ERR_NOT_FOUND));
+        set_job(OGUZ_NET_JOB_NONE, detail);
+        ESP_LOGW(TAG, "small_http_get fail: %s (largest=%u free=%u)",
+                 detail, (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+                 (unsigned)esp_get_free_heap_size());
+        return err != ESP_OK ? err : ESP_ERR_NOT_FOUND;
+    }
     set_job(OGUZ_NET_JOB_NONE, "HAZIR");
-    *out_total = total;
-    *out_status = status;
-    return total ? ESP_OK : (err != ESP_OK ? err : ESP_ERR_NOT_FOUND);
+    return ESP_OK;
 }
 
 static void run_translate_job(const net_request_t *req) {
     static char result[OGUZ_AI_MAX_ANSWER_BYTES + 64u];
     result[0] = '\0';
     oguz_net_text_cb_t cb = s_translate_cb;
+    const char *sl_from_url = strstr(req->url, "sl=");
+    const char *tl_from_url = strstr(req->url, "tl=");
+    char sl[8], tl[8];
+    snprintf(sl, sizeof(sl), "%.2s", sl_from_url ? sl_from_url + 3 : "tr");
+    snprintf(tl, sizeof(tl), "%.2s", tl_from_url ? tl_from_url + 3 : "en");
     if (s_status.wifi != OGUZ_WIFI_CONNECTED) {
+        set_job(OGUZ_NET_JOB_NONE, "CEVIRI WIFI YOK");
         if (cb) cb(NULL, ESP_ERR_INVALID_STATE, s_cb_ctx);
         return;
     }
@@ -760,10 +782,10 @@ static void run_translate_job(const net_request_t *req) {
     size_t total = 0;
     int status = 0;
     esp_err_t err = ESP_FAIL;
-    /* 1) Google gtx ucu */
-    snprintf(url, sizeof(url), "https://translate.googleapis.com/translate_a/single?client=gtx&%.31s&dt=t&q=%.*s",
-             req->url, (int)(sizeof(enc) - 1u), enc);
-    err = we_http_get(url, "CEVIRI YAPILIYOR", &total, &status);
+    /* 1) Google gtx ucu (parcalarin tamami birlestirilir) */
+    snprintf(url, sizeof(url), "https://translate.googleapis.com/translate_a/single?client=gtx&sl=%s&tl=%s&dt=t&q=%.*s",
+             sl, tl, (int)(sizeof(enc) - 1u), enc);
+    err = small_http_get(url, "CEVIRI YAPILIYOR", &total, &status);
     if (err == ESP_OK && total > 0u) {
         const size_t clean_len = oguz_ai_strip_chunked((const char *)s_io_buf, total, (char *)s_io_buf, sizeof(s_io_buf));
         if (oguz_ai_parse_gtx((const char *)s_io_buf, clean_len, result, sizeof(result))) {
@@ -771,29 +793,50 @@ static void run_translate_job(const net_request_t *req) {
             return;
         }
         err = ESP_ERR_INVALID_RESPONSE;
+        ESP_LOGW(TAG, "gtx parse failed (len=%u)", (unsigned)clean_len);
     }
-    /* 2) MyMemory yedegi (farkli saglayici, ayni metin) */
+    /* 2) MyMemory yedegi (farkli saglayici) */
     {
-        char lp[32];
-        const char *sl = strstr(req->url, "sl=");
-        const char *tl = strstr(req->url, "tl=");
-        snprintf(lp, sizeof(lp), "%.2s|%.2s", sl ? sl + 3 : "tr", tl ? tl + 3 : "en");
         char lp_enc[48];
+        char lp[16];
+        snprintf(lp, sizeof(lp), "%s|%s", sl, tl);
         oguz_ai_url_encode(lp_enc, sizeof(lp_enc), lp);
         snprintf(url, sizeof(url), "https://api.mymemory.translated.net/get?q=%.*s&langpair=%s",
                  (int)(sizeof(enc) - 1u), enc, lp_enc);
         total = 0u; status = 0;
-        const esp_err_t err2 = we_http_get(url, "CEVIRI YAPILIYOR", &total, &status);
+        const esp_err_t err2 = small_http_get(url, "CEVIRI YAPILIYOR", &total, &status);
         if (err2 == ESP_OK && total > 0u) {
             const size_t clean_len = oguz_ai_strip_chunked((const char *)s_io_buf, total, (char *)s_io_buf, sizeof(s_io_buf));
-            if (oguz_ai_parse_mymemory((const char *)s_io_buf, clean_len, result, sizeof(result))) {
+            const bool ok = oguz_ai_parse_mymemory((const char *)s_io_buf, clean_len, result, sizeof(result))
+                && !strstr(result, "MYMEMORY WARNING")
+                && !strstr(result, "INVALID EMAIL")
+                && strcmp(result, "s1_intro") != 0;
+            if (ok) {
                 if (cb) cb(result, ESP_OK, s_cb_ctx);
                 return;
             }
             err = ESP_ERR_INVALID_RESPONSE;
+            ESP_LOGW(TAG, "mymemory gecersiz sonuc (len=%u)", (unsigned)clean_len);
         } else if (err == ESP_FAIL) {
             err = err2;
         }
+    }
+    /* 3) rc56: ag tamamen dusse bile ekran bos kalmaz — cekirdek sozluk */
+    {
+        static char offline[OGUZ_AI_MAX_ANSWER_BYTES + 64u];
+        if (oguz_ai_translate_offline(req->title, sl, tl, offline, sizeof(offline))) {
+            char noted[OGUZ_AI_MAX_ANSWER_BYTES + 96u];
+            snprintf(noted, sizeof(noted), "[Cevrimdisi sozluk] %s", offline);
+            ESP_LOGW(TAG, "translate: ag basarisiz (%s), sozluk kullanildi", esp_err_to_name(err));
+            set_job(OGUZ_NET_JOB_NONE, "CEVIRI SOZLUK MODU");
+            if (cb) cb(noted, ESP_OK, s_cb_ctx);
+            return;
+        }
+    }
+    {
+        char detail[64];
+        snprintf(detail, sizeof(detail), "CEVIRI %s HTTP %d", esp_err_to_name(err), status);
+        set_job(OGUZ_NET_JOB_NONE, detail);
     }
     ESP_LOGW(TAG, "translate failed: %s (HTTP %d)", esp_err_to_name(err), status);
     if (cb) cb(NULL, err, s_cb_ctx);
@@ -806,6 +849,7 @@ static void run_weather_job(const net_request_t *req) {
     result[0] = '\0';
     oguz_net_text_cb_t cb = s_weather_cb;
     if (s_status.wifi != OGUZ_WIFI_CONNECTED) {
+        set_job(OGUZ_NET_JOB_NONE, "HAVA WIFI YOK");
         if (cb) cb(NULL, ESP_ERR_INVALID_STATE, s_cb_ctx);
         return;
     }
@@ -813,11 +857,11 @@ static void run_weather_job(const net_request_t *req) {
     char enc[128];
     oguz_ai_url_encode(enc, sizeof(enc), req->title);
     char url[OGUZ_HLS_URL];
-    /* format: kosul,sicaklik,nem,ruzgar — virguller ayirici */
-    snprintf(url, sizeof(url), "https://wttr.in/%s?format=%%C,%%t,%%h,%%w&lang=tr", enc);
+    /* rc56: &m ile metrik birimler (°C, km/sa); format: kosul,sicaklik,nem,ruzgar */
+    snprintf(url, sizeof(url), "https://wttr.in/%s?format=%%C,%%t,%%h,%%w&lang=tr&m", enc);
     size_t total = 0;
     int status = 0;
-    esp_err_t err = we_http_get(url, "HAVA DURUMU ALINIYOR", &total, &status);
+    esp_err_t err = small_http_get(url, "HAVA DURUMU ALINIYOR", &total, &status);
     if (err != ESP_OK || total == 0u) {
         if (cb) cb(NULL, err != ESP_OK ? err : ESP_ERR_NOT_FOUND, s_cb_ctx);
         return;
@@ -826,6 +870,7 @@ static void run_weather_job(const net_request_t *req) {
     if (oguz_ai_parse_wttr((const char *)s_io_buf, clean_len, result, sizeof(result))) {
         if (cb) cb(result, ESP_OK, s_cb_ctx);
     } else {
+        set_job(OGUZ_NET_JOB_NONE, "HAVA COZUMLENEMEDI");
         if (cb) cb(NULL, ESP_ERR_INVALID_RESPONSE, s_cb_ctx);
     }
 }
@@ -1015,6 +1060,11 @@ static bool sync_network_clock_impl(bool force_ntp) {
     setenv("TZ", "<+03>-3", 1); /* Türkiye: sabit UTC+3 */
     tzset();
     if (!force_ntp && time(NULL) > 1735689600) return true;
+    /* rc56: once HTTP Date basligi (genelde <1 sn) — eski sira 4 NTP sunucusunu
+     * 7'ser saniye deneyip ag gorevini 20+ sn kilitliyordu; bu arada kullanici
+     * radyo/haber istese de istek kuyruga giremiyor (pending zaman asimi)
+     * veya "ag mesgul" goruyordu. HTTP tarihi basarisizsa NTP'ye dusulur. */
+    if (sync_clock_via_http_date()) return true;
     if (!force_ntp && set_build_time()) {
         ESP_LOGW(TAG, "NTP beklemeden derleme tarihi kullanıldı");
         return true;
@@ -1046,7 +1096,13 @@ static bool sync_network_clock_impl(bool force_ntp) {
         }
         ESP_LOGW(TAG, "SNTP %s failed: %s", servers[i], esp_err_to_name(err));
     }
-    return sync_clock_via_http_date();
+    /* rc56: son care olarak derleme tarihi — TLS sertifika tarih kontrolleri
+     * icin yeterli; clock_synced bayragi isaretlenmez (saat gizli kalir). */
+    if (set_build_time()) {
+        ESP_LOGW(TAG, "HTTP Date ve NTP basarisiz; derleme tarihi kullanildi");
+        return true;
+    }
+    return false;
 }
 
 static void run_ntp_job(void) {
@@ -1146,6 +1202,22 @@ static esp_err_t run_hls(esp_http_client_handle_t initial, const char *initial_u
     return err;
 }
 
+/* rc56: radyo halkasi BSS'te statik — istasyon basina 24K heap bloku alip
+ * birakmak heap'i parcaliyor ve TLS'in 16K'lik giris tamponuna yer birakmiyordu.
+ * xRingbufferCreateStatic + vRingbufferDelete (statikte free yapmaz) ile her
+ * oturum ayni depoyu sifirlar; heap'ten hicbir sey ayrilmaz. */
+#define RADIO_RING_STATIC_BYTES (16u * 1024u)
+static uint32_t s_radio_ring_words[RADIO_RING_STATIC_BYTES / 4u];
+static StaticRingbuffer_t s_radio_ring_struct;
+static RingbufHandle_t radio_ring_create(void) {
+    RingbufHandle_t h = xRingbufferCreateStatic(RADIO_RING_STATIC_BYTES, RINGBUF_TYPE_BYTEBUF,
+                                                (uint8_t *)s_radio_ring_words, &s_radio_ring_struct);
+    if (h) return h;
+    h = xRingbufferCreate(RADIO_RING_STATIC_BYTES, RINGBUF_TYPE_BYTEBUF);
+    if (h) return h;
+    return xRingbufferCreate(8u * 1024u, RINGBUF_TYPE_BYTEBUF);
+}
+
 static void run_radio_job(const net_request_t *req) {
     set_job(OGUZ_NET_JOB_RADIO, "RADYO BAGLANIYOR");
     notify_user("Radyo akışına bağlanılıyor...");
@@ -1196,7 +1268,7 @@ static void run_radio_job(const net_request_t *req) {
     /* Static session + static ring: no per-station heap allocation. */
     oguz_stream_session_t *session = &s_radio_session_storage;
     memset(session, 0, sizeof(*session));
-    atomic_init(&session->codec, 0);
+    atomic_init(&session->codec, req->codec == OGUZ_RADIO_CODEC_AAC ? 2 : 0);
     atomic_init(&session->producer_done, false);
     atomic_init(&session->consumer_done, true);
     atomic_init(&session->abort, false);
@@ -1205,16 +1277,17 @@ static void run_radio_job(const net_request_t *req) {
     taskEXIT_CRITICAL(&s_lock);
 
     bool aac_ready = false;
-    if (strstr(req->url, ".aac") || strstr(req->url, ".m3u8")) {
+    if (strstr(req->url, "aac") || strstr(req->url, ".m3u8")) { /* rc56: "...maac", "aacp" da yakalanir */
         aac_ready = oguz_audio_prepare_aac() == ESP_OK;
         if (!aac_ready) ESP_LOGW(TAG, "AAC arenasi ayrilamadi");
     }
-    /* rc52: 24 KiB tek blok bulunamazsa kucuk halkayla devam et; radyo
-     * tamamen bellek hatasiyla olmasin (parcalanmis heap'te direnc). */
-    session->ring = xRingbufferCreate(RADIO_RING_BYTES, RINGBUF_TYPE_BYTEBUF);
-    if (!session->ring) session->ring = xRingbufferCreate(16u * 1024u, RINGBUF_TYPE_BYTEBUF);
-    if (!session->ring) session->ring = xRingbufferCreate(12u * 1024u, RINGBUF_TYPE_BYTEBUF);
-    if (!session->ring) session->ring = xRingbufferCreate(8u * 1024u, RINGBUF_TYPE_BYTEBUF); /* rc54: 9K bloklu cihazda da baslar */
+    /* rc56: halka statik BSS'ten (yukarida) — TLS oncesi heap'e dokunmaz. */
+    session->ring = radio_ring_create();
+    ESP_LOGI(TAG, "radio start ring=%u heap=%u largest=%u codec=%d",
+             session->ring ? (unsigned)xRingbufferGetMaxItemSize(session->ring) : 0u,
+             (unsigned)esp_get_free_heap_size(),
+             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+             (int)session->codec);
     if (!session->ring) {
         set_job(OGUZ_NET_JOB_NONE, "BELLEK YOK");
         notify_user("Radyo için yeterli bellek yok");
@@ -1263,7 +1336,7 @@ static void run_radio_job(const net_request_t *req) {
         const char *ctype = s_http_meta.content_type;
         const bool hls = strstr(final_url, ".m3u8")
                          || (ctype && (strstr(ctype, "mpegurl") || strstr(ctype, "vnd.apple")));
-        const bool is_aac = hls || (ctype && strstr(ctype, "aac")) || strstr(final_url, ".aac");
+        const bool is_aac = hls || (ctype && strstr(ctype, "aac")) || strstr(final_url, "aac");
         if (is_aac && !aac_ready) {
             aac_ready = oguz_audio_prepare_aac() == ESP_OK;
             if (!aac_ready) {
@@ -1274,6 +1347,11 @@ static void run_radio_job(const net_request_t *req) {
             }
         }
 
+        if (is_aac) session->codec = 2; /* rc56: tuketici baslamadan once */
+        ESP_LOGI(TAG, "radio connected: %s codec=%d ctype=%.40s heap=%u largest=%u",
+                 final_url, (int)session->codec, ctype ? ctype : "-",
+                 (unsigned)esp_get_free_heap_size(),
+                 (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
         if (!started) {
             session->consumer_done = false;
             const esp_err_t ae = oguz_audio_play_stream(session, req->title);
@@ -1295,7 +1373,6 @@ static void run_radio_job(const net_request_t *req) {
             client = NULL;
             if (err == ESP_OK) break; /* finite #EXT-X-ENDLIST */
         } else {
-            if (is_aac) session->codec = 2;
             set_job(OGUZ_NET_JOB_RADIO, "CANLI SES AKISI");
             notify_user("Canlı ses akışı başladı");
             uint8_t buf[1536];
@@ -1545,9 +1622,9 @@ esp_err_t oguz_net_init(oguz_net_news_cb_t news_cb, oguz_net_event_cb_t event_cb
     /* Deliberately do not esp_wifi_start(): zero RF and zero DHCP at boot. */
     s_req_queue = xQueueCreate(2, sizeof(net_request_t));
     if (!s_req_queue) return ESP_ERR_NO_MEM;
-    /* 12 KiB: this board has 512 KiB SRAM and no PSRAM, so a bigger stack takes
-     * heap away from TLS buffers. */
-    if (xTaskCreatePinnedToCore(net_task, "oguz_net", 10240, s_req_queue, 4, &s_net_task, 0) != pdPASS) return ESP_ERR_NO_MEM;
+    /* rc56: 12 KiB — 10240, CA-denetimli TLS el sikismasinda tasma riski
+     * tasiyordu (yigin tasmasi = gorev olumu, "calismiyor" belirtisi). */
+    if (xTaskCreatePinnedToCore(net_task, "oguz_net", 12288, s_req_queue, 4, &s_net_task, 0) != pdPASS) return ESP_ERR_NO_MEM;
     s_inited = true;
     return ESP_OK;
 }
@@ -1643,10 +1720,15 @@ esp_err_t oguz_net_fetch_news_source(uint8_t source) {
 }
 
 esp_err_t oguz_net_play_radio(const char *url, const char *title) {
+    return oguz_net_play_radio_ex(url, title, 0);
+}
+
+esp_err_t oguz_net_play_radio_ex(const char *url, const char *title, uint8_t preset_codec) {
     if (!is_http_url(url) || strlen(url) >= OGUZ_HLS_URL) return ESP_ERR_INVALID_ARG;
     net_request_t req;
     memset(&req, 0, sizeof(req));
     req.type = REQ_RADIO;
+    req.codec = preset_codec; /* rc56: katalog codec'i tuketiciye onceden bildirilir */
     snprintf(req.url, sizeof(req.url), "%s", url);
     snprintf(req.title, sizeof(req.title), "%s", title ? title : "RADYO");
     return enqueue_exclusive(&req);
