@@ -990,18 +990,20 @@ static void poster_chevron(lv_layer_t *layer, int cx, int cy, int dir, uint32_t 
         fill_rect(layer, x - 1, cy + 8 - i * 2, x + 1, cy + 10 - i * 2, col, 0);
     }
 }
-/* rc78: const RGB565 afisi tek cagrida bas (cizim disinda statik veri) */
+/* rc78: const RGB565 afisi satir-run ile bas (LVGL surumu draw_image imzasi farkli;
+ * run blit surumden bagimsiz ve duz renk bolgelerinde cok hizlidir) */
 static void poster_blit_565(lv_layer_t *layer, int x0, int y0, const uint16_t *data) {
-    lv_image_dsc_t dsc;
-    memset(&dsc, 0, sizeof(dsc));
-    dsc.header.cf = LV_COLOR_FORMAT_RGB565;
-    dsc.header.stride = 104u * 2u;
-    dsc.header.w = 104;
-    dsc.header.h = 62;
-    dsc.data_size = 104u * 62u * 2u;
-    dsc.data = (const uint8_t *)data;
-    lv_area_t a = {x0, y0, x0 + 103, y0 + 61};
-    lv_draw_image(layer, &dsc, &a);
+    for (int y = 0; y < 62; ++y) {
+        const uint16_t *row = data + (size_t)y * 104u;
+        int x = 0;
+        while (x < 104) {
+            const uint16_t col = row[x];
+            int x2 = x + 1;
+            while (x2 < 104 && row[x2] == col) ++x2;
+            fill_rect(layer, x0 + x, y0 + y, x0 + x2 - 1, y0 + y, px565_to_24(col), 0);
+            x = x2;
+        }
+    }
 }
 static void draw_game_poster(lv_layer_t *layer, const lv_area_t *o, int center_x, int top, int gi, bool selected) {
     /* rc59: tuval disindaki afis hic cizilmez; kenardan tasan afiste radius=0
