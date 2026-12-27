@@ -4711,7 +4711,7 @@ static void on_weather_done(const char *text, esp_err_t result, void *ctx) {
             memcpy(s_app.wx_temp, e, tl);
             s_app.wx_temp[tl] = '\0';
         }
-        if (!s_app.wx_temp[0]) snprintf(s_app.wx_temp, sizeof(s_app.wx_temp), "%s", s_app.wx_cond);
+        if (!s_app.wx_temp[0]) snprintf(s_app.wx_temp, sizeof(s_app.wx_temp), "%.15s", s_app.wx_cond);
         s_app.wx_kind = (uint8_t)oguz_ai_weather_kind(text);
         s_app.wx_has = true;
     } else if (result == ESP_ERR_INVALID_STATE) {

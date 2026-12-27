@@ -933,7 +933,7 @@ static void run_weather_job(const net_request_t *req) {
         if (err == ESP_OK && total > 0u) {
             const size_t clean_len = oguz_ai_strip_chunked((const char *)s_io_buf, total, (char *)s_io_buf, sizeof(s_io_buf));
             if (oguz_ai_parse_wttr((const char *)s_io_buf, clean_len, parsed, sizeof(parsed))) {
-                snprintf(result, sizeof(result), "%s | %s", req->title, parsed);
+                snprintf(result, sizeof(result), "%.120s | %.380s", req->title, parsed);
                 if (cb) cb(result, ESP_OK, s_cb_ctx);
                 return;
             }
@@ -963,7 +963,7 @@ static void run_weather_job(const net_request_t *req) {
         if (err2 == ESP_OK && total > 0u) {
             const size_t clean_len = oguz_ai_strip_chunked((const char *)s_io_buf, total, (char *)s_io_buf, sizeof(s_io_buf));
             if (oguz_ai_parse_openmeteo((const char *)s_io_buf, clean_len, parsed, sizeof(parsed))) {
-                snprintf(result, sizeof(result), "%s | %s", req->title, parsed);
+                snprintf(result, sizeof(result), "%.120s | %.380s", req->title, parsed);
                 if (cb) cb(result, ESP_OK, s_cb_ctx);
                 return;
             }
