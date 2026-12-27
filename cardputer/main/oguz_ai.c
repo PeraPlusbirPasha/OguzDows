@@ -1309,6 +1309,37 @@ bool oguz_ai_parse_mymemory(const char *json, size_t len, char *out, size_t cap)
     return false;
 }
 
+
+/* rc63: TDK sozluk (sozluk.gov.tr/gts) -> ilk ucu kadar "anlam" alani,
+ * numarali liste olarak. "anlam_id"/"anlam_html" alanlari anahtar
+ * esi olmadan atlanir; ornek cumleler ayristirilip listeye alinmaz. */
+bool oguz_ai_parse_tdk(const char *json, size_t len, char *out, size_t cap) {
+    if (!json || !out || cap == 0u) return false;
+    out[0] = '\0';
+    static const char key[] = "\"anlam\":\"";
+    const size_t klen = sizeof(key) - 1u;
+    size_t o = 0u;
+    int count = 0;
+    for (size_t i = 0u; i + klen <= len && count < 3; ++i) {
+        if (memcmp(json + i, key, klen) != 0) continue;
+        size_t st = 0u, en = 0u;
+        if (!ai_json_string_bounds(json, len, i + klen - 1u, &st, &en) || en <= st) continue;
+        char meaning[256];
+        (void)ai_json_decode(json + st, en - st, meaning, sizeof(meaning));
+        if (meaning[0] && o + 1u < cap) {
+            const int n = snprintf(out + o, cap - o, "%s%d) %s",
+                                   count ? "\n" : "", count + 1, meaning);
+            if (n < 0) break;
+            if ((size_t)n >= cap - o) { o = cap - 1u; break; }
+            o += (size_t)n;
+            ++count;
+        }
+        i = en;
+    }
+    out[o < cap ? o : cap - 1u] = '\0';
+    return count > 0;
+}
+
 bool oguz_ai_parse_wttr(const char *body, size_t len, char *out, size_t cap) {
     if (!body || !out || cap == 0u) return false;
     /* rc56: "Kosul,+18°C,%65,12km/sa" -> "Kosul · 18C · Nem %65 · Ruzgar 12km/sa".
@@ -1551,10 +1582,11 @@ oguz_wx_kind_t oguz_ai_weather_kind(const char *text) {
 }
 
 /* JSON'da "key":<sayi> alanini bulup double degerini doner (ilk gecis). */
-static bool wx_json_num(const char *body, size_t len, const char *key, float *out) {
+static bool wx_json_num_from(const char *body, size_t len, const char *key,
+                               size_t start, float *out, size_t *next) {
     if (!body || !key || !out) return false;
     const size_t klen = strlen(key);
-    for (size_t i = 0u; i + klen < len; ++i) {
+    for (size_t i = start; i + klen < len; ++i) {
         if (memcmp(body + i, key, klen) != 0) continue;
         size_t j = i + klen;
         while (j < len && (body[j] == ' ' || body[j] == '\t')) ++j;
@@ -1573,7 +1605,44 @@ static bool wx_json_num(const char *body, size_t len, const char *key, float *ou
         }
         if (!any) continue;
         *out = (float)(neg ? -v : v);
+        if (next) *next = j;
         return true;
+    }
+    return false;
+}
+
+static bool wx_json_num(const char *body, size_t len, const char *key, float *out) {
+    return wx_json_num_from(body, len, key, 0u, out, NULL);
+}
+
+/* JSON'da "key":"metin" alanini bulup kopyalar (basit kacislar cozulu). */
+static bool wx_json_str(const char *body, size_t len, const char *key, char *out, size_t cap) {
+    if (!body || !key || !out || cap == 0u) return false;
+    out[0] = '\0';
+    const size_t klen = strlen(key);
+    for (size_t i = 0u; i + klen < len; ++i) {
+        if (memcmp(body + i, key, klen) != 0) continue;
+        size_t j = i + klen;
+        while (j < len && (body[j] == ' ' || body[j] == '\t')) ++j;
+        if (j >= len || body[j] != ':') continue;
+        ++j;
+        while (j < len && (body[j] == ' ' || body[j] == '\t')) ++j;
+        if (j >= len || body[j] != '"') continue;
+        ++j;
+        size_t o = 0u;
+        while (j < len && body[j] != '"') {
+            char c = body[j];
+            if (c == '\\' && j + 1u < len) {
+                ++j;
+                c = body[j];
+                if (c == 'n' || c == 't' || c == 'r') c = ' ';
+            }
+            if (o + 1u < cap) out[o++] = c;
+            ++j;
+        }
+        if (j >= len) return false;
+        out[o] = '\0';
+        return o > 0u;
     }
     return false;
 }
@@ -1613,4 +1682,111 @@ bool oguz_ai_parse_geocode(const char *body, size_t len, float *lat, float *lon)
     /* Sonuclar icinde ilk latitude/longitude cifti (results[0]). */
     return wx_json_num(body, len, "\"latitude\"", lat) &&
            wx_json_num(body, len, "\"longitude\"", lon);
+}
+
+/* rc63: MET Norway "symbol_code" -> Turkce kosul adi. Siralamada uzun
+ * kodlar once: "rainshowers", genel "rain"den once gelir. */
+static const char *wx_met_text(const char *sym) {
+    if (!sym || !sym[0]) return "Bulutlu";
+    if (strstr(sym, "thunder")) return "Fırtınalı";
+    if (strstr(sym, "snowshowers")) return "Kar sağanağı";
+    if (strstr(sym, "heavysnow")) return "Yoğun kar";
+    if (strstr(sym, "snow")) return "Karlı";
+    if (strstr(sym, "rainshowers")) return "Sağanak yağmur";
+    if (strstr(sym, "heavyrain")) return "Şiddetli yağmur";
+    if (strstr(sym, "rain")) return "Yağmurlu";
+    if (strstr(sym, "fog")) return "Sisli";
+    if (strstr(sym, "partlycloudy")) return "Parçalı bulutlu";
+    if (strstr(sym, "fair")) return "Parçalı bulutlu";
+    if (strstr(sym, "cloudy")) return "Bulutlu";
+    if (strstr(sym, "clearsky")) return "Açık";
+    return "Bulutlu";
+}
+
+static const char *wx_compass8(float deg) {
+    static const char *const dirs[8] = {"K", "KD", "D", "GD", "G", "GB", "B", "KB"};
+    float d = deg;
+    while (d < 0.0f) d += 360.0f;
+    while (d >= 360.0f) d -= 360.0f;
+    return dirs[((int)(d + 22.5f) / 45) & 7];
+}
+
+bool oguz_ai_parse_metno(const char *body, size_t len, char *out, size_t cap) {
+    if (!body || !out || cap < 16u) return false;
+    float temp = 0.0f, hum = 0.0f, wind = 0.0f, dir = 0.0f, press = 0.0f;
+    /* Ilk timeseries'in instant detaylari JSON'in basina yakin; 4 KiB'lik
+     * okuma tamponunda da ilk "air_temperature" sayisi (birim alanlarindaki
+     * dize degerler sayisal arama tarafindan atlanir). */
+    if (!wx_json_num(body, len, "\"air_temperature\"", &temp)) return false;
+    const bool have_hum = wx_json_num(body, len, "\"relative_humidity\"", &hum);
+    const bool have_wind = wx_json_num(body, len, "\"wind_speed\"", &wind);
+    const bool have_dir = wx_json_num(body, len, "\"wind_from_direction\"", &dir);
+    const bool have_press = wx_json_num(body, len, "\"air_pressure_at_sea_level\"", &press);
+    char sym[48];
+    (void)wx_json_str(body, len, "\"symbol_code\"", sym, sizeof(sym));
+    const char *cond = wx_met_text(sym);
+    const int ti = (int)(temp >= 0.0f ? temp + 0.5f : temp - 0.5f);
+    const int wi = have_wind ? (int)(wind * 3.6f + 0.5f) : 0;
+    const int hi = (int)(hum + 0.5f);
+    if (have_hum && have_wind && have_dir && have_press) {
+        snprintf(out, cap, "%s · %d°C · Nem %%%d · Ruzgar %d km/sa %s · Basınç %.0f hPa",
+                 cond, ti, hi, wi, wx_compass8(dir), (double)press);
+    } else if (have_hum && have_wind) {
+        snprintf(out, cap, "%s · %d°C · Nem %%%d · Ruzgar %d km/sa",
+                 cond, ti, hi, wi);
+    } else if (have_hum) {
+        snprintf(out, cap, "%s · %d°C · Nem %%%d", cond, ti, hi);
+    } else if (have_wind) {
+        snprintf(out, cap, "%s · %d°C · Ruzgar %d km/sa", cond, ti, wi);
+    } else {
+        snprintf(out, cap, "%s · %d°C", cond, ti);
+    }
+    return out[0] != '\0';
+}
+
+/* rc63: 7Timer civillight "weather" kodu -> Turkce kosul adi. */
+static const char *wx_7t_text(const char *w) {
+    if (!w || !w[0]) return "Bilinmiyor";
+    if (strstr(w, "thunder")) return "Fırtınalı";
+    if (strstr(w, "tsrain")) return "Gökgürültülü yağmur";
+    if (strstr(w, "snow")) return "Karlı";
+    if (strstr(w, "rain")) return "Yağmurlu";
+    if (strstr(w, "fog")) return "Sisli";
+    if (strstr(w, "pcloudy") || strstr(w, "mcloudy")) return "Parçalı bulutlu";
+    if (strstr(w, "cloudy")) return "Bulutlu";
+    if (strstr(w, "clear")) return "Açık";
+    return "Bilinmiyor";
+}
+
+/* 7Timer wind10m_max 1..8 Beaufort kategorisidir (hiz degil). */
+static const char *wx_wind_word(float v) {
+    if (v < 1.5f) return "Sakin";
+    switch ((int)(v + 0.5f)) {
+        case 2: return "Hafif";
+        case 3: return "Orta";
+        case 4: return "Sert";
+        case 5: return "Kuvvetli";
+        case 6: return "Fırtına";
+        case 7: return "Şiddetli";
+        default: return "Kasırga";
+    }
+}
+
+bool oguz_ai_parse_7timer(const char *body, size_t len, char *out, size_t cap) {
+    if (!body || !out || cap < 16u) return false;
+    float mx = 0.0f, mn = 0.0f, wind = 0.0f;
+    if (!wx_json_num(body, len, "\"max\"", &mx)) return false;
+    if (!wx_json_num(body, len, "\"min\"", &mn)) mn = mx;
+    char w[48];
+    (void)wx_json_str(body, len, "\"weather\"", w, sizeof(w));
+    const bool have_wind = wx_json_num(body, len, "\"wind10m_max\"", &wind);
+    const int hi = (int)(mx >= 0.0f ? mx + 0.5f : mx - 0.5f);
+    const int lo = (int)(mn >= 0.0f ? mn + 0.5f : mn - 0.5f);
+    if (have_wind) {
+        snprintf(out, cap, "%s · %d..%d°C · Ruzgar: %s",
+                 wx_7t_text(w), lo, hi, wx_wind_word(wind));
+    } else {
+        snprintf(out, cap, "%s · %d..%d°C", wx_7t_text(w), lo, hi);
+    }
+    return out[0] != '\0';
 }

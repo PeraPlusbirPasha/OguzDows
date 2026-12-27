@@ -6,7 +6,7 @@ on:
       tag:
         description: 'Test tag (must end in -rcN, e.g. cardputer-v0.2.0-rc1)'
         required: true
-        default: cardputer-v0.2.0-rc50
+        default: cardputer-v0.2.0-rc63
         type: string
 
 # Publishes an UNSIGNED, clearly marked GitHub Pre-release so owners/testers can

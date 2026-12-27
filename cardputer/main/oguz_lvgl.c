@@ -121,7 +121,8 @@ typedef struct {
     oguz_textbuf_t tr_buf;
     char tr_result[OGUZ_AI_MAX_ANSWER_BYTES + 64u];
     bool tr_busy;
-    uint8_t tr_pair; /* 0:TR->EN 1:EN->TR 2:TR->DE 3:TR->FR 4:TR->RU 5:TR->AR */
+    uint16_t tr_src_idx, tr_dst_idx; /* rc63: 1./2. dil yuvalari */
+    bool tr_focus_dst; /* rc63: false=1. dil odakta, true=2. dil odakta */
     oguz_textbuf_t wx_buf;
     char wx_result[512];
     bool wx_busy;
@@ -132,6 +133,10 @@ typedef struct {
     char wx_detail[128];
     uint8_t wx_kind;
     bool wx_has;
+    uint8_t wx_source_idx; /* rc63: Fn ile secili kaynak sirasi (0..3) */
+    uint8_t wx_source_count;
+    uint8_t wx_source_tag; /* 0..3 kaynak etiketi, 255=eski tek kaynak */
+    bool wx_stale; /* rc63: TAB sifirlamasindan sonra eski callback yoksayilir */
     bool tr_dirty, wx_dirty; /* rc55: net callback sonucu UI'a isaretli */
     int16_t map_px, map_py;
     int16_t map_lon, map_lat; /* rc56: kure merkezi (derece) — ok tuslari dondurur */
@@ -3121,28 +3126,89 @@ static void build_calculator(void){
 
 
 
-/* rc54: ceviri + sozluk ekrani (metin yukarida, sonuc asagida) */
-static const char *const kTrPairs[6] = {"TR->EN", "EN->TR", "TR->DE", "TR->FR", "TR->RU", "TR->AR"};
-/* rc54: cift -> (src,dst) dil kodlari */
-static const char *const kTrSrc[6] = {"tr", "en", "tr", "tr", "tr", "tr"};
-static const char *const kTrDst[6] = {"en", "tr", "de", "fr", "ru", "ar"};
+/* rc63: ceviri ekrani — iki dil yuvasi (1. dil / 2. dil), TAB odak
+ * degistirir, FN odaktaki yuvanin dilini cevirir, Aa+ENTER coklu ceviri
+ * yapar, Ctrl+ENTER TDK sozluge bakar; uzun sonuc Ctrl+oklarla kayar. */
+typedef struct { const char *code; const char *name; } tr_lang_t;
+static const tr_lang_t kLanguages[] = {
+    {"tr", "Türkçe"}, {"en", "İngilizce"}, {"de", "Almanca"}, {"fr", "Fransızca"},
+    {"es", "İspanyolca"}, {"it", "İtalyanca"}, {"pt", "Portekizce"}, {"ru", "Rusça"},
+    {"ar", "Arapça"}, {"fa", "Farsça"}, {"ur", "Urduca"}, {"hi", "Hintçe"},
+    {"bn", "Bengalce"}, {"zh-CN", "Çince"}, {"zh-TW", "Çince (T)"}, {"ja", "Japonca"},
+    {"ko", "Korece"}, {"id", "Endonezce"}, {"ms", "Malayca"}, {"vi", "Vietnamca"},
+    {"th", "Tayca"}, {"fil", "Filipince"}, {"az", "Azerice"}, {"kk", "Kazakça"},
+    {"uz", "Özbekçe"}, {"ky", "Kırgızca"}, {"tg", "Tacikçe"}, {"tt", "Tatarca"},
+    {"uk", "Ukraynaca"}, {"pl", "Lehçe"}, {"nl", "Hollandaca"}, {"sv", "İsveççe"},
+    {"no", "Norveççe"}, {"da", "Danca"}, {"fi", "Fince"}, {"cs", "Çekçe"},
+    {"sk", "Slovakça"}, {"hu", "Macarca"}, {"ro", "Rumence"}, {"bg", "Bulgarca"},
+    {"hr", "Hırvatça"}, {"sr", "Sırpça"}, {"sq", "Arnavutça"}, {"mk", "Makedonca"},
+    {"lt", "Litvanca"}, {"lv", "Letonca"}, {"et", "Estonca"}, {"el", "Yunanca"},
+    {"ka", "Gürcüce"}, {"hy", "Ermenice"}, {"he", "İbranice"}, {"ku", "Kürtçe"},
+    {"sw", "Svahili"}, {"ha", "Hausa"}, {"yo", "Yoruba"}, {"ig", "Igbo"},
+    {"zu", "Zulu"}, {"so", "Somali"}, {"am", "Amharca"}, {"mg", "Malgaşça"},
+    {"ne", "Nepalce"}, {"si", "Sinhala"}, {"km", "Kmerçe"}, {"my", "Birmanca"},
+    {"lo", "Laoca"}, {"mn", "Moğolca"}, {"mi", "Maori"}, {"jv", "Cava dili"},
+    {"su", "Sunda dili"}, {"ceb", "Cebuano"}, {"eo", "Esperanto"}, {"la", "Latince"},
+    {"cy", "Galce"}, {"ga", "İrlandaca"}, {"eu", "Baskça"}, {"ca", "Katalanca"},
+    {"gl", "Galiçyaca"}, {"lb", "Lüksemburgca"}, {"mt", "Malta dili"}, {"ps", "Peştuca"},
+    {"pa", "Pencapça"}, {"gu", "Guceratça"}, {"kn", "Kannada"}, {"ml", "Malayalam"},
+    {"mr", "Marathi"}, {"ta", "Tamilce"}, {"te", "Teluguca"}, {"sd", "Sindhi"},
+    {"sn", "Şona dili"}, {"st", "Sesoto"}, {"xh", "Xhosa dili"}, {"yi", "Yidiş"},
+    {"ny", "Nyanja dili"}, {"gd", "İskoç Galcesi"}, {"hmn", "Hmong dili"},
+    {"haw", "Hawaii dili"},
+};
+#define OGUZ_TR_LANG_COUNT (sizeof(kLanguages) / sizeof(kLanguages[0]))
+
+static uint16_t tr_lang_index(const char *code) {
+    for (size_t i = 0u; i < OGUZ_TR_LANG_COUNT; ++i) {
+        if (strcmp(kLanguages[i].code, code) == 0) return (uint16_t)i;
+    }
+    return 0u;
+}
+
+static const tr_lang_t *tr_lang_at(uint16_t idx) {
+    return &kLanguages[idx % OGUZ_TR_LANG_COUNT];
+}
+
+/* FN henuz odaktaki yuvayi bir sonraki dile alir; Shift+TAB geriye sarar. */
+static void tr_cycle_focused(int delta) {
+    const int count = (int)OGUZ_TR_LANG_COUNT;
+    uint16_t *slot = s_app.tr_focus_dst ? &s_app.tr_dst_idx : &s_app.tr_src_idx;
+    int v = ((int)*slot + delta) % count;
+    if (v < 0) v += count;
+    *slot = (uint16_t)v;
+}
 
 static void refresh_translate(void) {
-    char prompt[192];
+    char prompt[224];
     snprintf(prompt, sizeof(prompt), "> %s", (s_app.tr_buf.data && s_app.tr_buf.data[0]) ? s_app.tr_buf.data : "Metin yaz...");
     set_label(w.heading, prompt);
-    set_label(w.sub, kTrPairs[s_app.tr_pair % 6u]);
-    set_label(w.detail, s_app.tr_busy ? "Cevriliyor..." : (s_app.tr_result[0] ? s_app.tr_result : "Enter: cevir · PgUp/PgDn: dil cifti"));
+    const tr_lang_t *sl = tr_lang_at(s_app.tr_src_idx);
+    const tr_lang_t *dl = tr_lang_at(s_app.tr_dst_idx);
+    char bar[192];
+    snprintf(bar, sizeof(bar), "%s1 %s (%s)  %s2 %s (%s)",
+             s_app.tr_focus_dst ? " " : ">", sl->name, sl->code,
+             s_app.tr_focus_dst ? ">" : " ", dl->name, dl->code);
+    set_label(w.sub, bar);
+    set_label(w.detail, s_app.tr_busy ? "Çevriliyor..." :
+              (s_app.tr_result[0] ? s_app.tr_result :
+               "ENTER: çevir · Aa+ENTER: çoklu dil · Ctrl+ENTER: TDK sözlük\nCtrl+oklar: kaydır"));
 }
 
 static void build_translate(void) {
     const palette_t *c = pal();
-    w.sub = small_label(w.body, 4, 0, 100, kTrPairs[s_app.tr_pair % 6u], c->accent);
-    box(w.body, 4, 13, 230, 17, c->panel, c->accent, 1, 3);
-    w.heading = small_label(w.body, 8, 16, 222, "> Metin yaz...", c->text);
+    w.sub = small_label(w.body, 4, 0, 232, "", c->accent);
+    lv_label_set_long_mode(w.sub, LV_LABEL_LONG_WRAP);
+    lv_obj_set_height(w.sub, 23);
+    box(w.body, 4, 24, 230, 24, c->panel, c->accent, 1, 3);
+    w.heading = small_label(w.body, 8, 27, 222, "> Metin yaz...", c->text);
+    lv_label_set_long_mode(w.heading, LV_LABEL_LONG_WRAP);
+    lv_obj_set_height(w.heading, 18);
     w.article = lv_obj_create(w.body);
-    lv_obj_set_pos(w.article, 4, 33);
-    lv_obj_set_size(w.article, 230, 61);
+    lv_obj_set_pos(w.article, 4, 50);
+    lv_obj_set_size(w.article, 230, 36);
+    lv_obj_add_flag(w.article, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scroll_dir(w.article, LV_DIR_VER);
     lv_obj_set_style_bg_color(w.article, lv_color_hex(c->panel), 0);
     lv_obj_set_style_bg_opa(w.article, LV_OPA_COVER, 0);
     lv_obj_set_style_border_color(w.article, lv_color_hex(c->border), 0);
@@ -3157,7 +3223,7 @@ static void build_translate(void) {
     lv_obj_set_style_text_color(w.detail, lv_color_hex(c->text), 0);
     lv_label_set_text(w.detail, s_app.tr_result);
     refresh_translate();
-    set_footer("Enter: cevir · PgUp/PgDn: dil cifti · Ctrl+Q: temizle");
+    set_footer("TAB odak · FN dil · Aa+ENTER çoklu · Ctrl+ENTER sözlük");
 }
 
 /* rc54: hava durumu ekrani — ceviri deseni: sehir yukarida, sonuc asagida */
@@ -3261,16 +3327,113 @@ static void draw_weather_cb(lv_event_t *e) {
     }
 }
 
+static void wx_copy_trim(char *dst, size_t cap, const char *start, const char *end) {
+    while (start < end && (*start == ' ' || *start == '\t')) ++start;
+    while (end > start && (end[-1] == ' ' || end[-1] == '\t' || end[-1] == '\n' || end[-1] == '\r')) --end;
+    size_t n = (size_t)(end - start);
+    if (n >= cap) n = cap - 1u;
+    memcpy(dst, start, n);
+    dst[n] = '\0';
+}
+
+static const char *wx_source_name(uint8_t tag) {
+    switch (tag) {
+        case 0: return "Open-Meteo";
+        case 1: return "MET Norway";
+        case 2: return "7Timer";
+        case 3: return "wttr.in";
+        default: return "Hava durumu";
+    }
+}
+
+/* rc63: wx_result icindeki "@@ETIKET|..." bolumlerinden secili kaynagi
+ * alanlara doker: kosul -> wx_cond, derece -> wx_temp, kalanlar (nem,
+ * ruzgar, basinc) alt alta wx_detail'e. Isaret yoksa eski tek kaynak
+ * bicimi aynen kabul edilir. */
+static void wx_select_source(void) {
+    static const char *const tags[4] = {"@@OM|", "@@MET|", "@@7T|", "@@WT|"};
+    s_app.wx_cond[0] = '\0';
+    s_app.wx_temp[0] = '\0';
+    s_app.wx_detail[0] = '\0';
+    s_app.wx_has = false;
+    s_app.wx_source_count = 0u;
+    s_app.wx_source_tag = 255u;
+    if (!s_app.wx_result[0]) return;
+    uint8_t avail[4];
+    uint8_t navail = 0u;
+    for (uint8_t i = 0u; i < 4u; ++i) {
+        if (strstr(s_app.wx_result, tags[i])) avail[navail++] = i;
+    }
+    char sec[256];
+    sec[0] = '\0';
+    if (navail == 0u) {
+        s_app.wx_source_count = 1u;
+        s_app.wx_source_idx = 0u;
+        snprintf(sec, sizeof(sec), "%.255s", s_app.wx_result);
+    } else {
+        if (s_app.wx_source_idx >= navail) s_app.wx_source_idx = (uint8_t)(navail - 1u);
+        const uint8_t ti = avail[s_app.wx_source_idx];
+        s_app.wx_source_tag = ti;
+        s_app.wx_source_count = navail;
+        const char *start = strstr(s_app.wx_result, tags[ti]) + strlen(tags[ti]);
+        const char *end = strchr(start, '\n');
+        size_t n = end ? (size_t)(end - start) : strlen(start);
+        if (n >= sizeof(sec)) n = sizeof(sec) - 1u;
+        memcpy(sec, start, n);
+        sec[n] = '\0';
+    }
+    static const char sep[] = " · ";
+    const size_t sl = strlen(sep);
+    const char *e0 = strstr(sec, sep);
+    if (e0) {
+        wx_copy_trim(s_app.wx_cond, sizeof(s_app.wx_cond), sec, e0);
+        const char *s1 = e0 + sl;
+        const char *e1 = strstr(s1, sep);
+        wx_copy_trim(s_app.wx_temp, sizeof(s_app.wx_temp), s1, e1 ? e1 : sec + strlen(sec));
+        if (e1) {
+            const char *p = e1 + sl;
+            size_t o = 0u;
+            while (*p && o + 1u < sizeof(s_app.wx_detail)) {
+                if (!strncmp(p, sep, sl)) {
+                    s_app.wx_detail[o++] = '\n';
+                    p += sl;
+                } else {
+                    s_app.wx_detail[o++] = *p++;
+                }
+            }
+            while (o > 0u && (s_app.wx_detail[o - 1u] == '\n' || s_app.wx_detail[o - 1u] == ' ')) {
+                s_app.wx_detail[--o] = '\0';
+            }
+        }
+    } else {
+        wx_copy_trim(s_app.wx_cond, sizeof(s_app.wx_cond), sec, sec + strlen(sec));
+        snprintf(s_app.wx_temp, sizeof(s_app.wx_temp), "%.15s", s_app.wx_cond);
+        s_app.wx_cond[0] = '\0';
+    }
+    s_app.wx_kind = (uint8_t)oguz_ai_weather_kind(sec);
+    s_app.wx_has = s_app.wx_cond[0] != '\0' || s_app.wx_temp[0] != '\0';
+}
+
 static void refresh_weather(void) {
     char prompt[96];
     snprintf(prompt, sizeof(prompt), "> %s", (s_app.wx_buf.data && s_app.wx_buf.data[0]) ? s_app.wx_buf.data : "Il yaz (or: Ankara)...");
     set_label(w.heading, prompt);
     if (s_app.wx_busy) {
         set_label(w.big, "sorgulaniyor");
-        set_label(w.sub, "Hava durumu aliniyor...");
+        set_label(w.sub, "Dort kaynak deneniyor...");
         set_label(w.detail, "");
     } else if (s_app.wx_has) {
-        set_label(w.heading, s_app.wx_city[0] ? s_app.wx_city : prompt);
+        wx_select_source();
+        const char *city = s_app.wx_city[0] ? s_app.wx_city : prompt;
+        char head[128];
+        if (s_app.wx_source_count > 0u) {
+            snprintf(head, sizeof(head), "%s · %s %u/%u", city,
+                     wx_source_name(s_app.wx_source_tag),
+                     (unsigned)s_app.wx_source_idx + 1u, (unsigned)s_app.wx_source_count);
+        } else {
+            snprintf(head, sizeof(head), "%s", city);
+        }
+        set_label(w.heading, head);
         set_label(w.big, s_app.wx_temp);
         set_label(w.sub, s_app.wx_cond);
         set_label(w.detail, s_app.wx_detail);
@@ -3282,20 +3445,21 @@ static void refresh_weather(void) {
 }
 
 static void build_weather(void) {
-    /* rc57: il adi + buyuk derece + kosul solda, animasyonlu simge sagda */
+    /* rc63: derece buyuk, kosul altinda; nem/ruzgar/basinc detaylari
+     * alt alta tam genislikte; animasyonlu simge sagda kucuk kartta. */
     const palette_t *c = pal();
-    box(w.body, 4, 4, 230, 17, c->panel, c->accent, 1, 3);
-    w.heading = small_label(w.body, 8, 7, 222, "> Il yaz...", c->text);
-    w.big = label(w.body, 8, 26, 118, "--", c->accent);
-    w.sub = small_label(w.body, 8, 46, 140, "", c->text);
-    w.detail = small_label(w.body, 8, 60, 140, "", c->muted);
-    w.canvas = box(w.body, 152, 24, 82, 66, c->panel, c->border, 1, 3);
+    box(w.body, 4, 2, 230, 17, c->panel, c->accent, 1, 3);
+    w.heading = small_label(w.body, 8, 5, 222, "> Il yaz...", c->text);
+    w.big = label(w.body, 8, 21, 132, "--", c->accent);
+    w.sub = small_label(w.body, 8, 39, 132, "", c->text);
+    w.detail = small_label(w.body, 8, 54, 228, "", c->muted);
+    lv_label_set_long_mode(w.detail, LV_LABEL_LONG_WRAP);
+    lv_obj_set_height(w.detail, 32);
+    w.canvas = box(w.body, 154, 16, 80, 36, c->panel, c->border, 1, 3);
     lv_obj_add_event_cb(w.canvas, draw_weather_cb, LV_EVENT_DRAW_MAIN, NULL);
-    set_footer("Enter: sorgula · ` geri");
+    set_footer("TAB yeni sorgu · FN kaynak · ENTER sorgula");
     refresh_weather();
 }
-
-
 
 
 static bool session_gate(oguz_session_kind_t kind); /* rc53: haber auto-fetch rebuild icinden cagirir */
@@ -3831,6 +3995,7 @@ static void refresh_sd_lists(void) {
     if (!oguz_storage_is_mounted() && oguz_storage_mount() != ESP_OK) {
         /* rc62: parcali heap'te SDSPI mount ESP_ERR_NO_MEM ("SD: bellek yetersiz") verebiliyor */
         heap_settle_probe();
+        vTaskDelay(pdMS_TO_TICKS(150));
         (void)oguz_storage_mount();
     }
     s_app.shell.sd_mounted = oguz_storage_is_mounted();
@@ -4013,6 +4178,23 @@ static bool session_gate(oguz_session_kind_t kind) {
     return false;
 }
 
+/* rc63: SD yenileme gibi hafif islerde bellek kapisi toast'i akisi
+ * kesmesin — oturum kapatma/toparlama ayni, yalnizca sonuc sessiz. */
+static bool session_gate_soft(oguz_session_kind_t kind) {
+    if (oguz_session_begin(kind)) {
+        s_session_since_ms = now_ms();
+        return true;
+    }
+    oguz_session_reclaim(kind);
+    heap_settle_probe();
+    vTaskDelay(pdMS_TO_TICKS(80));
+    if (oguz_session_begin(kind)) {
+        s_session_since_ms = now_ms();
+        return true;
+    }
+    return false;
+}
+
 /* Tamamlanan tek seferlik oturumları bırak: aksi hâlde alt çubukta sonsuza
  * dek "Haber" yazar ve SD sıcak takma denemesi hiç yapılamaz. Radyo, medya,
  * kayıt ve Köprü kendi ekranları açıkken kasıtlı olarak korunur. */
@@ -4086,7 +4268,7 @@ static void execute_actions(void) {
                 (void)oguz_audio_beep(1500, 18);
                 break;
             case OGUZ_ACTION_SD_REFRESH:
-                if (!session_gate(OGUZ_SESSION_FILES)) break;
+                (void)session_gate_soft(OGUZ_SESSION_FILES);
                 refresh_sd_lists();
                 if (s_app.shell.sd_mounted) show_toast("SD kart listelendi");
                 else {
@@ -4257,7 +4439,7 @@ static void execute_actions(void) {
                 flush_prefs_now();
                 break;
             case OGUZ_ACTION_FILES_UP: {
-                if (!session_gate(OGUZ_SESSION_FILES)) break;
+                (void)session_gate_soft(OGUZ_SESSION_FILES);
                 files_parent_path(s_app.files_dir, sizeof(s_app.files_dir));
                 s_app.files_offset = 0;
                 s_app.shell.cursor = 2;
@@ -4266,7 +4448,7 @@ static void execute_actions(void) {
                 break;
             }
             case OGUZ_ACTION_FILES_OPEN: {
-                if (!session_gate(OGUZ_SESSION_FILES)) break;
+                (void)session_gate_soft(OGUZ_SESSION_FILES);
                 const size_t prev_row = s_app.files_offset > 0 ? 1u : 0u;
                 const size_t next_row = ((size_t)s_app.files_offset + s_app.files_count < (size_t)s_app.files_total) ? 1u : 0u;
                 const size_t page_cap = OGUZ_STORAGE_MAX_ITEMS - 2u;
@@ -4666,25 +4848,51 @@ static void process_key(const oguz_key_output_t *ev) {
     }
     if (s->view == OGUZ_VIEW_TRANSLATE) {
         if (ev->action == OGUZ_KEY_ACTION_NAV && ev->nav == OGUZ_SHELL_KEY_BACK) { handle_nav_key(ev->nav); return; }
-        if (ev->action == OGUZ_KEY_ACTION_NAV &&
-            (ev->nav == OGUZ_SHELL_KEY_PAGE_UP || ev->nav == OGUZ_SHELL_KEY_PAGE_DOWN)) {
-            s_app.tr_pair = (uint8_t)((s_app.tr_pair + (ev->nav == OGUZ_SHELL_KEY_PAGE_DOWN ? 1u : 5u)) % 6u);
+        /* rc63: TAB 1./2. dil odagini gecirir (Shift+TAB geriye dil cevirir). */
+        if (ev->action == OGUZ_KEY_ACTION_TAB) {
+            if (ev->modifiers & OGUZ_MOD_SHIFT) tr_cycle_focused(-1);
+            else s_app.tr_focus_dst = !s_app.tr_focus_dst;
             refresh_translate();
             return;
         }
-        /* rc55: metin modunda ENTER = SUBMIT (NAV ENTER degil!) — eski hal comertlik hatasiydi */
+        /* rc63: FN odaktaki yuvanin dilini bir sonraki dile cevirir. */
+        if (ev->action == OGUZ_KEY_ACTION_FN_PRESS) {
+            tr_cycle_focused(1);
+            refresh_translate();
+            return;
+        }
+        /* rc63: uzun sonuc (sozluk/coklu ceviri) Ctrl+oklarla kaydirilir. */
+        if (ev->action == OGUZ_KEY_ACTION_NAV &&
+            (ev->nav == OGUZ_SHELL_KEY_UP || ev->nav == OGUZ_SHELL_KEY_DOWN ||
+             ev->nav == OGUZ_SHELL_KEY_PAGE_UP || ev->nav == OGUZ_SHELL_KEY_PAGE_DOWN)) {
+            if (w.article) {
+                const int dy = ev->nav == OGUZ_SHELL_KEY_DOWN ? -24
+                    : ev->nav == OGUZ_SHELL_KEY_PAGE_DOWN ? -64
+                    : ev->nav == OGUZ_SHELL_KEY_PAGE_UP ? 64 : 24;
+                lv_obj_scroll_by(w.article, 0, dy, LV_ANIM_OFF);
+            }
+            return;
+        }
+        /* rc55: metin modunda ENTER = SUBMIT (NAV ENTER degil!)
+         * rc63: Ctrl+ENTER TDK sozlugu, Aa(Shift)+ENTER coklu ceviriyi acar. */
         if (ev->action == OGUZ_KEY_ACTION_SUBMIT ||
             (ev->action == OGUZ_KEY_ACTION_NAV && ev->nav == OGUZ_SHELL_KEY_ENTER)) {
+            const bool dict = (ev->modifiers & OGUZ_MOD_CTRL) != 0;
+            const bool multi = !dict && (ev->modifiers & OGUZ_MOD_SHIFT) != 0;
             if (w.article) lv_obj_scroll_to_y(w.article, 0, LV_ANIM_OFF);
             if (!s_app.tr_buf.data || !s_app.tr_buf.data[0]) {
-                snprintf(s_app.tr_result, sizeof(s_app.tr_result), "Once metin yazin.");
+                snprintf(s_app.tr_result, sizeof(s_app.tr_result), "Önce metin yazın.");
                 refresh_translate();
                 return;
             }
             if (!session_gate(OGUZ_SESSION_NEWS)) { refresh_translate(); return; }
             s_app.tr_result[0] = '\0';
             s_app.tr_busy = true;
-            const esp_err_t qe = oguz_net_translate(s_app.tr_buf.data, kTrSrc[s_app.tr_pair % 6u], kTrDst[s_app.tr_pair % 6u]);
+            const tr_lang_t *sl = tr_lang_at(s_app.tr_src_idx);
+            const tr_lang_t *dl = tr_lang_at(s_app.tr_dst_idx);
+            const esp_err_t qe = dict ? oguz_net_translate(s_app.tr_buf.data, "tdk", "tr")
+                : multi ? oguz_net_translate(s_app.tr_buf.data, sl->code, "all")
+                        : oguz_net_translate(s_app.tr_buf.data, sl->code, dl->code);
             if (qe != ESP_OK) {
                 s_app.tr_busy = false;
                 oguz_net_status_t nst;
@@ -4693,7 +4901,9 @@ static void process_key(const oguz_key_output_t *ev) {
                          qe == ESP_ERR_INVALID_STATE
                              ? (nst.wifi == OGUZ_WIFI_CONNECTED ? "Ag mesgul; birazdan tekrar ENTER."
                                                                 : "Wi-Fi bagli degil: once Wi-Fi menusu.")
-                             : "Ceviri baslatilamadi.");
+                             : dict ? "Sözlük başlatılamadı."
+                                    : multi ? "Çoklu çeviri başlatılamadı."
+                                            : "Çeviri baslatilamadi.");
             }
             refresh_translate();
             return;
@@ -4711,8 +4921,45 @@ static void process_key(const oguz_key_output_t *ev) {
         }
         return;
     }
+
     if (s->view == OGUZ_VIEW_WEATHER) {
         if (ev->action == OGUZ_KEY_ACTION_NAV && ev->nav == OGUZ_SHELL_KEY_BACK) { handle_nav_key(ev->nav); return; }
+        /* rc63: TAB yeni sorgu — metin ve ekran sifirlanir. Suren isin
+         * eski sonucu wx_stale bayragiyla yoksayilir. */
+        if (ev->action == OGUZ_KEY_ACTION_TAB) {
+            const bool was_busy = s_app.wx_busy;
+            oguz_textbuf_init(&s_app.wx_buf, s_app.wx_buf.data, s_app.wx_buf.capacity);
+            s_app.wx_result[0] = '\0';
+            s_app.wx_city[0] = '\0';
+            s_app.wx_temp[0] = '\0';
+            s_app.wx_cond[0] = '\0';
+            s_app.wx_detail[0] = '\0';
+            s_app.wx_kind = OGUZ_WX_UNKNOWN;
+            s_app.wx_has = false;
+            s_app.wx_source_idx = 0u;
+            s_app.wx_source_count = 0u;
+            s_app.wx_source_tag = 255u;
+            s_app.wx_busy = false;
+            s_app.wx_dirty = false;
+            s_app.wx_stale = was_busy;
+            refresh_weather();
+            return;
+        }
+        /* rc63: FN kaynaklar arasinda dolasir (PgUp/PgDn ayni is). */
+        if (ev->action == OGUZ_KEY_ACTION_FN_PRESS ||
+            (ev->action == OGUZ_KEY_ACTION_NAV &&
+             (ev->nav == OGUZ_SHELL_KEY_PAGE_UP || ev->nav == OGUZ_SHELL_KEY_PAGE_DOWN))) {
+            if (s_app.wx_source_count > 1u) {
+                const int delta = (ev->action == OGUZ_KEY_ACTION_FN_PRESS ||
+                                   ev->nav == OGUZ_SHELL_KEY_PAGE_DOWN) ? 1 : -1;
+                const int count = (int)s_app.wx_source_count;
+                int v = ((int)s_app.wx_source_idx + delta) % count;
+                if (v < 0) v += count;
+                s_app.wx_source_idx = (uint8_t)v;
+            }
+            refresh_weather();
+            return;
+        }
         if (ev->action == OGUZ_KEY_ACTION_SUBMIT ||
             (ev->action == OGUZ_KEY_ACTION_NAV && ev->nav == OGUZ_SHELL_KEY_ENTER)) {
             if (!s_app.wx_buf.data || !s_app.wx_buf.data[0]) {
@@ -4733,6 +4980,10 @@ static void process_key(const oguz_key_output_t *ev) {
                              ? (nst.wifi == OGUZ_WIFI_CONNECTED ? "Ag mesgul; birazdan tekrar ENTER."
                                                                 : "Wi-Fi bagli degil: once Wi-Fi menusu.")
                              : "Hava durumu baslatilamadi.");
+            } else {
+                s_app.wx_stale = false;
+                s_app.wx_has = false;
+                s_app.wx_source_idx = 0u;
             }
             refresh_weather();
             return;
@@ -4750,6 +5001,7 @@ static void process_key(const oguz_key_output_t *ev) {
         }
         return;
     }
+
     if (ev->action == OGUZ_KEY_ACTION_FN_PRESS && s->view == OGUZ_VIEW_NEWS_ITEM) {
         /* rc61: TTS kaldirildi — haber metni ekrandan kaydirilir. */
         show_toast("Seslendirme kaldirildi");
@@ -4973,54 +5225,36 @@ static void on_weather_done(const char *text, esp_err_t result, void *ctx) {
     xSemaphoreTake(s_news_mutex, portMAX_DELAY);
     s_app.wx_busy = false;
     s_app.wx_dirty = true;
-    if (result == ESP_OK && text && text[0]) {
-        snprintf(s_app.wx_result, sizeof(s_app.wx_result), "%s", text);
-        /* rc57: "Il | Kosul · 7C · Nem %84 · Ruzgar 19km/sa" -> alanlara bol */
-        const char *bar = strstr(text, " | ");
-        const char *rest = bar ? bar + 3 : text;
-        if (bar) {
-            size_t cl = (size_t)(bar - text);
-            if (cl >= sizeof(s_app.wx_city)) cl = sizeof(s_app.wx_city) - 1u;
-            memcpy(s_app.wx_city, text, cl);
-            s_app.wx_city[cl] = '\0';
-        } else if (s_app.wx_buf.data) {
-            snprintf(s_app.wx_city, sizeof(s_app.wx_city), "%s", s_app.wx_buf.data);
-        }
-        const char *sep = strstr(rest, " · ");
-        if (sep) {
-            size_t cl = (size_t)(sep - rest);
-            if (cl >= sizeof(s_app.wx_cond)) cl = sizeof(s_app.wx_cond) - 1u;
-            memcpy(s_app.wx_cond, rest, cl);
-            s_app.wx_cond[cl] = '\0';
-            snprintf(s_app.wx_detail, sizeof(s_app.wx_detail), "%s", sep + 4);
-        } else {
-            snprintf(s_app.wx_cond, sizeof(s_app.wx_cond), "%s", rest);
-            s_app.wx_detail[0] = '\0';
-        }
-        /* derece: "°C" oncesi sayiyi geriye dogru topla */
-        const char *deg = strstr(rest, "°C");
+    if (s_app.wx_stale) {
+        /* rc63: TAB ile sifirlanan eski sorgunun sonucu ekrana yazilmaz. */
+        s_app.wx_stale = false;
+        s_app.wx_has = false;
+        s_app.wx_result[0] = '\0';
+        s_app.wx_city[0] = '\0';
         s_app.wx_temp[0] = '\0';
-        if (deg && deg > rest) {
-            const char *e = deg;
-            while (e > rest && (e[-1] == ' ' || (unsigned char)e[-1] < 0x80u)) {
-                if (e[-1] == ' ' && e < deg) break;
-                --e;
-                if (e[-1] == ' ' || (unsigned char)e[-1] >= 0x80u) break;
-            }
-            size_t tl = (size_t)(deg - e);
-            if (tl >= sizeof(s_app.wx_temp)) tl = sizeof(s_app.wx_temp) - 1u;
-            memcpy(s_app.wx_temp, e, tl);
-            s_app.wx_temp[tl] = '\0';
+        s_app.wx_cond[0] = '\0';
+        s_app.wx_detail[0] = '\0';
+        s_app.wx_kind = OGUZ_WX_UNKNOWN;
+        s_app.wx_source_idx = 0u;
+        s_app.wx_source_count = 0u;
+        s_app.wx_source_tag = 255u;
+    } else if (result == ESP_OK && text && text[0]) {
+        snprintf(s_app.wx_result, sizeof(s_app.wx_result), "%s", text);
+        if (s_app.wx_buf.data && s_app.wx_buf.data[0]) {
+            snprintf(s_app.wx_city, sizeof(s_app.wx_city), "%s", s_app.wx_buf.data);
+        } else {
+            snprintf(s_app.wx_city, sizeof(s_app.wx_city), "Hava durumu");
         }
-        if (!s_app.wx_temp[0]) snprintf(s_app.wx_temp, sizeof(s_app.wx_temp), "%.15s", s_app.wx_cond);
-        s_app.wx_kind = (uint8_t)oguz_ai_weather_kind(text);
-        s_app.wx_has = true;
+        s_app.wx_source_idx = 0u;
+        wx_select_source(); /* rc63: @@bolumlerini alanlara dok */
     } else if (result == ESP_ERR_INVALID_STATE) {
         s_app.wx_has = false;
         snprintf(s_app.wx_result, sizeof(s_app.wx_result), "Wi-Fi bagli degil: once Wi-Fi menusu.");
     } else if (result == ESP_ERR_NO_MEM) {
+        s_app.wx_has = false;
         snprintf(s_app.wx_result, sizeof(s_app.wx_result), "Bellek yetersiz, tekrar deneyin.");
     } else {
+        s_app.wx_has = false;
         oguz_net_status_t nst; oguz_net_get_status(&nst);
         if (nst.message[0] && strncmp(nst.message, "HAZIR", 5) != 0)
             snprintf(s_app.wx_result, sizeof(s_app.wx_result), "Hava alinamadi: %s", nst.message);
@@ -5372,7 +5606,7 @@ esp_err_t oguz_lvgl_init(const oguz_preferences_t *preferences) {
     memset(&s_app, 0, sizeof(s_app));
     boot_guard_begin(); /* rc59: NVS boot sayaci + guvenli acilis karari */
     /* rc54: ceviri/hava metin tamponlari */
-    static char s_tr_storage[160];
+    static char s_tr_storage[192];
     static char s_wx_storage[64];
     oguz_textbuf_init(&s_app.tr_buf, s_tr_storage, sizeof(s_tr_storage));
     oguz_textbuf_init(&s_app.wx_buf, s_wx_storage, sizeof(s_wx_storage));
@@ -5381,6 +5615,10 @@ esp_err_t oguz_lvgl_init(const oguz_preferences_t *preferences) {
     if (s_app.prefs.last_news_feed >= OGUZ_NEWS_SOURCES) s_app.prefs.last_news_feed=0;
     oguz_shell_init(&s_app.shell, s_app.prefs.theme);
     s_app.map_lon = 28; s_app.map_lat = 34; /* rc56: kure Turkiye merkezli acilsin */
+    s_app.tr_src_idx = tr_lang_index("tr"); /* rc63: ceviri varsayilanlari */
+    s_app.tr_dst_idx = tr_lang_index("en");
+    s_app.tr_focus_dst = false;
+    s_app.wx_source_tag = 255u;
     s_map_clon = 28.0f; s_map_clat = 34.0f; s_map_zoomf = 1.0f; /* rc60: duz harita gosterilen merkez */
     s_app.map_r = 36; s_app.news_body_idx = -1; s_app.game_from = -1; s_app.game_dir = 1;
     snprintf(s_app.files_dir, sizeof(s_app.files_dir), "%s", OGUZ_SD_MOUNT_POINT);
@@ -5466,3 +5704,4 @@ bool oguz_lvgl_text_mode_query(void *context) {
     (void)context;
     return s_app.shell.view == OGUZ_VIEW_CALC || s_app.shell.view == OGUZ_VIEW_WIFI_PASS || s_app.shell.view == OGUZ_VIEW_NOTE_EDIT || s_app.shell.view == OGUZ_VIEW_TRANSLATE || s_app.shell.view == OGUZ_VIEW_WEATHER || s_app.shell.view == OGUZ_VIEW_MAP;
 }
+
