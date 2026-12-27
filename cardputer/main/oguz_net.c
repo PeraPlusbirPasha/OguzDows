@@ -79,10 +79,11 @@ static atomic_bool s_radio_abort;
 static uint8_t s_io_buf[4096];
 static bool s_job_reserved; /* covers queued as well as running TLS/NTP jobs */
 static oguz_stream_session_t *s_radio_session;
-/* Archy Radio allocates its stream buffer before Wi-Fi and TLS fragment the
- * heap. This 12 KiB static ring is the same idea: one contiguous block for the
- * firmware lifetime, never a per-session malloc on the no-PSRAM board. */
-#define RADIO_RING_BYTES (24u * 1024u)
+/* rc66: rc41 olcusu — 12 KiB dinamik halka, baglantidan sonra kurulur
+ * (radio_ring_create). rc56 statik 16 KiB BSS halkasi omur boyu heap'i
+ * vergilendirdi; rc64 48/32 KiB heap halkalari TLS baglanma aninda heap'i
+ * bosaltti. rc41'in dinamik 12 KiB deseni bilinen-iyidir. */
+#define RADIO_RING_BYTES (12u * 1024u)
 
 /* One session object for the firmware lifetime. It is only reused after the
  * audio task acknowledged the previous consumer_done, so no heap calloc/free
@@ -1713,30 +1714,10 @@ static esp_err_t run_hls(esp_http_client_handle_t initial, const char *initial_u
     return err;
 }
 
-/* rc56: radyo halkasi BSS'te statik — istasyon basina 24K heap bloku alip
- * birakmak heap'i parcaliyor ve TLS'in 16K'lik giris tamponuna yer birakmiyordu.
- * xRingbufferCreateStatic + vRingbufferDelete (statikte free yapmaz) ile her
- * oturum ayni depoyu sifirlar; heap'ten hicbir sey ayrilmaz. */
-#define RADIO_RING_STATIC_BYTES (16u * 1024u)
-static uint32_t s_radio_ring_words[RADIO_RING_STATIC_BYTES / 4u];
-static StaticRingbuffer_t s_radio_ring_struct;
-/* rc64: halka ilk baglanti kurulduktan sonra olusur; en buyuk blok
- * (TLS icin 32K rezervle) izin verirse 48K/32K heap halkasi denenir —
- * 16K statik halka ~1 sn tampondu ve istasyon temposundaki bosluklarda
- * tuketici ac kaliyordu. Statik halka yedegi DIRAM kapisini korur. */
+/* rc66: rc41 deseni — dinamik 12 KiB halka, olusmazsa 8 KiB yedek.
+ * Statik BSS halkasi (rc56) ve buyuk heap halkalari (rc64) kaldirildi. */
 static RingbufHandle_t radio_ring_create(void) {
-    const size_t largest = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-    static const size_t heap_sizes[] = {48u * 1024u, 32u * 1024u};
-    for (size_t i = 0u; i < sizeof(heap_sizes) / sizeof(heap_sizes[0]); ++i) {
-        if (largest >= heap_sizes[i] + 32768u) {
-            RingbufHandle_t h = xRingbufferCreate(heap_sizes[i], RINGBUF_TYPE_BYTEBUF);
-            if (h) return h;
-        }
-    }
-    RingbufHandle_t h = xRingbufferCreateStatic(RADIO_RING_STATIC_BYTES, RINGBUF_TYPE_BYTEBUF,
-                                                (uint8_t *)s_radio_ring_words, &s_radio_ring_struct);
-    if (h) return h;
-    h = xRingbufferCreate(RADIO_RING_STATIC_BYTES, RINGBUF_TYPE_BYTEBUF);
+    RingbufHandle_t h = xRingbufferCreate(RADIO_RING_BYTES, RINGBUF_TYPE_BYTEBUF);
     if (h) return h;
     return xRingbufferCreate(8u * 1024u, RINGBUF_TYPE_BYTEBUF);
 }

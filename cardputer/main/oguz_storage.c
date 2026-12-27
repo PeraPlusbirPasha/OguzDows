@@ -100,31 +100,12 @@ static void set_mount_error(esp_err_t err) {
  * olduğunda sdspi aygıtını ve bazı IDF sürümlerinde bus'ı da serbest bırakır;
  * eski kod bus'ı yalnızca ilk denemede kuruyor, 2. ve 3. saat hızı denemeleri
  * ölü bir bus'a takılıp "kart yok" sanıyordu. Bu, kart takılıyken SD
- * simgesinin hiç yanmamasının başlıca nedenlerinden biriydi. */
-/* rc63: SPI veri yolu bir kez kurulur, frekans denemeleri ayni bus'u
- * kullanir. esp_vfs_fat_sdspi_mount() basarisizlikta cihazi kaldirir ama
- * veri yolunu birakmaz (bus caller sorumlulugundadir); her denemede
- * free+init yapmak parcali heap'te DMA tahsisini riske atiyordu. */
-static void storage_heap_settle(void) {
-    for (int i = 0; i < 3; ++i) {
-        const size_t large = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-        if (large < 8192u) break;
-        void *probe = heap_caps_malloc(large - 1024u, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-        if (!probe) break;
-        heap_caps_free(probe);
-    }
-    /* rc65: DMA havuzunu da birlestir; spi_bus_initialize DMA ister. */
-    for (int i = 0; i < 3; ++i) {
-        const size_t large = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
-        if (large < 8192u) return;
-        void *probe = heap_caps_malloc(large - 1024u, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
-        if (!probe) return;
-        heap_caps_free(probe);
-    }
-}
-
-static esp_err_t sd_bus_ensure(void) {
-    if (s_bus_ready) return ESP_OK;
+ * simgesinin hiç yanmamasının başlıca nedenlerinden biriydi.
+ * rc66: rc63/rc65'in "bus kurulu kalır" deseni bu yüzden geri alındı; rc41'in
+ * her denemede taze bus + toplam başarısızlıkta DMA'yı bırakma deseni
+ * bilinen-iyidir. */
+static esp_err_t sd_bus_reset(void) {
+    (void)spi_bus_free(OGUZ_SD_SPI_HOST);
     const spi_bus_config_t bus_cfg = {
         .mosi_io_num = OGUZ_SD_PIN_MOSI,
         .miso_io_num = OGUZ_SD_PIN_MISO,
@@ -134,11 +115,6 @@ static esp_err_t sd_bus_ensure(void) {
         .max_transfer_sz = 4096,
     };
     esp_err_t err = spi_bus_initialize(OGUZ_SD_SPI_HOST, &bus_cfg, SDSPI_DEFAULT_DMA);
-    if (err == ESP_ERR_NO_MEM) {
-        /* Parcali heap'te DMA kanali acilmayabilir: toparla, bir kez daha dene. */
-        storage_heap_settle();
-        err = spi_bus_initialize(OGUZ_SD_SPI_HOST, &bus_cfg, SDSPI_DEFAULT_DMA);
-    }
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
         ESP_LOGW(TAG, "SD SPI bus init failed: %s", esp_err_to_name(err));
         s_bus_ready = false;
@@ -148,23 +124,16 @@ static esp_err_t sd_bus_ensure(void) {
     return ESP_OK;
 }
 
-static void sd_bus_release(void) {
-    if (!s_bus_ready) return;
-    (void)spi_bus_free(OGUZ_SD_SPI_HOST);
-    s_bus_ready = false;
-}
-
 esp_err_t oguz_storage_mount(void) {
     if (s_mounted) return ESP_OK;
 
     /* 20 MHz is the fastest clock every microSD card accepts over SDSPI.
      * 40 MHz rejected a large share of cards, so the slot stays at 20 MHz and
      * steps down for worn or long-wired cards instead of failing the boot. */
-    storage_heap_settle();
     static const uint32_t freqs[] = {SDMMC_FREQ_DEFAULT, 10000, SDMMC_FREQ_PROBING};
     esp_err_t err = ESP_FAIL;
     for (size_t i = 0; i < sizeof(freqs) / sizeof(freqs[0]); ++i) {
-        err = sd_bus_ensure();
+        err = sd_bus_reset();
         if (err != ESP_OK) break;
         s_card = NULL;
         err = mount_at_freq(freqs[i]);
@@ -172,32 +141,16 @@ esp_err_t oguz_storage_mount(void) {
         /* A failed attempt can leave the VFS path bound; free it before retry. */
         (void)esp_vfs_fat_unregister_path(OGUZ_SD_MOUNT_POINT);
         ESP_LOGW(TAG, "microSD mount at %u kHz failed: %s", (unsigned)freqs[i], esp_err_to_name(err));
-        if (err == ESP_ERR_INVALID_STATE) {
-            /* Bus/aygit takilmasi: yolu bir kez taze kurup ayni frekansi dene. */
-            sd_bus_release();
-            err = sd_bus_ensure();
-            if (err == ESP_OK) {
-                s_card = NULL;
-                err = mount_at_freq(freqs[i]);
-                if (err == ESP_OK) break;
-                (void)esp_vfs_fat_unregister_path(OGUZ_SD_MOUNT_POINT);
-                ESP_LOGW(TAG, "microSD mount retry at %u kHz failed: %s",
-                         (unsigned)freqs[i], esp_err_to_name(err));
-            }
-        }
         if (i + 1u < sizeof(freqs) / sizeof(freqs[0])) vTaskDelay(pdMS_TO_TICKS(120));
     }
     if (err != ESP_OK) {
-        /* rc65: bus kurulu kalir (oguz_storage_unmount birakir). Her
-         * basarisizlikta serbest birakip yeniden kurmak, parcali
-         * heap'te DMA tahsisini ESP_ERR_NO_MEM ("bellek yetersiz")
-         * ile dusuruyordu; 5 sn'lik sondaj ayni DMA kanalini kullanir. */
+        /* Başarısız denemenin DMA kanalını Wi-Fi/TLS'e geri ver. */
+        (void)spi_bus_free(OGUZ_SD_SPI_HOST);
+        s_bus_ready = false;
         s_mounted = false;
         s_card = NULL;
         set_mount_error(err);
-        ESP_LOGW(TAG, "no mountable microSD card (%s) heap=%u largest=%u",
-                 esp_err_to_name(err), (unsigned)esp_get_free_heap_size(),
-                 (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+        ESP_LOGW(TAG, "no mountable microSD card (%s)", esp_err_to_name(err));
         return err;
     }
     s_mounted = true;
@@ -212,7 +165,8 @@ esp_err_t oguz_storage_mount(void) {
 void oguz_storage_unmount(void) {
     if (!s_mounted) return;
     (void)esp_vfs_fat_sdcard_unmount(OGUZ_SD_MOUNT_POINT, s_card);
-    sd_bus_release();
+    (void)spi_bus_free(OGUZ_SD_SPI_HOST);
+    s_bus_ready = false;
     s_card = NULL;
     s_mounted = false;
     s_last_error = ESP_ERR_INVALID_STATE;
