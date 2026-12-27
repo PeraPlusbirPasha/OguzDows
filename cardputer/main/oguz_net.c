@@ -220,7 +220,7 @@ static bool ensure_wifi_initialized(void) {
      * country code string cc=TR"); 3 bayt null-terminated cc + MANUAL ile
      * acikca set et (TR: 2.4 GHz kanal 1-13). */
     {
-        const wifi_country_t tr = { .cc = {'T', 'R', ' '}, .schan = 1, .nchan = 13, .policy = WIFI_COUNTRY_POLICY_MANUAL };
+        const wifi_country_t tr = { .cc = {'T', 'R', 0}, .schan = 1, .nchan = 13, .policy = WIFI_COUNTRY_POLICY_MANUAL };
         ESP_LOGI(TAG, "Wi-Fi country TR: %s", esp_err_to_name(esp_wifi_set_country(&tr)));
     }
     return true;
