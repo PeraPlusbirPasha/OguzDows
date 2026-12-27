@@ -111,6 +111,16 @@ bool oguz_ai_parse_wttr(const char *body, size_t len, char *out, size_t cap);
  * ceviri ekrani bos kalmasin diye son care olarak kullanilir. Bilinen
  * kelimeler cevrilir, bilinmeyenler oldugu gibi birakilir. */
 bool oguz_ai_translate_offline(const char *text, const char *src, const char *dst, char *out, size_t cap);
+/* rc57: hava durumu gorseli icin kosul siniflandirici (TR/EN anahtar kelime). */
+typedef enum {
+    OGUZ_WX_SUN = 0, OGUZ_WX_PARTLY, OGUZ_WX_CLOUD, OGUZ_WX_RAIN,
+    OGUZ_WX_SNOW, OGUZ_WX_STORM, OGUZ_WX_FOG, OGUZ_WX_UNKNOWN
+} oguz_wx_kind_t;
+oguz_wx_kind_t oguz_ai_weather_kind(const char *text);
+/* rc57: Open-Meteo current JSON -> "Kosul · 7C · Nem %84 · Ruzgar 19km/sa" */
+bool oguz_ai_parse_openmeteo(const char *body, size_t len, char *out, size_t cap);
+/* rc57: Open-Meteo geocoding JSON -> ilk sonucun koordinatlari */
+bool oguz_ai_parse_geocode(const char *body, size_t len, float *lat, float *lon);
 
 /* rc51 bulut durumu yardımcıları (ai.json elle düzenleme akışı için). */
 bool oguz_ai_cloud_file_exists(const char *path);

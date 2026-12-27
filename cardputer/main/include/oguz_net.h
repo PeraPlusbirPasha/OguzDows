@@ -35,6 +35,7 @@ typedef enum {
     OGUZ_NET_JOB_NTP,
     OGUZ_NET_JOB_AI,
     OGUZ_NET_JOB_TRANSLATE, /* rc54 */
+    OGUZ_NET_JOB_WEATHER, /* rc57 */
 } oguz_net_job_t;
 
 typedef struct {
@@ -90,6 +91,8 @@ void oguz_net_set_translate_cb(oguz_net_text_cb_t cb);
 void oguz_net_set_weather_cb(oguz_net_text_cb_t cb);
 esp_err_t oguz_net_translate(const char *text, const char *src, const char *dst);
 esp_err_t oguz_net_weather(const char *city);
+void oguz_net_set_article_cb(oguz_net_text_cb_t cb);
+esp_err_t oguz_net_fetch_article(const char *url);
 /* rc51: son bulut AI hatasi (bos ise hata yok). */
 const char *oguz_net_ai_cloud_error(void);
 

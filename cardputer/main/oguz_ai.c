@@ -1508,3 +1508,109 @@ bool oguz_ai_translate_offline(const char *text, const char *src, const char *ds
     (void)src; (void)dst;
     return any && o > 0u;
 }
+
+/* rc57: hava durumu kosul siniflandirici + Open-Meteo ayristiricilari.
+ * wttr.in bazi sehirlerde yavas/hatali donunce Open-Meteo yedegi kullanilir;
+ * iki saglayicinin da metni ayni bicime cevrilir ki ekran tek yoldan cizilsin. */
+static bool wx_contains(const char *hay, const char *needle) {
+    return hay && needle && strstr(hay, needle) != NULL;
+}
+
+oguz_wx_kind_t oguz_ai_weather_kind(const char *text) {
+    if (!text || !text[0]) return OGUZ_WX_UNKNOWN;
+    char f[160];
+    ai_fold_word(text, strlen(text) < sizeof(f) - 1u ? strlen(text) : sizeof(f) - 1u, f, sizeof(f));
+    /* ai_fold_word yalnizca ilk kelimeyi katlar; kalan Turkce karakterler icin
+     * ham metinde de ara (kucuk/büyük harf duyarli ikinci gecis asagida). */
+    const char *raws[3] = {text, f, NULL};
+    for (int pass = 0; pass < 2; ++pass) {
+        const char *t = raws[pass];
+        if (!t) break;
+        if (wx_contains(t, "firtina") || wx_contains(t, "Fırtına") || wx_contains(t, "FIRTINA") ||
+            wx_contains(t, "gokgurultu") || wx_contains(t, "Thunder") || wx_contains(t, "thunder") ||
+            wx_contains(t, "Storm") || wx_contains(t, "storm")) return OGUZ_WX_STORM;
+        if (wx_contains(t, "kar yag") || wx_contains(t, "Karlı") || wx_contains(t, "karli") ||
+            wx_contains(t, "KAR") || wx_contains(t, "Kar ") || wx_contains(t, "kar ") ||
+            wx_contains(t, "Snow") || wx_contains(t, "snow") ||
+            wx_contains(t, "saganak kar") || wx_contains(t, "blizzard")) return OGUZ_WX_SNOW;
+        if (wx_contains(t, "yagmur") || wx_contains(t, "Yağmur") || wx_contains(t, "YAGMUR") ||
+            wx_contains(t, "saganak") || wx_contains(t, "Sağanak") || wx_contains(t, "drizzle") ||
+            wx_contains(t, "Rain") || wx_contains(t, "rain") || wx_contains(t, "shower")) return OGUZ_WX_RAIN;
+        if (wx_contains(t, "sisli") || wx_contains(t, "Sisli") || wx_contains(t, "SIS") ||
+            wx_contains(t, "fog") || wx_contains(t, "Fog") || wx_contains(t, "mist") || wx_contains(t, "haze")) return OGUZ_WX_FOG;
+        if (wx_contains(t, "parcali") || wx_contains(t, "Parçalı") || wx_contains(t, "PARCALI") ||
+            wx_contains(t, "partly") || wx_contains(t, "Partly")) return OGUZ_WX_PARTLY;
+        if (wx_contains(t, "bulut") || wx_contains(t, "Bulut") || wx_contains(t, "kapali") ||
+            wx_contains(t, "Kapalı") || wx_contains(t, "cloud") || wx_contains(t, "Cloud") ||
+            wx_contains(t, "overcast") || wx_contains(t, "Overcast")) return OGUZ_WX_CLOUD;
+        if (wx_contains(t, "gunes") || wx_contains(t, "Güneş") || wx_contains(t, "acik") ||
+            wx_contains(t, "Açık") || wx_contains(t, "sunny") || wx_contains(t, "Sunny") ||
+            wx_contains(t, "clear") || wx_contains(t, "Clear")) return OGUZ_WX_SUN;
+    }
+    return OGUZ_WX_UNKNOWN;
+}
+
+/* JSON'da "key":<sayi> alanini bulup double degerini doner (ilk gecis). */
+static bool wx_json_num(const char *body, size_t len, const char *key, float *out) {
+    if (!body || !key || !out) return false;
+    const size_t klen = strlen(key);
+    for (size_t i = 0u; i + klen < len; ++i) {
+        if (memcmp(body + i, key, klen) != 0) continue;
+        size_t j = i + klen;
+        while (j < len && (body[j] == ' ' || body[j] == '\t')) ++j;
+        if (j >= len || body[j] != ':') continue;
+        ++j;
+        while (j < len && (body[j] == ' ' || body[j] == '\t')) ++j;
+        bool neg = false;
+        if (j < len && body[j] == '-') { neg = true; ++j; }
+        double v = 0.0;
+        bool any = false;
+        while (j < len && body[j] >= '0' && body[j] <= '9') { v = v * 10.0 + (double)(body[j] - '0'); ++j; any = true; }
+        if (j < len && body[j] == '.') {
+            ++j;
+            double frac = 0.1;
+            while (j < len && body[j] >= '0' && body[j] <= '9') { v += (double)(body[j] - '0') * frac; frac *= 0.1; ++j; any = true; }
+        }
+        if (!any) continue;
+        *out = (float)(neg ? -v : v);
+        return true;
+    }
+    return false;
+}
+
+static const char *wx_wmo_text(int code) {
+    switch (code) {
+        case 0: case 1: return "Açık";
+        case 2: return "Parçalı bulutlu";
+        case 3: return "Kapalı";
+        case 45: case 48: return "Sisli";
+        case 51: case 53: case 55: case 56: case 57: return "Yağmurlu";
+        case 61: case 63: case 65: case 66: case 67: return "Yağmurlu";
+        case 71: case 73: case 75: case 77: return "Karlı";
+        case 80: case 81: case 82: return "Sağanak";
+        case 85: case 86: return "Kar yağışı";
+        case 95: case 96: case 99: return "Fırtınalı";
+        default: return "Bilinmiyor";
+    }
+}
+
+bool oguz_ai_parse_openmeteo(const char *body, size_t len, char *out, size_t cap) {
+    if (!body || !out || cap < 16u) return false;
+    float temp = 0.0f, hum = 0.0f, code = -1.0f, wind = 0.0f;
+    if (!wx_json_num(body, len, "\"temperature_2m\"", &temp)) return false;
+    (void)wx_json_num(body, len, "\"relative_humidity_2m\"", &hum);
+    (void)wx_json_num(body, len, "\"weather_code\"", &code);
+    (void)wx_json_num(body, len, "\"wind_speed_10m\"", &wind);
+    const int ti = (int)(temp >= 0.0f ? temp + 0.5f : temp - 0.5f);
+    const int wi = (int)(wind + 0.5f);
+    snprintf(out, cap, "%s · %d°C · Nem %%%d · Ruzgar %dkm/sa",
+             wx_wmo_text((int)code), ti, (int)(hum + 0.5f), wi);
+    return out[0] != '\0';
+}
+
+bool oguz_ai_parse_geocode(const char *body, size_t len, float *lat, float *lon) {
+    if (!body || !lat || !lon) return false;
+    /* Sonuclar icinde ilk latitude/longitude cifti (results[0]). */
+    return wx_json_num(body, len, "\"latitude\"", lat) &&
+           wx_json_num(body, len, "\"longitude\"", lon);
+}

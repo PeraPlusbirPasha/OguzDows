@@ -17,7 +17,7 @@ typedef struct {
     char title[OGUZ_RSS_TITLE_BYTES];
     char date[OGUZ_RSS_DATE_BYTES];
     /* rc41 hafif bellek profili: iki parser kopyası BSS'te duruyor. */
-    char summary[160];
+    char summary[512]; /* rc57: haber ozeti tam metne yakin tutulur */
     char link[128];
 } oguz_rss_item_t;
 
