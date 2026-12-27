@@ -108,8 +108,16 @@ static void set_mount_error(esp_err_t err) {
 static void storage_heap_settle(void) {
     for (int i = 0; i < 3; ++i) {
         const size_t large = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-        if (large < 8192u) return;
+        if (large < 8192u) break;
         void *probe = heap_caps_malloc(large - 1024u, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+        if (!probe) break;
+        heap_caps_free(probe);
+    }
+    /* rc65: DMA havuzunu da birlestir; spi_bus_initialize DMA ister. */
+    for (int i = 0; i < 3; ++i) {
+        const size_t large = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
+        if (large < 8192u) return;
+        void *probe = heap_caps_malloc(large - 1024u, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
         if (!probe) return;
         heap_caps_free(probe);
     }
@@ -180,8 +188,10 @@ esp_err_t oguz_storage_mount(void) {
         if (i + 1u < sizeof(freqs) / sizeof(freqs[0])) vTaskDelay(pdMS_TO_TICKS(120));
     }
     if (err != ESP_OK) {
-        /* Basarisiz denemenin DMA kanalini Wi-Fi/TLS'e geri ver. */
-        sd_bus_release();
+        /* rc65: bus kurulu kalir (oguz_storage_unmount birakir). Her
+         * basarisizlikta serbest birakip yeniden kurmak, parcali
+         * heap'te DMA tahsisini ESP_ERR_NO_MEM ("bellek yetersiz")
+         * ile dusuruyordu; 5 sn'lik sondaj ayni DMA kanalini kullanir. */
         s_mounted = false;
         s_card = NULL;
         set_mount_error(err);

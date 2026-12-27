@@ -3953,7 +3953,8 @@ static bool play_media_index(unsigned index) {
     }
     struct stat st;
     if (stat(e->path, &st) != 0 || !S_ISREG(st.st_mode)) {
-        oguz_storage_unmount();
+        /* rc65: tek stat hatasinda kart sokulup takilmaz; mount korunur
+         * (eski akis unmount->remount dongusunde SD'yi kalici dusuruyordu). */
         refresh_sd_lists();
         rebuild_screen();
         {
