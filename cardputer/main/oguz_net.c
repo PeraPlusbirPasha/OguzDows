@@ -228,6 +228,7 @@ static bool ensure_wifi_started(void) {
     wifi_mode_t mode;
     if (esp_wifi_get_mode(&mode) == ESP_OK && (mode == WIFI_MODE_STA || mode == WIFI_MODE_APSTA) && s_wifi_started) return true;
     if (esp_wifi_set_mode(WIFI_MODE_STA)!=ESP_OK) return false;
+    net_heap_settle(); /* rc69: start oncesi parcali heap'i toparla */
     esp_err_t err = esp_wifi_start();
     s_wifi_started=err==ESP_OK;
     return s_wifi_started;
@@ -2137,6 +2138,13 @@ esp_err_t oguz_net_init(oguz_net_news_cb_t news_cb, oguz_net_event_cb_t event_cb
     if(err!=ESP_OK)return err;
     err=esp_event_handler_instance_register(IP_EVENT,IP_EVENT_STA_GOT_IP,on_wifi_event,NULL,NULL);
     if (err!=ESP_OK) return err;
+    /* rc69: surucu yapilarini heap henuz butunblokken (boot) ayir; RF yine
+     * kapali (start scan/connect'te). Gecikmis init, UI gezinmesi sonrasi
+     * parcali heap'te ESP_ERR_NO_MEM veriyordu ("Wi-Fi bellek hatasi").
+     * Basarisiz olursa ilk kullanimda settle+tekrar yolu (rc68) devreye girer. */
+    if (!ensure_wifi_initialized()) {
+        ESP_LOGW(TAG, "Wi-Fi surucusu boot'ta acilamadi; ilk kullanimda tekrar denenecek");
+    }
     /* Deliberately do not esp_wifi_start(): zero RF and zero DHCP at boot. */
     s_req_queue = xQueueCreate(2, sizeof(net_request_t));
     if (!s_req_queue) return ESP_ERR_NO_MEM;
