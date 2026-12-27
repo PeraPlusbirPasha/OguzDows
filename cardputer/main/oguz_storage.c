@@ -157,6 +157,8 @@ esp_err_t oguz_storage_mount(void) {
     set_mount_error(ESP_OK);
     ensure_dir(OGUZ_SD_MOUNT_POINT "/oguz");
     ensure_dir(NOTES_DIR);
+    ESP_LOGI(TAG, "mount heap=%u largest=%u", (unsigned)esp_get_free_heap_size(),
+             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
     ESP_LOGI(TAG, "microSD mounted: %s, %llu sectors", s_card->cid.name,
              (unsigned long long)s_card->csd.capacity);
     return ESP_OK;

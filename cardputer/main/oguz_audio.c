@@ -842,6 +842,18 @@ esp_err_t oguz_audio_init(void) {
     return ESP_OK;
 }
 
+esp_err_t oguz_audio_prepare_mp3(void) {
+    /* rc71: radyo baslangicinda, TLS+ring sikismasi olmadan once ayir.
+     * Birakma decoder_done'dadir (pump_mp3_decoder); burada yalniz hazirla. */
+    if (!s_mp3_workspace) {
+        for (int attempt = 0; attempt < 4 && !s_mp3_workspace; ++attempt) {
+            s_mp3_workspace = calloc(1, sizeof(mp3dec_scratch_t));
+            if (!s_mp3_workspace) vTaskDelay(pdMS_TO_TICKS(50));
+        }
+    }
+    return s_mp3_workspace ? ESP_OK : ESP_ERR_NO_MEM;
+}
+
 esp_err_t oguz_audio_prepare_aac(void) {
     if (!s_aac_arena) {
         for (int attempt = 0; attempt < 4 && !s_aac_arena; ++attempt) {

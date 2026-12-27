@@ -45,6 +45,7 @@ typedef struct {
 esp_err_t oguz_audio_init(void);
 /* Reserve the AAC arena before TLS/ring allocations fragment the heap. */
 esp_err_t oguz_audio_prepare_aac(void);
+esp_err_t oguz_audio_prepare_mp3(void); /* rc71 */
 void oguz_audio_release_aac(void);
 bool oguz_audio_present(void);
 esp_err_t oguz_audio_set_volume(uint8_t percent);
