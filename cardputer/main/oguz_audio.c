@@ -432,9 +432,6 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
     /* rc75: radyo teshis sayaclari (asagidaki RADIO diag satiri) */
     uint32_t diag_underruns = 0;
     int64_t diag_last_us = esp_timer_get_time();
-    uint64_t dec_sum_us = 0;
-    uint32_t dec_count = 0;
-    uint32_t dec_max_us = 0;
     if (file) {
         struct { long off; } seek = {.off = (long)skip_bytes};
         if (skip_bytes) (void)fseek(file, seek.off, SEEK_SET);
@@ -471,12 +468,10 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
             const size_t cap = xRingbufferGetMaxItemSize(ring);
             const size_t fr = xRingbufferGetCurFreeSize(ring);
             const size_t used = cap > fr ? cap - fr : 0;
-            ESP_LOGI(TAG, "RADIO diag: ring=%u%% underruns=%u decode_ms=%u/%u sr=%u heap=%u",
+            ESP_LOGI(TAG, "RADIO diag: ring=%u%% underruns=%u sr=%u heap=%u dma_largest=%u",
                      (unsigned)(cap ? (used * 100u) / cap : 0u), (unsigned)diag_underruns,
-                     (unsigned)(dec_count ? (uint32_t)(dec_sum_us / 1000u / dec_count) : 0u),
-                     (unsigned)(dec_max_us / 1000u), (unsigned)active_rate,
-                     (unsigned)esp_get_free_heap_size());
-            dec_sum_us = 0; dec_count = 0; dec_max_us = 0;
+                     (unsigned)active_rate, (unsigned)esp_get_free_heap_size(),
+                     (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL));
             diag_last_us = esp_timer_get_time();
         }
         if(ring && esp_timer_get_time()-last_pcm>12000000){
@@ -562,9 +557,7 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
             if (channels < 1 || channels > 2 || (s_mp3_buf[6]&3u) != 0) break;
             if ((s_mp3_buf[2]>>6) != 1) { publish_mode(OGUZ_AUDIO_IDLE,0,0,0,"YALNIZ AAC-LC"); break; }
             unsigned char *input=s_mp3_buf; int left=(int)frame_len;
-            const int64_t dec_t0 = esp_timer_get_time();
             int rc=AACDecode(aac,&input,&left,s_pcm);
-            { const uint32_t dt_us = (uint32_t)(esp_timer_get_time() - dec_t0); dec_sum_us += dt_us; dec_count++; if (dt_us > dec_max_us) dec_max_us = dt_us; } /* rc75 */
             avail-=frame_len; memmove(s_mp3_buf,s_mp3_buf+frame_len,avail);
             if (rc != 0) continue;
             AACFrameInfo ai; AACGetLastFrameInfo(aac,&ai);
@@ -596,9 +589,7 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
             }
         }
         if(!s_mp3_workspace){publish_mode(OGUZ_AUDIO_IDLE,0,0,0,"MP3 BELLEK YETERSIZ");goto decoder_done;}
-        const int64_t dec_t0 = esp_timer_get_time();
         const int samples = mp3dec_decode_frame(&s_mp3, s_mp3_buf, (int)avail, s_pcm, &info);
-        { const uint32_t dt_us = (uint32_t)(esp_timer_get_time() - dec_t0); dec_sum_us += dt_us; dec_count++; if (dt_us > dec_max_us) dec_max_us = dt_us; } /* rc75 */
         /* rc52: bozuk cercevede frame_bytes avail'i asarsa memmove tasirir. */
         if (info.frame_bytes < 0 || (size_t)info.frame_bytes > avail) break;
         if (info.frame_bytes > 0) {
