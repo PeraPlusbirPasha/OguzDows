@@ -69,6 +69,7 @@ static oguz_net_event_cb_t s_event_cb;
 static oguz_net_ai_cb_t s_ai_cb;
 static oguz_net_text_cb_t s_translate_cb;
 static oguz_net_text_cb_t s_weather_cb;
+static oguz_net_text_cb_t s_article_cb; /* rc57 */
 static void *s_cb_ctx;
 static bool s_sntp_started;
 static bool s_sntp_pending;
@@ -115,6 +116,7 @@ typedef enum {
     REQ_AI_WEB,
     REQ_TRANSLATE,
     REQ_WEATHER,
+    REQ_ARTICLE, /* rc57: haber makale govdesi */
 } net_request_type_t;
 
 typedef struct {
@@ -406,7 +408,7 @@ static esp_err_t open_url_once(const char *url, esp_http_client_handle_t *out_cl
             .event_handler = on_http_event,
             .url = final_url,
             .crt_bundle_attach = insecure ? NULL : esp_crt_bundle_attach,
-            .timeout_ms = 8000,
+            .timeout_ms = 12000, /* rc57: wttr.in ilk cevap bazen 8 sn'yi asar */
             .buffer_size = 1024,
             .buffer_size_tx = 512,
             .disable_auto_redirect = true,
@@ -723,8 +725,8 @@ const char *oguz_net_ai_cloud_error(void) { return s_ai_cloud_err; }
  * Eski we_http_get yalnizca CA-paketli TLS kullaniyor, yonlendirme izlemiyor
  * ve hata nedenini gizliyordu: saat senkronsuzken tum sertifikalar reddedilip
  * ceviri/hava sessizce ESP_FAIL ile dusuyordu. */
-static esp_err_t small_http_get(const char *url, const char *busy_msg, size_t *out_total, int *out_status) {
-    set_job(OGUZ_NET_JOB_TRANSLATE, busy_msg);
+static esp_err_t small_http_get(const char *url, oguz_net_job_t job, const char *busy_msg, size_t *out_total, int *out_status) {
+    set_job(job, busy_msg);
     esp_http_client_handle_t c = NULL;
     char final_url[OGUZ_HLS_URL];
     int status = 0;
@@ -785,7 +787,7 @@ static void run_translate_job(const net_request_t *req) {
     /* 1) Google gtx ucu (parcalarin tamami birlestirilir) */
     snprintf(url, sizeof(url), "https://translate.googleapis.com/translate_a/single?client=gtx&sl=%s&tl=%s&dt=t&q=%.*s",
              sl, tl, (int)(sizeof(enc) - 1u), enc);
-    err = small_http_get(url, "CEVIRI YAPILIYOR", &total, &status);
+    err = small_http_get(url, OGUZ_NET_JOB_TRANSLATE, "CEVIRI YAPILIYOR", &total, &status);
     if (err == ESP_OK && total > 0u) {
         const size_t clean_len = oguz_ai_strip_chunked((const char *)s_io_buf, total, (char *)s_io_buf, sizeof(s_io_buf));
         if (oguz_ai_parse_gtx((const char *)s_io_buf, clean_len, result, sizeof(result))) {
@@ -804,7 +806,7 @@ static void run_translate_job(const net_request_t *req) {
         snprintf(url, sizeof(url), "https://api.mymemory.translated.net/get?q=%.*s&langpair=%s",
                  (int)(sizeof(enc) - 1u), enc, lp_enc);
         total = 0u; status = 0;
-        const esp_err_t err2 = small_http_get(url, "CEVIRI YAPILIYOR", &total, &status);
+        const esp_err_t err2 = small_http_get(url, OGUZ_NET_JOB_TRANSLATE, "CEVIRI YAPILIYOR", &total, &status);
         if (err2 == ESP_OK && total > 0u) {
             const size_t clean_len = oguz_ai_strip_chunked((const char *)s_io_buf, total, (char *)s_io_buf, sizeof(s_io_buf));
             const bool ok = oguz_ai_parse_mymemory((const char *)s_io_buf, clean_len, result, sizeof(result))
@@ -844,7 +846,69 @@ static void run_translate_job(const net_request_t *req) {
 
 
 
+/* rc57: sehir -> koordinat tablosu (buyuk iller). Open-Meteo geocode cagrisi
+ * cogunlukla atlanir; tablo disindaki yerler geocoding API ile cozulur. */
+typedef struct { const char *name; float lat, lon; } wx_city_t;
+static const wx_city_t WX_CITIES[] = {
+    {"İstanbul", 41.0082f, 28.9784f}, {"Ankara", 39.9208f, 32.8541f},
+    {"İzmir", 38.4237f, 27.1428f}, {"Bursa", 40.1885f, 29.0610f},
+    {"Antalya", 36.8841f, 30.7056f}, {"Adana", 37.0000f, 35.3213f},
+    {"Konya", 37.8746f, 32.4932f}, {"Gaziantep", 37.0662f, 37.3833f},
+    {"Mersin", 36.8121f, 34.6415f}, {"Kayseri", 38.7223f, 35.4787f},
+    {"Eskişehir", 39.7767f, 30.5206f}, {"Samsun", 41.2867f, 36.3300f},
+    {"Trabzon", 41.0027f, 39.7168f}, {"Erzurum", 39.9044f, 41.2679f},
+    {"Diyarbakır", 37.9144f, 40.2306f}, {"Şanlıurfa", 37.1590f, 38.7965f},
+    {"Van", 38.4891f, 43.4109f}, {"Balıkesir", 39.6484f, 27.8822f},
+    {"Tekirdağ", 40.9782f, 27.5110f}, {"Aydın", 37.8450f, 27.8450f},
+    {"Denizli", 37.7765f, 29.0861f}, {"Muğla", 37.2154f, 28.2111f},
+    {"Bodrum", 37.0344f, 27.4000f}, {"Kars", 40.6013f, 43.0975f},
+    {"Rize", 41.0201f, 40.5234f}, {"Sinop", 42.0265f, 35.1513f},
+    {"Edirne", 41.6771f, 26.5557f}, {"Çanakkale", 40.1553f, 26.4142f},
+    {"Isparta", 37.7648f, 30.5566f}, {"Kahramanmaraş", 37.5753f, 36.9233f},
+    {"Elazığ", 38.6748f, 39.2225f}, {"Malatya", 38.3550f, 38.3093f},
+    {"Batman", 37.8812f, 41.1287f}, {"Şırnak", 37.5188f, 42.4617f},
+    {"Hakkari", 37.5739f, 43.7373f}, {"Hatay", 36.2024f, 36.1600f},
+};
+
+/* Sehir adini kucuk harf ASCII iskeletine cevirir (İ->i, ş->s, ğ->g...). */
+static void wx_city_fold(const char *in, char *out, size_t cap) {
+    size_t o = 0u;
+    for (size_t i = 0u; in && in[i] && o + 1u < cap;) {
+        const unsigned char c = (unsigned char)in[i];
+        if (c >= 0x80u) {
+            const unsigned char n = (unsigned char)in[i + 1u];
+            char m = 0;
+            if (c == 0xC3u && (n == 0xA7u || n == 0x87u)) m = 'c';
+            else if (c == 0xC3u && (n == 0xB6u || n == 0x96u)) m = 'o';
+            else if (c == 0xC3u && (n == 0xBCu || n == 0x9Cu)) m = 'u';
+            else if (c == 0xC4u && (n == 0x9Fu || n == 0x9Eu)) m = 'g';
+            else if (c == 0xC4u && (n == 0xB1u || n == 0xB0u)) m = 'i';
+            else if (c == 0xC5u && (n == 0x9Fu || n == 0x9Eu)) m = 's';
+            if (m) { out[o++] = m; i += 2u; continue; }
+            ++i;
+            continue;
+        }
+        out[o++] = (c >= 'A' && c <= 'Z') ? (char)(c + 32) : (char)c;
+        ++i;
+    }
+    if (cap) out[o] = '\0';
+}
+
+static bool wx_find_city(const char *name, float *lat, float *lon) {
+    char want[48], have[48];
+    wx_city_fold(name, want, sizeof(want));
+    if (!want[0]) return false;
+    for (size_t i = 0u; i < sizeof(WX_CITIES) / sizeof(WX_CITIES[0]); ++i) {
+        wx_city_fold(WX_CITIES[i].name, have, sizeof(have));
+        if (strcmp(want, have) == 0) { *lat = WX_CITIES[i].lat; *lon = WX_CITIES[i].lon; return true; }
+    }
+    return false;
+}
+
 static void run_weather_job(const net_request_t *req) {
+    /* rc57: zincir — wttr.in (2 deneme) -> Open-Meteo (tablo/geocode + forecast).
+     * wttr.in ilk cevabi sehir kesfinde 8+ sn surebiliyor ve bazen yanlis dil
+     * donuyor; Open-Meteo anahtarsiz, hizli ve derece/hizi her zaman metrik. */
     static char result[512];
     result[0] = '\0';
     oguz_net_text_cb_t cb = s_weather_cb;
@@ -857,22 +921,216 @@ static void run_weather_job(const net_request_t *req) {
     char enc[128];
     oguz_ai_url_encode(enc, sizeof(enc), req->title);
     char url[OGUZ_HLS_URL];
-    /* rc56: &m ile metrik birimler (°C, km/sa); format: kosul,sicaklik,nem,ruzgar */
-    snprintf(url, sizeof(url), "https://wttr.in/%s?format=%%C,%%t,%%h,%%w&lang=tr&m", enc);
     size_t total = 0;
     int status = 0;
-    esp_err_t err = small_http_get(url, "HAVA DURUMU ALINIYOR", &total, &status);
-    if (err != ESP_OK || total == 0u) {
-        if (cb) cb(NULL, err != ESP_OK ? err : ESP_ERR_NOT_FOUND, s_cb_ctx);
+    esp_err_t err = ESP_FAIL;
+    char parsed[384];
+    /* 1) wttr.in */
+    for (int attempt = 0; attempt < 2 && err != ESP_OK; ++attempt) {
+        snprintf(url, sizeof(url), "https://wttr.in/%s?format=%%C,%%t,%%h,%%w&lang=tr&m", enc);
+        total = 0u; status = 0;
+        err = small_http_get(url, OGUZ_NET_JOB_WEATHER, "HAVA DURUMU ALINIYOR", &total, &status);
+        if (err == ESP_OK && total > 0u) {
+            const size_t clean_len = oguz_ai_strip_chunked((const char *)s_io_buf, total, (char *)s_io_buf, sizeof(s_io_buf));
+            if (oguz_ai_parse_wttr((const char *)s_io_buf, clean_len, parsed, sizeof(parsed))) {
+                snprintf(result, sizeof(result), "%s | %s", req->title, parsed);
+                if (cb) cb(result, ESP_OK, s_cb_ctx);
+                return;
+            }
+            err = ESP_ERR_INVALID_RESPONSE;
+        }
+        if (attempt == 0) vTaskDelay(pdMS_TO_TICKS(400));
+    }
+    /* 2) Open-Meteo */
+    float lat = 0.0f, lon = 0.0f;
+    bool have_coords = wx_find_city(req->title, &lat, &lon);
+    if (!have_coords) {
+        snprintf(url, sizeof(url), "https://geocoding-api.open-meteo.com/v1/search?name=%s&count=1&language=tr&format=json", enc);
+        total = 0u; status = 0;
+        const esp_err_t gerr = small_http_get(url, OGUZ_NET_JOB_WEATHER, "SEHIR ARANIYOR", &total, &status);
+        if (gerr == ESP_OK && total > 0u) {
+            const size_t clean_len = oguz_ai_strip_chunked((const char *)s_io_buf, total, (char *)s_io_buf, sizeof(s_io_buf));
+            have_coords = oguz_ai_parse_geocode((const char *)s_io_buf, clean_len, &lat, &lon);
+        }
+        if (!have_coords) ESP_LOGW(TAG, "weather: geocode bulunamadi (%s)", esp_err_to_name(gerr));
+    }
+    if (have_coords) {
+        snprintf(url, sizeof(url),
+                 "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&timezone=Europe%%2FIstanbul",
+                 (double)lat, (double)lon);
+        total = 0u; status = 0;
+        const esp_err_t err2 = small_http_get(url, OGUZ_NET_JOB_WEATHER, "HAVA DURUMU ALINIYOR", &total, &status);
+        if (err2 == ESP_OK && total > 0u) {
+            const size_t clean_len = oguz_ai_strip_chunked((const char *)s_io_buf, total, (char *)s_io_buf, sizeof(s_io_buf));
+            if (oguz_ai_parse_openmeteo((const char *)s_io_buf, clean_len, parsed, sizeof(parsed))) {
+                snprintf(result, sizeof(result), "%s | %s", req->title, parsed);
+                if (cb) cb(result, ESP_OK, s_cb_ctx);
+                return;
+            }
+            ESP_LOGW(TAG, "weather: open-meteo parse hatasi (len=%u)", (unsigned)clean_len);
+            err = ESP_ERR_INVALID_RESPONSE;
+        } else {
+            err = err2;
+        }
+    } else if (err == ESP_FAIL) {
+        err = ESP_ERR_NOT_FOUND;
+    }
+    {
+        char detail[64];
+        snprintf(detail, sizeof(detail), "HAVA %s HTTP %d", esp_err_to_name(err), status);
+        set_job(OGUZ_NET_JOB_NONE, detail);
+    }
+    ESP_LOGW(TAG, "weather failed: %s (HTTP %d)", esp_err_to_name(err), status);
+    if (cb) cb(NULL, err, s_cb_ctx);
+}
+
+
+/* rc57: haber makale govdesi — HTML <p> metinlerini akisli cikarir.
+ * Ezber: haberin tam metni isteniyor; baglanti (URL) ekranda hic gosterilmez. */
+#define ARTICLE_TEXT_CAP 3072u
+#define ARTICLE_WIRE_CAP (120u * 1024u)
+static char s_article_buf[ARTICLE_TEXT_CAP];
+typedef struct {
+    size_t out;
+    bool in_tag, closing, in_p, skip, pending_space;
+    bool in_ent;
+    char tag[12];
+    uint8_t taglen;
+    char ent[12];
+    uint8_t entlen;
+} article_xt_t;
+
+static void article_putc(article_xt_t *x, char ch) {
+    if (x->out + 1u < ARTICLE_TEXT_CAP) s_article_buf[x->out++] = ch;
+}
+
+static void article_feed(article_xt_t *x, const unsigned char *data, size_t len) {
+    for (size_t i = 0u; i < len; ++i) {
+        const char c = (char)data[i];
+        if (x->in_tag) {
+            if (c == '>') {
+                x->tag[x->taglen] = '\0';
+                const bool is_p = strcmp(x->tag, "p") == 0;
+                const bool is_skip = strcmp(x->tag, "script") == 0 || strcmp(x->tag, "style") == 0;
+                if (!x->closing && is_p) {
+                    x->in_p = true;
+                    x->pending_space = x->out > 0u;
+                } else if (x->closing && is_p) {
+                    x->in_p = false;
+                    if (x->out > 0u && s_article_buf[x->out - 1u] != '\n') {
+                        article_putc(x, '\n');
+                        article_putc(x, '\n');
+                    }
+                    x->pending_space = false;
+                } else if (!x->closing && is_skip) {
+                    x->skip = true;
+                } else if (x->closing && is_skip) {
+                    x->skip = false;
+                }
+                x->in_tag = false;
+                x->taglen = 0u;
+            } else if (x->taglen == 0u && c == '/') {
+                x->closing = true;
+            } else if (x->taglen + 1u < sizeof(x->tag)) {
+                const char lc = (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c;
+                if ((lc >= 'a' && lc <= 'z') || (lc >= '0' && lc <= '9')) x->tag[x->taglen++] = lc;
+            }
+            continue;
+        }
+        if (c == '<') {
+            x->in_tag = true;
+            x->closing = false;
+            x->in_ent = false;
+            if (x->in_p) x->pending_space = true;
+            continue;
+        }
+        if (!x->in_p || x->skip) continue;
+        if (x->in_ent) {
+            if (c == ';') {
+                x->ent[x->entlen] = '\0';
+                char decoded = 0;
+                if (strcmp(x->ent, "amp") == 0) decoded = '&';
+                else if (strcmp(x->ent, "lt") == 0) decoded = '<';
+                else if (strcmp(x->ent, "gt") == 0) decoded = '>';
+                else if (strcmp(x->ent, "quot") == 0) decoded = '"';
+                else if (strcmp(x->ent, "apos") == 0 || strcmp(x->ent, "#39") == 0) decoded = '\'';
+                else if (strcmp(x->ent, "nbsp") == 0) decoded = ' ';
+                if (decoded == ' ') {
+                    x->pending_space = true;
+                } else if (decoded != 0) {
+                    if (x->pending_space && x->out > 0u && s_article_buf[x->out - 1u] != '\n') article_putc(x, ' ');
+                    x->pending_space = false;
+                    article_putc(x, decoded);
+                }
+                x->in_ent = false;
+                x->entlen = 0u;
+            } else if (x->entlen + 1u < sizeof(x->ent)) {
+                x->ent[x->entlen++] = c;
+            } else {
+                x->in_ent = false;
+                x->entlen = 0u;
+            }
+            continue;
+        }
+        if (c == '&') { x->in_ent = true; x->entlen = 0u; continue; }
+        if (c == ' ' || c == '\t' || c == '\r' || c == '\n') { x->pending_space = true; continue; }
+        if (x->pending_space && x->out > 0u && s_article_buf[x->out - 1u] != '\n') article_putc(x, ' ');
+        x->pending_space = false;
+        article_putc(x, c);
+    }
+}
+
+static void run_article_job(const net_request_t *req) {
+    oguz_net_text_cb_t cb = s_article_cb;
+    if (s_status.wifi != OGUZ_WIFI_CONNECTED) {
+        set_job(OGUZ_NET_JOB_NONE, "HABER WIFI YOK");
+        if (cb) cb(NULL, ESP_ERR_INVALID_STATE, s_cb_ctx);
         return;
     }
-    const size_t clean_len = oguz_ai_strip_chunked((const char *)s_io_buf, total, (char *)s_io_buf, sizeof(s_io_buf));
-    if (oguz_ai_parse_wttr((const char *)s_io_buf, clean_len, result, sizeof(result))) {
-        if (cb) cb(result, ESP_OK, s_cb_ctx);
-    } else {
-        set_job(OGUZ_NET_JOB_NONE, "HAVA COZUMLENEMEDI");
-        if (cb) cb(NULL, ESP_ERR_INVALID_RESPONSE, s_cb_ctx);
+    wait_radio_retired();
+    set_job(OGUZ_NET_JOB_NEWS, "HABER METNI INDIRILIYOR");
+    esp_http_client_handle_t client = NULL;
+    char final_url[OGUZ_HLS_URL];
+    int status = 0;
+    esp_err_t err = open_url(req->url, &client, final_url, sizeof(final_url), 0, &status, true);
+    s_article_buf[0] = '\0';
+    article_xt_t x;
+    memset(&x, 0, sizeof(x));
+    size_t wire = 0u;
+    if (err == ESP_OK) {
+        while (wire < ARTICLE_WIRE_CAP && x.out + 1u < ARTICLE_TEXT_CAP) {
+            const int got = esp_http_client_read(client, (char *)s_io_buf, (int)sizeof(s_io_buf));
+            if (got < 0) { err = ESP_FAIL; break; }
+            if (got == 0) break;
+            wire += (size_t)got;
+            article_feed(&x, s_io_buf, (size_t)got);
+        }
+        esp_http_client_cleanup(client);
     }
+    s_article_buf[x.out] = '\0';
+    while (x.out > 0u && (s_article_buf[x.out - 1u] == ' ' || s_article_buf[x.out - 1u] == '\n' || s_article_buf[x.out - 1u] == '\r')) {
+        s_article_buf[--x.out] = '\0';
+    }
+    ESP_LOGI(TAG, "article: wire=%u text=%u err=%s HTTP %d", (unsigned)wire, (unsigned)x.out, esp_err_to_name(err), status);
+    if (err == ESP_OK && x.out >= 40u) {
+        set_job(OGUZ_NET_JOB_NONE, "HAZIR");
+        if (cb) cb(s_article_buf, ESP_OK, s_cb_ctx);
+        return;
+    }
+    set_job(OGUZ_NET_JOB_NONE, x.out > 0u ? "HABER METNI KISA" : "HABER METNI ALINAMADI");
+    if (cb) cb(NULL, err != ESP_OK ? err : ESP_ERR_INVALID_RESPONSE, s_cb_ctx);
+}
+
+void oguz_net_set_article_cb(oguz_net_text_cb_t cb) { s_article_cb = cb; }
+
+esp_err_t oguz_net_fetch_article(const char *url) {
+    if (!is_http_url(url) || strlen(url) >= OGUZ_HLS_URL) return ESP_ERR_INVALID_ARG;
+    net_request_t req;
+    memset(&req, 0, sizeof(req));
+    req.type = REQ_ARTICLE;
+    snprintf(req.url, sizeof(req.url), "%s", url);
+    snprintf(req.title, sizeof(req.title), "HABER");
+    return enqueue_exclusive(&req);
 }
 
 void oguz_net_set_translate_cb(oguz_net_text_cb_t cb) { s_translate_cb = cb; }
@@ -1588,6 +1846,12 @@ static void net_task(void *arg) {
                 break;
             case REQ_WEATHER:
                 run_weather_job(&req);
+                taskENTER_CRITICAL(&s_lock);
+                s_job_reserved = false;
+                taskEXIT_CRITICAL(&s_lock);
+                break;
+            case REQ_ARTICLE:
+                run_article_job(&req);
                 taskENTER_CRITICAL(&s_lock);
                 s_job_reserved = false;
                 taskEXIT_CRITICAL(&s_lock);

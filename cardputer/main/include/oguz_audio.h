@@ -51,6 +51,8 @@ esp_err_t oguz_audio_set_volume(uint8_t percent);
 esp_err_t oguz_audio_beep(uint16_t freq_hz, uint16_t duration_ms);
 /* rc55: metni konus (TTS, en fazla ~150 karakter anlamli) */
 esp_err_t oguz_audio_speak(const char *text);
+/* rc57: uzun metni cumle sinirlarinda parcalayip sirayla konusur (haber tam metni). */
+esp_err_t oguz_audio_speak_long(const char *text, size_t len);
 esp_err_t oguz_audio_play_file(const char *path);
 esp_err_t oguz_audio_play_stream(oguz_stream_session_t *session, const char *title);
 void oguz_audio_pause_toggle(void);

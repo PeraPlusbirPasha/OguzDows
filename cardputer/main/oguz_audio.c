@@ -279,11 +279,14 @@ static void wait_if_paused(void) {
 typedef struct {
     int16_t stereo[IO_FRAMES * 2];
     size_t n; /* kare sayisi */
+    uint32_t frames_out; /* toplam yazilan kare (tani icin) */
+    unsigned repeats; /* rc57: 16k native=1, 48k yukseltme=3 */
 } tts_sink_t;
 
 static void tts_sink_flush(tts_sink_t *c) {
     if (c->n > 0u) {
         write_stereo_frames(c->stereo, 0, c->n);
+        c->frames_out += (uint32_t)c->n;
         c->n = 0u;
     }
 }
@@ -292,7 +295,7 @@ static void tts_sink_cb(const int16_t *samples, size_t count, void *ctx) {
     tts_sink_t *c = (tts_sink_t *)ctx;
     for (size_t i = 0u; i < count; ++i) {
         const int16_t v = samples[i];
-        for (unsigned k = 0u; k < 3u; ++k) {
+        for (unsigned k = 0u; k < c->repeats; ++k) {
             c->stereo[c->n * 2u] = v;
             c->stereo[c->n * 2u + 1u] = v;
             ++c->n;
@@ -704,19 +707,34 @@ static void audio_task(void *arg) {
                 record_wav(cmd.text, cmd.arg);
                 break;
             case CMD_SPEAK: {
-                /* rc56: sink statik BSS'te (audio gorev yiginindan 2K dus) ve
-                 * basarisizliklar artik sessizce yutulmuyor — logda gorunur. */
+                /* rc57: alternatif yol — once 16 kHz NATIV (TTS ornek hizi):
+                 * eski 48 kHz yolu her ornegi 3 kez yazip merdiven/aliasing
+                 * uretiyor ve write_stereo_frames fade mantigina takiliyordu.
+                 * Native baslamazsa eski 48 kHz yoluna otomatik dusulur.
+                 * Sink statik BSS'te; her iki yol da logda ayirt edilir. */
                 static tts_sink_t sink;
-                const esp_err_t se = codec_start(48000);
-                if (se == ESP_OK) {
-                    publish_mode(OGUZ_AUDIO_TONE, 48000, 1, 0, "KONUS");
-                    sink.n = 0u;
-                    ESP_LOGI(TAG, "TTS basliyor (%u karakter)", (unsigned)strlen(cmd.text));
+                sink.n = 0u;
+                sink.frames_out = 0u;
+                const esp_err_t se16 = codec_start(16000);
+                if (se16 == ESP_OK) {
+                    publish_mode(OGUZ_AUDIO_TONE, 16000, 1, 0, "KONUS");
+                    sink.repeats = 1u;
+                    ESP_LOGI(TAG, "TTS16 basliyor (%u karakter)", (unsigned)strlen(cmd.text));
                     oguz_tts_render(cmd.text, tts_sink_cb, &sink);
                     tts_sink_flush(&sink);
-                    ESP_LOGI(TAG, "TTS bitti");
+                    ESP_LOGI(TAG, "TTS16 bitti (kare=%u abort=%d)", (unsigned)sink.frames_out, s_abort ? 1 : 0);
                 } else {
-                    ESP_LOGE(TAG, "TTS codec baslatilamadi: %s", esp_err_to_name(se));
+                    ESP_LOGW(TAG, "TTS16 codec acilamadi (%s); 48k yola dusuluyor", esp_err_to_name(se16));
+                    const esp_err_t se = codec_start(48000);
+                    if (se == ESP_OK) {
+                        publish_mode(OGUZ_AUDIO_TONE, 48000, 1, 0, "KONUS");
+                        sink.repeats = 3u;
+                        oguz_tts_render(cmd.text, tts_sink_cb, &sink);
+                        tts_sink_flush(&sink);
+                        ESP_LOGI(TAG, "TTS48 bitti (kare=%u abort=%d)", (unsigned)sink.frames_out, s_abort ? 1 : 0);
+                    } else {
+                        ESP_LOGE(TAG, "TTS codec baslatilamadi: %s", esp_err_to_name(se));
+                    }
                 }
                 break;
             }
@@ -828,7 +846,11 @@ static void discard_pending_commands(void) {
     }
 }
 
+static esp_err_t send_cmd_wait(const audio_cmd_t *cmd, bool replace_active, TickType_t wait_ticks);
 static esp_err_t send_cmd(const audio_cmd_t *cmd, bool replace_active) {
+    return send_cmd_wait(cmd, replace_active, pdMS_TO_TICKS(20));
+}
+static esp_err_t send_cmd_wait(const audio_cmd_t *cmd, bool replace_active, TickType_t wait_ticks) {
     if (!s_cmds || !cmd) return ESP_ERR_INVALID_STATE;
     audio_cmd_t out = *cmd;
     taskENTER_CRITICAL(&s_lock);
@@ -847,7 +869,7 @@ static esp_err_t send_cmd(const audio_cmd_t *cmd, bool replace_active) {
         }
         s_last_l = s_last_r = 0;
     }
-    if (xQueueSend(s_cmds, &out, pdMS_TO_TICKS(20)) != pdTRUE) return ESP_ERR_TIMEOUT;
+    if (xQueueSend(s_cmds, &out, wait_ticks) != pdTRUE) return ESP_ERR_TIMEOUT;
     return ESP_OK;
 }
 
@@ -867,12 +889,60 @@ esp_err_t oguz_audio_speak(const char *text) {
     taskENTER_CRITICAL(&s_lock);
     const oguz_audio_mode_t m = s_status.mode;
     taskEXIT_CRITICAL(&s_lock);
-    if (m == OGUZ_AUDIO_PLAYING || m == OGUZ_AUDIO_STREAMING || m == OGUZ_AUDIO_RECORDING) {
-        return ESP_ERR_INVALID_STATE;
-    }
+    if (m == OGUZ_AUDIO_RECORDING) return ESP_ERR_INVALID_STATE;
+    /* rc57: radyo/medya calarken FN "mesgul" deyip konusmamak yerine sesi
+     * kesip konusur — kullanici icin TTS'in calismamasi algisi buydu. */
+    if (m == OGUZ_AUDIO_PLAYING || m == OGUZ_AUDIO_STREAMING || m == OGUZ_AUDIO_PAUSED) oguz_audio_stop();
     audio_cmd_t cmd = {.type = CMD_SPEAK};
     snprintf(cmd.text, sizeof(cmd.text), "%s", text);
     return send_cmd(&cmd, true);
+}
+
+esp_err_t oguz_audio_speak_long(const char *text, size_t len) {
+    if (!text || len == 0u) return ESP_ERR_INVALID_ARG;
+    if (!s_codec_present) return ESP_ERR_NOT_FOUND;
+    taskENTER_CRITICAL(&s_lock);
+    const oguz_audio_mode_t m = s_status.mode;
+    taskEXIT_CRITICAL(&s_lock);
+    if (m == OGUZ_AUDIO_RECORDING) return ESP_ERR_INVALID_STATE;
+    if (m == OGUZ_AUDIO_PLAYING || m == OGUZ_AUDIO_STREAMING || m == OGUZ_AUDIO_PAUSED) oguz_audio_stop();
+    size_t off = 0u;
+    bool first = true;
+    unsigned sent = 0u;
+    esp_err_t err = ESP_OK;
+    while (off < len) {
+        while (off < len && (text[off] == ' ' || text[off] == '\n' || text[off] == '\r' || text[off] == '\t')) ++off;
+        if (off >= len) break;
+        size_t cut = off + 140u;
+        if (cut >= len) {
+            cut = len;
+        } else {
+            /* once cumle sonu, sonra son bosluk; UTF-8 siniri korunur */
+            size_t best = off;
+            for (size_t i = off + 20u; i < cut; ++i) {
+                const char c = text[i];
+                if (c == '.' || c == '!' || c == '?' || c == ',') best = i + 1u;
+            }
+            if (best == off) {
+                for (size_t i = cut; i > off + 20u; --i) {
+                    if (text[i - 1u] == ' ') { best = i; break; }
+                }
+            }
+            cut = (best > off) ? best : off + 140u;
+            while (cut > off && cut < len && ((unsigned char)text[cut] & 0xC0u) == 0x80u) --cut;
+            if (cut <= off) break;
+        }
+        audio_cmd_t cmd = {.type = CMD_SPEAK};
+        const size_t clen = cut - off;
+        memcpy(cmd.text, text + off, clen < sizeof(cmd.text) - 1u ? clen : sizeof(cmd.text) - 1u);
+        cmd.text[clen < sizeof(cmd.text) - 1u ? clen : sizeof(cmd.text) - 1u] = '\0';
+        err = send_cmd_wait(&cmd, first, pdMS_TO_TICKS(300));
+        if (err != ESP_OK) break;
+        first = false;
+        ++sent;
+        off = cut;
+    }
+    return sent > 0u ? ESP_OK : (err != ESP_OK ? err : ESP_ERR_INVALID_STATE);
 }
 
 esp_err_t oguz_audio_play_file(const char *path) {

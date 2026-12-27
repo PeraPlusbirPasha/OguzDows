@@ -615,6 +615,36 @@ static void test_translate_weather_tts_rc55(void) {
     assert(strstr(out, "hot") && strstr(out, "cold water"));
     assert(!oguz_ai_translate_offline("bilinmeyenxyz", "tr", "en", out, sizeof(out)));
 
+    /* rc57: hava kosul siniflandirici (TR + EN) */
+    assert(oguz_ai_weather_kind("Güneşli ve açık") == OGUZ_WX_SUN);
+    assert(oguz_ai_weather_kind("Parçalı bulutlu") == OGUZ_WX_PARTLY);
+    assert(oguz_ai_weather_kind("Kapalı") == OGUZ_WX_CLOUD);
+    assert(oguz_ai_weather_kind("Yağmur yağıyor") == OGUZ_WX_RAIN);
+    assert(oguz_ai_weather_kind("Kar yağışı") == OGUZ_WX_SNOW);
+    assert(oguz_ai_weather_kind("Fırtına uyarısı") == OGUZ_WX_STORM);
+    assert(oguz_ai_weather_kind("Sisli") == OGUZ_WX_FOG);
+    assert(oguz_ai_weather_kind("Patchy rain nearby") == OGUZ_WX_RAIN);
+    assert(oguz_ai_weather_kind("Sunny") == OGUZ_WX_SUN);
+    assert(oguz_ai_weather_kind("") == OGUZ_WX_UNKNOWN);
+    /* rc57: Open-Meteo JSON ayristirma */
+    {
+        const char *om = "{\"current\":{\"temperature_2m\":7.4,\"relative_humidity_2m\":84,\"weather_code\":61,\"wind_speed_10m\":18.7}}";
+        assert(oguz_ai_parse_openmeteo(om, strlen(om), out, sizeof(out)));
+        assert(strcmp(out, "Yağmurlu · 7°C · Nem %84 · Ruzgar 19km/sa") == 0);
+        const char *om2 = "{\"temperature_2m\":-3.2,\"weather_code\":71}";
+        assert(oguz_ai_parse_openmeteo(om2, strlen(om2), out, sizeof(out)));
+        assert(strstr(out, "-3°C") && strstr(out, "Karlı"));
+        assert(!oguz_ai_parse_openmeteo("{}", 2, out, sizeof(out)));
+    }
+    /* rc57: geocoding ilk sonuc koordinatlari */
+    {
+        const char *geo = "{\"results\":[{\"latitude\":41.0082,\"longitude\":28.9784,\"name\":\"Istanbul\"}]}";
+        float la = 0.0f, lo = 0.0f;
+        assert(oguz_ai_parse_geocode(geo, strlen(geo), &la, &lo));
+        assert(la > 41.0f && la < 41.02f && lo > 28.97f && lo < 28.99f);
+        assert(!oguz_ai_parse_geocode("{}", 2, &la, &lo));
+    }
+
     /* TTS fonemleri */
     uint8_t ph[64];
     size_t n = oguz_tts_to_phonemes("Venüs", ph, sizeof(ph));
