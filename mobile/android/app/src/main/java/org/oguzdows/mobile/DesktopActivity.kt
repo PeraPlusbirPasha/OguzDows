@@ -34,28 +34,64 @@ import androidx.core.view.WindowCompat
 
 data class ConnectedDisplay(val id: Int, val name: String, val label: String, val width: Int, val height: Int)
 
-/** Phone-side desktop control screen and full-window preview. */
+/** Phone-side desktop control screen plus full-screen external desktop mode. */
 class DesktopActivity : ComponentActivity() {
+    private var desktopOnDisplay = false
+    private var desktopDisplayId = Display.DEFAULT_DISPLAY
+    private var desktopLabel = "OğuzDows Masaüstü"
+
     override fun onCreate(savedInstanceState: Bundle?) {
         NativeUi.theme(this); super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         DesktopDisplayService.start(this)
+        desktopOnDisplay = intent.getBooleanExtra(EXTRA_DESKTOP_ON_DISPLAY, false)
+        if (desktopOnDisplay) {
+            desktopDisplayId = intent.getIntExtra(EXTRA_DESKTOP_DISPLAY_ID, Display.DEFAULT_DISPLAY)
+            desktopLabel = intent.getStringExtra(EXTRA_DESKTOP_LABEL) ?: "OğuzDows Masaüstü"
+            DesktopDisplayService.activityOpened(desktopDisplayId)
+            shellFullscreen(true)
+            setContent {
+                BackHandler(enabled = true) { }
+                val wallpaper = remember { LauncherStore(this).wallpaper() }
+                DesktopScreen(desktopDisplayId, desktopLabel, wallpaper) { value ->
+                    window.attributes = window.attributes.apply {
+                        screenBrightness = (value / 100f).coerceIn(.01f, 1f)
+                    }
+                }
+            }
+            return
+        }
         setContent { DesktopController() }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (desktopOnDisplay) shellFullscreen(true)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && desktopOnDisplay) shellFullscreen(true)
+    }
+
+    override fun onDestroy() {
+        if (desktopOnDisplay) DesktopDisplayService.activityClosed(desktopDisplayId)
+        super.onDestroy()
+    }
+
+    companion object {
+        const val EXTRA_DESKTOP_ON_DISPLAY = "desktop_on_display"
+        const val EXTRA_DESKTOP_DISPLAY_ID = "desktop_display_id"
+        const val EXTRA_DESKTOP_LABEL = "desktop_label"
     }
 }
 
 private fun scanDisplays(context: Context): List<ConnectedDisplay> {
     val manager = context.getSystemService(DisplayManager::class.java) ?: return emptyList()
-    return manager.displays.filter { DesktopRules.externalDisplay(it.displayId, it.flags, it.state) }.map { display ->
-        val name = display.name ?: "Harici ekran"
+    return DesktopTopology.externalDisplays(manager).map { display ->
         val mode = display.mode
         ConnectedDisplay(
-            display.displayId, name,
-            when {
-                DesktopRules.wirelessDisplay(name) -> "Kablosuz ekran"
-                DesktopRules.cableDisplay(name) -> "HDMI / kablolu ekran"
-                else -> "Harici ekran"
-            },
+            display.displayId, display.name ?: "Harici ekran", DesktopTopology.label(display),
             mode?.physicalWidth ?: 0, mode?.physicalHeight ?: 0
         )
     }
@@ -83,6 +119,12 @@ private fun DesktopController() {
     val context = LocalContext.current
     val activity = context as? ComponentActivity
     val displays = rememberDisplays()
+    var snapshot by remember { mutableStateOf(DesktopDisplayService.snapshot()) }
+    DisposableEffect(Unit) {
+        val listener: (DesktopDisplayService.Snapshot) -> Unit = { snapshot = it }
+        DesktopDisplayService.addListener(listener)
+        onDispose { DesktopDisplayService.removeListener(listener) }
+    }
     var preview by remember { mutableStateOf(false) }
     val wallpaper = remember { LauncherStore(context).wallpaper() }
     val accent = Color(ShellStyles.accent(wallpaper, true))
@@ -120,15 +162,25 @@ private fun DesktopController() {
 
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0xCC1A3038)).border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(20.dp)).padding(18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(9.dp).clip(CircleShape).background(if (displays.isEmpty()) Color(0xFFE0B45A) else accent))
+                    val dot = when {
+                        displays.isNotEmpty() -> accent
+                        snapshot.mirrorFallback -> Color(0xFFE0B45A)
+                        else -> Color(0xFFE0B45A)
+                    }
+                    Box(Modifier.size(9.dp).clip(CircleShape).background(dot))
                     Spacer(Modifier.width(9.dp))
-                    Text(if (displays.isEmpty()) "Harici ekran bekleniyor" else "${displays.size} harici ekran bağlı", color = ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        when {
+                            displays.isNotEmpty() -> "${displays.size} harici ekran bağlı"
+                            snapshot.mirrorFallback -> "HDMI bağlı · aynalama algılandı"
+                            else -> "Harici ekran bekleniyor"
+                        },
+                        color = ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold
+                    )
                 }
                 Spacer(Modifier.height(10.dp))
-                if (displays.isEmpty()) {
-                    Text("Telefonun ekranı ana ekran olarak kalır. Bir ekran bağlandığında masaüstü o ekrana gelir; telefon kullanılabilir kalır.", color = muted, fontSize = 12.sp, lineHeight = 17.sp)
-                } else {
-                    displays.forEach { display ->
+                when {
+                    displays.isNotEmpty() -> displays.forEach { display ->
                         Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(display.name, color = ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
@@ -137,11 +189,34 @@ private fun DesktopController() {
                             if (display.width > 0) Text("${display.width}×${display.height}", color = muted, fontSize = 11.sp)
                         }
                     }
+                    snapshot.mirrorFallback -> Text(
+                        "Cihaz görüntüyü aynalıyor. OğuzDows ana ekranı açıkken telefon ekranı masaüstüne geçer ve TV masaüstünü gösterir. Başka bir uygulama açıksa OğuzDows ana ekranına dön veya aşağıdaki düğmeyi kullan.",
+                        color = muted, fontSize = 12.sp, lineHeight = 17.sp
+                    )
+                    else -> Text(
+                        "Telefonun ekranı ana ekran olarak kalır. Bir ekran bağlandığında masaüstü o ekrana gelir; telefon kullanılabilir kalır.",
+                        color = muted, fontSize = 12.sp, lineHeight = 17.sp
+                    )
+                }
+                if (snapshot.dexMode) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("Samsung DeX modu algılandı; masaüstü DeX ekranına yönlendirilir.", color = accent, fontSize = 11.sp)
+                }
+                snapshot.lastError?.let { error ->
+                    Spacer(Modifier.height(8.dp))
+                    Text("Son ekran denemesi: $error", color = muted, fontSize = 10.sp)
                 }
             }
             Spacer(Modifier.height(14.dp))
 
-            DesktopAction("Masaüstünü bu telefonda dene", filled = true, accent = accent, ink = ink) { preview = true }
+            DesktopAction("Masaüstünü şimdi aç", filled = true, accent = accent, ink = ink) {
+                val target = displays.firstOrNull()
+                DesktopDisplayService.launchDesktop(
+                    context, target?.id ?: Display.DEFAULT_DISPLAY, target?.name ?: "Telefon ekranı"
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            DesktopAction("Masaüstünü bu telefonda dene", filled = false, accent = accent, ink = ink) { preview = true }
             Spacer(Modifier.height(10.dp))
             DesktopAction("Kablosuz ekran ayarlarını aç", filled = false, accent = accent, ink = ink) {
                 open(Settings.ACTION_CAST_SETTINGS, "android.settings.WIFI_DISPLAY_SETTINGS")
@@ -159,6 +234,7 @@ private fun DesktopController() {
                     "20 OğuzDows uygulaması pencere içinde açılır: Mağaza, Atölye, Haber, Koleksiyon, Dosyalar, Telefon, Mesajlar, Kişiler, Takvim, Saat, Müzik, Tarayıcı, Galeri, Hesap, Defter, Günüm, Ayarlar, Rıfkı ve daha fazlası.",
                     "Başlat menüsü, masaüstü kısayolları, görev çubuğu; pencereleri başlığından sürükle, küçült, büyüt veya kapat.",
                     "Telefona kurduğun Android uygulamaları da Başlat menüsünde görünür ve bağlı ekranda açılır.",
+                    "Samsung DeX ekran kategorisi, HDMI/USB-C ekran kablosu ve kablosuz ekran (Miracast) birlikte izlenir. Harici ekran açılmazsa masaüstü telefonun kendi ekranında açılır; aynalama varsa TV masaüstünü gösterir.",
                     "Kablosuz bağlantı: TV veya monitörün Kablosuz ekran / Miracast özelliğini aç, buradan ayarları başlat. Bağlanınca masaüstü otomatik gelir.",
                     "Sistem onayları güvenlik için telefon ekranında tamamlanır: SMS gönderimi, arama, rol ve izin istekleri, dosya seçimi.",
                     "Bu deneysel bir masaüstü kabuğudur. Her TV, monitör ve üretici Android sürümü aynı harici ekran davranışını sunmayabilir.",

@@ -32,20 +32,46 @@ class DesktopSourceContracts(unittest.TestCase):
         self.assertEqual(service.attrib[NS + 'foregroundServiceType'], 'specialUse')
         self.assertIn('PROPERTY_SPECIAL_USE_FGS_SUBTYPE', ET.tostring(service, encoding='unicode'))
 
-    def test_display_detection_only_targets_public_presentation_displays(self):
+    def test_display_detection_targets_public_and_dex_displays_without_overlay_or_capture(self):
         rules = (JAVA / 'DesktopRules.kt').read_text()
         for token in ('FLAG_PRESENTATION = 32', 'FLAG_PRIVATE = 4', 'STATE_OFF = 1',
                       'displayId == DEFAULT_DISPLAY', 'flags and FLAG_PRESENTATION != 0',
-                      'fun wirelessDisplay(', 'fun clampWindow('):
+                      'fun publicSecondaryDisplay(', 'fun hdmiAudio(', 'fun wirelessDisplay(', 'fun clampWindow('):
             self.assertIn(token, rules)
+        topology = (JAVA / 'DesktopTopology.kt').read_text()
+        for token in ('com.samsung.android.hardware.display.category.DESKTOP',
+                      'getDisplays(DEX_DISPLAY_CATEGORY)', 'getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)',
+                      'DesktopRules.publicSecondaryDisplay(', 'AudioManager.GET_DEVICES_OUTPUTS',
+                      'DesktopRules.hdmiAudio(', 'semDesktopModeEnabled', 'getDesktopModeState'):
+            self.assertIn(token, topology)
+        self.assertNotIn('SystemProperties', topology)
         service = (JAVA / 'DesktopDisplayService.kt').read_text()
         for token in ('DisplayManager.DisplayListener', 'registerDisplayListener', 'onDisplayAdded',
                       'onDisplayRemoved', 'onDisplayChanged', 'unregisterDisplayListener',
-                      'startForeground(', 'DesktopRules.externalDisplay(', 'DesktopPresentation('):
+                      'AudioDeviceCallback', 'registerAudioDeviceCallback', 'ENTER_KNOX_DESKTOP_MODE',
+                      'HDMI_PLUGGED', 'START_STICKY', 'DesktopTopology.externalDisplays(',
+                      'DesktopRules.externalDisplay(', 'DesktopPresentation(', 'mirrorFallback = fallback',
+                      'launchDesktop(', 'DesktopActivity.EXTRA_DESKTOP_ON_DISPLAY'):
             self.assertIn(token, service)
         self.assertNotIn('createVirtualDisplay', service)
         self.assertNotIn('MediaProjection', service)
         self.assertNotIn('TYPE_APPLICATION_OVERLAY', service)
+        launcher = (JAVA / 'LauncherActivity.kt').read_text()
+        for token in ('DesktopDisplayService.addListener(desktopStateListener)', 'desktopMirror',
+                      'DesktopScreen(0, "Telefon ekranı · yansıtma", wallpaper)',
+                      'DesktopDisplayService.removeListener(desktopStateListener)', 'NativeLauncherScreen(state, model, widgets'):
+            self.assertIn(token, launcher)
+        self.assertNotIn('TYPE_APPLICATION_OVERLAY', launcher)
+        self.assertNotIn('bringDesktopHome', service)
+        self.assertNotIn('bringDesktopHome', launcher)
+        display_activity = (JAVA / 'DesktopActivity.kt').read_text()
+        for token in ('EXTRA_DESKTOP_ON_DISPLAY', 'DesktopDisplayService.activityOpened(',
+                      'DesktopDisplayService.activityClosed(', 'DesktopScreen(desktopDisplayId, desktopLabel, wallpaper)',
+                      'DesktopTopology.externalDisplays(', 'DesktopDisplayService.launchDesktop('):
+            self.assertIn(token, display_activity)
+        presentation = (JAVA / 'DesktopPresentation.kt').read_text()
+        for token in ('FLAG_SHOW_WHEN_LOCKED', 'FLAG_TURN_SCREEN_ON', 'DesktopScreen(display.displayId'):
+            self.assertIn(token, presentation)
 
     def test_desktop_has_all_twenty_apps_start_menu_windows_and_taskbar(self):
         screen = (JAVA / 'DesktopScreen.kt').read_text()

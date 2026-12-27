@@ -75,6 +75,7 @@ public final class HomeActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         NativeUi.theme(this); super.onCreate(state);
+        DesktopDisplayService.Companion.start(this);
         intentDelivered = state != null && state.getBoolean("draftIntentDelivered", false);
         FrameLayout root = new FrameLayout(this); root.setBackgroundColor(Color.parseColor("#17262B"));
         webView = new WebView(this); root.addView(webView, new FrameLayout.LayoutParams(-1, -1)); setContentView(root);
