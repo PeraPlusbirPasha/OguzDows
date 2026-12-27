@@ -952,6 +952,8 @@ static void poster_chevron(lv_layer_t *layer, int cx, int cy, int dir, uint32_t 
     }
 }
 static void draw_game_poster(lv_layer_t *layer, int center_x, int top, int gi, bool selected) {
+    /* rc58: tamamen ekran disindaki afis (yaricap 52) hic cizilmez */
+    if (center_x < -60 || center_x > 300 || gi < 0 || gi >= OGUZ_V3_GAME_COUNT) return;
     const oguz_v3_game_meta_t *gm = oguz_v3_game_meta((oguz_v3_game_id_t)gi);
     const int x0 = center_x - 52, y0 = top;
     fill_rect(layer, x0, y0, x0 + 103, y0 + 61, px565_to_24(gm->bg_rgb565), 3);
@@ -1134,22 +1136,22 @@ static void draw_game_poster(lv_layer_t *layer, int center_x, int top, int gi, b
     fill_rect(layer, x0, y0, x0 + ft - 1, y0 + 61, fc, 0);
     fill_rect(layer, x0 + 104 - ft, y0, x0 + 103, y0 + 61, fc, 0);
 }
-static int32_t s_game_slide_var;
-static void game_slide_anim(void *var, int32_t v) {
-    if (var) *(int32_t *)var = v;
-    if (w.canvas) lv_obj_invalidate(w.canvas);
-}
+/* rc58 HOTFIX: lv_anim kaldirildi. rc57'de sag/sol oklar lv_anim baslatiyordu
+ * ve cihaz reset atiyordu (anim zamanlayicisi/menu cizimi yarisi). Aynen ayni
+ * gorunum elle interpolasyonla uretilir: gorev dongusu akista invalidate eder,
+ * cizim now_ms() ile ease-out ofseti hesaplar. lv_anim artik hic kullanilmiyor. */
+static int64_t s_game_slide_start_ms;
 static void game_slide_start(void) {
-    lv_anim_delete(&s_game_slide_var, game_slide_anim);
-    s_game_slide_var = 0;
-    lv_anim_t a;
-    lv_anim_init(&a);
-    lv_anim_set_var(&a, &s_game_slide_var);
-    lv_anim_set_values(&a, 0, 240);
-    lv_anim_set_time(&a, 200);
-    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
-    lv_anim_set_exec_cb(&a, game_slide_anim);
-    lv_anim_start(&a);
+    s_game_slide_start_ms = now_ms();
+}
+static int game_slide_offset(void) {
+    if (s_app.game_from < 0) return 240;
+    const int64_t el = now_ms() - s_game_slide_start_ms;
+    if (el >= 200) { s_app.game_from = -1; return 240; }
+    if (el <= 0) return 0;
+    const float t = (float)el / 200.0f;
+    const float u = 1.0f - t;
+    return (int)(240.0f * (1.0f - u * u * u));
 }
 
 /* rc57: solitaire gercek sembol sekilleri (S=maça H=kupa D=karo C=sinek) */
@@ -1198,15 +1200,17 @@ static void draw_games_v3_cb(lv_event_t *e) {
         const int sel = s_app.shell.cursor % OGUZ_V3_GAME_COUNT;
         const int cx = o.x1 + (o.x2 - o.x1) / 2;
         const int card_y = o.y1 + 3;
-        const bool animating = s_app.game_from >= 0 && s_game_slide_var < 240;
+        const int from_idx = (s_app.game_from >= 0 && s_app.game_from < OGUZ_V3_GAME_COUNT)
+                                 ? s_app.game_from : -1;
+        const int off = game_slide_offset();
+        const bool animating = from_idx >= 0 && off < 240;
         if (!animating) {
             draw_game_poster(layer, cx - 152, card_y, (sel + OGUZ_V3_GAME_COUNT - 1) % OGUZ_V3_GAME_COUNT, false);
             draw_game_poster(layer, cx + 152, card_y, (sel + 1) % OGUZ_V3_GAME_COUNT, false);
             draw_game_poster(layer, cx, card_y, sel, true);
         } else {
-            const int off = (int)s_game_slide_var;
             const int dir = s_app.game_dir >= 0 ? 1 : -1;
-            draw_game_poster(layer, cx - dir * off, card_y, s_app.game_from % OGUZ_V3_GAME_COUNT, false);
+            draw_game_poster(layer, cx - dir * off, card_y, from_idx, false);
             draw_game_poster(layer, cx + dir * (240 - off), card_y, sel, true);
         }
         poster_chevron(layer, o.x1 + 9, o.y1 + 34, -1, 0xFF9F43);
@@ -2209,24 +2213,33 @@ static bool world_border_near(int tx, int ty, int R) {
             if (world_border_at(tx + dx, ty + dy)) return true;
     return false;
 }
-/* rc57: Google Earth tarzi yavas zoom — yaricap lv_anim ile ease_out. */
+/* rc57/rc58: Google Earth tarzi yavas zoom — yaricap gorev dongusunde elle
+ * ease-out interpolasyonla buyur (lv_anim rc58'de kaldirildi, bkz. karusel). */
 static const int kMapRadii[3] = {36, 54, 80};
-static int32_t s_map_r_var;
-static void map_r_anim(void *var, int32_t v) {
-    (void)var;
-    s_app.map_r = (int16_t)v;
-    if (w.canvas) lv_obj_invalidate(w.canvas);
-}
+static int64_t s_map_zoom_start_ms;
+static int16_t s_map_r_from, s_map_r_to;
+static uint32_t s_map_zoom_dur;
 static void map_zoom_anim_to(int target) {
-    lv_anim_delete(&s_map_r_var, map_r_anim);
-    lv_anim_t a;
-    lv_anim_init(&a);
-    lv_anim_set_var(&a, &s_map_r_var);
-    lv_anim_set_values(&a, s_app.map_r, target);
-    lv_anim_set_time(&a, target > s_app.map_r ? 750 : 520);
-    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
-    lv_anim_set_exec_cb(&a, map_r_anim);
-    lv_anim_start(&a);
+    s_map_r_from = s_app.map_r;
+    s_map_r_to = (int16_t)target;
+    s_map_zoom_start_ms = now_ms();
+    s_map_zoom_dur = (uint32_t)(target > s_map_r_from ? 750 : 520);
+}
+/* Gorev dongusunden cagrilir; animasyon suruyorsa true doner (invalidate icin). */
+static bool map_zoom_tick(void) {
+    if (s_map_zoom_dur == 0u) return false;
+    const int64_t el = now_ms() - s_map_zoom_start_ms;
+    if (el >= (int64_t)s_map_zoom_dur) {
+        s_app.map_r = s_map_r_to;
+        s_map_zoom_dur = 0u;
+        return true;
+    }
+    if (el <= 0) return true;
+    const float t = (float)el / (float)s_map_zoom_dur;
+    const float u = 1.0f - t;
+    const float e = 1.0f - u * u * u;
+    s_app.map_r = (int16_t)(s_map_r_from + (int16_t)((float)(s_map_r_to - s_map_r_from) * e));
+    return true;
 }
 
 static void draw_map_globe(lv_layer_t *layer, const lv_area_t *o) {
@@ -2660,6 +2673,8 @@ static void build_stopwatch(void) {
 static void build_map(void) {
     const palette_t *c = pal();
     /* rc54: tam genislik canvas + zoom/pan bilgisi */
+    s_app.map_r = kMapRadii[s_app.map_zoom <= 2u ? s_app.map_zoom : 0u];
+    s_map_zoom_dur = 0u;
     w.canvas = box(w.body, 0, 0, 234, 86, c->panel, c->border, 1, 4);
     lv_obj_add_event_cb(w.canvas, draw_map_cb, LV_EVENT_DRAW_MAIN, NULL);
     lv_obj_invalidate(w.canvas);
@@ -4956,6 +4971,15 @@ static void lvgl_task(void *arg) {
             if (v == OGUZ_VIEW_WEATHER && w.canvas) lv_obj_invalidate(w.canvas); /* rc57: simge animasyonu */
         }
 
+        /* rc58: karusel kaymasi surerken akista tazele (lv_anim yok) */
+        if (s_app.shell.view == OGUZ_VIEW_GAMES_V3 && s_v3_active_game < 0
+            && s_app.game_from >= 0 && w.canvas) {
+            lv_obj_invalidate(w.canvas);
+        }
+        /* rc58: harita zoom interpolasyonu */
+        if (s_app.shell.view == OGUZ_VIEW_MAP && map_zoom_tick() && w.canvas) {
+            lv_obj_invalidate(w.canvas);
+        }
         if (s_app.shell.view == OGUZ_VIEW_GAMES_V3 && s_v3_active_game >= 0) {
             if (s_v3_active_game == OGUZ_V3_GAME_PACMAN && !s_v3_pac.over && !s_v3_pac.won && ms - s_v3_last_tick >= 240) {
                 s_v3_last_tick = ms;
