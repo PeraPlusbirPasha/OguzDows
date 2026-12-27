@@ -4181,6 +4181,9 @@ static bool session_gate(oguz_session_kind_t kind) {
                  (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
         return true;
     }
+    ESP_LOGW(TAG, "session_gate reddi kind=%d free=%u required=%u largest=%u",
+             (int)kind, (unsigned)oguz_session_last_available(),
+             (unsigned)oguz_session_last_required(), (unsigned)oguz_session_last_largest());
     char msg[OGUZ_SHELL_STATUS_BYTES];
     snprintf(msg, sizeof(msg), "Bellek yetersiz %lu/%luK blok %luK",
              (unsigned long)(oguz_session_last_available() / 1024u),
