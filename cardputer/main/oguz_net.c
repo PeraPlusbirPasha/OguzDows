@@ -703,8 +703,6 @@ static bool ai_try_cloud(const char *question, char *title, size_t tcap,
 const char *oguz_net_ai_cloud_error(void) { return s_ai_cloud_err; }
 
 
-/* rc54: URL icin yuzde query-encoding (kucuk alt cubuklar korunur) */
-
 
 /* rc54: kucuk GET + govdeyi s_io_buf'a oku (REQ_TRANSLATE/WEATHER ortak) */
 static esp_err_t we_http_get(const char *url, const char *busy_msg, size_t *out_total, int *out_status) {
@@ -777,7 +775,6 @@ static void run_translate_job(const net_request_t *req) {
     /* 2) MyMemory yedegi (farkli saglayici, ayni metin) */
     {
         char lp[32];
-        /* req.url = "sl=xx&tl=yy" — dil ciftini ayikla */
         const char *sl = strstr(req->url, "sl=");
         const char *tl = strstr(req->url, "tl=");
         snprintf(lp, sizeof(lp), "%.2s|%.2s", sl ? sl + 3 : "tr", tl ? tl + 3 : "en");
@@ -801,8 +798,6 @@ static void run_translate_job(const net_request_t *req) {
     ESP_LOGW(TAG, "translate failed: %s (HTTP %d)", esp_err_to_name(err), status);
     if (cb) cb(NULL, err, s_cb_ctx);
 }
-
-
 
 
 
@@ -835,3 +830,944 @@ static void run_weather_job(const net_request_t *req) {
     }
 }
 
+void oguz_net_set_translate_cb(oguz_net_text_cb_t cb) { s_translate_cb = cb; }
+void oguz_net_set_weather_cb(oguz_net_text_cb_t cb) { s_weather_cb = cb; }
+
+esp_err_t oguz_net_translate(const char *text, const char *src, const char *dst) {
+    if (!text || !text[0]) return ESP_ERR_INVALID_ARG;
+    net_request_t req;
+    memset(&req, 0, sizeof(req));
+    req.type = REQ_TRANSLATE;
+    snprintf(req.title, sizeof(req.title), "%s", text);
+    snprintf(req.url, sizeof(req.url), "sl=%s&tl=%s", src ? src : "tr", dst ? dst : "en");
+    return enqueue_exclusive(&req);
+}
+
+esp_err_t oguz_net_weather(const char *city) {
+    if (!city || !city[0]) return ESP_ERR_INVALID_ARG;
+    net_request_t req;
+    memset(&req, 0, sizeof(req));
+    req.type = REQ_WEATHER;
+    snprintf(req.title, sizeof(req.title), "%s", city);
+    return enqueue_exclusive(&req);
+}
+
+static void run_ai_web_job(const char *question) {
+    if (s_status.wifi != OGUZ_WIFI_CONNECTED) {
+        if (s_ai_cb) s_ai_cb(NULL, NULL, ESP_ERR_INVALID_STATE, s_cb_ctx);
+        return;
+    }
+    {
+        char cloud_title[OGUZ_AI_MAX_TITLE_BYTES];
+        char cloud_answer[OGUZ_AI_MAX_ANSWER_BYTES];
+        if (ai_try_cloud(question, cloud_title, sizeof(cloud_title),
+                         cloud_answer, sizeof(cloud_answer))) {
+            set_job(OGUZ_NET_JOB_NONE, "HAZIR");
+            if (s_ai_cb) s_ai_cb(cloud_title, cloud_answer, ESP_OK, s_cb_ctx);
+            return;
+        }
+        /* Bulut yok/hatali: Wikipedia ozeti, ardindan cevrimdisi yerel. */
+    }
+    char url[OGUZ_HLS_URL];
+    if (!oguz_ai_build_wiki_url(question, url, sizeof(url))) {
+        if (s_ai_cb) s_ai_cb(NULL, NULL, ESP_ERR_INVALID_ARG, s_cb_ctx);
+        return;
+    }
+    set_job(OGUZ_NET_JOB_AI, "AI WEB ARANIYOR");
+    esp_http_client_config_t cfg = {
+        .url = url,
+        .method = HTTP_METHOD_GET,
+        .timeout_ms = 8000,
+        .buffer_size = 1024,
+        .buffer_size_tx = 512,
+        .crt_bundle_attach = esp_crt_bundle_attach,
+        .user_agent = "OguzDows-Cardputer/1.0",
+    };
+    esp_http_client_handle_t c = esp_http_client_init(&cfg);
+    if (!c) {
+        set_job(OGUZ_NET_JOB_NONE, "AI BELLEK YOK");
+        if (s_ai_cb) s_ai_cb(NULL, NULL, ESP_ERR_NO_MEM, s_cb_ctx);
+        return;
+    }
+    esp_err_t err = esp_http_client_open(c, 0);
+    size_t total = 0;
+    int status = 0;
+    if (err == ESP_OK) {
+        (void)esp_http_client_fetch_headers(c);
+        status = esp_http_client_get_status_code(c);
+        if (status == 200) {
+            while (total + 1u < sizeof(s_io_buf)) {
+                const int n = esp_http_client_read(c, (char *)s_io_buf + total, (int)(sizeof(s_io_buf) - 1u - total));
+                if (n <= 0) break;
+                total += (size_t)n;
+            }
+            s_io_buf[total] = '\0';
+        } else {
+            err = status == 404 ? ESP_ERR_NOT_FOUND : ESP_FAIL;
+        }
+    }
+    esp_http_client_close(c);
+    esp_http_client_cleanup(c);
+    set_job(OGUZ_NET_JOB_NONE, "HAZIR");
+
+    if (err != ESP_OK || total == 0) {
+        if (s_ai_cb) s_ai_cb(NULL, NULL, err != ESP_OK ? err : ESP_ERR_NOT_FOUND, s_cb_ctx);
+        return;
+    }
+    /* Chunked transfer encoding artıklarını yerinde (0 ek stack) güvenli şekilde soy */
+    const size_t clean_len = oguz_ai_strip_chunked((const char *)s_io_buf, total, (char *)s_io_buf, sizeof(s_io_buf));
+    oguz_ai_result_t res;
+    if (oguz_ai_parse_wiki_json((const char *)s_io_buf, clean_len, &res)) {
+        char safe_title[OGUZ_AI_MAX_TITLE_BYTES];
+        char safe_answer[OGUZ_AI_MAX_ANSWER_BYTES];
+        oguz_ai_sanitize_utf8(res.title, safe_title, sizeof(safe_title));
+        oguz_ai_sanitize_utf8(res.answer, safe_answer, sizeof(safe_answer));
+        if (s_ai_cb) s_ai_cb(safe_title, safe_answer, ESP_OK, s_cb_ctx);
+    } else {
+        if (s_ai_cb) s_ai_cb(NULL, NULL, ESP_ERR_NOT_FOUND, s_cb_ctx);
+    }
+}
+
+/* Last resort when every NTP server is unreachable: a build-date clock keeps
+ * certificate date checks meaningful for images published near this build.
+ * It never marks the clock as synced, so the UI keeps the time hidden. */
+static bool set_build_time(void) {
+    static const char months[] = "JanFebMarAprMayJunJulAugSepOctNovDec";
+    const char *d = __DATE__;
+    const int day = atoi(d + 4);
+    int month = 0;
+    for (int i = 0; i < 12; ++i)
+        if (strncmp(d, months + 3 * i, 3) == 0) { month = i + 1; break; }
+    const int year = atoi(d + 7);
+    if (year < 2024 || month < 1 || day < 1) return false;
+    /* newlib here does not declare timegm; UTC epoch by hand. */
+    static const int mdays[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    const bool leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    long days = 0;
+    for (int y = 1970; y < year; ++y) days += 365 + ((y % 4 == 0 && y % 100 != 0) || y % 400 == 0);
+    for (int m = 1; m < month; ++m) days += mdays[m - 1] + (m == 2 && leap ? 1 : 0);
+    days += day - 1;
+    const time_t t = (time_t)(days * 86400L + 12 * 3600L);
+    if (t < 1735689600) return false;
+    const struct timeval tv = {.tv_sec = t, .tv_usec = 0};
+    return settimeofday(&tv, NULL) == 0;
+}
+
+/* HTTPS needs a plausible clock for certificate dates. The build date is
+ * enough for certificate validity, so use it before NTP: waiting 12 s for
+ * blocked NTP servers made the first RSS/radio request look dead. */
+static esp_err_t on_http_date_event(esp_http_client_event_t *evt) {
+    if (evt->event_id == HTTP_EVENT_ON_HEADER && evt->user_data && evt->header_key && evt->header_value) {
+        if ((evt->header_key[0] == 'D' || evt->header_key[0] == 'd') &&
+            (evt->header_key[1] == 'A' || evt->header_key[1] == 'a') &&
+            (evt->header_key[2] == 'T' || evt->header_key[2] == 't') &&
+            (evt->header_key[3] == 'E' || evt->header_key[3] == 'e') &&
+            evt->header_key[4] == '\0') {
+            snprintf((char *)evt->user_data, 48, "%s", evt->header_value);
+        }
+    }
+    return ESP_OK;
+}
+
+static bool sync_clock_via_http_date(void) {
+    char date_hdr[48] = {0};
+    const esp_http_client_config_t cfg = {
+        .url = "http://connectivitycheck.gstatic.com/generate_204",
+        .method = HTTP_METHOD_HEAD,
+        .event_handler = on_http_date_event,
+        .user_data = date_hdr,
+        .timeout_ms = 4000,
+        .buffer_size = 512,
+        .buffer_size_tx = 256,
+        .keep_alive_enable = false,
+    };
+    esp_http_client_handle_t c = esp_http_client_init(&cfg);
+    if (!c) return false;
+    const esp_err_t err = esp_http_client_perform(c);
+    esp_http_client_cleanup(c);
+    if (err != ESP_OK || !date_hdr[0]) return false;
+
+    char mon[4] = {0};
+    int day = 0, year = 0, hh = 0, mm = 0, ss = 0;
+    if (sscanf(date_hdr, "%*[^,], %d %3s %d %d:%d:%d", &day, mon, &year, &hh, &mm, &ss) != 6) return false;
+    static const char *const mnames = "JanFebMarAprMayJunJulAugSepOctNovDec";
+    const char *mpos = strstr(mnames, mon);
+    if (!mpos || year < 2025) return false;
+    const int m = (int)((mpos - mnames) / 3) + 1;
+    int y = year - (m <= 2 ? 1 : 0);
+    const int era = (y >= 0 ? y : y - 399) / 400;
+    const unsigned yoe = (unsigned)(y - era * 400);
+    const unsigned doy = (153u * (unsigned)(m + (m > 2 ? -3 : 9)) + 2u) / 5u + (unsigned)day - 1u;
+    const unsigned doe = yoe * 365u + yoe / 4u - yoe / 100u + doy;
+    const int64_t days = (int64_t)era * 146097 + (int64_t)doe - 719468;
+    const time_t epoch = (time_t)(days * 86400LL + hh * 3600LL + mm * 60LL + ss);
+    if (epoch <= 1735689600) return false;
+    const struct timeval tv = {.tv_sec = epoch, .tv_usec = 0};
+    settimeofday(&tv, NULL);
+    taskENTER_CRITICAL(&s_lock);
+    s_status.clock_synced = true;
+    taskEXIT_CRITICAL(&s_lock);
+    ESP_LOGI(TAG, "HTTP Date sync ok: %s", date_hdr);
+    return true;
+}
+
+static bool sync_network_clock_impl(bool force_ntp) {
+    setenv("TZ", "<+03>-3", 1); /* Türkiye: sabit UTC+3 */
+    tzset();
+    if (!force_ntp && time(NULL) > 1735689600) return true;
+    if (!force_ntp && set_build_time()) {
+        ESP_LOGW(TAG, "NTP beklemeden derleme tarihi kullanıldı");
+        return true;
+    }
+    static const char *const servers[] = {"tr.pool.ntp.org", "pool.ntp.org", "time.cloudflare.com", "time.google.com"};
+    for (size_t i = 0; i < sizeof(servers) / sizeof(servers[0]); ++i) {
+        esp_sntp_config_t cfg = ESP_NETIF_SNTP_DEFAULT_CONFIG(servers[i]);
+        cfg.start = false;
+        cfg.sync_cb = NULL;
+        cfg.wait_for_sync = false; /* start() must never block without a timeout */
+        cfg.num_of_servers = 1;
+        cfg.server_from_dhcp = false;
+        if (esp_netif_sntp_init(&cfg) != ESP_OK) continue;
+        s_sntp_started = true;
+        esp_err_t err = ESP_FAIL;
+        if (esp_netif_sntp_start() == ESP_OK) {
+            s_sntp_pending = true;
+            err = esp_netif_sntp_sync_wait(pdMS_TO_TICKS(7000));
+        }
+        esp_netif_sntp_deinit();
+        s_sntp_started = false;
+        s_sntp_pending = false;
+        if (err == ESP_OK && time(NULL) > 1735689600) {
+            taskENTER_CRITICAL(&s_lock);
+            s_status.clock_synced = true;
+            taskEXIT_CRITICAL(&s_lock);
+            ESP_LOGI(TAG, "SNTP ok via %s", servers[i]);
+            return true;
+        }
+        ESP_LOGW(TAG, "SNTP %s failed: %s", servers[i], esp_err_to_name(err));
+    }
+    return sync_clock_via_http_date();
+}
+
+static void run_ntp_job(void) {
+    set_job(OGUZ_NET_JOB_NTP, "SAAT ESITLENIYOR");
+    notify_user("Saat NTP ile eşitleniyor...");
+    if (!wait_for_wifi(12000)) {
+        set_job(OGUZ_NET_JOB_NONE, "WIFI YOK");
+        notify_user("NTP için Wi-Fi gerekli");
+        return;
+    }
+    const bool ok=sync_network_clock_impl(true);
+    set_job(OGUZ_NET_JOB_NONE, ok ? "SAAT ESITLENDI" : "NTP ZAMAN ASIMI");
+    notify_user(ok ? "Saat Türkiye (UTC+3) eşitlendi" : "NTP eşitleme başarısız");
+}
+
+/* HLS çalışma alanı yukarıdaki union'da; görev yığınına ek yük yok. */
+static bool ring_emit(const uint8_t *data, size_t size, void *ctx) {
+    oguz_stream_session_t *session=ctx;
+    const int64_t deadline=esp_timer_get_time()+5000000;
+    while (!s_radio_abort && !session->abort && !session->consumer_done) {
+        if (xRingbufferSend(session->ring,data,size,pdMS_TO_TICKS(100))==pdTRUE) return true;
+        if (esp_timer_get_time()>deadline) return false;
+    }
+    return false;
+}
+/* 2 KiB ortak okuma tamponu: manifest artık ayrı 6 KiB BSS tutmuyor. */
+static esp_err_t read_manifest(esp_http_client_handle_t client) {
+    size_t used=0;
+    while (used+1<sizeof(s_io_buf) && !s_radio_abort) {
+        int n=esp_http_client_read(client,(char *)s_io_buf+used,(int)(sizeof(s_io_buf)-used-1));
+        if (n<0) return ESP_FAIL;
+        if (!n) {
+            if (!esp_http_client_is_complete_data_received(client)) return ESP_ERR_TIMEOUT;
+            s_io_buf[used]=0; return ESP_OK;
+        }
+        used+=(size_t)n;
+    }
+    return ESP_ERR_INVALID_SIZE;
+}
+static esp_err_t run_hls(esp_http_client_handle_t initial, const char *initial_url, oguz_stream_session_t *session) {
+    char media_url[OGUZ_HLS_URL]; snprintf(media_url,sizeof(media_url),"%s",initial_url);
+    esp_http_client_handle_t client=initial;
+    uint64_t next_sequence=0; bool have_sequence=false;
+    unsigned master_hops=0, empty_polls=0;
+    oguz_ts_init(&s_ts); session->codec=2;
+    esp_err_t err=ESP_OK;
+    while (!s_radio_abort && !session->abort && !session->consumer_done) {
+        int status=0; char final_url[OGUZ_HLS_URL];
+        if (!client) {
+            err=open_url(media_url,&client,final_url,sizeof(final_url),sizeof(s_io_buf)-1,&status,false);
+            if (err!=ESP_OK) break;
+            snprintf(media_url,sizeof(media_url),"%s",final_url);
+        }
+        err=read_manifest(client); esp_http_client_cleanup(client); client=NULL;
+        if (err!=ESP_OK) break;
+        if (!oguz_hls_parse((const char *)s_io_buf,media_url,&s_hls_list)) { err=ESP_ERR_NOT_SUPPORTED; break; }
+        if (s_hls_list.master) {
+            if (++master_hops>3) { err=ESP_ERR_HTTP_MAX_REDIRECT; break; }
+            snprintf(media_url,sizeof(media_url),"%.*s",(int)(OGUZ_HLS_URL-1),s_hls_list.urls[0]); continue;
+        }
+        bool downloaded=false;
+        if (!have_sequence) { /* begin close to live edge, not minutes behind */
+            next_sequence=s_hls_list.sequence+(s_hls_list.end?0:s_hls_list.count>2?s_hls_list.count-2:0);
+            have_sequence=true;
+        }
+        for (unsigned i=0;i<s_hls_list.count && !s_radio_abort;++i) {
+            uint64_t seq=s_hls_list.sequence+i;
+            if (seq<next_sequence) continue;
+            esp_http_client_handle_t segment=NULL;
+            err=open_url(s_hls_list.urls[i],&segment,final_url,sizeof(final_url),4u*1024u*1024u,&status,false);
+            if (err!=ESP_OK) break;
+            s_ts.used=0; s_ts.last_cc=-1; s_ts.pes_ready=false; s_ts.pes_len=0;
+            s_ts.pat_len=s_ts.pmt_len=0;
+            uint8_t *buf=s_io_buf; size_t total=0; bool first=true, transport_stream=false;
+            while (!s_radio_abort && !session->abort && !session->consumer_done) {
+                int n=esp_http_client_read(segment,(char *)buf,(int)sizeof(s_io_buf));
+                if (n<0) { err=ESP_FAIL; break; }
+                if (!n) { if (!esp_http_client_is_complete_data_received(segment)) err=ESP_ERR_TIMEOUT; break; }
+                total+=(size_t)n;
+                if (total>4u*1024u*1024u) { err=ESP_ERR_INVALID_SIZE; break; }
+                if (first) { transport_stream=buf[0]==0x47; first=false; }
+                bool ok=transport_stream?oguz_ts_feed(&s_ts,buf,(size_t)n,ring_emit,session):ring_emit(buf,(size_t)n,session);
+                if (!ok) { err=ESP_ERR_TIMEOUT; break; }
+            }
+            esp_http_client_cleanup(segment);
+            if (err!=ESP_OK) break;
+            next_sequence=seq+1; downloaded=true;
+        }
+        if (err!=ESP_OK || s_hls_list.end) break;
+        empty_polls=downloaded?0:empty_polls+1;
+        if (empty_polls>12) { err=ESP_ERR_TIMEOUT; break; }
+        unsigned wait_ms=s_hls_list.target_seconds*500u;
+        for (unsigned elapsed=0; elapsed<wait_ms && !s_radio_abort && !session->consumer_done; elapsed+=100)
+            vTaskDelay(pdMS_TO_TICKS(100));
+    }
+    if (client) esp_http_client_cleanup(client);
+    return err;
+}
+
+static void run_radio_job(const net_request_t *req) {
+    set_job(OGUZ_NET_JOB_RADIO, "RADYO BAGLANIYOR");
+    notify_user("Radyo akışına bağlanılıyor...");
+    taskENTER_CRITICAL(&s_lock);
+    const bool have_target = s_target_ssid[0] != '\0';
+    taskEXIT_CRITICAL(&s_lock);
+    if (!have_target) {
+        set_job(OGUZ_NET_JOB_NONE, "WIFI BAGLI DEGIL");
+        notify_user("Önce Ayarlar > Wi-Fi ile bağlanın");
+        return;
+    }
+    taskENTER_CRITICAL(&s_lock);
+    const bool busy = s_radio_job_alive;
+    if (!busy) s_radio_job_alive = true;
+    taskEXIT_CRITICAL(&s_lock);
+    if (busy) {
+        set_job(OGUZ_NET_JOB_NONE, "RADYO KAPANIYOR");
+        notify_user("Önceki radyo hâlâ kapanıyor; bir saniye sonra deneyin");
+        return;
+    }
+    /* Clear the previous Stop only once, at the start of this job. Resetting it
+     * after wait_for_wifi used to swallow a Stop pressed while joining. */
+    s_radio_abort = false;
+    if (!wait_for_wifi(12000) || s_radio_abort) {
+        set_job(OGUZ_NET_JOB_NONE, "WIFI YOK");
+        notify_user(s_radio_abort ? "Radyo durduruldu" : "Radyo için Wi-Fi gerekli");
+        s_radio_job_alive = false;
+        return;
+    }
+
+    taskENTER_CRITICAL(&s_lock);
+    oguz_stream_session_t *retired = s_radio_session;
+    if (retired && retired->consumer_done) {
+        if (retired->ring) {
+            vRingbufferDelete(retired->ring);
+            retired->ring = NULL;
+        }
+        s_radio_session = NULL;
+    }
+    taskEXIT_CRITICAL(&s_lock);
+    if (retired && !retired->consumer_done) {
+        set_job(OGUZ_NET_JOB_NONE, "SES DURMASI BEKLENIYOR");
+        notify_user("Ses görevi hâlâ kapanıyor; daha sonra deneyin");
+        s_radio_job_alive = false;
+        return;
+    }
+
+    /* Static session + static ring: no per-station heap allocation. */
+    oguz_stream_session_t *session = &s_radio_session_storage;
+    memset(session, 0, sizeof(*session));
+    atomic_init(&session->codec, 0);
+    atomic_init(&session->producer_done, false);
+    atomic_init(&session->consumer_done, true);
+    atomic_init(&session->abort, false);
+    taskENTER_CRITICAL(&s_lock);
+    s_radio_session = session;
+    taskEXIT_CRITICAL(&s_lock);
+
+    bool aac_ready = false;
+    if (strstr(req->url, ".aac") || strstr(req->url, ".m3u8")) {
+        aac_ready = oguz_audio_prepare_aac() == ESP_OK;
+        if (!aac_ready) ESP_LOGW(TAG, "AAC arenasi ayrilamadi");
+    }
+    /* rc52: 24 KiB tek blok bulunamazsa kucuk halkayla devam et; radyo
+     * tamamen bellek hatasiyla olmasin (parcalanmis heap'te direnc). */
+    session->ring = xRingbufferCreate(RADIO_RING_BYTES, RINGBUF_TYPE_BYTEBUF);
+    if (!session->ring) session->ring = xRingbufferCreate(16u * 1024u, RINGBUF_TYPE_BYTEBUF);
+    if (!session->ring) session->ring = xRingbufferCreate(12u * 1024u, RINGBUF_TYPE_BYTEBUF);
+    if (!session->ring) session->ring = xRingbufferCreate(8u * 1024u, RINGBUF_TYPE_BYTEBUF); /* rc54: 9K bloklu cihazda da baslar */
+    if (!session->ring) {
+        set_job(OGUZ_NET_JOB_NONE, "BELLEK YOK");
+        notify_user("Radyo için yeterli bellek yok");
+        oguz_audio_release_aac();
+        taskENTER_CRITICAL(&s_lock);
+        s_radio_session = NULL;
+        taskEXIT_CRITICAL(&s_lock);
+        s_radio_job_alive = false;
+        return;
+    }
+
+    bool started = false;
+    esp_err_t err = ESP_OK;
+    unsigned attempt = 0;
+    enum { RADIO_RECONNECT_MAX = 5 };
+    while (!s_radio_abort && !session->abort && (!started || !session->consumer_done)) {
+        if (attempt) {
+            if (attempt > RADIO_RECONNECT_MAX) { err = ESP_ERR_TIMEOUT; break; }
+            set_job(OGUZ_NET_JOB_RADIO, "YAYIN KOPTU · YENIDEN BAGLANIYOR");
+            notify_user(attempt == 1 ? "Yayın koptu; yeniden bağlanılıyor..."
+                                     : "Yeniden bağlanma denemesi...");
+            const unsigned wait_ms = attempt * 800u;
+            for (unsigned waited = 0; waited < wait_ms && !s_radio_abort
+                 && !session->abort && (!started || !session->consumer_done); waited += 100)
+                vTaskDelay(pdMS_TO_TICKS(100));
+            if (s_radio_abort || session->abort || (started && session->consumer_done)) break;
+        }
+
+        esp_http_client_handle_t client = NULL;
+        char final_url[OGUZ_HLS_URL];
+        int status = 0;
+        err = open_url(req->url, &client, final_url, sizeof(final_url), 0, &status, false);
+        if (err == ESP_OK && (strstr(s_http_meta.content_type, "text/html")
+                              || strstr(s_http_meta.content_type, "application/json"))) {
+            esp_http_client_cleanup(client);
+            client = NULL;
+            err = ESP_ERR_NOT_SUPPORTED;
+        }
+        if (err != ESP_OK) {
+            /* 404/410 and other 4xx answers will not improve by retrying. */
+            if (status >= 400 && status < 500 && status != 408 && status != 429) break;
+            ++attempt;
+            continue;
+        }
+
+        const char *ctype = s_http_meta.content_type;
+        const bool hls = strstr(final_url, ".m3u8")
+                         || (ctype && (strstr(ctype, "mpegurl") || strstr(ctype, "vnd.apple")));
+        const bool is_aac = hls || (ctype && strstr(ctype, "aac")) || strstr(final_url, ".aac");
+        if (is_aac && !aac_ready) {
+            aac_ready = oguz_audio_prepare_aac() == ESP_OK;
+            if (!aac_ready) {
+                esp_http_client_cleanup(client);
+                client = NULL;
+                err = ESP_ERR_NO_MEM;
+                break;
+            }
+        }
+
+        if (!started) {
+            session->consumer_done = false;
+            const esp_err_t ae = oguz_audio_play_stream(session, req->title);
+            if (ae != ESP_OK) {
+                session->consumer_done = true;
+                esp_http_client_cleanup(client);
+                client = NULL;
+                err = ae;
+                break;
+            }
+            started = true;
+        }
+
+        const int64_t connected_at = esp_timer_get_time();
+        if (hls) {
+            set_job(OGUZ_NET_JOB_RADIO, "HLS AAC AKISI");
+            notify_user("HLS/AAC-LC yayınına bağlanıldı");
+            err = run_hls(client, final_url, session);
+            client = NULL;
+            if (err == ESP_OK) break; /* finite #EXT-X-ENDLIST */
+        } else {
+            if (is_aac) session->codec = 2;
+            set_job(OGUZ_NET_JOB_RADIO, "CANLI SES AKISI");
+            notify_user("Canlı ses akışı başladı");
+            uint8_t buf[1536];
+            int64_t last_data = esp_timer_get_time();
+            while (!s_radio_abort && !session->abort && !session->consumer_done) {
+                (void)esp_http_client_set_timeout_ms(client, 1000);
+                const int got = esp_http_client_read(client, (char *)buf, sizeof(buf));
+                if (got < 0) {
+                    const bool retry = got == -(int)ESP_ERR_HTTP_EAGAIN || errno == EAGAIN
+                                       || errno == EWOULDBLOCK || errno == ETIMEDOUT;
+                    if (retry && esp_timer_get_time() - last_data < 8000000) {
+                        vTaskDelay(pdMS_TO_TICKS(10));
+                        continue;
+                    }
+                    err = ESP_FAIL;
+                    break;
+                }
+                if (!got) {
+                    if (esp_http_client_is_complete_data_received(client)) break;
+                    if (esp_timer_get_time() - last_data > 8000000) { err = ESP_ERR_TIMEOUT; break; }
+                    vTaskDelay(pdMS_TO_TICKS(10));
+                    continue;
+                }
+                last_data = esp_timer_get_time();
+                if (!ring_emit(buf, (size_t)got, session)) { err = ESP_ERR_TIMEOUT; break; }
+            }
+            esp_http_client_cleanup(client);
+            client = NULL;
+        }
+
+        if (s_radio_abort || session->abort || session->consumer_done) {
+            err = ESP_ERR_INVALID_STATE;
+            break;
+        }
+        /* A long healthy session starts a fresh retry budget; a server close
+         * after a few seconds is a real reconnect, not a new station. */
+        if (esp_timer_get_time() - connected_at > 30000000) attempt = 0;
+        if (err == ESP_OK) err = ESP_ERR_TIMEOUT; /* live server closed cleanly */
+        if (err == ESP_ERR_NOT_SUPPORTED || err == ESP_ERR_NO_MEM) break;
+        ++attempt;
+    }
+
+    session->producer_done = true;
+    session->abort = true;
+    if (!session->consumer_done) oguz_audio_stop();
+    for (unsigned i = 0; i < 60 && !session->consumer_done; ++i) vTaskDelay(pdMS_TO_TICKS(50));
+
+    bool session_reaped = false;
+    taskENTER_CRITICAL(&s_lock);
+    if (session->consumer_done) {
+        if (session->ring) {
+            vRingbufferDelete(session->ring);
+            session->ring = NULL;
+        }
+        s_radio_session = NULL;
+        session_reaped = true;
+    }
+    taskEXIT_CRITICAL(&s_lock);
+    if (!session_reaped) {
+        /* Retain ownership rather than touching memory still used by audio.
+         * The next explicit radio start reaps it after consumer_done. */
+        ESP_LOGE(TAG, "Audio stop acknowledgement timed out; retaining stream buffers");
+    } else if (aac_ready && session_reaped) {
+        oguz_audio_release_aac();
+    }
+
+    const bool user_stopped = s_radio_abort;
+    set_job(OGUZ_NET_JOB_NONE, user_stopped ? "RADYO DURDU"
+                                           : err == ESP_OK ? "RADYO DURDU" : "RADYO AKIS HATASI");
+    if (user_stopped || err == ESP_OK) {
+        notify_user("Radyo durduruldu");
+    } else if (err == ESP_ERR_NOT_SUPPORTED) {
+        notify_user("Yayın biçimi desteklenmiyor; başka kanal seçin");
+    } else if (err == ESP_ERR_NO_MEM) {
+        notify_user("AAC/TLS için yeterli bellek yok");
+    } else {
+        char detail[100];
+        if (s_http_meta.http_status >= 400)
+            snprintf(detail, sizeof(detail), "Radyo sunucusu HTTP %d döndürdü", s_http_meta.http_status);
+        else if (s_http_meta.tls_code)
+            snprintf(detail, sizeof(detail), "TLS 0x%x · radyo açılmadı", s_http_meta.tls_code);
+        else
+            snprintf(detail, sizeof(detail), "Akış durdu: %s", esp_err_to_name(err));
+        ESP_LOGW(TAG, "Radio stop: err=%s status=%d tls=0x%x heap=%u", esp_err_to_name(err),
+                 s_http_meta.http_status, s_http_meta.tls_code, (unsigned)esp_get_free_heap_size());
+        notify_user(detail);
+    }
+    s_radio_job_alive = false;
+}
+
+static void collect_scan_results(void){
+    if(!(xEventGroupGetBits(s_wifi_events)&WIFI_SCAN_READY_BIT))return;
+    xEventGroupClearBits(s_wifi_events,WIFI_SCAN_READY_BIT);
+    wifi_ap_record_t record; /* one AP at a time, not an array on event stack */
+    uint16_t count=0;oguz_ap_info_t sorted[OGUZ_NET_MAX_APS]={0};unsigned kept=0;
+    if(esp_wifi_scan_get_ap_num(&count)==ESP_OK){
+        for(unsigned i=0;i<count;i++){
+            if(esp_wifi_scan_get_ap_record(&record)!=ESP_OK)break;
+            if(kept<OGUZ_NET_MAX_APS){
+                oguz_ap_info_t *a=&sorted[kept++];
+                snprintf(a->ssid,sizeof(a->ssid),"%s",(char*)record.ssid);
+                a->rssi=record.rssi;a->secure=record.authmode!=WIFI_AUTH_OPEN;
+                a->channel=record.primary;a->authmode=record.authmode;memcpy(a->bssid,record.bssid,6);
+            }
+        }
+    }
+    esp_wifi_clear_ap_list();
+    taskENTER_CRITICAL(&s_lock);
+    memcpy(s_aps,sorted,sizeof(sorted));s_status.ap_count=(uint8_t)kept;s_scanning=false;
+    if(s_status.wifi!=OGUZ_WIFI_CONNECTING)snprintf(s_status.message,sizeof(s_status.message),"%u ağ bulundu",kept);
+    taskEXIT_CRITICAL(&s_lock);
+    notify_user("Wi-Fi taraması tamamlandı");
+}
+
+static void net_task(void *arg) {
+    (void)arg;
+    net_request_t req;
+    int8_t rssi = 0;
+    TickType_t last_rssi = 0;
+    for (;;) {
+        collect_scan_results();
+        if (xQueueReceive((QueueHandle_t)arg, &req, pdMS_TO_TICKS(500)) != pdTRUE) {
+            if (s_status.wifi == OGUZ_WIFI_CONNECTED && xTaskGetTickCount() - last_rssi >= pdMS_TO_TICKS(3000)) {
+                last_rssi = xTaskGetTickCount();
+                wifi_ap_record_t ap;
+                if (esp_wifi_sta_get_ap_info(&ap) == ESP_OK) rssi = ap.rssi;
+                taskENTER_CRITICAL(&s_lock);
+                s_status.rssi = rssi;
+                taskEXIT_CRITICAL(&s_lock);
+            }
+            if (s_sntp_pending && esp_sntp_get_sync_status() == SNTP_SYNC_STATUS_COMPLETED) {
+                s_sntp_pending = false;
+                taskENTER_CRITICAL(&s_lock);
+                s_status.clock_synced = true;
+                taskEXIT_CRITICAL(&s_lock);
+            }
+            continue;
+        }
+        switch (req.type) {
+            case REQ_SCAN:
+                taskENTER_CRITICAL(&s_lock);s_scan_pending=false;taskEXIT_CRITICAL(&s_lock);
+                if (ensure_wifi_started() && !s_scanning && s_status.wifi != OGUZ_WIFI_CONNECTING) {
+                    set_job(OGUZ_NET_JOB_NONE, "WIFI TARANIYOR");
+                    taskENTER_CRITICAL(&s_lock);
+                    s_scanning = true;
+                    taskEXIT_CRITICAL(&s_lock);
+                    const wifi_scan_config_t scan_cfg = {.show_hidden = false, .scan_type = WIFI_SCAN_TYPE_ACTIVE};
+                    if (esp_wifi_scan_start(&scan_cfg, false) != ESP_OK) {
+                        s_scanning = false;
+                        notify_user("Wi-Fi taraması başlatılamadı");
+                    }
+                }
+                break;
+            case REQ_CONNECT:
+                snprintf(s_target_ssid,sizeof(s_target_ssid),"%s",req.ssid);
+                snprintf(s_target_pass,sizeof(s_target_pass),"%s",req.password);
+                memset(req.password,0,sizeof(req.password));
+                s_target_channel=req.channel;s_target_pinned=req.pinned;memcpy(s_target_bssid,req.bssid,6);
+                taskENTER_CRITICAL(&s_lock);
+                s_status.wifi=OGUZ_WIFI_CONNECTING;
+                snprintf(s_status.connected_ssid,sizeof(s_status.connected_ssid),"%s",s_target_ssid);
+                taskEXIT_CRITICAL(&s_lock);
+                if(wait_for_wifi(30000))run_ntp_job();
+                else {oguz_net_status_t status;oguz_net_get_status(&status);notify_user(status.message);}
+                taskENTER_CRITICAL(&s_lock);s_connect_pending=false;taskEXIT_CRITICAL(&s_lock);
+                break;
+            case REQ_DISCONNECT:
+                s_radio_abort = true;
+                s_target_ssid[0] = '\0';
+                memset(s_target_pass, 0, sizeof(s_target_pass));
+                xEventGroupClearBits(s_wifi_events, WIFI_DONE_BITS);
+                taskENTER_CRITICAL(&s_lock);
+                s_join.phase=OGUZ_JOIN_OFF;
+                s_status.wifi = OGUZ_WIFI_OFF;
+                s_status.rssi = 0;
+                s_status.ip[0] = '\0';
+                s_status.connected_ssid[0] = '\0';
+                taskEXIT_CRITICAL(&s_lock);
+                (void)esp_wifi_disconnect();
+                (void)esp_wifi_stop();
+                s_wifi_started=false;
+                notify_user("Wi-Fi kapatıldı");
+                break;
+            case REQ_NEWS:
+                run_news_job(req.source);
+                taskENTER_CRITICAL(&s_lock);
+                s_job_reserved = false;
+                taskEXIT_CRITICAL(&s_lock);
+                break;
+            case REQ_NTP:
+                run_ntp_job();
+                taskENTER_CRITICAL(&s_lock);
+                s_job_reserved = false;
+                taskEXIT_CRITICAL(&s_lock);
+                break;
+            case REQ_RADIO:
+                run_radio_job(&req);
+                taskENTER_CRITICAL(&s_lock);
+                s_job_reserved = false;
+                taskEXIT_CRITICAL(&s_lock);
+                break;
+            case REQ_AI_WEB:
+                run_ai_web_job(req.title);
+                taskENTER_CRITICAL(&s_lock);
+                s_job_reserved = false;
+                taskEXIT_CRITICAL(&s_lock);
+                break;
+            case REQ_TRANSLATE:
+                run_translate_job(&req);
+                taskENTER_CRITICAL(&s_lock);
+                s_job_reserved = false;
+                taskEXIT_CRITICAL(&s_lock);
+                break;
+            case REQ_WEATHER:
+                run_weather_job(&req);
+                taskENTER_CRITICAL(&s_lock);
+                s_job_reserved = false;
+                taskEXIT_CRITICAL(&s_lock);
+                break;
+            default: break;
+        }
+    }
+}
+
+esp_err_t oguz_net_init(oguz_net_news_cb_t news_cb, oguz_net_event_cb_t event_cb, void *ctx) {
+    if (s_inited) return ESP_OK;
+    memset(&s_status, 0, sizeof(s_status));
+    s_status.wifi = OGUZ_WIFI_OFF;
+    s_news_cb = news_cb;
+    s_event_cb = event_cb;
+    s_cb_ctx = ctx;
+    s_wifi_events = xEventGroupCreate();
+    if (!s_wifi_events) return ESP_ERR_NO_MEM;
+    esp_err_t init_err=esp_netif_init();
+    if (init_err!=ESP_OK && init_err!=ESP_ERR_INVALID_STATE) return init_err;
+    esp_err_t err = esp_event_loop_create_default();
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) return err;
+    s_netif = esp_netif_create_default_wifi_sta();
+    if (!s_netif) return ESP_ERR_NO_MEM;
+    /* Allocate/start Wi-Fi only after an explicit scan/connect request. */
+    err=esp_event_handler_instance_register(WIFI_EVENT,ESP_EVENT_ANY_ID,on_wifi_event,NULL,NULL);
+    if (err!=ESP_OK) return err;
+    err=esp_event_handler_instance_register(OGUZ_NET_CONTROL,ESP_EVENT_ANY_ID,on_wifi_event,NULL,NULL);
+    if(err!=ESP_OK)return err;
+    err=esp_event_handler_instance_register(IP_EVENT,IP_EVENT_STA_GOT_IP,on_wifi_event,NULL,NULL);
+    if (err!=ESP_OK) return err;
+    /* Deliberately do not esp_wifi_start(): zero RF and zero DHCP at boot. */
+    s_req_queue = xQueueCreate(2, sizeof(net_request_t));
+    if (!s_req_queue) return ESP_ERR_NO_MEM;
+    /* 12 KiB: this board has 512 KiB SRAM and no PSRAM, so a bigger stack takes
+     * heap away from TLS buffers. */
+    if (xTaskCreatePinnedToCore(net_task, "oguz_net", 10240, s_req_queue, 4, &s_net_task, 0) != pdPASS) return ESP_ERR_NO_MEM;
+    s_inited = true;
+    return ESP_OK;
+}
+
+void oguz_net_get_status(oguz_net_status_t *out) {
+    if (!out) return;
+    taskENTER_CRITICAL(&s_lock);
+    *out = s_status;
+    taskEXIT_CRITICAL(&s_lock);
+}
+
+size_t oguz_net_get_aps(oguz_ap_info_t *out, size_t max_aps) {
+    if (!out || max_aps == 0) return 0;
+    taskENTER_CRITICAL(&s_lock);
+    const size_t n = s_status.ap_count < max_aps ? s_status.ap_count : max_aps;
+    if (n) memcpy(out, s_aps, n * sizeof(*out));
+    taskEXIT_CRITICAL(&s_lock);
+    return n;
+}
+
+static esp_err_t enqueue(const net_request_t *req) {
+    if (!s_inited || !s_req_queue || !req) return ESP_ERR_INVALID_STATE;
+    return xQueueSend(s_req_queue, req, pdMS_TO_TICKS(50)) == pdTRUE ? ESP_OK : ESP_ERR_TIMEOUT;
+}
+
+/* Reserve before queueing: repeated keypresses must not schedule another TLS
+ * session while the first request is still waiting in the network queue. */
+static esp_err_t enqueue_exclusive(const net_request_t *req) {
+    taskENTER_CRITICAL(&s_lock);
+    const bool busy = s_connect_pending || s_scanning || s_scan_pending || s_job_reserved || s_status.job != OGUZ_NET_JOB_NONE;
+    if (!busy) s_job_reserved = true;
+    taskEXIT_CRITICAL(&s_lock);
+    if (busy) return ESP_ERR_INVALID_STATE;
+    esp_err_t err = enqueue(req);
+    if (err != ESP_OK) {
+        taskENTER_CRITICAL(&s_lock);
+        s_job_reserved = false;
+        taskEXIT_CRITICAL(&s_lock);
+    }
+    return err;
+}
+
+esp_err_t oguz_net_wifi_scan(void) {
+    taskENTER_CRITICAL(&s_lock);
+    bool busy=s_connect_pending||s_scanning||s_scan_pending||s_job_reserved||s_status.job!=OGUZ_NET_JOB_NONE;
+    if(!busy)s_scan_pending=true;
+    taskEXIT_CRITICAL(&s_lock);
+    if(busy)return ESP_ERR_INVALID_STATE;
+    const net_request_t req = {.type = REQ_SCAN};
+    esp_err_t err=enqueue(&req);
+    if(err!=ESP_OK){taskENTER_CRITICAL(&s_lock);s_scan_pending=false;taskEXIT_CRITICAL(&s_lock);}
+    return err;
+}
+
+esp_err_t oguz_net_wifi_connect_ap(const oguz_ap_info_t *ap,const char *password) {
+    if(!ap || !ap->ssid[0] || strnlen(ap->ssid,sizeof(ap->ssid))>32)return ESP_ERR_INVALID_ARG;
+    size_t n=password?strlen(password):0;
+    if(n>64)return ESP_ERR_INVALID_ARG;
+    if(ap->secure && n<8)return ESP_ERR_INVALID_SIZE;
+    if(ap->authmode==WIFI_AUTH_WPA2_ENTERPRISE || ap->authmode==WIFI_AUTH_WEP)return ESP_ERR_NOT_SUPPORTED;
+    taskENTER_CRITICAL(&s_lock);
+    bool busy=s_connect_pending||s_scanning||s_scan_pending||s_job_reserved||s_status.job!=OGUZ_NET_JOB_NONE;
+    if(!busy)s_connect_pending=true;
+    taskEXIT_CRITICAL(&s_lock);
+    if(busy)return ESP_ERR_INVALID_STATE;
+    net_request_t req={.type=REQ_CONNECT,.channel=ap->channel,.pinned=ap->channel>0};
+    snprintf(req.ssid,sizeof(req.ssid),"%s",ap->ssid);
+    snprintf(req.password,sizeof(req.password),"%s",password?password:"");memcpy(req.bssid,ap->bssid,6);
+    esp_err_t err=enqueue(&req);memset(req.password,0,sizeof(req.password));
+    taskENTER_CRITICAL(&s_lock);
+    if(err!=ESP_OK)s_connect_pending=false;
+    else {s_status.wifi=OGUZ_WIFI_CONNECTING;snprintf(s_status.message,sizeof(s_status.message),"Bağlantı isteği sırada");}
+    taskEXIT_CRITICAL(&s_lock);
+    return err;
+}
+esp_err_t oguz_net_wifi_connect(const char *ssid,const char *password){
+    if(!ssid || strlen(ssid)>32)return ESP_ERR_INVALID_ARG;
+    oguz_ap_info_t ap={0};snprintf(ap.ssid,sizeof(ap.ssid),"%s",ssid);ap.secure=password && password[0];
+    return oguz_net_wifi_connect_ap(&ap,password);
+}
+
+void oguz_net_wifi_disconnect(void) {
+    oguz_net_stop_radio();
+    const net_request_t req = {.type = REQ_DISCONNECT};
+    (void)enqueue(&req);
+}
+
+esp_err_t oguz_net_fetch_news(void) { return oguz_net_fetch_news_source(0); }
+esp_err_t oguz_net_fetch_news_source(uint8_t source) {
+    if (source >= OGUZ_NEWS_SOURCES) return ESP_ERR_INVALID_ARG;
+    const net_request_t req = {.type = REQ_NEWS, .source=source};
+    return enqueue_exclusive(&req);
+}
+
+esp_err_t oguz_net_play_radio(const char *url, const char *title) {
+    if (!is_http_url(url) || strlen(url) >= OGUZ_HLS_URL) return ESP_ERR_INVALID_ARG;
+    net_request_t req;
+    memset(&req, 0, sizeof(req));
+    req.type = REQ_RADIO;
+    snprintf(req.url, sizeof(req.url), "%s", url);
+    snprintf(req.title, sizeof(req.title), "%s", title ? title : "RADYO");
+    return enqueue_exclusive(&req);
+}
+
+void oguz_net_stop_radio(void) {
+    taskENTER_CRITICAL(&s_lock);
+    s_radio_abort = true;
+    if (s_radio_session) s_radio_session->abort = true;
+    taskEXIT_CRITICAL(&s_lock);
+    oguz_audio_stop();
+}
+
+esp_err_t oguz_net_sync_time(void) {
+    const net_request_t req = {.type = REQ_NTP};
+    return enqueue_exclusive(&req);
+}
+
+void oguz_net_set_ai_cb(oguz_net_ai_cb_t ai_cb) {
+    s_ai_cb = ai_cb;
+}
+
+
+/* rc50: M.LAUNCHER .bin indirici. UI gorevinden senkron cagrilir; en cok
+ * 3 yonlendirme izlenir, govde parca parca dosyaya yazilir. */
+esp_err_t oguz_net_download_file(const char *url, const char *dest_path, uint32_t *out_bytes) {
+    if (out_bytes) *out_bytes = 0;
+    if (!url || strncmp(url, "https://", 8) != 0 || !dest_path || !dest_path[0]) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    char current[384];
+    snprintf(current, sizeof(current), "%s", url);
+    esp_err_t result = ESP_FAIL;
+    for (int hop = 0; hop <= 3 && result != ESP_OK; ++hop) {
+        esp_http_client_config_t cfg = {
+            .url = current,
+            .method = HTTP_METHOD_GET,
+            .timeout_ms = 15000,
+            .buffer_size = 1024,
+            .buffer_size_tx = 512,
+            .crt_bundle_attach = esp_crt_bundle_attach,
+            .user_agent = "OguzDows-Cardputer/1.0",
+        };
+        esp_http_client_handle_t c = esp_http_client_init(&cfg);
+        if (!c) return ESP_ERR_NO_MEM;
+        esp_err_t err = esp_http_client_open(c, 0);
+        int status = 0;
+        if (err == ESP_OK) {
+            (void)esp_http_client_fetch_headers(c);
+            status = esp_http_client_get_status_code(c);
+        }
+        if (err == ESP_OK && (status == 301 || status == 302 || status == 307 || status == 308)) {
+            char *loc_value = NULL;
+            const char *loc = esp_http_client_get_header(c, "Location", &loc_value) == ESP_OK ? loc_value : NULL;
+            char next[384];
+            bool have_next = false;
+            if (loc && loc[0]) {
+                if (strncmp(loc, "https://", 8) == 0) {
+                    snprintf(next, sizeof(next), "%s", loc);
+                    have_next = true;
+                } else if (loc[0] == '/') {
+                    const char *host = strstr(current, "://");
+                    host = host ? host + 3 : current;
+                    char origin[160];
+                    const char *slash = strchr(host, '/');
+                    const size_t hlen = slash ? (size_t)(slash - host) : strlen(host);
+                    if (hlen + 9u < sizeof(origin)) {
+                        memcpy(origin, current, 8u + hlen);
+                        origin[8u + hlen] = '\0';
+                        snprintf(next, sizeof(next), "%s%s", origin, loc);
+                        have_next = true;
+                    }
+                }
+            }
+            esp_http_client_close(c);
+            esp_http_client_cleanup(c);
+            if (!have_next) return ESP_FAIL;
+            snprintf(current, sizeof(current), "%s", next);
+            continue;
+        }
+        if (err != ESP_OK || status != 200) {
+            ESP_LOGE(TAG, "bin indirme HTTP %d: %s", status, esp_err_to_name(err));
+            esp_http_client_close(c);
+            esp_http_client_cleanup(c);
+            return err != ESP_OK ? err : ESP_FAIL;
+        }
+        FILE *f = fopen(dest_path, "wb");
+        if (!f) {
+            esp_http_client_close(c);
+            esp_http_client_cleanup(c);
+            return ESP_FAIL;
+        }
+        uint32_t total = 0;
+        char buf[1024];
+        bool write_ok = true;
+        int n = 0;
+        while ((n = esp_http_client_read(c, buf, (int)sizeof(buf))) > 0) {
+            if (fwrite(buf, 1, (size_t)n, f) != (size_t)n) {
+                write_ok = false;
+                break;
+            }
+            total += (uint32_t)n;
+        }
+        fclose(f);
+        esp_http_client_close(c);
+        esp_http_client_cleanup(c);
+        if (!write_ok || n < 0 || total == 0) {
+            remove(dest_path);
+            return ESP_FAIL;
+        }
+        if (out_bytes) *out_bytes = total;
+        result = ESP_OK;
+    }
+    return result;
+}
+
+esp_err_t oguz_net_ai_query(const char *question) {
+    if (!question || !question[0]) return ESP_ERR_INVALID_ARG;
+    net_request_t req;
+    memset(&req, 0, sizeof(req));
+    req.type = REQ_AI_WEB;
+    snprintf(req.title, sizeof(req.title), "%s", question);
+    return enqueue_exclusive(&req);
+}
