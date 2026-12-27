@@ -4057,12 +4057,19 @@ static void refresh_sd_lists(void) {
     static bool cache_loaded;
     if (!cache_loaded && s_app.shell.sd_mounted) {
         cache_loaded = true;
-        oguz_rss_parser_t cached;
-        uint8_t source = 0;
-        if (oguz_storage_news_cache_load(&cached, &source) == ESP_OK && cached.count) {
-            s_app.news = cached;
-            s_app.prefs.last_news_feed = source;
-            s_app.news_from_cache = true;
+        /* rc67: parser (~5.6K) stack'te olamaz. Bu cercevedeki kopya +
+         * cache_load'daki ikinci kopya, acilista mount/liste derinligiyle
+         * lvgl stack'ini tasiyordu (log: "microSD mounted" sonrasi
+         * stack overflow panic -> surekli reset). Gecici heap kopyasi. */
+        oguz_rss_parser_t *cached = malloc(sizeof(*cached));
+        if (cached) {
+            uint8_t source = 0;
+            if (oguz_storage_news_cache_load(cached, &source) == ESP_OK && cached->count) {
+                s_app.news = *cached;
+                s_app.prefs.last_news_feed = source;
+                s_app.news_from_cache = true;
+            }
+            free(cached);
         }
     }
 
