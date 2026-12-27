@@ -71,6 +71,12 @@ typedef struct {
 static const char *TAG = "oguz_audio";
 static i2s_chan_handle_t s_tx;
 static i2s_chan_handle_t s_rx;
+/* rc74: kanal gercekten acilmadiysa disable cagirma ("i2s_channel_disable:
+ * the channel has not been enabled yet" spam'ini kes). */
+static volatile bool s_tx_enabled;
+static volatile bool s_rx_enabled;
+static void tx_disable_guarded(void) { if (s_tx_enabled) { i2s_channel_disable(s_tx); s_tx_enabled = false; } }
+static void rx_disable_guarded(void) { if (s_rx_enabled) { i2s_channel_disable(s_rx); s_rx_enabled = false; } }
 static QueueHandle_t s_cmds;
 static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
 static oguz_audio_status_t s_status;
@@ -163,13 +169,13 @@ static void publish_progress(uint32_t elapsed_ms, uint32_t recorded_bytes) {
 
 static esp_err_t set_i2s_rate(uint32_t sample_rate, bool enable_tx, bool enable_rx) {
     if (!s_i2s_ready) return ESP_ERR_INVALID_STATE;
-    (void)i2s_channel_disable(s_tx);
-    (void)i2s_channel_disable(s_rx);
+    tx_disable_guarded();
+    rx_disable_guarded();
     const i2s_std_clk_config_t clk = I2S_STD_CLK_DEFAULT_CONFIG(sample_rate);
     esp_err_t err = i2s_channel_reconfig_std_clock(s_tx, &clk);
     if (err == ESP_OK) err = i2s_channel_reconfig_std_clock(s_rx, &clk);
-    if (err == ESP_OK && enable_tx) err = i2s_channel_enable(s_tx);
-    if (err == ESP_OK && enable_rx) err = i2s_channel_enable(s_rx);
+    if (err == ESP_OK && enable_tx) { err = i2s_channel_enable(s_tx); if (err == ESP_OK) s_tx_enabled = true; }
+    if (err == ESP_OK && enable_rx) { err = i2s_channel_enable(s_rx); if (err == ESP_OK) s_rx_enabled = true; }
     return err;
 }
 
@@ -686,7 +692,7 @@ static void record_wav(const char *path, uint32_t max_seconds) {
     (void)fseek(f, 0, SEEK_SET);
     (void)fwrite(hdr, 1, 44, f);
     fclose(f);
-    (void)i2s_channel_disable(s_rx);
+    rx_disable_guarded();
     (void)codec_start(48000);
     publish_mode(OGUZ_AUDIO_IDLE, 0, 0, 0, data_bytes ? "KAYIT KAYDEDILDI" : "BOS KAYIT");
 }
@@ -776,8 +782,8 @@ static void audio_task(void *arg) {
                 break;
         }
         if (!s_abort) audio_quiet_path();
-        (void)i2s_channel_disable(s_tx);
-        (void)i2s_channel_disable(s_rx);
+        tx_disable_guarded();
+        rx_disable_guarded();
         s_stop_ack = true;
         oguz_audio_mode_t last = s_status.mode;
         if (last != OGUZ_AUDIO_IDLE || s_abort) {
@@ -834,7 +840,7 @@ esp_err_t oguz_audio_init(void) {
         ESP_LOGW(TAG, "ES8311 playback register setup failed: %s", esp_err_to_name(err));
         return err;
     }
-    (void)i2s_channel_disable(s_tx);
+    tx_disable_guarded();
     s_codec_present = true;
     s_status.codec_present = true;
     if (xTaskCreate(audio_task, "oguz_audio", 12288, NULL, 4, NULL) != pdPASS) return ESP_ERR_NO_MEM;
@@ -1065,8 +1071,8 @@ void oguz_audio_stop(void) {
     for (unsigned i = 0; i < 40 && !s_stop_ack; ++i) vTaskDelay(pdMS_TO_TICKS(10));
     if (!s_stop_ack && s_i2s_ready) {
         /* Last-resort stop: the decoder did not acknowledge within 400 ms. */
-        (void)i2s_channel_disable(s_tx);
-        (void)i2s_channel_disable(s_rx);
+        tx_disable_guarded();
+        rx_disable_guarded();
         if (s_codec_present) {
             oguz_i2c_lock();
             (void)codec_write(ES8311_REG_DAC_VOL, 0x00);

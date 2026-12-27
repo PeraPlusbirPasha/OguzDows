@@ -216,11 +216,11 @@ static bool ensure_wifi_initialized(void) {
     s_wifi_initialized=true;
     (void)esp_wifi_set_storage(WIFI_STORAGE_RAM);
     (void)esp_wifi_set_ps(WIFI_PS_NONE);
-    /* rc73: phy_init/NVS ulkesi "TR" surucude reddediliyor (her acilista
-     * "invalid country code string cc=TR"); acikca set et, AUTO politika
-     * gecerli kanallari regulatory tablodan alir. */
+    /* rc74: phy_init/NVS ulke dizgesi surucude reddediliyordu ("invalid
+     * country code string cc=TR"); 3 bayt null-terminated cc + MANUAL ile
+     * acikca set et (TR: 2.4 GHz kanal 1-13). */
     {
-        const wifi_country_t tr = { .cc = "TR", .schan = 1, .nchan = 13, .policy = WIFI_COUNTRY_POLICY_AUTO };
+        const wifi_country_t tr = { .cc = {'T', 'R', 0}, .schan = 1, .nchan = 13, .policy = WIFI_COUNTRY_POLICY_MANUAL };
         ESP_LOGI(TAG, "Wi-Fi country TR: %s", esp_err_to_name(esp_wifi_set_country(&tr)));
     }
     return true;
