@@ -3407,7 +3407,7 @@ static void wx_select_source(void) {
         }
     } else {
         wx_copy_trim(s_app.wx_cond, sizeof(s_app.wx_cond), sec, sec + strlen(sec));
-        snprintf(s_app.wx_temp, sizeof(s_app.wx_temp), "%s", s_app.wx_cond);
+        snprintf(s_app.wx_temp, sizeof(s_app.wx_temp), "%.15s", s_app.wx_cond);
         s_app.wx_cond[0] = '\0';
     }
     s_app.wx_kind = (uint8_t)oguz_ai_weather_kind(sec);
@@ -5704,3 +5704,4 @@ bool oguz_lvgl_text_mode_query(void *context) {
     (void)context;
     return s_app.shell.view == OGUZ_VIEW_CALC || s_app.shell.view == OGUZ_VIEW_WIFI_PASS || s_app.shell.view == OGUZ_VIEW_NOTE_EDIT || s_app.shell.view == OGUZ_VIEW_TRANSLATE || s_app.shell.view == OGUZ_VIEW_WEATHER || s_app.shell.view == OGUZ_VIEW_MAP;
 }
+
