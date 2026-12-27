@@ -1793,10 +1793,14 @@ static void run_radio_job(const net_request_t *req) {
     s_radio_session = session;
     taskEXIT_CRITICAL(&s_lock);
 
+    net_heap_settle(); /* rc71: hazirlik tahsisleri oncesi heap toparla */
     bool aac_ready = false;
     if (strstr(req->url, "aac") || strstr(req->url, ".m3u8")) { /* rc56: "...maac", "aacp" da yakalanir */
         aac_ready = oguz_audio_prepare_aac() == ESP_OK;
         if (!aac_ready) ESP_LOGW(TAG, "AAC arenasi ayrilamadi");
+    } else if (oguz_audio_prepare_mp3() != ESP_OK) {
+        /* rc71: MP3 scratch TLS oncesi ayrilamazsa ilk karede tekrar denenir */
+        ESP_LOGW(TAG, "MP3 scratch on hazirlik basarisiz; gec tahsis denenecek");
     }
 
     bool started = false;
@@ -1846,6 +1850,12 @@ static void run_radio_job(const net_request_t *req) {
                 err = ESP_ERR_NO_MEM;
                 break;
             }
+        } else if (!is_aac && oguz_audio_prepare_mp3() != ESP_OK) {
+            /* rc71: codec belli; scratch simdi de yoksa oturumu bellek hatasiyla bitir */
+            esp_http_client_cleanup(client);
+            client = NULL;
+            err = ESP_ERR_NO_MEM;
+            break;
         }
 
         if (is_aac) session->codec = 2; /* rc56: tuketici baslamadan once */
