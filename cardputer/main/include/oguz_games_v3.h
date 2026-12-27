@@ -433,3 +433,6 @@ size_t oguz_blok_save_image(const oguz_blok_t *g, uint8_t *out, size_t cap);
 bool oguz_blok_load_image(oguz_blok_t *g, const uint8_t *buf, size_t len);
 const char *oguz_blok_block_name(uint8_t block);
 bool oguz_blok_block_solid(uint8_t block);
+/* rc79: akici gunduz aydinligi 24..255 (24 = derin gece, 255 = tam gunduz) */
+uint8_t oguz_blok_dayness(const oguz_blok_t *g);
+bool oguz_blok_is_night(const oguz_blok_t *g);

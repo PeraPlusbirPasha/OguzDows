@@ -1790,24 +1790,40 @@ void oguz_blok_new_world(oguz_blok_t *g, uint32_t seed) {
     /* ic: masa + mesale */
     blok_set(g, hx + 1, base + 1, hz + 1, OGUZ_BLOK_TABLE);
     blok_set(g, hx + hw - 2, base + 2, hz + 1, OGUZ_BLOK_TORCH);
-    /* agaclar */
-    for (int t = 0; t < 12; ++t) {
-        const int x = (int)(lcg(&g->rng) % (uint32_t)OGUZ_BLOK_W);
-        const int z = (int)(lcg(&g->rng) % (uint32_t)OGUZ_BLOK_D);
-        const int dxs = x > 12 ? x - 12 : 12 - x;
-        const int dzs = z > 12 ? z - 12 : 12 - z;
-        if ((dxs < 4 && dzs < 4) || (x >= hx - 1 && x < hx + hw + 1 && z >= hz - 1 && z < hz + hd + 1)) continue;
-        const int ty = top[z][x];
-        for (int y = ty + 1; y <= ty + 3 && y < OGUZ_BLOK_H; ++y) blok_set(g, x, y, z, OGUZ_BLOK_WOOD);
-        for (int ly = ty + 2; ly <= ty + 4 && ly < OGUZ_BLOK_H; ++ly) {
-            for (int lx = x - 1; lx <= x + 1; ++lx) {
-                for (int lz = z - 1; lz <= z + 1; ++lz) {
-                    if (lx == x && lz == z && ly <= ty + 3) continue;
-                    if ((lx == x - 1 || lx == x + 1) && (lz == z - 1 || lz == z + 1) &&
-                        (int)(lcg(&g->rng) & 1u)) continue;
-                    blok_set(g, lx, ly, lz, OGUZ_BLOK_LEAVES);
+    /* agaclar (rc79): degisken govde + katmanli pixel-art kanopi */
+    {
+        int planted = 0;
+        for (int t = 0; t < 64 && planted < 12; ++t) {
+            const int x = (int)(lcg(&g->rng) % (uint32_t)OGUZ_BLOK_W);
+            const int z = (int)(lcg(&g->rng) % (uint32_t)OGUZ_BLOK_D);
+            const int dxs = x > 12 ? x - 12 : 12 - x;
+            const int dzs = z > 12 ? z - 12 : 12 - z;
+            if ((dxs < 4 && dzs < 4) || (x >= hx - 1 && x < hx + hw + 1 && z >= hz - 1 && z < hz + hd + 1)) continue;
+            const int ty = top[z][x];
+            int trunk = 3 + (int)(lcg(&g->rng) % 3u); /* 3..5 */
+            const int max_trunk = OGUZ_BLOK_H - 3 - ty;
+            if (max_trunk < 3) continue;
+            if (trunk > max_trunk) trunk = max_trunk;
+            ++planted;
+            for (int y = ty + 1; y <= ty + trunk; ++y) blok_set(g, x, y, z, OGUZ_BLOK_WOOD);
+            const int top_y = ty + trunk;
+            /* alt kanopi: iki kat 3x3, koseler seyrek */
+            for (int ly = top_y - 1; ly <= top_y; ++ly) {
+                for (int lx = x - 1; lx <= x + 1; ++lx) {
+                    for (int lz = z - 1; lz <= z + 1; ++lz) {
+                        if (lx == x && lz == z) continue;
+                        if (lx != x && lz != z && (lcg(&g->rng) & 1u)) continue;
+                        blok_set(g, lx, ly, lz, OGUZ_BLOK_LEAVES);
+                    }
                 }
             }
+            /* ust katman: arti (+) kollar + tepe */
+            blok_set(g, x - 1, top_y + 1, z, OGUZ_BLOK_LEAVES);
+            blok_set(g, x + 1, top_y + 1, z, OGUZ_BLOK_LEAVES);
+            blok_set(g, x, top_y + 1, z - 1, OGUZ_BLOK_LEAVES);
+            blok_set(g, x, top_y + 1, z + 1, OGUZ_BLOK_LEAVES);
+            blok_set(g, x, top_y + 1, z, OGUZ_BLOK_LEAVES);
+            blok_set(g, x, top_y + 2, z, OGUZ_BLOK_LEAVES);
         }
     }
     /* dogus cevresi mesaleler */
@@ -1892,10 +1908,24 @@ static void blok_damage_player(oguz_blok_t *g, int dmg) {
     }
 }
 
+uint8_t oguz_blok_dayness(const oguz_blok_t *g) {
+    const uint16_t t = g->time;
+    if (t < 400u) return 24;
+    if (t < 700u) return (uint8_t)(24u + (t - 400u) * 231u / 300u); /* safak rampasi */
+    if (t < 1700u) return 255;
+    if (t < 2000u) return (uint8_t)(255u - (t - 1700u) * 231u / 300u); /* gun batimi rampasi */
+    return 24;
+}
+
+bool oguz_blok_is_night(const oguz_blok_t *g) {
+    return oguz_blok_dayness(g) < 90u;
+}
+
 static void blok_mob_respawn(oguz_blok_t *g, int i) {
     const float ang = (float)(lcg(&g->rng) % 628u) / 100.0f;
-    float x = g->px + sinf(ang) * 11.0f;
-    float z = g->pz + cosf(ang) * 11.0f;
+    const float rr = oguz_blok_is_night(g) ? 8.5f : 11.0f; /* rc79: gece daha yakin dogar */
+    float x = g->px + sinf(ang) * rr;
+    float z = g->pz + cosf(ang) * rr;
     if (x < 1.5f) x = 1.5f;
     if (x > (float)(OGUZ_BLOK_W - 2)) x = (float)(OGUZ_BLOK_W - 2);
     if (z < 1.5f) z = 1.5f;
@@ -1910,11 +1940,11 @@ static uint16_t blok_cd_decay(uint16_t cd, float dt) {
 }
 
 static void blok_step_mobs(oguz_blok_t *g, float dt) {
-    const bool night = (g->time > 1500u || g->time < 500u);
+    const bool night = oguz_blok_is_night(g); /* rc79: akici gece tanimi */
     for (int i = 0; i < OGUZ_BLOK_MOBS; ++i) {
         oguz_blok_mob_state_t *m = &g->mobs[i];
         if (!m->alive) {
-            m->hurt_cd = blok_cd_decay(m->hurt_cd, dt);
+            m->hurt_cd = blok_cd_decay(m->hurt_cd, night ? dt * 2.0f : dt); /* rc79: gece daha sik dogar */
             if (m->hurt_cd == 0) blok_mob_respawn(g, i);
             continue;
         }

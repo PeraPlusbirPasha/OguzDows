@@ -797,6 +797,10 @@ static int64_t s_timer_inv_ms;
 static int64_t s_blok_last_tick;
 static bool s_blok_has_save;
 static int64_t s_blok_key_ms[11]; /* bit pozisyonu -> son tus olayi (tekrar dahil) */
+/* rc79: Blok yukleme ekrani durumu (kurulum asil is tick'te yapilir) */
+static int64_t s_blok_load_start_ms;
+static uint8_t s_blok_load_pending; /* 0 yok, 1 SD yukle, 2 yeni dunya */
+static uint32_t s_blok_load_seed;
 static char s_filesrv_token[24] = "";
 static char s_filesrv_ap_pass[24] = "";
 
@@ -1557,6 +1561,26 @@ static void draw_blok_mob(lv_layer_t *layer, const lv_area_t *o, const oguz_blok
 static void draw_blok_game(lv_layer_t *layer, const lv_area_t *o) {
     const oguz_blok_t *bk = &s_v3_u.blok;
     const int W2 = o->x2 - o->x1 + 1, H2 = o->y2 - o->y1 + 1;
+    { /* rc79: yukleme ekrani - Harita yukleniyor / Agaclar ve arazi hazirlaniyor */
+        const int64_t lnow = now_ms();
+        if (s_blok_load_start_ms != 0 && lnow - s_blok_load_start_ms < 950) {
+            int pct = (int)((lnow - s_blok_load_start_ms) * 100 / 950);
+            if (s_blok_load_pending != 0u && pct > 18) pct = 18;
+            fill_rect(layer, o->x1, o->y1, o->x2, o->y2, 0x0E1420, 0);
+            px_title_c(layer, o->x1 + W2 / 2, o->y1 + 16, "BLOK DUNYA", 0xFFD93B);
+            px_str_c(layer, o->x1 + W2 / 2, o->y1 + 42,
+                     pct < 55 ? "Harita yukleniyor..." : "Agaclar ve arazi hazirlaniyor...", 0xF2EDE3);
+            const int bw2 = W2 - 60;
+            fill_rect(layer, o->x1 + 30, o->y1 + 60, o->x1 + 30 + bw2, o->y1 + 70, 0x2A3442, 1);
+            if (pct > 0)
+                fill_rect(layer, o->x1 + 31, o->y1 + 61, o->x1 + 31 + bw2 * pct / 100 - 1, o->y1 + 69, 0xFFD93B, 0);
+            char pb[24];
+            snprintf(pb, sizeof(pb), "%%%d", pct);
+            px_str_c(layer, o->x1 + W2 / 2, o->y1 + 78, pb, 0x8A939C);
+            return;
+        }
+        if (s_blok_load_start_ms != 0 && lnow - s_blok_load_start_ms >= 950) s_blok_load_start_ms = 0;
+    }
     if (bk->mode == OGUZ_BLOK_MODE_MENU) {
         /* gunes batimi sahnesi + menu */
         for (int i = 0; i < 8; ++i)
@@ -1610,22 +1634,43 @@ static void draw_blok_game(lv_layer_t *layer, const lv_area_t *o) {
     const int cx = (o->x1 + o->x2) / 2;
     const int cy = (o->y1 + o->y2) / 2;
     const int horizon = cy + (int)(bk->pitch * 34.0f);
-    /* gokkusagi: gun zamani */
-    uint32_t sky_top, sky_hor;
-    if (bk->time < 500u) { sky_top = 0x05081C; sky_hor = 0x1A2448; }
-    else if (bk->time < 900u) { sky_top = 0x3A5A9E; sky_hor = 0xFFB060; }
-    else if (bk->time < 1500u) { sky_top = 0x4A9EE8; sky_hor = 0xBFE3FF; }
-    else if (bk->time < 1900u) { sky_top = 0x5A3A7A; sky_hor = 0xFF8A4A; }
-    else { sky_top = 0x05081C; sky_hor = 0x141E38; }
+    /* rc79: akici gokyuzu (gunduz aydinligi 24..255) + pixel-art gunes/ay */
+    const uint8_t dayness = oguz_blok_dayness(bk);
+    const bool night = dayness < 90u;
+    uint32_t sky_top = mix565(0x05081C, 0x4A9EE8, dayness);
+    uint32_t sky_hor = mix565(0x141E38, 0xBFE3FF, dayness);
+    if (dayness > 40u && dayness < 215u) sky_hor = mix565(sky_hor, 0xFF8A4A, 120); /* safak/batim kusagi */
     for (int y = o->y1; y <= o->y2; ++y) {
         const int t = H2 > 1 ? (y - o->y1) * 255 / H2 : 0;
         fill_rect(layer, o->x1, y, o->x2, y, mix565(sky_top, sky_hor, t), 0);
     }
-    if (bk->time < 500u || bk->time >= 1900u) {
+    if (dayness < 80u) {
         for (int i = 0; i < 40; ++i) {
             const int sx = o->x1 + (int)((i * 37) % (W2 > 0 ? W2 : 1));
             const int sy = o->y1 + (int)((i * 23) % (H2 > 0 ? H2 / 2 : 1));
             if (sy < horizon) fill_rect(layer, sx, sy, sx, sy, 0xFFFFFF, 0);
+        }
+    }
+    {
+        const bool sun_up = bk->time >= 480u && bk->time <= 1920u;
+        const float frac = sun_up ? (float)(bk->time - 480u) / 1440.0f
+                                  : (bk->time >= 1920u ? (float)(bk->time - 1920u) / 960.0f
+                                                       : (float)(bk->time + 480u) / 960.0f);
+        const int bx2 = o->x1 + 8 + (int)(frac * (float)(W2 - 28));
+        const int by2 = o->y1 + 6 + (int)((1.0f - sinf(frac * 3.14159265f)) * 22.0f);
+        if (by2 < horizon - 14) {
+            if (sun_up) {
+                fill_rect(layer, bx2 - 2, by2 + 4, bx2 - 1, by2 + 7, 0xFFD93B, 0);
+                fill_rect(layer, bx2 + 13, by2 + 4, bx2 + 14, by2 + 7, 0xFFD93B, 0);
+                fill_rect(layer, bx2 + 4, by2 - 2, bx2 + 7, by2 - 1, 0xFFD93B, 0);
+                fill_rect(layer, bx2 + 4, by2 + 13, bx2 + 7, by2 + 14, 0xFFD93B, 0);
+                fill_rect(layer, bx2, by2, bx2 + 11, by2 + 11, 0xFFE6A0, 1);
+            } else {
+                fill_rect(layer, bx2, by2, bx2 + 10, by2 + 10, 0xE8EEF8, 1);
+                fill_rect(layer, bx2 + 2, by2 + 2, bx2 + 3, by2 + 3, 0xB8C0D0, 0);
+                fill_rect(layer, bx2 + 6, by2 + 6, bx2 + 7, by2 + 7, 0xB8C0D0, 0);
+                fill_rect(layer, bx2 + 7, by2 + 2, bx2 + 8, by2 + 3, 0xC8D0E0, 0);
+            }
         }
     }
     const float eye_y = bk->py + (bk->sneak ? 1.25f : 1.62f);
@@ -1647,11 +1692,23 @@ static void draw_blok_game(lv_layer_t *layer, const lv_area_t *o) {
         const int wall_h = (int)((float)proj_h / perp) + 1;
         const int mid = horizon + (int)((eye_y - (hit_y + 0.5f)) * (float)proj_h / perp);
         uint32_t col = blok_block_color(block, nx, ny, nz);
+        { /* rc79: ortam aydinligi - gece kolonlar kararir */
+            const uint32_t amb = 90u + (uint32_t)dayness * 165u / 255u;
+            const uint32_t r2 = ((col >> 16) & 0xFFu) * amb / 255u;
+            const uint32_t g2 = ((col >> 8) & 0xFFu) * amb / 255u;
+            const uint32_t b2 = (col & 0xFFu) * amb / 255u;
+            col = (r2 << 16) | (g2 << 8) | b2;
+        }
         const int fog_t = (int)((perp - 6.0f) / 14.0f * 190.0f);
         if (fog_t > 0) col = mix565(col, sky_hor, fog_t > 190 ? 190 : fog_t);
         fill_rect(layer, x, mid - wall_h / 2, x, mid + wall_h / 2, col, 0);
-        if (block == OGUZ_BLOK_TORCH)
+        if (block == OGUZ_BLOK_TORCH) {
+            if (night) { /* rc79: gece sicak mesale parlamasi (titrek) */
+                const uint32_t fl = (int)((now_ms() / 140 + x) & 1) ? 0xD98A30 : 0xC47A2B;
+                fill_rect(layer, x - 1, mid - 3, x + 1, mid + 3, fl, 0);
+            }
             fill_rect(layer, x, mid - 1, x, mid + 1, 0xFFF2B0, 0);
+        }
     }
     for (int i = 0; i < OGUZ_BLOK_MOBS; ++i)
         if (bk->mobs[i].alive)
@@ -5390,41 +5447,52 @@ static bool blok_has_save_file(void) {
     if (f) { fclose(f); return true; }
     return false;
 }
-static void blok_menu_action(uint8_t act) {
+static void blok_load_perform(void) {
     oguz_blok_t *bk = &s_v3_u.blok;
-    const uint32_t seed = (uint32_t)(now_ms() | 1);
-    if (act == 1u) { /* DEVAM ET */
-        if (!oguz_storage_is_mounted()) {
-            show_toast("SD kart yok: gecici RAM dunyasi acildi");
-            oguz_blok_new_world(bk, seed);
-            return;
-        }
-        FILE *f = fopen(BLOK_SAVE_PATH, "rb");
-        if (!f) {
-            show_toast("Kayit bulunamadi: yeni dunya acildi");
-            oguz_blok_new_world(bk, seed);
-            return;
-        }
-        uint8_t *buf = (uint8_t *)heap_caps_malloc(OGUZ_BLOK_SAVE_BYTES, MALLOC_CAP_INTERNAL);
-        if (!buf) {
-            fclose(f);
-            show_toast("Kayit icin bellek yok");
-            return;
-        }
-        const size_t n = fread(buf, 1, OGUZ_BLOK_SAVE_BYTES, f);
-        fclose(f);
-        const bool ok = oguz_blok_load_image(bk, buf, n);
-        heap_caps_free(buf);
-        if (ok) {
-            show_toast("Dunya kaydedildigi yerden yuklendi");
-        } else {
-            show_toast("Kayit bozuk: yeni dunya acildi");
-            oguz_blok_new_world(bk, seed);
-        }
-    } else if (act == 2u) { /* YENI DUNYA */
+    const uint32_t seed = s_blok_load_seed;
+    if (s_blok_load_pending == 2u) { /* YENI DUNYA */
         oguz_blok_new_world(bk, seed);
         show_toast("Yeni Blok Dunyasi kuruldu");
-    } else if (act == 3u) { /* KAYDET */
+        return;
+    }
+    if (!oguz_storage_is_mounted()) {
+        show_toast("SD kart yok: gecici RAM dunyasi acildi");
+        oguz_blok_new_world(bk, seed);
+        return;
+    }
+    FILE *f = fopen(BLOK_SAVE_PATH, "rb");
+    if (!f) {
+        show_toast("Kayit bulunamadi: yeni dunya acildi");
+        oguz_blok_new_world(bk, seed);
+        return;
+    }
+    uint8_t *buf = (uint8_t *)heap_caps_malloc(OGUZ_BLOK_SAVE_BYTES, MALLOC_CAP_INTERNAL);
+    if (!buf) {
+        fclose(f);
+        show_toast("Kayit icin bellek yok");
+        return;
+    }
+    const size_t n = fread(buf, 1, OGUZ_BLOK_SAVE_BYTES, f);
+    fclose(f);
+    const bool ok = oguz_blok_load_image(bk, buf, n);
+    heap_caps_free(buf);
+    if (ok) {
+        show_toast("Dunya kaydedildigi yerden yuklendi");
+    } else {
+        show_toast("Kayit bozuk: yeni dunya acildi");
+        oguz_blok_new_world(bk, seed);
+    }
+}
+
+static void blok_menu_action(uint8_t act) {
+    if (act == 1u || act == 2u) { /* rc79: yukleme ekrani; asil kurulum sonraki tick'te */
+        s_blok_load_pending = act;
+        s_blok_load_seed = (uint32_t)(now_ms() | 1);
+        s_blok_load_start_ms = now_ms();
+        return;
+    }
+    if (act == 3u) { /* KAYDET */
+        oguz_blok_t *bk = &s_v3_u.blok;
         if (!oguz_storage_is_mounted()) {
             show_toast("SD kart yok: kayit yapilamadi");
             return;
@@ -5614,7 +5682,7 @@ static void handle_nav_key(oguz_shell_key_t key) {
                     else if (key == OGUZ_SHELL_KEY_UP) s_blok_key_ms[9] = now;
                     else if (key == OGUZ_SHELL_KEY_DOWN) s_blok_key_ms[10] = now;
                     else oguz_blok_input(bk, key); /* PgUp/PgDn: hotbar */
-                } else {
+                } else if (s_blok_load_pending == 0u) {
                     const uint8_t act = oguz_blok_input(bk, key);
                     if (act != 0u) blok_menu_action(act);
                     if (bk->want_exit) { bk->want_exit = false; s_v3_active_game = -1; }
@@ -6566,6 +6634,11 @@ static void lvgl_task(void *arg) {
             } else if (s_v3_active_game == OGUZ_V3_GAME_BLOK) {
                 /* rc78: basili tus zamanlari + FN kos / CTRL comel (modifiers) */
                 oguz_blok_t *bk = &s_v3_u.blok;
+                if (s_blok_load_pending != 0u) { /* rc79: bekleyen dunya kurulumu */
+                    blok_load_perform();
+                    s_blok_load_pending = 0u;
+                    if (w.canvas) lv_obj_invalidate(w.canvas);
+                }
                 if (bk->mode == OGUZ_BLOK_MODE_PLAY && !bk->dead && ms - s_blok_last_tick >= 50) {
                     s_blok_last_tick = ms;
                     uint32_t mask = 0;

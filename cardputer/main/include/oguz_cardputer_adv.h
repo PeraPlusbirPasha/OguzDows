@@ -75,4 +75,4 @@
 
 /* Presentation identity shown in the status bar and the boot log. */
 #define OGUZ_CEP_PRODUCT "OğuzDows v1.0"
-#define OGUZ_CEP_CHANNEL "Hazır · rc78"
+#define OGUZ_CEP_CHANNEL "Hazır · rc79"
