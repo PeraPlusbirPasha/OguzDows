@@ -19,6 +19,7 @@ typedef enum {
     OGUZ_KEY_ACTION_TAB,
     OGUZ_KEY_ACTION_SUBMIT,    /* Enter in a text editor */
     OGUZ_KEY_ACTION_MODIFIER,  /* Shift/Fn/Ctrl/Alt/Opt/Caps changed */
+    OGUZ_KEY_ACTION_FN_PRESS,  /* rc55: Fn tusu tek basina basildi (konusma tetigi) */
 } oguz_key_action_t;
 
 typedef struct {

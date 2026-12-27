@@ -41,6 +41,8 @@ void oguz_session_register_stop(oguz_session_kind_t kind, oguz_session_stop_fn f
  * false: bellek yetersiz; hiçbir oturum açık kalmaz. */
 bool oguz_session_begin(oguz_session_kind_t kind);
 void oguz_session_end(oguz_session_kind_t kind);
+/* rc55: keep oturumu haric hepsini kapatip heap'i tazele (uygulama cikisi). */
+void oguz_session_reclaim(oguz_session_kind_t keep);
 oguz_session_kind_t oguz_session_current(void);
 const char *oguz_session_name(oguz_session_kind_t kind);
 

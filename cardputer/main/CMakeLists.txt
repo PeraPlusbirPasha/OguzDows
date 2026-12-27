@@ -30,6 +30,7 @@ idf_component_register(
         "oguz_shell.c"
         "oguz_storage.c"
         "oguz_textbuf.c"
+        "oguz_tts.c"
         "oguz_wav.c"
     INCLUDE_DIRS "include"
     REQUIRES

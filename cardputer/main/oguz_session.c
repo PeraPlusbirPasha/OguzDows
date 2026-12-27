@@ -29,10 +29,10 @@ static const size_t BUDGETS[OGUZ_SESSION_COUNT] = {
     0,      /* NONE */
     4096,   /* FILES */
     8192,   /* MEDIA (matches 8 KiB s_mp3_buf) */
-    20480,  /* RADIO · rc53: kapı gerçek ihtiyaca indi — ring 24K->16K->12K fallback dener, TLS dinamik; cihazda ~28K serbest heap var, 36K kapı radyoyu hiç başlatmıyordu */
-    16384,  /* NEWS */
-    16384,  /* KOPRU */
-    6144,   /* RECORDER */
+    12288,  /* RADIO · rc55: dinamik gercege indi — 8K fallback ring + TLS dinamik tamponlar; kalan heap birakilir, kapı 16K toplam ister */
+    12288,  /* NEWS · rc55: ayni duzen; RSS govde + TLS ayni anda ~12K dinamik ister */
+    12288,  /* KOPRU · rc55 */
+    4096,   /* RECORDER · rc55 */
     8192,   /* WIFI */
     0,      /* GAME */
     0,      /* DIAG */
@@ -43,12 +43,12 @@ static const size_t BUDGETS[OGUZ_SESSION_COUNT] = {
 static const size_t MIN_BLOCK[OGUZ_SESSION_COUNT] = {
     0,      /* NONE */
     4096,   /* FILES · FATFS */
-    8192,   /* MEDIA · I2S DMA */
+    4096,   /* MEDIA · I2S DMA */
     8192,   /* RADIO · rc54: cihazda olculen en buyuk blok 9K; TLS dinamik tampon + 8K fallback ring ile calisir (AI bulutu da ayni 8K barajini kullanir) */
-    8192,   /* NEWS · TLS + CA */
+    6144,   /* NEWS · rc55: TLS + CA paketi dinamik; 6K blok + reclaim tekrar denemesi yeterli */
     8192,   /* KOPRU · TLS sunucusu */
-    8192,   /* RECORDER */
-    8192,   /* WIFI */
+    4096,   /* RECORDER */
+    4096,   /* WIFI */
     0,      /* GAME */
     0,      /* DIAG */
 };
@@ -114,6 +114,18 @@ bool oguz_session_begin(oguz_session_kind_t kind) {
 
 void oguz_session_end(oguz_session_kind_t kind) {
     if (kind == s_current) s_current = OGUZ_SESSION_NONE;
+}
+
+/* rc55: keep haric tum kayitli oturumlari kapat ve bu turu bosalt.
+ * Uygulamadan cikinca / yeni is baslarken cagrilir: heap'te kalan buyuk
+ * tamponlar (radyo halkasi gibi) serbest kalir, parcalanma toparlanir.
+ * Wi-Fi baglantisi gibi kalici servislerin stop fonksiyonu yoktur; dokunulmaz. */
+void oguz_session_reclaim(oguz_session_kind_t keep) {
+    for (int i = 1; i < OGUZ_SESSION_COUNT; ++i) {
+        if (i == (int)keep || !s_stops[i]) continue;
+        s_stops[i]();
+    }
+    if (s_current != keep) s_current = OGUZ_SESSION_NONE;
 }
 
 oguz_session_kind_t oguz_session_current(void) { return s_current; }

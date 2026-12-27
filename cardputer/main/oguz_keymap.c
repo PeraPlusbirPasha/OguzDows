@@ -235,13 +235,17 @@ bool oguz_keymap_feed(oguz_keymap_state_t *state, uint8_t raw_event,
     bool pressed = false;
     if (!oguz_keymap_position(raw_event, &row, &col, &pressed)) return false;
 
-    /* Explicit user requirement: Fn and every chord containing Fn do nothing.
-     * Still consume releases so Shift/Alt cannot get stuck across a blocked chord. */
+    /* Fn akorlari yutulmaya devam eder (eski gereksinim); rc55: Fn'in kendisi
+     * artik FN_PRESS olayı uretir — ekranlar bunu konusma tetigi olarak kullanir.
+     * Birakma hâlâ sessizce tuketilir (takili kalma olmaz). */
     if (row==2 && col==0) {
         state->fn_down=pressed;
         state->has_held=false;
         state->modifiers &= (uint8_t)~OGUZ_MOD_FN;
-        return false;
+        if (!pressed) return false;
+        out->action=OGUZ_KEY_ACTION_FN_PRESS;
+        out->modifiers=(uint8_t)(state->modifiers|OGUZ_MOD_FN);
+        return true;
     }
     if (is_modifier(row,col)) {
         const uint8_t bit=modifier_bit(row,col);

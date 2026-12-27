@@ -1,4 +1,5 @@
 #include "oguz_audio.h"
+#include "oguz_tts.h"
 #include "oguz_cardputer_adv.h"
 #include "oguz_i2c.h"
 #include "oguz_path.h"
@@ -54,6 +55,7 @@ typedef enum {
     CMD_FILE,
     CMD_STREAM,
     CMD_RECORD,
+    CMD_SPEAK, /* rc55: TTS */
     CMD_STOP,
 } cmd_type_t;
 
@@ -270,6 +272,32 @@ static oguz_audio_mode_t current_mode(void) {
 static void wait_if_paused(void) {
     while (current_mode() == OGUZ_AUDIO_PAUSED && !s_abort) {
         vTaskDelay(pdMS_TO_TICKS(40));
+    }
+}
+
+/* rc55: TTS PCM (16 kHz mono) -> 48 kHz stereo, en yakin komsu yukseltme */
+typedef struct {
+    int16_t stereo[IO_FRAMES * 2];
+    size_t n; /* kare sayisi */
+} tts_sink_t;
+
+static void tts_sink_flush(tts_sink_t *c) {
+    if (c->n > 0u) {
+        write_stereo_frames(c->stereo, 0, c->n);
+        c->n = 0u;
+    }
+}
+
+static void tts_sink_cb(const int16_t *samples, size_t count, void *ctx) {
+    tts_sink_t *c = (tts_sink_t *)ctx;
+    for (size_t i = 0u; i < count; ++i) {
+        const int16_t v = samples[i];
+        for (unsigned k = 0u; k < 3u; ++k) {
+            c->stereo[c->n * 2u] = v;
+            c->stereo[c->n * 2u + 1u] = v;
+            ++c->n;
+            if (c->n >= IO_FRAMES) tts_sink_flush(c);
+        }
     }
 }
 
@@ -675,6 +703,16 @@ static void audio_task(void *arg) {
             case CMD_RECORD:
                 record_wav(cmd.text, cmd.arg);
                 break;
+            case CMD_SPEAK: {
+                if (codec_start(48000) == ESP_OK) {
+                    publish_mode(OGUZ_AUDIO_TONE, 48000, 1, 0, "KONUS");
+                    tts_sink_t sink;
+                    sink.n = 0u;
+                    oguz_tts_render(cmd.text, tts_sink_cb, &sink);
+                    tts_sink_flush(&sink);
+                }
+                break;
+            }
             default:
                 break;
         }
@@ -814,6 +852,19 @@ esp_err_t oguz_audio_beep(uint16_t freq_hz, uint16_t duration_ms) {
     if (s_status.mode == OGUZ_AUDIO_TONE) return ESP_OK; /* coalesce rapid key clicks */
     const audio_cmd_t cmd = {.type = CMD_TONE, .arg = freq_hz, .arg2 = duration_ms};
     return send_cmd(&cmd, false);
+}
+
+esp_err_t oguz_audio_speak(const char *text) {
+    if (!s_codec_present || !text || !text[0]) return ESP_ERR_INVALID_ARG;
+    taskENTER_CRITICAL(&s_lock);
+    const oguz_audio_mode_t m = s_status.mode;
+    taskEXIT_CRITICAL(&s_lock);
+    if (m == OGUZ_AUDIO_PLAYING || m == OGUZ_AUDIO_STREAMING || m == OGUZ_AUDIO_RECORDING) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    audio_cmd_t cmd = {.type = CMD_SPEAK};
+    snprintf(cmd.text, sizeof(cmd.text), "%s", text);
+    return send_cmd(&cmd, true);
 }
 
 esp_err_t oguz_audio_play_file(const char *path) {
