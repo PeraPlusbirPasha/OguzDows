@@ -29,8 +29,8 @@ static const size_t BUDGETS[OGUZ_SESSION_COUNT] = {
     0,      /* NONE */
     4096,   /* FILES */
     8192,   /* MEDIA (matches 8 KiB s_mp3_buf) */
-    8192,   /* RADIO · rc60: olculen dinamik ihtiyac (TLS dinamik tamponlar; ring/arena statik BSS) */
-    8192,   /* NEWS · rc60: RSS akisi statik 4K tampon + TLS dinamik; ~8K dinamik yeter */
+    16384,  /* RADIO · rc66: rc41 cifti (TLS IN 16K + dinamik halka) */
+    16384,  /* NEWS · rc66: rc41 cifti (TLS IN 16K) */
     12288,  /* KOPRU · rc55 */
     4096,   /* RECORDER · rc55 */
     8192,   /* WIFI */
@@ -45,7 +45,7 @@ static const size_t MIN_BLOCK[OGUZ_SESSION_COUNT] = {
     4096,   /* FILES · FATFS */
     4096,   /* MEDIA · I2S DMA */
     8192,   /* RADIO · rc54: cihazda olculen en buyuk blok 9K; TLS dinamik tampon + 8K fallback ring ile calisir (AI bulutu da ayni 8K barajini kullanir) */
-    6144,   /* NEWS · rc55: TLS + CA paketi dinamik; 6K blok + reclaim tekrar denemesi yeterli */
+    8192,   /* NEWS · rc66: rc41 MIN_BLOCK (TLS + CA paketi) */
     8192,   /* KOPRU · TLS sunucusu */
     4096,   /* RECORDER */
     4096,   /* WIFI */
