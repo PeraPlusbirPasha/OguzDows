@@ -559,7 +559,12 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
         }
         mp3dec_frame_info_t info;
         memset(&info, 0, sizeof(info));
-        if (!s_mp3_workspace) s_mp3_workspace = calloc(1, sizeof(mp3dec_scratch_t));
+        if (!s_mp3_workspace) {
+            for (int attempt = 0; attempt < 4 && !s_mp3_workspace; ++attempt) {
+                s_mp3_workspace = calloc(1, sizeof(mp3dec_scratch_t));
+                if (!s_mp3_workspace) vTaskDelay(pdMS_TO_TICKS(30));
+            }
+        }
         if(!s_mp3_workspace){publish_mode(OGUZ_AUDIO_IDLE,0,0,0,"MP3 BELLEK YETERSIZ");goto decoder_done;}
         const int samples = mp3dec_decode_frame(&s_mp3, s_mp3_buf, (int)avail, s_pcm, &info);
         /* rc52: bozuk cercevede frame_bytes avail'i asarsa memmove tasirir. */
@@ -614,9 +619,10 @@ decoder_done:
     if (aac && aac_owned) AACFreeDecoder(aac);
     free(s_mp3_buf);
     s_mp3_buf = NULL;
-    /* Keep s_mp3_workspace alive for the firmware lifetime so subsequent MP3
-     * playbacks never fail to re-allocate a contiguous scratch block after
-     * Wi-Fi/TLS/LVGL fragment the PSRAM-less heap. */
+    /* rc70: scratch de oturum omurlu; sonraki oynatma gecici tahsis noktasinda
+     * settle+retry ile yeniden ayirir (asagidaki ilk-kare yolu). */
+    free(s_mp3_workspace);
+    s_mp3_workspace = NULL;
 }
 
 static void record_wav(const char *path, uint32_t max_seconds) {
@@ -787,11 +793,13 @@ esp_err_t oguz_audio_init(void) {
     /* One workspace for the firmware lifetime; allocating it per playback
      * fragmented the no-PSRAM heap. It stays on the heap because TLS needs the
      * remaining internal DRAM during radio playback. */
-    if (!s_mp3_workspace) s_mp3_workspace = malloc(sizeof(mp3dec_scratch_t));
-    /* rc51: AAC arenasini boot'ta bir kez ayirip omur boyu tut. Eskiden ilk
-     * AAC kanalinda (TLS+ring sonrasi) malloc deneniyordu; heap parcalaninca
-     * 21 KiB bitisik blok bulunamiyor ve "AAC BELLEK YETERSIZ" goruluyordu. */
-    (void)oguz_audio_prepare_aac();
+    /* rc70: MP3 scratch (~15 KiB) ve AAC arenasi (21 KiB) artik boot'ta
+     * omur boyu tutulmuyor; ilk kullanimda ayrilip oturum sonunda birakiliyor.
+     * rc69 cihaz logu: bu iki kalici tahsis + rc69 boot Wi-Fi init'i bosta
+     * ~13 KiB birakiyor, her oturum kapisi "7/12K" ile reddediyordu. rc51'in
+     * "gec malloc" korkusu, tahsis oncesi settle+retry ve dusuk heap baskisi
+     * ile gideriliyor; basarisizlikta mevcut graceful hata yollari (AAC/TLS
+     * bellek yok toast'i, MP3 BELLEK YETERSIZ) ayni sekilde calisir. */
     memset(&s_status, 0, sizeof(s_status));
     s_status.volume = s_volume;
     s_cmds = xQueueCreate(4, sizeof(audio_cmd_t));
@@ -835,7 +843,12 @@ esp_err_t oguz_audio_init(void) {
 }
 
 esp_err_t oguz_audio_prepare_aac(void) {
-    if (!s_aac_arena) s_aac_arena = malloc(AAC_ARENA_BYTES);
+    if (!s_aac_arena) {
+        for (int attempt = 0; attempt < 4 && !s_aac_arena; ++attempt) {
+            s_aac_arena = malloc(AAC_ARENA_BYTES);
+            if (!s_aac_arena) vTaskDelay(pdMS_TO_TICKS(50)); /* rc70: gecici tahsislerin bosalmasi icin firsat */
+        }
+    }
     if (!s_aac_arena) return ESP_ERR_NO_MEM;
     s_aac = AACInitDecoderPre(s_aac_arena, AAC_ARENA_BYTES);
     if (!s_aac) {
@@ -847,8 +860,15 @@ esp_err_t oguz_audio_prepare_aac(void) {
 }
 
 void oguz_audio_release_aac(void) {
-    /* rc51: arena boot'ta ayrilir ve firmware omru boyunca tutulur; oturum
-     * sonu serbest birakmak yeniden gec malloc riski dogurur. */
+    /* rc70: oturum sonu gercekten birak. Cagiran (radyo durdurma) bunu yalniz
+     * tuketici bittikten (consumer_done) sonra cagirir; arena'ya erisim yok.
+     * Sonraki radyo oturumu prepare_aac ile settle+retry'li yeniden ayirir.
+     * NOT: AACFreeDecoder CAGIRILMAZ — Pre decoder'da FreeBuffers, arena-ici
+     * pointer'lari free() eder (bkz. helix_aac/src/buffers.c); dogru birakma
+     * yalniz arena'nin kendisidir (prepare hata yolu da oyle yapar). */
+    s_aac = NULL;
+    free(s_aac_arena);
+    s_aac_arena = NULL;
 }
 
 bool oguz_audio_present(void) {

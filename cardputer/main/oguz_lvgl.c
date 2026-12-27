@@ -5409,7 +5409,9 @@ static void lvgl_task(void *arg) {
     ESP_LOGI(TAG,"BOOT after home heap=%u largest=%u",(unsigned)esp_get_free_heap_size(),(unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
     ESP_LOGI(TAG,"BOOT: first UI frame sent, stack margin=%u",(unsigned)uxTaskGetStackHighWaterMark(NULL));
     refresh_sd_lists();
+    ESP_LOGI(TAG,"BOOT after sd lists heap=%u largest=%u",(unsigned)esp_get_free_heap_size(),(unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
     const esp_err_t net_err=net_init_hook();
+    ESP_LOGI(TAG,"BOOT after net init heap=%u largest=%u",(unsigned)esp_get_free_heap_size(),(unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
     if (net_err!=ESP_OK) {
         ESP_LOGE(TAG,"Network init failed without killing display: %s",esp_err_to_name(net_err));
         show_toast("Ağ hazırlanamadı; yerel menü açık");
