@@ -3900,6 +3900,8 @@ static void process_key(const oguz_key_output_t *ev) {
         case OGUZ_KEY_ACTION_MODIFIER:
             refresh_chrome();
             return;
+        case OGUZ_KEY_ACTION_FN_PRESS: /* rc55: yalnizca harita ekrani (yukarida) dinler */
+            return;
         case OGUZ_KEY_ACTION_NAV:
             handle_nav_key(ev->nav);
             return;
