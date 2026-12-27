@@ -427,7 +427,7 @@ static esp_err_t open_url_once(const char *url, esp_http_client_handle_t *out_cl
             .max_authorization_retries = 0,
             .keep_alive_enable = false,
             .skip_cert_common_name_check = true,
-            .user_agent = "OguzDows-Cep/0.2 (M5Cardputer-ADV)",
+            .user_agent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
         };
         esp_http_client_handle_t client = esp_http_client_init(&cfg);
         if (!client) return ESP_ERR_NO_MEM;
@@ -1329,16 +1329,21 @@ static void run_article_job(const net_request_t *req) {
     esp_http_client_handle_t client = NULL;
     char final_url[OGUZ_HLS_URL];
     int status = 0;
-    esp_err_t err = open_url(req->url, &client, final_url, sizeof(final_url), 0, &status, true);
+    esp_err_t err = open_url(req->url, &client, final_url, sizeof(final_url), 0, &status, false); /* rc65: RSS ile ayni hafif TLS profili */
     s_article_buf[0] = '\0';
     article_xt_t x;
     memset(&x, 0, sizeof(x));
     size_t wire = 0u;
     if (err == ESP_OK) {
+        int64_t last_data = esp_timer_get_time();
         while (wire < ARTICLE_WIRE_CAP && x.out + 1u < ARTICLE_TEXT_CAP) {
             const int got = esp_http_client_read(client, (char *)s_io_buf, (int)sizeof(s_io_buf));
-            if (got < 0) { err = ESP_FAIL; break; }
+            if (got < 0) {
+                if (http_read_retryable(got) && esp_timer_get_time() - last_data < 8000000) { vTaskDelay(pdMS_TO_TICKS(20)); continue; }
+                err = ESP_FAIL; break;
+            }
             if (got == 0) break;
+            last_data = esp_timer_get_time();
             wire += (size_t)got;
             article_feed(&x, s_io_buf, (size_t)got);
         }
@@ -1349,7 +1354,7 @@ static void run_article_job(const net_request_t *req) {
         s_article_buf[--x.out] = '\0';
     }
     ESP_LOGI(TAG, "article: wire=%u text=%u err=%s HTTP %d", (unsigned)wire, (unsigned)x.out, esp_err_to_name(err), status);
-    if (err == ESP_OK && x.out >= 40u) {
+    if (x.out >= 40u) { /* rc65: yeterli metin varsa kuyruktaki gecici hata onu cop etmez */
         set_job(OGUZ_NET_JOB_NONE, "HAZIR");
         if (cb) cb(s_article_buf, ESP_OK, s_cb_ctx);
         return;

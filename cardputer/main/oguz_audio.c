@@ -452,6 +452,7 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
         goto decoder_done;
     }
     int64_t last_pcm=esp_timer_get_time();
+    bool primed = (file != NULL); /* rc65: radyo on-tamponu (dosyada dogrudan basla) */
     while (!s_abort && !(session && session->abort)) {
         wait_if_paused();
         if(ring && esp_timer_get_time()-last_pcm>12000000){
@@ -463,21 +464,33 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
             if (file) {
                 got = fread(s_mp3_buf + avail, 1, buf_bytes - avail, file);
                 if (got == 0) source_done = true;
+                if (got) { avail += got; last_data = esp_timer_get_time(); }
             } else if (ring) {
-                size_t item_size = 0;
-                void *item = xRingbufferReceiveUpTo(ring, &item_size, pdMS_TO_TICKS(120), buf_bytes - avail);
-                if (item) {
+                /* rc65: halkayi bosalana kadar cek. Eski desen tek kalem
+                 * icin 120 ms beklerdi; istasyon tam bitrate temposuyla
+                 * gonderirken halka bos kaldigi her an duyulur takilma
+                 * olurdu. Ilk kare oncesi 4 KiB on-tampon da eklenir. */
+                const size_t want = primed ? (buf_bytes - 512u) : 4096u;
+                const int64_t prime_start = esp_timer_get_time();
+                while (avail < want && !source_done) {
+                    size_t item_size = 0;
+                    void *item = xRingbufferReceiveUpTo(ring, &item_size,
+                        avail == 0 ? pdMS_TO_TICKS(250) : pdMS_TO_TICKS(20), buf_bytes - avail);
+                    if (!item) {
+                        if (session && session->producer_done) source_done = true;
+                        if (!primed && (avail >= 1024u || esp_timer_get_time() - prime_start > 1500000)) primed = true;
+                        break;
+                    }
                     memcpy(s_mp3_buf + avail, item, item_size);
-                    got = item_size;
                     vRingbufferReturnItem(ring, item);
-                } else if (session && session->producer_done) {
-                    source_done = true;
+                    avail += item_size;
+                    got += item_size;
+                    last_data = esp_timer_get_time();
+                    if (avail >= 4096u) primed = true;
+                    if (session && session->abort) break;
                 }
             }
-            if (got) {
-                avail += got;
-                last_data = esp_timer_get_time();
-            } else if (ring && esp_timer_get_time() - last_data > 15000000) {
+            if (!got && ring && esp_timer_get_time() - last_data > 15000000) {
                 publish_mode(OGUZ_AUDIO_IDLE, 0, 0, 0, "AKIS ZAMAN ASIMI");
                 goto decoder_done;
             }
@@ -496,6 +509,17 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
             }
             int sync = AACFindSyncWord(s_mp3_buf, (int)avail);
             if (sync < 0) {
+                /* rc65: on ayar AAC ama akis MP3 ise (katalog/ozel liste
+                 * uyumsuzlugu) AAC senkronu hic bulunamaz; MP3 senkronu
+                 * gorulurse cozucuyu sessizce MP3'e cevir. */
+                bool mp3sync = false;
+                if (avail >= 2048u) {
+                    const size_t scan = avail < 512u ? avail : 512u;
+                    for (size_t i = 0u; i + 1u < scan; ++i) {
+                        if (s_mp3_buf[i] == 0xff && (s_mp3_buf[i+1] & 0xe6u) == 0xe2u) { mp3sync = true; break; }
+                    }
+                }
+                if (mp3sync) { adts = false; if (session) session->codec = 0; continue; }
                 if (avail > 1) { s_mp3_buf[0] = s_mp3_buf[avail-1]; avail = 1; }
                 if (source_done) break;
                 continue;
@@ -509,13 +533,21 @@ static void pump_mp3_decoder(const char *title, oguz_stream_session_t *session, 
             if (avail < frame_len) {
                 if (source_done) break;
                 /* Refill even when a large AAC frame is over the usual half-buffer threshold. */
-                size_t n=0; void *item=NULL;
-                if (ring) item=xRingbufferReceiveUpTo(ring,&n,pdMS_TO_TICKS(120),buf_bytes-avail);
-                else if (file) { n=fread(s_mp3_buf+avail,1,buf_bytes-avail,file); if (!n) source_done=true; }
-                if (item) { memcpy(s_mp3_buf+avail,item,n); vRingbufferReturnItem(ring,item); }
-                if (n) { avail+=n; last_data=esp_timer_get_time(); }
-                else if (session && session->producer_done) source_done=true;
-                else if (esp_timer_get_time()-last_data>15000000) break;
+                size_t n=0;
+                if (file) { n=fread(s_mp3_buf+avail,1,buf_bytes-avail,file); if (!n) source_done=true; if (n) { avail+=n; last_data=esp_timer_get_time(); } }
+                else if (ring) {
+                    for (int tries=0; tries<4 && avail<frame_len; ++tries) {
+                        size_t item_size=0;
+                        void *item=xRingbufferReceiveUpTo(ring,&item_size,pdMS_TO_TICKS(30),buf_bytes-avail);
+                        if (!item) break;
+                        memcpy(s_mp3_buf+avail,item,item_size); vRingbufferReturnItem(ring,item);
+                        avail+=item_size; n+=item_size; last_data=esp_timer_get_time();
+                    }
+                }
+                if (!n) {
+                    if (session && session->producer_done) source_done=true;
+                    else if (esp_timer_get_time()-last_data>15000000) break;
+                }
                 continue;
             }
             /* AAC-LC, one or two channels. Reject SBR/HE-AAC rather than overrun PCM. */
