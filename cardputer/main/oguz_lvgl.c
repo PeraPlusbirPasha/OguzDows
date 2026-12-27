@@ -17,6 +17,7 @@
 #include "esp_lcd_panel_vendor.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
+#include "nvs.h" /* rc59: boot-loop korumasi sayaci */
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -738,7 +739,18 @@ static void list_detail_text(uint8_t index, char *out, size_t cap) {
 /* --------------------------------------------------------------------------
  * Custom draw callbacks (zero extra framebuffer RAM)
  * -------------------------------------------------------------------------- */
+/* rc59: guvenli acilis bayragi (NVS boot sayaci >=3 ise animasyonlar kapali) */
+static bool s_safe_boot;
+static int64_t s_ui_start_ms;
+static bool s_boot_cleared;
+/* rc59: tuval kenarindan tasan (kirpilan) cizimlerde yuvarlak-kose maske yolunu
+ * kullanma. LVGL partial-render'da tasmis radius'lu dikdortgenlerin korner
+ * maske hesabi draw-buffer disina yazabiliyor; draw_game_poster bunu 0'a indirir. */
+static int s_rad_cap = 99;
+
 static void fill_rect(lv_layer_t *layer, int x1, int y1, int x2, int y2, uint32_t color, int radius) {
+    if (x2 < x1 || y2 < y1) return; /* rc59: ters alan savunmasi */
+    if (radius > s_rad_cap) radius = s_rad_cap;
     lv_draw_rect_dsc_t dsc;
     lv_draw_rect_dsc_init(&dsc);
     dsc.bg_color = lv_color_hex(color);
@@ -951,9 +963,13 @@ static void poster_chevron(lv_layer_t *layer, int cx, int cy, int dir, uint32_t 
         fill_rect(layer, x - 1, cy + 8 - i * 2, x + 1, cy + 10 - i * 2, col, 0);
     }
 }
-static void draw_game_poster(lv_layer_t *layer, int center_x, int top, int gi, bool selected) {
-    /* rc58: tamamen ekran disindaki afis (yaricap 52) hic cizilmez */
-    if (center_x < -60 || center_x > 300 || gi < 0 || gi >= OGUZ_V3_GAME_COUNT) return;
+static void draw_game_poster(lv_layer_t *layer, const lv_area_t *o, int center_x, int top, int gi, bool selected) {
+    /* rc59: tuval disindaki afis hic cizilmez; kenardan tasan afiste radius=0
+     * (bkz. s_rad_cap). rc58'deki sabit -60/300 siniri gercek tuval koordinati
+     * yerine varsayilan pencereye bakiyordu. */
+    if (gi < 0 || gi >= OGUZ_V3_GAME_COUNT) return;
+    if (center_x + 51 < o->x1 || center_x - 52 > o->x2 || top + 61 < o->y1 || top > o->y2) return;
+    s_rad_cap = (center_x - 52 < o->x1 || center_x + 51 > o->x2 || top < o->y1 || top + 61 > o->y2) ? 0 : 99;
     const oguz_v3_game_meta_t *gm = oguz_v3_game_meta((oguz_v3_game_id_t)gi);
     const int x0 = center_x - 52, y0 = top;
     fill_rect(layer, x0, y0, x0 + 103, y0 + 61, px565_to_24(gm->bg_rgb565), 3);
@@ -1135,16 +1151,25 @@ static void draw_game_poster(lv_layer_t *layer, int center_x, int top, int gi, b
     fill_rect(layer, x0, y0 + 62 - ft, x0 + 103, y0 + 61, fc, 0);
     fill_rect(layer, x0, y0, x0 + ft - 1, y0 + 61, fc, 0);
     fill_rect(layer, x0 + 104 - ft, y0, x0 + 103, y0 + 61, fc, 0);
+    s_rad_cap = 99; /* rc59: radius tavanini geri ac */
 }
-/* rc58 HOTFIX: lv_anim kaldirildi. rc57'de sag/sol oklar lv_anim baslatiyordu
- * ve cihaz reset atiyordu (anim zamanlayicisi/menu cizimi yarisi). Aynen ayni
- * gorunum elle interpolasyonla uretilir: gorev dongusu akista invalidate eder,
- * cizim now_ms() ile ease-out ofseti hesaplar. lv_anim artik hic kullanilmiyor. */
+/* rc57/rc58 NOTU: lv_anim kaldirildi (elle interpolasyon). rc58 davranisi
+ * kasitli olarak degistirmedi; reset rc58'de de surdu ve kullanici artik
+ * cihazin acilir acilmaz resetledigini, menuden hicbir sey secilemedigini
+ * bildirdi. Detayli analizde tum ok yollari (keymap, input gorevi, olay
+ * kuyrugu, process_key, handle_nav_key, shell, rebuild/cizim) incelendi;
+ * sinir kontrolleri saglam cikti, kesin kusur bulunamadi. rc59 katmanli
+ * koruma uygular: (1) afis cizimi gercek tuval alani ile kirpilir + tasmada
+ * radius=0 (LVGL korner maske yolu), (2) ters fill_rect alani savunmasi,
+ * (3) UI gorev stack 8K -> 16K, (4) NVS boot sayacli guvenli acilis:
+ * animasyonlar (karusel + harita zoom) ve agir periyodik isler kapanir.
+ * lv_anim artik hic kullanilmiyor. */
 static int64_t s_game_slide_start_ms;
 static void game_slide_start(void) {
     s_game_slide_start_ms = now_ms();
 }
 static int game_slide_offset(void) {
+    if (s_safe_boot) { s_app.game_from = -1; return 240; } /* rc59 guvenli acilis */
     if (s_app.game_from < 0) return 240;
     const int64_t el = now_ms() - s_game_slide_start_ms;
     if (el >= 200) { s_app.game_from = -1; return 240; }
@@ -1205,13 +1230,13 @@ static void draw_games_v3_cb(lv_event_t *e) {
         const int off = game_slide_offset();
         const bool animating = from_idx >= 0 && off < 240;
         if (!animating) {
-            draw_game_poster(layer, cx - 152, card_y, (sel + OGUZ_V3_GAME_COUNT - 1) % OGUZ_V3_GAME_COUNT, false);
-            draw_game_poster(layer, cx + 152, card_y, (sel + 1) % OGUZ_V3_GAME_COUNT, false);
-            draw_game_poster(layer, cx, card_y, sel, true);
+            draw_game_poster(layer, &o, cx - 152, card_y, (sel + OGUZ_V3_GAME_COUNT - 1) % OGUZ_V3_GAME_COUNT, false);
+            draw_game_poster(layer, &o, cx + 152, card_y, (sel + 1) % OGUZ_V3_GAME_COUNT, false);
+            draw_game_poster(layer, &o, cx, card_y, sel, true);
         } else {
             const int dir = s_app.game_dir >= 0 ? 1 : -1;
-            draw_game_poster(layer, cx - dir * off, card_y, from_idx, false);
-            draw_game_poster(layer, cx + dir * (240 - off), card_y, sel, true);
+            draw_game_poster(layer, &o, cx - dir * off, card_y, from_idx, false);
+            draw_game_poster(layer, &o, cx + dir * (240 - off), card_y, sel, true);
         }
         poster_chevron(layer, o.x1 + 9, o.y1 + 34, -1, 0xFF9F43);
         poster_chevron(layer, o.x2 - 21, o.y1 + 34, 1, 0xFF9F43);
@@ -2227,6 +2252,7 @@ static void map_zoom_anim_to(int target) {
 }
 /* Gorev dongusunden cagrilir; animasyon suruyorsa true doner (invalidate icin). */
 static bool map_zoom_tick(void) {
+    if (s_safe_boot) { s_map_zoom_dur = 0u; return false; } /* rc59 guvenli acilis */
     if (s_map_zoom_dur == 0u) return false;
     const int64_t el = now_ms() - s_map_zoom_start_ms;
     if (el >= (int64_t)s_map_zoom_dur) {
@@ -4838,6 +4864,32 @@ static void process_event(const ui_event_t *ev) {
 /* --------------------------------------------------------------------------
  * UI task
  * -------------------------------------------------------------------------- */
+/* rc59: boot-loop korumasi. Her acilista NVS sayaci artar; UI 20 sn saglam
+ * kalirsa sifirlanir. Uc ust uste erken cokmede guvenli acilis devreye girer:
+ * animasyonlar ve agir periyodik isler kapanir, cihaz kullanilabilir kalir. */
+static void boot_guard_begin(void) {
+    nvs_handle_t h;
+    if (nvs_open("oguzboot", NVS_READWRITE, &h) != ESP_OK) return;
+    uint8_t n = 0;
+    (void)nvs_get_u8(h, "n", &n);
+    if (n >= 3u) {
+        s_safe_boot = true;
+        ESP_LOGW(TAG, "rc59: guvenli acilis (boot sayaci=%u)", (unsigned)n);
+    } else {
+        (void)nvs_set_u8(h, "n", (uint8_t)(n + 1u));
+        (void)nvs_commit(h);
+    }
+    nvs_close(h);
+    s_ui_start_ms = now_ms();
+}
+static void boot_guard_clear(void) {
+    nvs_handle_t h;
+    if (nvs_open("oguzboot", NVS_READWRITE, &h) != ESP_OK) return;
+    (void)nvs_set_u8(h, "n", 0u);
+    (void)nvs_commit(h);
+    nvs_close(h);
+}
+
 static void lvgl_task(void *arg) {
     (void)arg;
     vTaskDelay(pdMS_TO_TICKS(1800)); /* retain PC splash during codec init + startup melody */
@@ -4908,9 +4960,15 @@ static void lvgl_task(void *arg) {
         }
 
         const int64_t ms = now_ms();
+        /* rc59: 20 sn saglam UI sonrasi boot sayacini sifirla; guvenli acilis bir kez bildirilir */
+        if (!s_boot_cleared && ms - s_ui_start_ms > 20000) { s_boot_cleared = true; boot_guard_clear(); }
+        if (s_safe_boot && !s_boot_cleared && ms - s_ui_start_ms > 2000) {
+            static bool safe_noted = false;
+            if (!safe_noted) { safe_noted = true; show_toast("Guvenli acilis: animasyonlar kapali"); }
+        }
         /* rc56: ag mesgulken (orn. saat senkronu) baslatilamayan haber
          * cekmesini sessizce dusurme; 4 sn arayla kendiliginden dene. */
-        if (s_news_retry_at_ms && ms >= s_news_retry_at_ms) {
+        if (!s_safe_boot && s_news_retry_at_ms && ms >= s_news_retry_at_ms) { /* rc59: guvenli acilista otomatik cekme yok */
             s_news_retry_at_ms = 0;
             if (s_app.shell.page == OGUZ_SHELL_NEWS && !s_app.news_loading) {
                 oguz_net_status_t nst; oguz_net_get_status(&nst);
@@ -4968,7 +5026,7 @@ static void lvgl_task(void *arg) {
                 || v == OGUZ_VIEW_NOTE_EDIT || v == OGUZ_VIEW_WIFI_PASS) {
                 refresh_live();
             }
-            if (v == OGUZ_VIEW_WEATHER && w.canvas) lv_obj_invalidate(w.canvas); /* rc57: simge animasyonu */
+            if (!s_safe_boot && v == OGUZ_VIEW_WEATHER && w.canvas) lv_obj_invalidate(w.canvas); /* rc57/rc59: simge animasyonu */
         }
 
         /* rc58: karusel kaymasi surerken akista tazele (lv_anim yok) */
@@ -5020,7 +5078,7 @@ static void lvgl_task(void *arg) {
         }
         if (ms - last_chrome >= 1000 || structural) {
             last_chrome = ms;
-            if (s_app.shell.view == OGUZ_VIEW_WIFI_LIST || (s_app.shell.page == OGUZ_SHELL_SETTINGS && s_app.shell.view == OGUZ_VIEW_ROOT)) {
+            if (!s_safe_boot && (s_app.shell.view == OGUZ_VIEW_WIFI_LIST || (s_app.shell.page == OGUZ_SHELL_SETTINGS && s_app.shell.view == OGUZ_VIEW_ROOT))) { /* rc59 */
                 s_app.ap_count = (uint8_t)oguz_net_get_aps(s_app.aps, OGUZ_NET_MAX_APS);
                 refresh_list();
             }
@@ -5044,6 +5102,7 @@ static esp_err_t net_init_hook(void) {
 
 esp_err_t oguz_lvgl_init(const oguz_preferences_t *preferences) {
     memset(&s_app, 0, sizeof(s_app));
+    boot_guard_begin(); /* rc59: NVS boot sayaci + guvenli acilis karari */
     /* rc54: ceviri/hava metin tamponlari */
     static char s_tr_storage[160];
     static char s_wx_storage[64];
@@ -5108,7 +5167,7 @@ esp_err_t oguz_lvgl_init(const oguz_preferences_t *preferences) {
         || (err = esp_timer_start_periodic(timer, 2000)) != ESP_OK) return err;
     oguz_power_set_brightness(s_app.prefs.brightness);
 
-    if (xTaskCreatePinnedToCore(lvgl_task, "oguz_lvgl", 8192, NULL, 5, NULL, 1) != pdPASS) return ESP_ERR_NO_MEM;
+    if (xTaskCreatePinnedToCore(lvgl_task, "oguz_lvgl", 16384, NULL, 5, NULL, 1) != pdPASS) return ESP_ERR_NO_MEM; /* rc59: 8K -> 16K (buyuk canvas cizim yigini) */
     ESP_LOGI(TAG, "LVGL shell: reconstructed rc19 Bruce SPI HAL, polling flush, 12KiB UI stack");
     return ESP_OK;
 }
