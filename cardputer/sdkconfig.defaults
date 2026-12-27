@@ -18,7 +18,7 @@ CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
 CONFIG_LWIP_MAX_SOCKETS=8
 CONFIG_LWIP_SNTP_MAX_SERVERS=2
 CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y
-CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_FULL=y
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_CMN=y
 # Public radio streams use the verification-free profile from Archy Radio so
 # the CA bundle never competes with the AAC arena on this no-PSRAM board. RSS
 # still tries the CA bundle first and falls back to this profile on failure.
