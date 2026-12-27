@@ -3956,7 +3956,11 @@ static bool play_media_index(unsigned index) {
         oguz_storage_unmount();
         refresh_sd_lists();
         rebuild_screen();
-        show_toast("Dosya bulunamadı; SD kartı yeniden takın");
+        {
+            char msg[128];
+            snprintf(msg, sizeof(msg), "Dosya yok; SD: %s", oguz_storage_last_error_text());
+            show_toast(msg);
+        }
         return false;
     }
     snprintf(s_app.media_path, sizeof(s_app.media_path), "%s", e->path);

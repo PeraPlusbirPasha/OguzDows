@@ -457,7 +457,7 @@ esp_err_t oguz_storage_probe_media(const char *path, oguz_media_probe_t *out) {
     FILE *f = fopen(path, "rb");
     if (!f) return ESP_ERR_NOT_FOUND;
     uint8_t buf[512];
-    const size_t got = fread(buf, 1, sizeof(buf), f);
+    size_t got = fread(buf, 1, sizeof(buf), f);
     fclose(f);
     if (got < 12) return ESP_ERR_INVALID_SIZE;
 
@@ -476,6 +476,19 @@ esp_err_t oguz_storage_probe_media(const char *path, oguz_media_probe_t *out) {
     if (got >= 10 && !memcmp(buf, "ID3", 3)) {
         off = 10u + ((size_t)(buf[6] & 0x7f) << 21) + ((size_t)(buf[7] & 0x7f) << 14)
                   + ((size_t)(buf[8] & 0x7f) << 7) + (size_t)(buf[9] & 0x7f);
+    }
+    /* rc64: ID3v2 etiketi 512 bayti asarsa (kapak resmi) ilk kare pencerenin
+     * disinda kalir ve gecerli MP3 "desteklenmeyen" gorunurdu; etiketi
+     * atlayip ikinci pencereyi oku. */
+    if (off >= got && got >= 10 && !memcmp(buf, "ID3", 3)) {
+        FILE *f2 = fopen(path, "rb");
+        if (f2) {
+            if (fseek(f2, (long)off, SEEK_SET) == 0) {
+                got = fread(buf, 1, sizeof(buf), f2);
+                off = 0;
+            }
+            fclose(f2);
+        }
     }
     for (size_t i = off; i + 4 <= got; ++i) {
         if (buf[i] != 0xff) continue;

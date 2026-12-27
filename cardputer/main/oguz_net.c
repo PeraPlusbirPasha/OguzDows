@@ -537,6 +537,14 @@ static net_workspace_t *s_net_workspace = &s_workspace_pool;
 #define s_rss_parser s_net_workspace->rss
 #define s_hls_list s_net_workspace->hls.list
 #define s_ts s_net_workspace->hls.ts
+/* rc64: esp_http_client_read gecici zaman asiminda -ESP_ERR_HTTP_EAGAIN
+ * doner (IDF 5.4 esp_http_client.c:1312); bu, akisin bittigi anlamina
+ * gelmez — cagiranlar kisa sure yeniden dener. */
+static bool http_read_retryable(int got) {
+    return got == -ESP_ERR_HTTP_EAGAIN || errno == EAGAIN
+        || errno == EWOULDBLOCK || errno == ETIMEDOUT;
+}
+
 /* rc41: tek bir feed'in açılması + akışlı ayrıştırılması. Kategori boş
  * dönerse run_news_job() aynı iş alanını (union) yeniden kullanarak Son Dakika
  * akışını dener; ikinci bir RSS ayrıştırıcısı için heap ayrılmaz. */
@@ -553,13 +561,21 @@ static esp_err_t read_one_feed(const char *url, oguz_rss_parser_t *parser, int *
     char *chunk = (char *)s_io_buf;
     const size_t chunk_size = sizeof(s_io_buf);
     size_t total = 0;
+    int64_t last_data = esp_timer_get_time();
     while (total < RSS_MAX_WIRE_BYTES && !(parser->count >= OGUZ_RSS_MAX_ITEMS && !parser->_in_item)) {
         const int got = esp_http_client_read(client, chunk, (int)chunk_size);
-        if (got < 0) { err = ESP_FAIL; break; }
+        if (got < 0) {
+            if (http_read_retryable(got) && esp_timer_get_time() - last_data < 8000000) {
+                vTaskDelay(pdMS_TO_TICKS(20));
+                continue;
+            }
+            err = ESP_FAIL; break;
+        }
         if (got == 0) {
             if (!esp_http_client_is_complete_data_received(client)) err = ESP_ERR_TIMEOUT;
             break;
         }
+        last_data = esp_timer_get_time();
         oguz_rss_feed(parser, chunk, (size_t)got);
         total += (size_t)got;
     }
@@ -624,7 +640,7 @@ static void run_news_job(uint8_t source) {
             ESP_LOGW(TAG, "RSS url %u round %u fail (%s HTTP %d TLS 0x%x)",
                      attempt, round, esp_err_to_name(err), status, s_http_meta.tls_code);
             if (round == 0u && attempt == 0u)
-                notify_user("Kaynak boş; alternatif akışlar deneniyor...");
+                notify_user("İlk kaynak açılamadı; alternatifler deneniyor...");
         }
         if (round == 0u && !(err == ESP_OK && parser->count)) {
             wait_radio_retired();
@@ -1610,13 +1626,18 @@ static bool ring_emit(const uint8_t *data, size_t size, void *ctx) {
 /* 2 KiB ortak okuma tamponu: manifest artık ayrı 6 KiB BSS tutmuyor. */
 static esp_err_t read_manifest(esp_http_client_handle_t client) {
     size_t used=0;
+    int64_t last_data=esp_timer_get_time();
     while (used+1<sizeof(s_io_buf) && !s_radio_abort) {
         int n=esp_http_client_read(client,(char *)s_io_buf+used,(int)(sizeof(s_io_buf)-used-1));
-        if (n<0) return ESP_FAIL;
+        if (n<0) {
+            if (http_read_retryable(n) && esp_timer_get_time()-last_data<8000000) { vTaskDelay(pdMS_TO_TICKS(20)); continue; }
+            return ESP_FAIL;
+        }
         if (!n) {
             if (!esp_http_client_is_complete_data_received(client)) return ESP_ERR_TIMEOUT;
             s_io_buf[used]=0; return ESP_OK;
         }
+        last_data=esp_timer_get_time();
         used+=(size_t)n;
     }
     return ESP_ERR_INVALID_SIZE;
@@ -1656,10 +1677,16 @@ static esp_err_t run_hls(esp_http_client_handle_t initial, const char *initial_u
             s_ts.used=0; s_ts.last_cc=-1; s_ts.pes_ready=false; s_ts.pes_len=0;
             s_ts.pat_len=s_ts.pmt_len=0;
             uint8_t *buf=s_io_buf; size_t total=0; bool first=true, transport_stream=false;
+            (void)esp_http_client_set_timeout_ms(segment, 3000);
+            int64_t seg_last=esp_timer_get_time();
             while (!s_radio_abort && !session->abort && !session->consumer_done) {
                 int n=esp_http_client_read(segment,(char *)buf,(int)sizeof(s_io_buf));
-                if (n<0) { err=ESP_FAIL; break; }
+                if (n<0) {
+                    if (http_read_retryable(n) && esp_timer_get_time()-seg_last<8000000) { vTaskDelay(pdMS_TO_TICKS(20)); continue; }
+                    err=ESP_FAIL; break;
+                }
                 if (!n) { if (!esp_http_client_is_complete_data_received(segment)) err=ESP_ERR_TIMEOUT; break; }
+                seg_last=esp_timer_get_time();
                 total+=(size_t)n;
                 if (total>4u*1024u*1024u) { err=ESP_ERR_INVALID_SIZE; break; }
                 if (first) { transport_stream=buf[0]==0x47; first=false; }
@@ -1688,7 +1715,19 @@ static esp_err_t run_hls(esp_http_client_handle_t initial, const char *initial_u
 #define RADIO_RING_STATIC_BYTES (16u * 1024u)
 static uint32_t s_radio_ring_words[RADIO_RING_STATIC_BYTES / 4u];
 static StaticRingbuffer_t s_radio_ring_struct;
+/* rc64: halka ilk baglanti kurulduktan sonra olusur; en buyuk blok
+ * (TLS icin 32K rezervle) izin verirse 48K/32K heap halkasi denenir —
+ * 16K statik halka ~1 sn tampondu ve istasyon temposundaki bosluklarda
+ * tuketici ac kaliyordu. Statik halka yedegi DIRAM kapisini korur. */
 static RingbufHandle_t radio_ring_create(void) {
+    const size_t largest = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    static const size_t heap_sizes[] = {48u * 1024u, 32u * 1024u};
+    for (size_t i = 0u; i < sizeof(heap_sizes) / sizeof(heap_sizes[0]); ++i) {
+        if (largest >= heap_sizes[i] + 32768u) {
+            RingbufHandle_t h = xRingbufferCreate(heap_sizes[i], RINGBUF_TYPE_BYTEBUF);
+            if (h) return h;
+        }
+    }
     RingbufHandle_t h = xRingbufferCreateStatic(RADIO_RING_STATIC_BYTES, RINGBUF_TYPE_BYTEBUF,
                                                 (uint8_t *)s_radio_ring_words, &s_radio_ring_struct);
     if (h) return h;
@@ -1760,23 +1799,6 @@ static void run_radio_job(const net_request_t *req) {
         aac_ready = oguz_audio_prepare_aac() == ESP_OK;
         if (!aac_ready) ESP_LOGW(TAG, "AAC arenasi ayrilamadi");
     }
-    /* rc56: halka statik BSS'ten (yukarida) — TLS oncesi heap'e dokunmaz. */
-    session->ring = radio_ring_create();
-    ESP_LOGI(TAG, "radio start ring=%u heap=%u largest=%u codec=%d",
-             session->ring ? (unsigned)xRingbufferGetMaxItemSize(session->ring) : 0u,
-             (unsigned)esp_get_free_heap_size(),
-             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
-             (int)session->codec);
-    if (!session->ring) {
-        set_job(OGUZ_NET_JOB_NONE, "BELLEK YOK");
-        notify_user("Radyo için yeterli bellek yok");
-        oguz_audio_release_aac();
-        taskENTER_CRITICAL(&s_lock);
-        s_radio_session = NULL;
-        taskEXIT_CRITICAL(&s_lock);
-        s_radio_job_alive = false;
-        return;
-    }
 
     bool started = false;
     esp_err_t err = ESP_OK;
@@ -1832,7 +1854,20 @@ static void run_radio_job(const net_request_t *req) {
                  final_url, (int)session->codec, ctype ? ctype : "-",
                  (unsigned)esp_get_free_heap_size(),
                  (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+        (void)esp_http_client_set_timeout_ms(client, 3000); /* rc64: bir kez */
         if (!started) {
+            /* rc64: halka ilk baglantidan sonra kurulur (bkz. radio_ring_create). */
+            session->ring = radio_ring_create();
+            ESP_LOGI(TAG, "radio ring=%u heap=%u largest=%u",
+                     session->ring ? (unsigned)xRingbufferGetMaxItemSize(session->ring) : 0u,
+                     (unsigned)esp_get_free_heap_size(),
+                     (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+            if (!session->ring) {
+                esp_http_client_cleanup(client);
+                client = NULL;
+                err = ESP_ERR_NO_MEM;
+                break;
+            }
             session->consumer_done = false;
             const esp_err_t ae = oguz_audio_play_stream(session, req->title);
             if (ae != ESP_OK) {
@@ -1858,7 +1893,6 @@ static void run_radio_job(const net_request_t *req) {
             uint8_t buf[1536];
             int64_t last_data = esp_timer_get_time();
             while (!s_radio_abort && !session->abort && !session->consumer_done) {
-                (void)esp_http_client_set_timeout_ms(client, 1000);
                 const int got = esp_http_client_read(client, (char *)buf, sizeof(buf));
                 if (got < 0) {
                     const bool retry = got == -(int)ESP_ERR_HTTP_EAGAIN || errno == EAGAIN
