@@ -496,6 +496,7 @@ static esp_err_t open_url(const char *url, esp_http_client_handle_t *out_client,
     if (err == ESP_ERR_INVALID_ARG || err == ESP_ERR_INVALID_SIZE || err == ESP_ERR_HTTP_MAX_REDIRECT) return err;
     if (err == ESP_FAIL && *out_status >= 400) return err;
     ESP_LOGW(TAG, "Verified TLS failed (%s); retrying insecure for public feed", esp_err_to_name(err));
+    (void)heap_caps_trim_heap(); /* rc61: CA paketi ayristirmasinin biraktiklarini topla */
     return open_url_once(url, out_client, final_url, final_cap, max_body, out_status, true);
 }
 
@@ -906,9 +907,10 @@ static bool wx_find_city(const char *name, float *lat, float *lon) {
 }
 
 static void run_weather_job(const net_request_t *req) {
-    /* rc57: zincir — wttr.in (2 deneme) -> Open-Meteo (tablo/geocode + forecast).
-     * wttr.in ilk cevabi sehir kesfinde 8+ sn surebiliyor ve bazen yanlis dil
-     * donuyor; Open-Meteo anahtarsiz, hizli ve derece/hizi her zaman metrik. */
+    /* rc61: zincir sirasi degisti — Open-Meteo once (hizli/guvenilir; tablo
+     * koordinati varsa geocode atlanir), wttr.in yedek. Her ag denemesi oncesi
+     * heap budama: onceki TLS denemesinin parcaladigi heap'i toparlar
+     * (bos sorgu/ESP_FAIL kok nedeni buyuk olasilikla buydu). */
     static char result[512];
     result[0] = '\0';
     oguz_net_text_cb_t cb = s_weather_cb;
@@ -925,26 +927,11 @@ static void run_weather_job(const net_request_t *req) {
     int status = 0;
     esp_err_t err = ESP_FAIL;
     char parsed[384];
-    /* 1) wttr.in */
-    for (int attempt = 0; attempt < 2 && err != ESP_OK; ++attempt) {
-        snprintf(url, sizeof(url), "https://wttr.in/%s?format=%%C,%%t,%%h,%%w&lang=tr&m", enc);
-        total = 0u; status = 0;
-        err = small_http_get(url, OGUZ_NET_JOB_WEATHER, "HAVA DURUMU ALINIYOR", &total, &status);
-        if (err == ESP_OK && total > 0u) {
-            const size_t clean_len = oguz_ai_strip_chunked((const char *)s_io_buf, total, (char *)s_io_buf, sizeof(s_io_buf));
-            if (oguz_ai_parse_wttr((const char *)s_io_buf, clean_len, parsed, sizeof(parsed))) {
-                snprintf(result, sizeof(result), "%.120s | %.380s", req->title, parsed);
-                if (cb) cb(result, ESP_OK, s_cb_ctx);
-                return;
-            }
-            err = ESP_ERR_INVALID_RESPONSE;
-        }
-        if (attempt == 0) vTaskDelay(pdMS_TO_TICKS(400));
-    }
-    /* 2) Open-Meteo */
+    /* 1) Open-Meteo */
     float lat = 0.0f, lon = 0.0f;
     bool have_coords = wx_find_city(req->title, &lat, &lon);
     if (!have_coords) {
+        (void)heap_caps_trim_heap();
         snprintf(url, sizeof(url), "https://geocoding-api.open-meteo.com/v1/search?name=%s&count=1&language=tr&format=json", enc);
         total = 0u; status = 0;
         const esp_err_t gerr = small_http_get(url, OGUZ_NET_JOB_WEATHER, "SEHIR ARANIYOR", &total, &status);
@@ -955,6 +942,7 @@ static void run_weather_job(const net_request_t *req) {
         if (!have_coords) ESP_LOGW(TAG, "weather: geocode bulunamadi (%s)", esp_err_to_name(gerr));
     }
     if (have_coords) {
+        (void)heap_caps_trim_heap();
         snprintf(url, sizeof(url),
                  "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&timezone=Europe%%2FIstanbul",
                  (double)lat, (double)lon);
@@ -972,9 +960,25 @@ static void run_weather_job(const net_request_t *req) {
         } else {
             err = err2;
         }
-    } else if (err == ESP_FAIL) {
-        err = ESP_ERR_NOT_FOUND;
     }
+    /* 2) wttr.in yedek (2 deneme) */
+    for (int attempt = 0; attempt < 2 && err != ESP_OK; ++attempt) {
+        (void)heap_caps_trim_heap();
+        snprintf(url, sizeof(url), "https://wttr.in/%s?format=%%C,%%t,%%h,%%w&lang=tr&m", enc);
+        total = 0u; status = 0;
+        err = small_http_get(url, OGUZ_NET_JOB_WEATHER, "HAVA DURUMU ALINIYOR", &total, &status);
+        if (err == ESP_OK && total > 0u) {
+            const size_t clean_len = oguz_ai_strip_chunked((const char *)s_io_buf, total, (char *)s_io_buf, sizeof(s_io_buf));
+            if (oguz_ai_parse_wttr((const char *)s_io_buf, clean_len, parsed, sizeof(parsed))) {
+                snprintf(result, sizeof(result), "%.120s | %.380s", req->title, parsed);
+                if (cb) cb(result, ESP_OK, s_cb_ctx);
+                return;
+            }
+            err = ESP_ERR_INVALID_RESPONSE;
+        }
+        if (attempt == 0) vTaskDelay(pdMS_TO_TICKS(400));
+    }
+    if (err == ESP_FAIL && !have_coords) err = ESP_ERR_NOT_FOUND;
     {
         char detail[64];
         snprintf(detail, sizeof(detail), "HAVA %s HTTP %d", esp_err_to_name(err), status);
@@ -983,7 +987,6 @@ static void run_weather_job(const net_request_t *req) {
     ESP_LOGW(TAG, "weather failed: %s (HTTP %d)", esp_err_to_name(err), status);
     if (cb) cb(NULL, err, s_cb_ctx);
 }
-
 
 /* rc57: haber makale govdesi — HTML <p> metinlerini akisli cikarir.
  * Ezber: haberin tam metni isteniyor; baglanti (URL) ekranda hic gosterilmez. */
@@ -1574,6 +1577,7 @@ static void run_radio_job(const net_request_t *req) {
             if (s_radio_abort || session->abort || (started && session->consumer_done)) break;
         }
 
+        (void)heap_caps_trim_heap(); /* rc61: kopma sonrasi parcalanmis heap'i topla */
         esp_http_client_handle_t client = NULL;
         char final_url[OGUZ_HLS_URL];
         int status = 0;
