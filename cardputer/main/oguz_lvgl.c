@@ -1880,12 +1880,15 @@ static void draw_map_globe(lv_layer_t *layer, const lv_area_t *o) {
                 const int lon_d = (int)(lon_r / d2r + (lon_r >= 0 ? 0.5f : -0.5f));
                 int tx_ = (int)((lon_d + 180) * (120.0f / 360.0f));
                 int ty_ = (int)((90 - lat_d) * (48.0f / 180.0f));
-                if (tx_ < 0) tx_ = 0; if (tx_ > 119) tx_ = 119;
-                if (ty_ < 0) ty_ = 0; if (ty_ > 47) ty_ = 47;
+                if (tx_ < 0) tx_ = 0;
+                if (tx_ > 119) tx_ = 119;
+                if (ty_ < 0) ty_ = 0;
+                if (ty_ > 47) ty_ = 47;
                 const bool land = (kWorldMap[ty_][tx_ >> 3] & (uint8_t)(0x80u >> (tx_ & 7))) != 0;
                 const bool bord = (kWorldBorders[ty_][tx_ >> 3] & (uint8_t)(0x80u >> (tx_ & 7))) != 0;
                 float li = -0.50f * xs + 0.35f * ys + 0.80f * zs;
-                if (li < 0.0f) li = 0.0f; if (li > 1.0f) li = 1.0f;
+                if (li < 0.0f) li = 0.0f;
+                if (li > 1.0f) li = 1.0f;
                 const int shade = 38 + (int)(li * 8.0f) * 8;
                 uint32_t base;
                 if (bord) base = 0x243512u;
