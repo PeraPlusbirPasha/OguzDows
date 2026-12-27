@@ -743,8 +743,8 @@ static void run_translate_job(const net_request_t *req) {
     char enc[384];
     we_url_encode(enc, sizeof(enc), req->title);
     char url[OGUZ_HLS_URL];
-    snprintf(url, sizeof(url), "https://translate.googleapis.com/translate_a/single?client=gtx&%s&dt=t&q=%s",
-             req->url, enc);
+    snprintf(url, sizeof(url), "https://translate.googleapis.com/translate_a/single?client=gtx&%.31s&dt=t&q=%.*s",
+             req->url, (int)(sizeof(enc) - 1u), enc);
     size_t total = 0;
     int status = 0;
     esp_err_t err = we_http_get(url, "CEVIRI YAPILIYOR", &total, &status);

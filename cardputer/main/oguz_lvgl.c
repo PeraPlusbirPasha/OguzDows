@@ -2073,7 +2073,7 @@ static const char *const kTrSrc[6] = {"tr", "en", "tr", "tr", "tr", "tr"};
 static const char *const kTrDst[6] = {"en", "tr", "de", "fr", "ru", "ar"};
 
 static void refresh_translate(void) {
-    char prompt[160];
+    char prompt[192];
     snprintf(prompt, sizeof(prompt), "> %s", (s_app.tr_buf.data && s_app.tr_buf.data[0]) ? s_app.tr_buf.data : "Metin yaz...");
     set_label(w.heading, prompt);
     set_label(w.sub, kTrPairs[s_app.tr_pair % 6u]);
