@@ -83,7 +83,7 @@ static oguz_stream_session_t *s_radio_session;
  * (radio_ring_create). rc56 statik 16 KiB BSS halkasi omur boyu heap'i
  * vergilendirdi; rc64 48/32 KiB heap halkalari TLS baglanma aninda heap'i
  * bosaltti. rc41'in dinamik 12 KiB deseni bilinen-iyidir. */
-#define RADIO_RING_BYTES (12u * 1024u)
+#define RADIO_RING_BYTES (16u * 1024u) /* rc73: 12K -> 16K jitter cover */
 
 /* One session object for the firmware lifetime. It is only reused after the
  * audio task acknowledged the previous consumer_done, so no heap calloc/free
@@ -216,6 +216,13 @@ static bool ensure_wifi_initialized(void) {
     s_wifi_initialized=true;
     (void)esp_wifi_set_storage(WIFI_STORAGE_RAM);
     (void)esp_wifi_set_ps(WIFI_PS_NONE);
+    /* rc73: phy_init/NVS ulkesi "TR" surucude reddediliyor (her acilista
+     * "invalid country code string cc=TR"); acikca set et, AUTO politika
+     * gecerli kanallari regulatory tablodan alir. */
+    {
+        const wifi_country_t tr = { .cc = "TR", .schan = 1, .nchan = 13, .policy = WIFI_COUNTRY_POLICY_AUTO };
+        ESP_LOGI(TAG, "Wi-Fi country TR: %s", esp_err_to_name(esp_wifi_set_country(&tr)));
+    }
     return true;
 }
 
@@ -1731,6 +1738,8 @@ static esp_err_t run_hls(esp_http_client_handle_t initial, const char *initial_u
  * Statik BSS halkasi (rc56) ve buyuk heap halkalari (rc64) kaldirildi. */
 static RingbufHandle_t radio_ring_create(void) {
     RingbufHandle_t h = xRingbufferCreate(RADIO_RING_BYTES, RINGBUF_TYPE_BYTEBUF);
+    if (h) return h;
+    h = xRingbufferCreate(12u * 1024u, RINGBUF_TYPE_BYTEBUF); /* rc73 */
     if (h) return h;
     return xRingbufferCreate(8u * 1024u, RINGBUF_TYPE_BYTEBUF);
 }
