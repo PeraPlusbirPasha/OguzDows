@@ -72,7 +72,7 @@ static esp_err_t mount_at_freq(uint32_t freq_khz) {
 
     const esp_vfs_fat_sdmmc_mount_config_t mount_cfg = {
         .format_if_mount_failed = false, /* never erase user media */
-        .max_files = 6,
+        .max_files = 4, /* rc76: kucuk file tablosu */
         .allocation_unit_size = 16 * 1024,
         .disk_status_check_enable = false,
         .use_one_fat = false,
@@ -150,7 +150,12 @@ esp_err_t oguz_storage_mount(void) {
         s_mounted = false;
         s_card = NULL;
         set_mount_error(err);
-        ESP_LOGW(TAG, "no mountable microSD card (%s)", esp_err_to_name(err));
+        /* rc76: mount hatasini teshisli logla (SD/medya izolasyonu icin) */
+        ESP_LOGW(TAG, "no mountable microSD card (%s) heap=%u dma_largest=%u host=%d sck=%d miso=%d mosi=%d cs=%d",
+                 esp_err_to_name(err), (unsigned)esp_get_free_heap_size(),
+                 (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL),
+                 (int)OGUZ_SD_SPI_HOST, (int)OGUZ_SD_PIN_SCLK, (int)OGUZ_SD_PIN_MISO,
+                 (int)OGUZ_SD_PIN_MOSI, (int)OGUZ_SD_PIN_CS);
         return err;
     }
     s_mounted = true;
