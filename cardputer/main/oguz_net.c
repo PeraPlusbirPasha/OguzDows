@@ -566,6 +566,14 @@ static esp_err_t read_one_feed(const char *url, oguz_rss_parser_t *parser, int *
     if (parser->_in_item && parser->count) { --parser->count; parser->_in_item = false; parser->truncated = true; }
     oguz_rss_finish(parser);
     esp_http_client_cleanup(client);
+    /* rc63: akis yarim kalsa (zaman asimi/kopma) bile tamamlanmis haberler
+     * cop atilmaz — ayrıştırıcı kanitli saglam; daha once yarim akis
+     * "kaynak bos" gorunuyordu. */
+    if (err != ESP_OK && parser->count > 0) {
+        ESP_LOGW(TAG, "RSS yarim akis: %u haber kurtarildi (%s)",
+                 (unsigned)parser->count, esp_err_to_name(err));
+        return ESP_OK;
+    }
     return err;
 }
 
@@ -601,13 +609,14 @@ static void run_news_job(uint8_t source) {
     if (!strncmp(src_http, "https://", 8)) memmove(src_http + 7, src_http + 8, strlen(src_http + 8) + 1u);
     snprintf(fb_http, sizeof(fb_http), "%s", OGUZ_TRT_FALLBACK_URL);
     if (!strncmp(fb_http, "https://", 8)) memmove(fb_http + 7, fb_http + 8, strlen(fb_http + 8) + 1u);
-    const char *const urls[5] = {src_url, src_http, OGUZ_TRT_FALLBACK_URL, fb_http,
-                                 "https://feeds.bbci.co.uk/turkce/rss.xml"};
+    const char *const urls[6] = {src_url, src_http, OGUZ_TRT_FALLBACK_URL, fb_http,
+                                 "https://feeds.bbci.co.uk/turkce/rss.xml",
+                                 "http://feeds.bbci.co.uk/turkce/rss.xml"};
     oguz_rss_parser_t *parser = &s_rss_parser;
     esp_err_t err = ESP_FAIL;
     int status = 0;
     for (unsigned round = 0u; round < 2u && !(err == ESP_OK && parser->count); ++round) {
-        for (unsigned attempt = 0u; attempt < 5u; ++attempt) {
+        for (unsigned attempt = 0u; attempt < 6u; ++attempt) {
             net_heap_settle();
             status = 0;
             err = read_one_feed(urls[attempt], parser, &status);
@@ -788,15 +797,27 @@ static esp_err_t small_http_get(const char *url, oguz_net_job_t job, const char 
     return small_http_get_ex(url, job, busy_msg, out_total, out_status, true);
 }
 
+/* "sl=xx&tl=yy" govdesinden bir dil kodunu '&' sinirina kadar alir.
+ * Kodlar iki harften uzun olabilir (zh-CN, fil, tdk, all). */
+static void tr_token(const char *url, const char *key, const char *def, char *out, size_t cap) {
+    out[0] = '\0';
+    const char *p = url ? strstr(url, key) : NULL;
+    if (p) {
+        p += strlen(key);
+        size_t n = 0u;
+        while (p[n] && p[n] != '&' && n + 1u < cap) { out[n] = p[n]; ++n; }
+        out[n] = '\0';
+    }
+    if (!out[0]) snprintf(out, cap, "%s", def ? def : "tr");
+}
+
 static void run_translate_job(const net_request_t *req) {
     static char result[OGUZ_AI_MAX_ANSWER_BYTES + 64u];
     result[0] = '\0';
     oguz_net_text_cb_t cb = s_translate_cb;
-    const char *sl_from_url = strstr(req->url, "sl=");
-    const char *tl_from_url = strstr(req->url, "tl=");
-    char sl[8], tl[8];
-    snprintf(sl, sizeof(sl), "%.2s", sl_from_url ? sl_from_url + 3 : "tr");
-    snprintf(tl, sizeof(tl), "%.2s", tl_from_url ? tl_from_url + 3 : "en");
+    char sl[16], tl[16];
+    tr_token(req->url, "sl=", "tr", sl, sizeof(sl));
+    tr_token(req->url, "tl=", "en", tl, sizeof(tl));
     if (s_status.wifi != OGUZ_WIFI_CONNECTED) {
         set_job(OGUZ_NET_JOB_NONE, "CEVIRI WIFI YOK");
         if (cb) cb(NULL, ESP_ERR_INVALID_STATE, s_cb_ctx);
@@ -809,6 +830,108 @@ static void run_translate_job(const net_request_t *req) {
     size_t total = 0;
     int status = 0;
     esp_err_t err = ESP_FAIL;
+
+    /* rc63: Ctrl+ENTER sozlugu — ozel sl=tdk yolu. Once TDK'ya dogrudan
+     * sorulur; bulunamazsa kelime Turkceye cevrilip TDK'da oyle aranir. */
+    if (!strcmp(sl, "tdk")) {
+        static char tdk[1024];
+        static char term[256];
+        char term_enc[384];
+        esp_err_t derr = ESP_FAIL;
+        oguz_ai_url_encode(term_enc, sizeof(term_enc), req->title);
+        snprintf(url, sizeof(url), "https://sozluk.gov.tr/gts?ara=%s", term_enc);
+        derr = small_http_get_ex(url, OGUZ_NET_JOB_TRANSLATE, "SOZLUK ARANIYOR", &total, &status, false);
+        if (derr == ESP_OK && total > 0u) {
+            const size_t clean_len = oguz_ai_strip_chunked((const char *)s_io_buf, total, (char *)s_io_buf, sizeof(s_io_buf));
+            if (oguz_ai_parse_tdk((const char *)s_io_buf, clean_len, tdk, sizeof(tdk))) {
+                snprintf(result, sizeof(result), "TDK: %s", tdk);
+                if (cb) cb(result, ESP_OK, s_cb_ctx);
+                return;
+            }
+            derr = ESP_ERR_INVALID_RESPONSE;
+        }
+        term[0] = '\0';
+        snprintf(url, sizeof(url),
+                 "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=tr&dt=t&q=%.*s",
+                 (int)(sizeof(enc) - 1u), enc);
+        total = 0u; status = 0;
+        const esp_err_t e2 = small_http_get(url, OGUZ_NET_JOB_TRANSLATE, "SOZLUK CEVRILIYOR", &total, &status);
+        if (e2 == ESP_OK && total > 0u) {
+            const size_t clean_len = oguz_ai_strip_chunked((const char *)s_io_buf, total, (char *)s_io_buf, sizeof(s_io_buf));
+            (void)oguz_ai_parse_gtx((const char *)s_io_buf, clean_len, term, sizeof(term));
+        } else {
+            derr = e2;
+        }
+        if (term[0]) {
+            char term2_enc[384];
+            oguz_ai_url_encode(term2_enc, sizeof(term2_enc), term);
+            snprintf(url, sizeof(url), "https://sozluk.gov.tr/gts?ara=%s", term2_enc);
+            total = 0u; status = 0;
+            derr = small_http_get_ex(url, OGUZ_NET_JOB_TRANSLATE, "SOZLUK ARANIYOR", &total, &status, false);
+            if (derr == ESP_OK && total > 0u) {
+                const size_t clean_len = oguz_ai_strip_chunked((const char *)s_io_buf, total, (char *)s_io_buf, sizeof(s_io_buf));
+                if (oguz_ai_parse_tdk((const char *)s_io_buf, clean_len, tdk, sizeof(tdk))) {
+                    snprintf(result, sizeof(result), "TDK (%s): %s", term, tdk);
+                    if (cb) cb(result, ESP_OK, s_cb_ctx);
+                    return;
+                }
+            }
+            snprintf(result, sizeof(result), "%s (TDK'da anlam bulunamadi)", term);
+            if (cb) cb(result, ESP_OK, s_cb_ctx);
+            return;
+        }
+        {
+            char detail[64];
+            snprintf(detail, sizeof(detail), "SOZLUK %s HTTP %d", esp_err_to_name(derr), status);
+            set_job(OGUZ_NET_JOB_NONE, detail);
+        }
+        ESP_LOGW(TAG, "tdk failed: %s (HTTP %d)", esp_err_to_name(derr), status);
+        if (cb) cb(NULL, derr, s_cb_ctx);
+        return;
+    }
+
+    /* rc63: Aa+ENTER coklu ceviri — ozel tl=all yolu. Ayni metin 12
+     * buyuk dile sirayla cevrilir, sonuclar alt alta eklenir. */
+    if (!strcmp(tl, "all")) {
+        static const struct { const char *code; const char *label; } kMulti[] = {
+            {"en", "İngilizce"}, {"de", "Almanca"}, {"fr", "Fransızca"},
+            {"es", "İspanyolca"}, {"it", "İtalyanca"}, {"pt", "Portekizce"},
+            {"ru", "Rusça"}, {"ar", "Arapça"}, {"zh-CN", "Çince"},
+            {"ja", "Japonca"}, {"ko", "Korece"}, {"hi", "Hintçe"},
+        };
+        static char one[512];
+        bool any = false;
+        esp_err_t merr = ESP_FAIL;
+        int mstatus = 0;
+        for (size_t i = 0u; i < sizeof(kMulti) / sizeof(kMulti[0]); ++i) {
+            net_heap_settle();
+            snprintf(url, sizeof(url),
+                     "https://translate.googleapis.com/translate_a/single?client=gtx&sl=%s&tl=%s&dt=t&q=%.*s",
+                     sl, kMulti[i].code, (int)(sizeof(enc) - 1u), enc);
+            total = 0u; mstatus = 0;
+            merr = small_http_get(url, OGUZ_NET_JOB_TRANSLATE, "COKLU CEVIRI YAPILIYOR", &total, &mstatus);
+            if (merr == ESP_OK && total > 0u) {
+                const size_t clean_len = oguz_ai_strip_chunked((const char *)s_io_buf, total, (char *)s_io_buf, sizeof(s_io_buf));
+                if (oguz_ai_parse_gtx((const char *)s_io_buf, clean_len, one, sizeof(one))) {
+                    const size_t used = strlen(result);
+                    if (used + 1u < sizeof(result)) {
+                        (void)snprintf(result + used, sizeof(result) - used, "%s%s: %s\n",
+                                       used ? "" : "", kMulti[i].label, one);
+                    }
+                    any = true;
+                }
+            }
+            ESP_LOGW(TAG, "coklu ceviri %s: %s", kMulti[i].code, esp_err_to_name(merr));
+        }
+        if (any) {
+            if (cb) cb(result, ESP_OK, s_cb_ctx);
+            return;
+        }
+        err = merr;
+        status = mstatus;
+        goto fail;
+    }
+
     /* 1) Google gtx ucu (parcalarin tamami birlestirilir) */
     snprintf(url, sizeof(url), "https://translate.googleapis.com/translate_a/single?client=gtx&sl=%s&tl=%s&dt=t&q=%.*s",
              sl, tl, (int)(sizeof(enc) - 1u), enc);
@@ -825,7 +948,7 @@ static void run_translate_job(const net_request_t *req) {
     /* 2) MyMemory yedegi (farkli saglayici) */
     {
         char lp_enc[48];
-        char lp[16];
+        char lp[32];
         snprintf(lp, sizeof(lp), "%s|%s", sl, tl);
         oguz_ai_url_encode(lp_enc, sizeof(lp_enc), lp);
         snprintf(url, sizeof(url), "https://api.mymemory.translated.net/get?q=%.*s&langpair=%s",
@@ -848,8 +971,10 @@ static void run_translate_job(const net_request_t *req) {
             err = err2;
         }
     }
-    /* 3) rc56: ag tamamen dusse bile ekran bos kalmaz — cekirdek sozluk */
-    {
+    /* 3) rc56: ag tamamen dusse bile ekran bos kalmaz — cekirdek sozluk.
+     * rc63: yalnizca TR<->EN ciftinde; baska dilde Ingilizce kelime
+     * uretmek yaniltici olurdu. */
+    if ((!strcmp(sl, "tr") && !strcmp(tl, "en")) || (!strcmp(sl, "en") && !strcmp(tl, "tr"))) {
         static char offline[OGUZ_AI_MAX_ANSWER_BYTES + 64u];
         if (oguz_ai_translate_offline(req->title, sl, tl, offline, sizeof(offline))) {
             char noted[OGUZ_AI_MAX_ANSWER_BYTES + 96u];
@@ -860,6 +985,7 @@ static void run_translate_job(const net_request_t *req) {
             return;
         }
     }
+fail:
     {
         char detail[64];
         snprintf(detail, sizeof(detail), "CEVIRI %s HTTP %d", esp_err_to_name(err), status);
@@ -868,8 +994,6 @@ static void run_translate_job(const net_request_t *req) {
     ESP_LOGW(TAG, "translate failed: %s (HTTP %d)", esp_err_to_name(err), status);
     if (cb) cb(NULL, err, s_cb_ctx);
 }
-
-
 
 /* rc57: sehir -> koordinat tablosu (buyuk iller). Open-Meteo geocode cagrisi
  * cogunlukla atlanir; tablo disindaki yerler geocoding API ile cozulur. */
@@ -930,12 +1054,60 @@ static bool wx_find_city(const char *name, float *lat, float *lon) {
     return false;
 }
 
+typedef bool (*wx_parser_fn)(const char *, size_t, char *, size_t);
+
+static bool wx_try_url(const char *url, bool verify_first, wx_parser_fn parser,
+                       const char *busy, char *parsed, size_t cap,
+                       esp_err_t *err_out, int *status_out) {
+    net_heap_settle();
+    size_t total = 0u;
+    int status = 0;
+    const esp_err_t err = small_http_get_ex(url, OGUZ_NET_JOB_WEATHER, busy, &total, &status, verify_first);
+    if (err_out) *err_out = err;
+    if (status_out) *status_out = status;
+    if (err != ESP_OK || total == 0u) return false;
+    const size_t clean_len = oguz_ai_strip_chunked((const char *)s_io_buf, total, (char *)s_io_buf, sizeof(s_io_buf));
+    if (parser && parser((const char *)s_io_buf, clean_len, parsed, cap)) return true;
+    if (err_out) *err_out = ESP_ERR_INVALID_RESPONSE;
+    return false;
+}
+
+/* rc63: her kaynak "@@ETIKET|tek satir" bolumu olarak eklenir; Fn tusu
+ * arayuzde bu bolumler arasinda dolasir. Bolum basina 110 bayt siniri
+ * dort kaynagin da 512 baytlik sonuc alanina sigmasi icindir. */
+static bool wx_append_section(char *result, size_t cap, const char *tag, const char *parsed) {
+    const size_t used = strlen(result);
+    if (used + 1u >= cap) return false;
+    const int n = snprintf(result + used, cap - used, "%s@@%s|%.110s\n", used ? "" : "", tag, parsed);
+    return n > 0;
+}
+
+static bool wx_try_source(char *result, size_t cap, const char *tag, const char *url,
+                          bool verify_first, wx_parser_fn parser, const char *busy,
+                          esp_err_t *err_out, int *status_out) {
+    char parsed[384];
+    if (!wx_try_url(url, verify_first, parser, busy, parsed, sizeof(parsed), err_out, status_out)) {
+        ESP_LOGW(TAG, "weather %s failed (%s HTTP %d)", tag,
+                 esp_err_to_name(err_out ? *err_out : ESP_FAIL),
+                 status_out ? *status_out : 0);
+        return false;
+    }
+    return wx_append_section(result, cap, tag, parsed);
+}
+
+static bool wx_deadline_ok(bool any, int64_t started_ms) {
+    if (!any) return true;
+    return (esp_timer_get_time() / 1000 - started_ms) < 30000;
+}
+
 static void run_weather_job(const net_request_t *req) {
-    /* rc61: zincir sirasi degisti — Open-Meteo once (hizli/guvenilir; tablo
-     * koordinati varsa geocode atlanir), wttr.in yedek. Her ag denemesi oncesi
-     * heap budama: onceki TLS denemesinin parcaladigi heap'i toparlar
-     * (bos sorgu/ESP_FAIL kok nedeni buyuk olasilikla buydu). */
-    static char result[512];
+    /* rc63: dort ayri kaynaktan hava alinir ve hepsi tek sonuc metninde
+     * bolum bolum doner; Fn tusu arayuzde kaynaklar arasinda gezer.
+     * Sira: Open-Meteo (HTTP), MET Norway (HTTPS), 7Timer civillight
+     * (HTTP), wttr.in (HTTPS). Hicbiri basaramazsa Open-Meteo HTTPS
+     * bir kez daha denenir. AccuWeather/Google resmi API'leri anahtar
+     * istedigi icin anahtarsiz ulasilabilir saglayicilar kullanilir. */
+    static char result[1024];
     result[0] = '\0';
     oguz_net_text_cb_t cb = s_weather_cb;
     if (s_status.wifi != OGUZ_WIFI_CONNECTED) {
@@ -944,80 +1116,84 @@ static void run_weather_job(const net_request_t *req) {
         return;
     }
     wait_radio_retired();
+    const int64_t started_ms = esp_timer_get_time() / 1000;
     char enc[128];
     oguz_ai_url_encode(enc, sizeof(enc), req->title);
     char url[OGUZ_HLS_URL];
-    size_t total = 0;
-    int status = 0;
-    esp_err_t err = ESP_FAIL;
-    char parsed[384];
-    /* 1) Open-Meteo — rc62: BASKA YOL: once HTTP (TLS yok, heap'e dokunmaz),
-     * sonra HTTPS (bundle-free profil; CA paketi ayristirmasi heap'i
-     * parcalayip akisi dusuruyordu). Tablo koordinati varsa geocode atlanir. */
     float lat = 0.0f, lon = 0.0f;
     bool have_coords = wx_find_city(req->title, &lat, &lon);
-    static const char *const kWxSchemes[2] = {"http://", "https://"};
-    for (int si = 0; si < 2 && err != ESP_OK; ++si) {
-        const char *scheme = kWxSchemes[si];
-        if (!have_coords) {
+    esp_err_t last_err = ESP_FAIL;
+    int last_status = 0;
+    if (!have_coords) {
+        static const char *const kGeoSchemes[2] = {"http://", "https://"};
+        for (int si = 0; si < 2 && !have_coords; ++si) {
             net_heap_settle();
-            snprintf(url, sizeof(url), "%sgeocoding-api.open-meteo.com/v1/search?name=%s&count=1&language=tr&format=json", scheme, enc);
-            total = 0u; status = 0;
+            snprintf(url, sizeof(url), "%sgeocoding-api.open-meteo.com/v1/search?name=%s&count=1&language=tr&format=json",
+                     kGeoSchemes[si], enc);
+            size_t total = 0u;
+            int status = 0;
             const esp_err_t gerr = small_http_get_ex(url, OGUZ_NET_JOB_WEATHER, "SEHIR ARANIYOR", &total, &status, false);
+            last_err = gerr;
+            last_status = status;
             if (gerr == ESP_OK && total > 0u) {
                 const size_t clean_len = oguz_ai_strip_chunked((const char *)s_io_buf, total, (char *)s_io_buf, sizeof(s_io_buf));
                 have_coords = oguz_ai_parse_geocode((const char *)s_io_buf, clean_len, &lat, &lon);
             }
-            if (!have_coords) ESP_LOGW(TAG, "weather: geocode (%s) bulunamadi (%s)", scheme, esp_err_to_name(gerr));
-        }
-        if (have_coords) {
-            net_heap_settle();
-            snprintf(url, sizeof(url),
-                     "%sapi.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&timezone=Europe%%2FIstanbul",
-                     scheme, (double)lat, (double)lon);
-            total = 0u; status = 0;
-            const esp_err_t err2 = small_http_get_ex(url, OGUZ_NET_JOB_WEATHER, "HAVA DURUMU ALINIYOR", &total, &status, false);
-            if (err2 == ESP_OK && total > 0u) {
-                const size_t clean_len = oguz_ai_strip_chunked((const char *)s_io_buf, total, (char *)s_io_buf, sizeof(s_io_buf));
-                if (oguz_ai_parse_openmeteo((const char *)s_io_buf, clean_len, parsed, sizeof(parsed))) {
-                    snprintf(result, sizeof(result), "%.120s | %.380s", req->title, parsed);
-                    if (cb) cb(result, ESP_OK, s_cb_ctx);
-                    return;
-                }
-                ESP_LOGW(TAG, "weather: open-meteo parse hatasi (len=%u)", (unsigned)clean_len);
-                err = ESP_ERR_INVALID_RESPONSE;
-                break; /* govde geldi ama ayrisamadi: https ayni govdeyi verir */
-            } else {
-                err = err2;
-            }
+            if (!have_coords) ESP_LOGW(TAG, "weather: geocode (%s) bulunamadi (%s)", kGeoSchemes[si], esp_err_to_name(gerr));
         }
     }
-
-    /* 2) wttr.in yedek (2 deneme) */
-    for (int attempt = 0; attempt < 2 && err != ESP_OK; ++attempt) {
-        net_heap_settle();
+    bool any = false;
+    if (have_coords) {
+        snprintf(url, sizeof(url),
+                 "http://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&timezone=Europe%%2FIstanbul",
+                 (double)lat, (double)lon);
+        any = wx_try_source(result, sizeof(result), "OM", url, false,
+                            oguz_ai_parse_openmeteo, "HAVA OPEN-METEO",
+                            &last_err, &last_status) || any;
+    }
+    if (have_coords && wx_deadline_ok(any, started_ms)) {
+        snprintf(url, sizeof(url),
+                 "https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=%.4f&lon=%.4f",
+                 (double)lat, (double)lon);
+        any = wx_try_source(result, sizeof(result), "MET", url, false,
+                            oguz_ai_parse_metno, "HAVA MET NORWAY",
+                            &last_err, &last_status) || any;
+    }
+    if (have_coords && wx_deadline_ok(any, started_ms)) {
+        snprintf(url, sizeof(url),
+                 "http://www.7timer.info/bin/civillight.php?lon=%.4f&lat=%.4f&unit=metric&output=json",
+                 (double)lon, (double)lat);
+        any = wx_try_source(result, sizeof(result), "7T", url, false,
+                            oguz_ai_parse_7timer, "HAVA 7TIMER",
+                            &last_err, &last_status) || any;
+    }
+    if (wx_deadline_ok(any, started_ms)) {
         snprintf(url, sizeof(url), "https://wttr.in/%s?format=%%C,%%t,%%h,%%w&lang=tr&m", enc);
-        total = 0u; status = 0;
-        err = small_http_get_ex(url, OGUZ_NET_JOB_WEATHER, "HAVA DURUMU ALINIYOR", &total, &status, false); /* rc62: bundle-free */
-        if (err == ESP_OK && total > 0u) {
-            const size_t clean_len = oguz_ai_strip_chunked((const char *)s_io_buf, total, (char *)s_io_buf, sizeof(s_io_buf));
-            if (oguz_ai_parse_wttr((const char *)s_io_buf, clean_len, parsed, sizeof(parsed))) {
-                snprintf(result, sizeof(result), "%.120s | %.380s", req->title, parsed);
-                if (cb) cb(result, ESP_OK, s_cb_ctx);
-                return;
-            }
-            err = ESP_ERR_INVALID_RESPONSE;
-        }
-        if (attempt == 0) vTaskDelay(pdMS_TO_TICKS(400));
+        any = wx_try_source(result, sizeof(result), "WT", url, false,
+                            oguz_ai_parse_wttr, "HAVA WTTR",
+                            &last_err, &last_status) || any;
     }
-    if (err == ESP_FAIL && !have_coords) err = ESP_ERR_NOT_FOUND;
+    if (!any && have_coords) {
+        snprintf(url, sizeof(url),
+                 "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&timezone=Europe%%2FIstanbul",
+                 (double)lat, (double)lon);
+        any = wx_try_source(result, sizeof(result), "OM", url, false,
+                            oguz_ai_parse_openmeteo, "HAVA OPEN-METEO",
+                            &last_err, &last_status) || any;
+    }
+    if (any) {
+        set_job(OGUZ_NET_JOB_NONE, "HAVA ALINDI");
+        if (cb) cb(result, ESP_OK, s_cb_ctx);
+        return;
+    }
+    if (last_err == ESP_FAIL && !have_coords) last_err = ESP_ERR_NOT_FOUND;
     {
         char detail[64];
-        snprintf(detail, sizeof(detail), "HAVA %s HTTP %d", esp_err_to_name(err), status);
+        snprintf(detail, sizeof(detail), "HAVA %s HTTP %d", esp_err_to_name(last_err), last_status);
         set_job(OGUZ_NET_JOB_NONE, detail);
     }
-    ESP_LOGW(TAG, "weather failed: %s (HTTP %d)", esp_err_to_name(err), status);
-    if (cb) cb(NULL, err, s_cb_ctx);
+    ESP_LOGW(TAG, "weather failed: %s (HTTP %d)", esp_err_to_name(last_err), last_status);
+    if (cb) cb(NULL, last_err, s_cb_ctx);
 }
 
 /* rc57: haber makale govdesi — HTML <p> metinlerini akisli cikarir.

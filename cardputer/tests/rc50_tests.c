@@ -645,6 +645,34 @@ static void test_translate_weather_tts_rc55(void) {
         assert(!oguz_ai_parse_geocode("{}", 2, &la, &lo));
     }
 
+    /* rc63: MET Norway compact ayristirma (birimler dizeyken sayilar
+     * ilk instant detaylarindan alinir; ruzgar m/s -> km/sa). */
+    {
+        const char *met = "{\"properties\":{\"meta\":{\"units\":{\"air_temperature\":\"celsius\",\"wind_speed\":\"m/s\"}}},\"timeseries\":[{\"time\":\"2026-12-27T15:00:00Z\",\"data\":{\"instant\":{\"details\":{\"air_pressure_at_sea_level\":1011.6,\"air_temperature\":6.5,\"relative_humidity\":92.1,\"wind_from_direction\":90.4,\"wind_speed\":3.3}},\"next_12_hours\":{\"summary\":{\"symbol_code\":\"lightrain\"}}}}]}";
+        assert(oguz_ai_parse_metno(met, strlen(met), out, sizeof(out)));
+        assert(strstr(out, "Yağmurlu") != NULL);
+        assert(strstr(out, "7°C") != NULL);
+        assert(strstr(out, "Nem %92") != NULL);
+        assert(strstr(out, "Ruzgar 12 km/sa D") != NULL);
+        assert(strstr(out, "1012 hPa") != NULL);
+        assert(!oguz_ai_parse_metno("{}", 2, out, sizeof(out)));
+    }
+    /* rc63: 7Timer civillight (gunluk min/max + Beaufort ruzgar kategorisi). */
+    {
+        const char *sv = "{\"product\":\"civillight\",\"dataseries\":[{\"date\":20261227,\"weather\":\"cloudy\",\"temp2m\":{\"max\":6,\"min\":4},\"wind10m_max\":3},{\"date\":20261228,\"weather\":\"lightrain\",\"temp2m\":{\"max\":4,\"min\":2},\"wind10m_max\":2}]}";
+        assert(oguz_ai_parse_7timer(sv, strlen(sv), out, sizeof(out)));
+        assert(strcmp(out, "Bulutlu · 4..6°C · Ruzgar: Orta") == 0);
+        assert(!oguz_ai_parse_7timer("{}", 2, out, sizeof(out)));
+    }
+    /* rc63: TDK gts anlam listesi (anlam_id/anlam_html karistirilmaz). */
+    {
+        const char *tdk = "[{\"madde\":\"kitap\",\"anlamlarListe\":[{\"anlam_id\":\"1\",\"anlam\":\"Ciltli veya ciltsiz yazi butunu\",\"anlam_html\":\"**x**\"},{\"anlam_id\":\"2\",\"anlam\":\"Her konuda yazilmis eser\"},{\"anlam_id\":\"3\",\"anlam\":\"Kutsal kitap\"}]}]";
+        assert(oguz_ai_parse_tdk(tdk, strlen(tdk), out, sizeof(out)));
+        assert(strstr(out, "1) Ciltli veya ciltsiz yazi butunu") != NULL);
+        assert(strstr(out, "2) Her konuda yazilmis eser") != NULL);
+        assert(strstr(out, "3) Kutsal kitap") != NULL);
+        assert(!oguz_ai_parse_tdk("{\"error\":1}", 11, out, sizeof(out)));
+    }
     /* TTS fonemleri */
     uint8_t ph[64];
     size_t n = oguz_tts_to_phonemes("Venüs", ph, sizeof(ph));

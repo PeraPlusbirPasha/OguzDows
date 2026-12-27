@@ -121,6 +121,12 @@ oguz_wx_kind_t oguz_ai_weather_kind(const char *text);
 bool oguz_ai_parse_openmeteo(const char *body, size_t len, char *out, size_t cap);
 /* rc57: Open-Meteo geocoding JSON -> ilk sonucun koordinatlari */
 bool oguz_ai_parse_geocode(const char *body, size_t len, float *lat, float *lon);
+/* rc63: MET Norway compact JSON -> ayni tek satir hava bicimi */
+bool oguz_ai_parse_metno(const char *body, size_t len, char *out, size_t cap);
+/* rc63: 7Timer civillight JSON -> "Kosul · min..max°C · Ruzgar: kategori" */
+bool oguz_ai_parse_7timer(const char *body, size_t len, char *out, size_t cap);
+/* rc63: TDK gts JSON -> numarali anlam listesi */
+bool oguz_ai_parse_tdk(const char *json, size_t len, char *out, size_t cap);
 
 /* rc51 bulut durumu yardımcıları (ai.json elle düzenleme akışı için). */
 bool oguz_ai_cloud_file_exists(const char *path);
