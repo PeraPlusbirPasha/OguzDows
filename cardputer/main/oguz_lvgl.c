@@ -3306,6 +3306,19 @@ static bool session_gate(oguz_session_kind_t kind); /* rc53: haber auto-fetch re
 static oguz_shell_view_t s_built_view = OGUZ_VIEW_ROOT;
 static int64_t s_news_retry_at_ms; /* rc56: mesgulken ertelenen haber cekmesi */
 static oguz_shell_page_t s_built_page = OGUZ_SHELL_HOME;
+/* rc62: heap toparlama probu — en buyuk bloga yakin gecici tahsis/birakma,
+ * bos bloklarin komsularla birlesmesini tetikler. Uygulama cikislarinda,
+ * bellek kapisi kurtarma denemesinde ve SD mount NO_MEM durumunda cagrilir. */
+static void heap_settle_probe(void) {
+    for (int i = 0; i < 4; ++i) {
+        const size_t large = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
+        if (large < 8192u) break;
+        void *probe = heap_caps_malloc(large - 1024u, MALLOC_CAP_INTERNAL);
+        if (!probe) break;
+        heap_caps_free(probe);
+    }
+}
+
 static void app_exit_reclaim(void) {
     const oguz_shell_view_t pv = s_built_view;
     const oguz_shell_page_t pp = s_built_page;
@@ -3326,9 +3339,14 @@ static void app_exit_reclaim(void) {
     else if (pv == OGUZ_VIEW_RECORDER) k = OGUZ_SESSION_RECORDER;
     else if (pv == OGUZ_VIEW_KOPRU) k = OGUZ_SESSION_KOPRU;
     else if (pv == OGUZ_VIEW_GAMES_V3) k = OGUZ_SESSION_GAME;
+    else if (pp == OGUZ_SHELL_NEWS) k = OGUZ_SESSION_NEWS;
+    else if (pv == OGUZ_VIEW_WIFI_LIST || pv == OGUZ_VIEW_WIFI_PASS) k = OGUZ_SESSION_WIFI;
+    else if (pv == OGUZ_VIEW_FILES) k = OGUZ_SESSION_FILES;
+    else if (pv == OGUZ_VIEW_DIAG) k = OGUZ_SESSION_DIAG;
     else if (radio_exited) k = OGUZ_SESSION_RADIO;
     if (k != OGUZ_SESSION_NONE) oguz_session_end(k);
-    ESP_LOGI(TAG, "exit reclaim: view %u->%u free=%u largest=%u",
+    heap_settle_probe(); /* rc62: HER cikista bellek sifirlanir/toparlanir */
+    ESP_LOGI(TAG, "exit reclaim+reset: view %u->%u free=%u largest=%u",
              (unsigned)pv, (unsigned)s->view,
              (unsigned)esp_get_free_heap_size(),
              (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
@@ -3810,7 +3828,11 @@ static void play_media_relative(int direction) {
 
 static void refresh_sd_lists(void) {
     if (!s_app.media_dir[0]) snprintf(s_app.media_dir, sizeof(s_app.media_dir), "%s", OGUZ_SD_MOUNT_POINT);
-    if (!oguz_storage_is_mounted()) (void)oguz_storage_mount();
+    if (!oguz_storage_is_mounted() && oguz_storage_mount() != ESP_OK) {
+        /* rc62: parcali heap'te SDSPI mount ESP_ERR_NO_MEM ("SD: bellek yetersiz") verebiliyor */
+        heap_settle_probe();
+        (void)oguz_storage_mount();
+    }
     s_app.shell.sd_mounted = oguz_storage_is_mounted();
 
     const bool in_media = (s_app.shell.page == OGUZ_SHELL_MEDIA && s_app.shell.view == OGUZ_VIEW_ROOT);
@@ -3973,6 +3995,7 @@ static bool session_gate(oguz_session_kind_t kind) {
     /* rc55: bellek tazele (diger oturumlar kapanir, buyuk tamponlar ayrilir),
      * kisa beklemeyle bir kez daha dene — heap parcaliyken ilk deneme sanala baglanabilir. */
     oguz_session_reclaim(kind);
+    heap_settle_probe(); /* rc62: parcalanmis heap'te ikinci deneme oncesi toparla */
     vTaskDelay(pdMS_TO_TICKS(80));
     if (oguz_session_begin(kind)) {
         s_session_since_ms = now_ms();

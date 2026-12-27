@@ -543,8 +543,11 @@ static net_workspace_t *s_net_workspace = &s_workspace_pool;
 static esp_err_t read_one_feed(const char *url, oguz_rss_parser_t *parser, int *status) {
     esp_http_client_handle_t client = NULL;
     char final_url[256];
+    /* rc62: max_body=0 — akan okuyucu zaten RSS_MAX_WIRE_BYTES/tel sinirini
+     * uygular; >128K feed'lerin ESP_ERR_INVALID_SIZE ile toptan reddi kaldirildi.
+     * Bundle-free profil: CA paketi ayristirmasi heap'i parcaliyordu. */
     esp_err_t err = open_url(url, &client, final_url, sizeof(final_url),
-                             RSS_MAX_WIRE_BYTES, status, true);
+                             0, status, false);
     if (err != ESP_OK) return err;
     oguz_rss_init(parser);
     char *chunk = (char *)s_io_buf;
@@ -590,31 +593,36 @@ static void run_news_job(uint8_t source) {
     ESP_LOGI(TAG, "RSS start heap=%u largest=%u",
              (unsigned)esp_get_free_heap_size(),
              (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
-    const char *const urls[2] = {
-        NEWS_URLS[source < OGUZ_NEWS_SOURCES ? source : 0], OGUZ_TRT_FALLBACK_URL
-    };
+    /* rc62: yedek zinciri — kaynak https/http, Son Dakika https/http, BBC Turkce.
+     * HTTP hic TLS heap'i kullanmaz; https bundle-free profille acilir. */
+    const char *src_url = NEWS_URLS[source < OGUZ_NEWS_SOURCES ? source : 0];
+    char src_http[160], fb_http[160];
+    snprintf(src_http, sizeof(src_http), "%s", src_url);
+    if (!strncmp(src_http, "https://", 8)) memmove(src_http + 7, src_http + 8, strlen(src_http + 8) + 1u);
+    snprintf(fb_http, sizeof(fb_http), "%s", OGUZ_TRT_FALLBACK_URL);
+    if (!strncmp(fb_http, "https://", 8)) memmove(fb_http + 7, fb_http + 8, strlen(fb_http + 8) + 1u);
+    const char *const urls[5] = {src_url, src_http, OGUZ_TRT_FALLBACK_URL, fb_http,
+                                 "https://feeds.bbci.co.uk/turkce/rss.xml"};
     oguz_rss_parser_t *parser = &s_rss_parser;
     esp_err_t err = ESP_FAIL;
     int status = 0;
-    for (unsigned round = 0u; round < 2u; ++round) {
-        for (unsigned attempt = 0u; attempt < 2u; ++attempt) {
+    for (unsigned round = 0u; round < 2u && !(err == ESP_OK && parser->count); ++round) {
+        for (unsigned attempt = 0u; attempt < 5u; ++attempt) {
+            net_heap_settle();
             status = 0;
             err = read_one_feed(urls[attempt], parser, &status);
             if (err == ESP_OK && parser->count) break;
-            if (attempt == 0u && round == 0u) {
-                ESP_LOGW(TAG, "RSS source %u empty/failed (HTTP %d, TLS 0x%x); trying Son Dakika",
-                         (unsigned)source, status, s_http_meta.tls_code);
-                notify_user("Kaynak boş; TRT Son Dakika deneniyor...");
-            }
+            ESP_LOGW(TAG, "RSS url %u round %u fail (%s HTTP %d TLS 0x%x)",
+                     attempt, round, esp_err_to_name(err), status, s_http_meta.tls_code);
+            if (round == 0u && attempt == 0u)
+                notify_user("Kaynak boş; alternatif akışlar deneniyor...");
         }
-        if (err == ESP_OK && parser->count) break;
-        if (round == 0u) {
-            ESP_LOGW(TAG, "RSS round1 failed (%s HTTP %d TLS 0x%x); reclaim+retry",
-                     esp_err_to_name(err), status, s_http_meta.tls_code);
+        if (round == 0u && !(err == ESP_OK && parser->count)) {
             wait_radio_retired();
             vTaskDelay(pdMS_TO_TICKS(400));
         }
     }
+
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "RSS HTTPS open failed: %s (HTTP %d, TLS 0x%x, heap %u)", esp_err_to_name(err),
                  status, s_http_meta.tls_code, (unsigned)esp_get_free_heap_size());
@@ -738,7 +746,7 @@ const char *oguz_net_ai_cloud_error(void) { return s_ai_cloud_err; }
  * Eski we_http_get yalnizca CA-paketli TLS kullaniyor, yonlendirme izlemiyor
  * ve hata nedenini gizliyordu: saat senkronsuzken tum sertifikalar reddedilip
  * ceviri/hava sessizce ESP_FAIL ile dusuyordu. */
-static esp_err_t small_http_get(const char *url, oguz_net_job_t job, const char *busy_msg, size_t *out_total, int *out_status) {
+static esp_err_t small_http_get_ex(const char *url, oguz_net_job_t job, const char *busy_msg, size_t *out_total, int *out_status, bool verify_first) {
     set_job(job, busy_msg);
     esp_http_client_handle_t c = NULL;
     char final_url[OGUZ_HLS_URL];
@@ -746,7 +754,7 @@ static esp_err_t small_http_get(const char *url, oguz_net_job_t job, const char 
     /* max_body=0: uzun govdeler (orn. MyMemory matches[]) reddedilmez;
      * okuma asagida s_io_buf kapasitesinde kesilir, ayristiricilar ilk
      * anlamli parcada zaten durur. */
-    esp_err_t err = open_url(url, &c, final_url, sizeof(final_url), 0, &status, true);
+    esp_err_t err = open_url(url, &c, final_url, sizeof(final_url), 0, &status, verify_first);
     size_t total = 0;
     if (err == ESP_OK) {
         while (total + 1u < sizeof(s_io_buf)) {
@@ -774,6 +782,10 @@ static esp_err_t small_http_get(const char *url, oguz_net_job_t job, const char 
     }
     set_job(OGUZ_NET_JOB_NONE, "HAZIR");
     return ESP_OK;
+}
+
+static esp_err_t small_http_get(const char *url, oguz_net_job_t job, const char *busy_msg, size_t *out_total, int *out_status) {
+    return small_http_get_ex(url, job, busy_msg, out_total, out_status, true);
 }
 
 static void run_translate_job(const net_request_t *req) {
@@ -939,46 +951,54 @@ static void run_weather_job(const net_request_t *req) {
     int status = 0;
     esp_err_t err = ESP_FAIL;
     char parsed[384];
-    /* 1) Open-Meteo */
+    /* 1) Open-Meteo — rc62: BASKA YOL: once HTTP (TLS yok, heap'e dokunmaz),
+     * sonra HTTPS (bundle-free profil; CA paketi ayristirmasi heap'i
+     * parcalayip akisi dusuruyordu). Tablo koordinati varsa geocode atlanir. */
     float lat = 0.0f, lon = 0.0f;
     bool have_coords = wx_find_city(req->title, &lat, &lon);
-    if (!have_coords) {
-        net_heap_settle();
-        snprintf(url, sizeof(url), "https://geocoding-api.open-meteo.com/v1/search?name=%s&count=1&language=tr&format=json", enc);
-        total = 0u; status = 0;
-        const esp_err_t gerr = small_http_get(url, OGUZ_NET_JOB_WEATHER, "SEHIR ARANIYOR", &total, &status);
-        if (gerr == ESP_OK && total > 0u) {
-            const size_t clean_len = oguz_ai_strip_chunked((const char *)s_io_buf, total, (char *)s_io_buf, sizeof(s_io_buf));
-            have_coords = oguz_ai_parse_geocode((const char *)s_io_buf, clean_len, &lat, &lon);
-        }
-        if (!have_coords) ESP_LOGW(TAG, "weather: geocode bulunamadi (%s)", esp_err_to_name(gerr));
-    }
-    if (have_coords) {
-        net_heap_settle();
-        snprintf(url, sizeof(url),
-                 "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&timezone=Europe%%2FIstanbul",
-                 (double)lat, (double)lon);
-        total = 0u; status = 0;
-        const esp_err_t err2 = small_http_get(url, OGUZ_NET_JOB_WEATHER, "HAVA DURUMU ALINIYOR", &total, &status);
-        if (err2 == ESP_OK && total > 0u) {
-            const size_t clean_len = oguz_ai_strip_chunked((const char *)s_io_buf, total, (char *)s_io_buf, sizeof(s_io_buf));
-            if (oguz_ai_parse_openmeteo((const char *)s_io_buf, clean_len, parsed, sizeof(parsed))) {
-                snprintf(result, sizeof(result), "%.120s | %.380s", req->title, parsed);
-                if (cb) cb(result, ESP_OK, s_cb_ctx);
-                return;
+    static const char *const kWxSchemes[2] = {"http://", "https://"};
+    for (int si = 0; si < 2 && err != ESP_OK; ++si) {
+        const char *scheme = kWxSchemes[si];
+        if (!have_coords) {
+            net_heap_settle();
+            snprintf(url, sizeof(url), "%sgeocoding-api.open-meteo.com/v1/search?name=%s&count=1&language=tr&format=json", scheme, enc);
+            total = 0u; status = 0;
+            const esp_err_t gerr = small_http_get_ex(url, OGUZ_NET_JOB_WEATHER, "SEHIR ARANIYOR", &total, &status, false);
+            if (gerr == ESP_OK && total > 0u) {
+                const size_t clean_len = oguz_ai_strip_chunked((const char *)s_io_buf, total, (char *)s_io_buf, sizeof(s_io_buf));
+                have_coords = oguz_ai_parse_geocode((const char *)s_io_buf, clean_len, &lat, &lon);
             }
-            ESP_LOGW(TAG, "weather: open-meteo parse hatasi (len=%u)", (unsigned)clean_len);
-            err = ESP_ERR_INVALID_RESPONSE;
-        } else {
-            err = err2;
+            if (!have_coords) ESP_LOGW(TAG, "weather: geocode (%s) bulunamadi (%s)", scheme, esp_err_to_name(gerr));
+        }
+        if (have_coords) {
+            net_heap_settle();
+            snprintf(url, sizeof(url),
+                     "%sapi.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&timezone=Europe%%2FIstanbul",
+                     scheme, (double)lat, (double)lon);
+            total = 0u; status = 0;
+            const esp_err_t err2 = small_http_get_ex(url, OGUZ_NET_JOB_WEATHER, "HAVA DURUMU ALINIYOR", &total, &status, false);
+            if (err2 == ESP_OK && total > 0u) {
+                const size_t clean_len = oguz_ai_strip_chunked((const char *)s_io_buf, total, (char *)s_io_buf, sizeof(s_io_buf));
+                if (oguz_ai_parse_openmeteo((const char *)s_io_buf, clean_len, parsed, sizeof(parsed))) {
+                    snprintf(result, sizeof(result), "%.120s | %.380s", req->title, parsed);
+                    if (cb) cb(result, ESP_OK, s_cb_ctx);
+                    return;
+                }
+                ESP_LOGW(TAG, "weather: open-meteo parse hatasi (len=%u)", (unsigned)clean_len);
+                err = ESP_ERR_INVALID_RESPONSE;
+                break; /* govde geldi ama ayrisamadi: https ayni govdeyi verir */
+            } else {
+                err = err2;
+            }
         }
     }
+
     /* 2) wttr.in yedek (2 deneme) */
     for (int attempt = 0; attempt < 2 && err != ESP_OK; ++attempt) {
         net_heap_settle();
         snprintf(url, sizeof(url), "https://wttr.in/%s?format=%%C,%%t,%%h,%%w&lang=tr&m", enc);
         total = 0u; status = 0;
-        err = small_http_get(url, OGUZ_NET_JOB_WEATHER, "HAVA DURUMU ALINIYOR", &total, &status);
+        err = small_http_get_ex(url, OGUZ_NET_JOB_WEATHER, "HAVA DURUMU ALINIYOR", &total, &status, false); /* rc62: bundle-free */
         if (err == ESP_OK && total > 0u) {
             const size_t clean_len = oguz_ai_strip_chunked((const char *)s_io_buf, total, (char *)s_io_buf, sizeof(s_io_buf));
             if (oguz_ai_parse_wttr((const char *)s_io_buf, clean_len, parsed, sizeof(parsed))) {
