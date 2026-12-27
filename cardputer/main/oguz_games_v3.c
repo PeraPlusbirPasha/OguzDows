@@ -27,12 +27,16 @@ static const oguz_v3_game_meta_t kGameMeta[OGUZ_V3_GAME_COUNT] = {
       { 0xFF, 0x81, 0xBD, 0xBD, 0x81, 0x99, 0x81, 0xFF } },
     { "Mayın Tarlası", "12x7 Strateji", "Ok: Seç Enter: Aç End: Bayrak", 0x07FF, 0x0842,
       { 0x18, 0x3C, 0x7E, 0xDB, 0xFF, 0x7E, 0x3C, 0x18 } },
-    { "Pinball", "Arcade Flipper", "Sol/Sağ: Palet Enter: At", 0xF81F, 0x1004,
+    { "Pinball", "Arcade Flipper", "Sol/Sag: Palet ENTER basili: Yay", 0xF81F, 0x1004,
       { 0x3C, 0x42, 0x99, 0xBD, 0xA5, 0x42, 0x24, 0x3C } },
     { "Angry Birds", "Domuzlar ve Sapan", "Yuk/Aş Açı Sol/Sağ Güç Enter Fırlat/Yetenek", 0xF980, 0x1C9F,
       { 0x18, 0x3C, 0x7E, 0xDB, 0xFF, 0x7E, 0x66, 0x24 } },
     { "Yarış", "Pseudo-3D · NFS Cep", "Yukarı Gaz Aşağı Fren Sol/Sağ Direksiyon", 0x07E0, 0x2222,
       { 0x3C, 0x7E, 0xFF, 0xDB, 0xFF, 0x7E, 0x3C, 0x18 } },
+    { "UNO", "Klasik Kart · 1P/2P", "Sol/Sag: Kart ENTER: Oyna/KartCek", 0xF800, 0x0520,
+      { 0xFF, 0x81, 0xBD, 0xDB, 0xE7, 0xC3, 0x81, 0xFF } },
+    { "BLOK DUNYA", "Voxel Sandbox · Kaydet", "WASD Hareket SPACE Zip ENTER Kir DEL Koy E Envanter", 0xFFE0, 0x3208,
+      { 0xFF, 0xFF, 0xE7, 0xDB, 0xFF, 0x99, 0xFF, 0xFF } },
 };
 
 const oguz_v3_game_meta_t *oguz_v3_game_meta(oguz_v3_game_id_t id) {
@@ -605,26 +609,26 @@ static bool okey_cover_rec(const uint32_t *melds, int nm, const uint32_t *pairs,
     return false;
 }
 
-/* 15 taş meldeler (per/seri) + en fazla bir çift ile tam kapanıyor mu? */
-static bool okey_hand_wins(const oguz_okey_t *g) {
+/* 15 tas meldeler (per/seri) + en fazla bir cift ile tam kapaniyor mu? */
+static bool okey_rack_wins(const uint8_t *rack, uint8_t okey_tile) {
     uint8_t tiles[OGUZ_OKEY_RACK];
     int n = 0;
     for (int i = 0; i < OGUZ_OKEY_RACK; ++i)
-        if (g->rack[i]) tiles[n++] = g->rack[i];
+        if (rack[i]) tiles[n++] = rack[i];
     if (n != 15) return false;
     static uint32_t melds[512];
     static uint32_t pairs[128];
     int nm = 0, np = 0;
     int wild_idx[15]; int nw = 0;
     for (int i = 0; i < n; ++i)
-        if (tiles[i] == g->okey_tile) wild_idx[nw++] = i;
-    /* Per: aynı sayı, farklı renkler (okey taşı yaban taş yerine geçer). */
+        if (tiles[i] == okey_tile) wild_idx[nw++] = i;
+    /* Per: ayni sayi, farkli renkler (okey tasi yaban tas yerine gecer). */
     for (int r = 1; r <= 13; ++r) {
         int pos_by_color[4]; bool present[4] = {false, false, false, false};
         for (int c = 0; c < 4; ++c) {
             pos_by_color[c] = -1;
             for (int i = 0; i < n; ++i) {
-                if (tiles[i] != g->okey_tile && ok_rank(tiles[i]) == r && ok_suit(tiles[i]) == c) {
+                if (tiles[i] != okey_tile && ok_rank(tiles[i]) == r && ok_suit(tiles[i]) == c) {
                     pos_by_color[c] = i; present[c] = true; break;
                 }
             }
@@ -646,7 +650,7 @@ static bool okey_hand_wins(const oguz_okey_t *g) {
                 melds[nm++] = mask | (1u << wild_idx[0]) | (1u << wild_idx[1]);
         }
     }
-    /* Seri: aynı renk, ardışık sayılar; eksik basamağı okey doldurur. */
+    /* Seri: ayni renk, ardisik sayilar; eksik basamagi okey doldurur. */
     for (int c = 0; c < 4; ++c) {
         for (int r = 1; r <= 13; ++r) {
             uint32_t mask = 0;
@@ -655,7 +659,7 @@ static bool okey_hand_wins(const oguz_okey_t *g) {
                 const int rr = r + len - 1;
                 int found = -1;
                 for (int i = 0; i < n; ++i) {
-                    if (tiles[i] != g->okey_tile && ok_suit(tiles[i]) == c && ok_rank(tiles[i]) == rr) {
+                    if (tiles[i] != okey_tile && ok_suit(tiles[i]) == c && ok_rank(tiles[i]) == rr) {
                         found = i; break;
                     }
                 }
@@ -668,12 +672,157 @@ static bool okey_hand_wins(const oguz_okey_t *g) {
     }
     for (int i = 0; i < n; ++i) {
         for (int j = i + 1; j < n; ++j) {
-            if (tiles[i] == tiles[j] || tiles[i] == g->okey_tile || tiles[j] == g->okey_tile) {
+            if (tiles[i] == tiles[j] || tiles[i] == okey_tile || tiles[j] == okey_tile) {
                 if (np < 128) pairs[np++] = (1u << i) | (1u << j);
             }
         }
     }
     return okey_cover_rec(melds, nm, pairs, np, 0, (1u << n) - 1u, false);
+}
+
+static bool okey_hand_wins(const oguz_okey_t *g) {
+    return okey_rack_wins(g->rack, g->okey_tile);
+}
+
+bool oguz_okey_rack_can_open(const uint8_t *rack, uint8_t okey_tile) {
+    return okey_rack_wins(rack, okey_tile);
+}
+
+/* rc78: tas sinerjisi — cift + seri komsulugu skoru (bot atma/celme secimi) */
+static int okey_synergy(const uint8_t *rack, uint8_t tile) {
+    int s = 0;
+    const uint8_t suit = ok_suit(tile), rank = ok_rank(tile);
+    for (int i = 0; i < OGUZ_OKEY_RACK; ++i) {
+        const uint8_t t = rack[i];
+        if (!t || t == tile) continue;
+        if (t == tile) s += 2;
+        if (ok_rank(t) == rank && ok_suit(t) != suit) s += 2;
+        if (ok_suit(t) == suit) {
+            const int d = (int)ok_rank(t) - (int)rank;
+            if (d == 1 || d == -1) s += 2;
+            else if (d == 2 || d == -2) s += 1;
+        }
+    }
+    return s;
+}
+
+static void okey_advance_turn(oguz_okey_t *g) {
+    g->turn_player = (uint8_t)((g->turn_player + 1u) % 4u);
+}
+
+static bool okey_do_draw(oguz_okey_t *g) {
+    int slot = -1;
+    for (int i = 0; i < OGUZ_OKEY_RACK; ++i)
+        if (g->rack[i] == 0) { slot = i; break; }
+    if (slot < 0) return false;
+    if (g->bag_len > 0) {
+        g->rack[slot] = g->bag[--g->bag_len];
+        g->draw_pile_left = g->bag_len;
+        g->cursor = (uint8_t)slot;
+        g->score += 5;
+        g->sfx = OGUZ_SFX_CLICK;
+        if (okey_hand_wins(g)) { g->won = true; g->winner = 1; g->score += 500; g->sfx = OGUZ_SFX_WIN; }
+    }
+    g->drawn_this_turn = true;
+    return true;
+}
+
+static bool okey_do_discard(oguz_okey_t *g, uint8_t idx) {
+    const uint8_t tile = g->rack[idx];
+    if (tile == 0) return false;
+    g->rack[idx] = 0;
+    g->discard_top = tile;
+    g->drawn_this_turn = false;
+    ++g->turns;
+    g->score += 2;
+    g->sfx = OGUZ_SFX_CLICK;
+    okey_advance_turn(g);
+    return true;
+}
+
+void oguz_okey_swap(oguz_okey_t *g) {
+    if (g->won || g->winner != 0) return;
+    int j = -1;
+    for (int k = 1; k < OGUZ_OKEY_RACK; ++k) {
+        const int cand = (g->cursor + k) % OGUZ_OKEY_RACK;
+        if (g->rack[cand] != 0) { j = cand; break; }
+    }
+    if (j < 0) return;
+    const uint8_t t = g->rack[g->cursor];
+    g->rack[g->cursor] = g->rack[j];
+    g->rack[j] = t;
+    g->sfx = OGUZ_SFX_CLICK;
+}
+
+void oguz_okey_auto_play(oguz_okey_t *g) {
+    if (g->won || g->winner != 0 || g->turn_player != 0) return;
+    if (!g->drawn_this_turn) okey_do_draw(g);
+    if (g->won) return;
+    /* en sagdaki okey-olmayan tasi at */
+    int idx = -1;
+    for (int i = OGUZ_OKEY_RACK - 1; i >= 0; --i) {
+        if (g->rack[i] != 0 && g->rack[i] != g->okey_tile) { idx = i; break; }
+    }
+    if (idx < 0) {
+        for (int i = OGUZ_OKEY_RACK - 1; i >= 0; --i)
+            if (g->rack[i] != 0) { idx = i; break; }
+    }
+    if (idx >= 0) okey_do_discard(g, (uint8_t)idx);
+}
+
+bool oguz_okey_bot_turn(oguz_okey_t *g) {
+    if (g->won || g->winner != 0 || g->turn_player == 0) return false;
+    const int b = g->turn_player - 1;
+    uint8_t *rack = g->bot_rack[b];
+    uint8_t count = g->bot_count[b];
+    /* cek: iskarta sinerjili ise al, yoksa torbadan */
+    bool drew = false;
+    if (count < OGUZ_OKEY_RACK && g->discard_top != 0 && okey_synergy(rack, g->discard_top) >= 2) {
+        for (int i = 0; i < OGUZ_OKEY_RACK; ++i)
+            if (rack[i] == 0) { rack[i] = g->discard_top; break; }
+        g->discard_top = 0;
+        drew = true;
+    } else if (count < OGUZ_OKEY_RACK && g->bag_len > 0) {
+        for (int i = 0; i < OGUZ_OKEY_RACK; ++i)
+            if (rack[i] == 0) { rack[i] = g->bag[--g->bag_len]; break; }
+        g->draw_pile_left = g->bag_len;
+        drew = true;
+    } else if (count < OGUZ_OKEY_RACK && g->discard_top != 0) {
+        for (int i = 0; i < OGUZ_OKEY_RACK; ++i)
+            if (rack[i] == 0) { rack[i] = g->discard_top; break; }
+        g->discard_top = 0;
+        drew = true;
+    }
+    if (drew) ++count;
+    if (count == OGUZ_OKEY_RACK && okey_rack_wins(rack, g->okey_tile)) {
+        g->winner = (uint8_t)(g->turn_player + 1u);
+        g->sfx = OGUZ_SFX_WIN;
+        g->bot_count[b] = count;
+        return true;
+    }
+    if (count > 0) {
+        /* en dusuk sinerjili tasi at; okey tasini koru */
+        int worst = -1, worst_s = 1000;
+        for (int i = 0; i < OGUZ_OKEY_RACK; ++i) {
+            if (rack[i] == 0) continue;
+            if (rack[i] == g->okey_tile) continue;
+            const int s = okey_synergy(rack, rack[i]);
+            if (s < worst_s) { worst_s = s; worst = i; }
+        }
+        if (worst < 0) {
+            for (int i = 0; i < OGUZ_OKEY_RACK; ++i)
+                if (rack[i] != 0) { worst = i; break; }
+        }
+        if (worst >= 0) {
+            g->discard_top = rack[worst];
+            rack[worst] = 0;
+            --count;
+        }
+    }
+    g->bot_count[b] = count;
+    g->sfx = OGUZ_SFX_CLICK;
+    okey_advance_turn(g);
+    return true;
 }
 
 void oguz_okey_init(oguz_okey_t *g, uint32_t seed) {
@@ -688,42 +837,36 @@ void oguz_okey_init(oguz_okey_t *g, uint32_t seed) {
     g->okey_tile = (uint8_t)(ok_suit(g->indicator) * 13u + (ok_rank(g->indicator) % 13u) + 1u);
     for (int i = 0; i < 14; ++i) g->rack[i] = deck[1 + i];
     g->rack[14] = 0;
-    g->bag_len = (uint8_t)(104 - 15);
-    for (int i = 0; i < g->bag_len; ++i) g->bag[i] = deck[15 + i];
+    /* rc78: 3 botun istakalari ayni desteden dagitilir; torba 104-57=47 */
+    for (int b = 0; b < 3; ++b) {
+        for (int i = 0; i < 14; ++i) g->bot_rack[b][i] = deck[15 + b * 14 + i];
+        g->bot_rack[b][14] = 0;
+        g->bot_count[b] = 14;
+    }
+    g->bag_len = (uint8_t)(104 - 57);
+    for (int i = 0; i < g->bag_len; ++i) g->bag[i] = deck[57 + i];
     g->draw_pile_left = g->bag_len;
     g->cursor = 0;
+    g->turn_player = 0;
+    g->winner = 0;
     oguz_okey_sort_rack(g);
 }
 
 void oguz_okey_input(oguz_okey_t *g, oguz_shell_key_t key) {
-    if (g->won) return;
+    /* rc78: YUKARI da tas atar (ENTER ile ayni); sirala artik SPACE sonrasi otomatik degil.
+     * Host sozlesmesi: ENTER cek -> drawn; ENTER at -> discard + sira bota gecer. */
+    if (g->won || g->winner != 0 || g->turn_player != 0) return;
     if (key == OGUZ_SHELL_KEY_LEFT)  g->cursor = (uint8_t)((g->cursor + OGUZ_OKEY_RACK - 1) % OGUZ_OKEY_RACK);
     if (key == OGUZ_SHELL_KEY_RIGHT) g->cursor = (uint8_t)((g->cursor + 1) % OGUZ_OKEY_RACK);
-    if (key == OGUZ_SHELL_KEY_UP) { oguz_okey_sort_rack(g); g->sfx = OGUZ_SFX_CLICK; }
+    if (key == OGUZ_SHELL_KEY_UP) {
+        if (g->drawn_this_turn) okey_do_discard(g, g->cursor);
+        return;
+    }
     if (key == OGUZ_SHELL_KEY_ENTER) {
         if (!g->drawn_this_turn) {
-            int slot = -1;
-            for (int i = 0; i < OGUZ_OKEY_RACK; ++i)
-                if (g->rack[i] == 0) { slot = i; break; }
-            if (slot < 0) return;
-            if (g->bag_len > 0) {
-                g->rack[slot] = g->bag[--g->bag_len];
-                g->draw_pile_left = g->bag_len;
-                g->cursor = (uint8_t)slot;
-                g->score += 5;
-                g->sfx = OGUZ_SFX_CLICK;
-                if (okey_hand_wins(g)) { g->won = true; g->score += 500; g->sfx = OGUZ_SFX_WIN; return; }
-            }
-            g->drawn_this_turn = true;
+            okey_do_draw(g);
         } else {
-            const uint8_t tile = g->rack[g->cursor];
-            if (tile == 0) return;
-            g->rack[g->cursor] = 0;
-            g->discard_top = tile;
-            g->drawn_this_turn = false;
-            ++g->turns;
-            g->score += 2;
-            g->sfx = OGUZ_SFX_CLICK;
+            okey_do_discard(g, g->cursor);
         }
     }
 }
@@ -816,17 +959,32 @@ void oguz_pinball_init(oguz_pinball_t *g) {
 
 void oguz_pinball_input(oguz_pinball_t *g, oguz_shell_key_t key) {
     if (g->over) return;
-    if (key == OGUZ_SHELL_KEY_ENTER && !g->launched) {
-        g->launched = true;
-        g->vx = -55.0f; g->vy = -150.0f; /* rc52: daha canlı fırlatma */
-        g->sfx = OGUZ_SFX_LAUNCH;
+    /* rc78: ENTER basili tutuldukca yay gerilir; oguz_pinball_release firlatir.
+     *LVGL katmani tus tekrarinin durdugunu gorup release cagirir. */
+    if (key == OGUZ_SHELL_KEY_ENTER && !g->launched && !g->charging) {
+        g->charging = true;
+        g->charge = 0.0f;
     }
     if (key == OGUZ_SHELL_KEY_LEFT)  { g->left_flip = 1.0f; g->sfx = OGUZ_SFX_FLIP; }
     if (key == OGUZ_SHELL_KEY_RIGHT) { g->right_flip = 1.0f; g->sfx = OGUZ_SFX_FLIP; }
 }
 
+void oguz_pinball_release(oguz_pinball_t *g) {
+    if (g->over || g->launched || !g->charging) return;
+    g->charging = false;
+    g->launched = true;
+    g->vx = -55.0f - 45.0f * g->charge;
+    g->vy = -(150.0f + 95.0f * g->charge);
+    g->sfx = OGUZ_SFX_LAUNCH;
+}
+
 void oguz_pinball_step(oguz_pinball_t *g, float dt) {
-    if (g->over || !g->launched) return;
+    if (g->over) return;
+    if (g->charging && !g->launched) {
+        g->charge += dt * 1.35f;
+        if (g->charge > 1.0f) g->charge = 1.0f;
+    }
+    if (!g->launched) return;
     /* rc51: alt adımlar topun çarpıştırıcıları tünellemesini önler. */
     int steps = (int)(dt / 0.004f) + 1;
     if (steps > 16) steps = 16;
@@ -1179,4 +1337,975 @@ void oguz_race_step(oguz_race_t *g, float dt) {
             }
         }
     }
+}
+
+/* =========================== UNO (rc78) =========================== */
+uint8_t oguz_uno_card_color(uint8_t card) { return (uint8_t)(card / 15u); }
+uint8_t oguz_uno_card_value(uint8_t card) { return (uint8_t)(card % 15u); }
+
+bool oguz_uno_is_human(const oguz_uno_t *g, uint8_t player) {
+    if (g->humans >= 2u) return player < 2u;
+    return player == 0u;
+}
+
+static void uno_build_deck(oguz_uno_t *g) {
+    uint8_t n = 0;
+    for (uint8_t c = 0; c < 4u; ++c) {
+        g->deck[n++] = (uint8_t)(c * 15u + 0u);
+        for (uint8_t v = 1; v < 10u; ++v) {
+            g->deck[n++] = (uint8_t)(c * 15u + v);
+            g->deck[n++] = (uint8_t)(c * 15u + v);
+        }
+        for (uint8_t v = 10; v < 13u; ++v) {
+            g->deck[n++] = (uint8_t)(c * 15u + v);
+            g->deck[n++] = (uint8_t)(c * 15u + v);
+        }
+    }
+    for (int i = 0; i < 4; ++i) g->deck[n++] = 73; /* wild */
+    for (int i = 0; i < 4; ++i) g->deck[n++] = 74; /* wild +4 */
+    g->deck_pos = 0;
+    for (int i = (int)n - 1; i > 0; --i) {
+        const int j = (int)(lcg(&g->rng) % (uint32_t)(i + 1));
+        const uint8_t t = g->deck[i]; g->deck[i] = g->deck[j]; g->deck[j] = t;
+    }
+}
+
+static void uno_refresh_flags(oguz_uno_t *g) {
+    uint8_t f = 0;
+    for (int p = 0; p < OGUZ_UNO_PLAYERS; ++p)
+        if (g->hand_len[p] == 1u) f |= (uint8_t)(1u << p);
+    if (f != g->uno_flags) {
+        if ((f & ~g->uno_flags) != 0u) g->sfx = OGUZ_SFX_PICKUP; /* UNO! */
+        g->uno_flags = f;
+    }
+}
+
+static void uno_draw_cards(oguz_uno_t *g, uint8_t player, uint8_t count) {
+    for (uint8_t k = 0; k < count; ++k) {
+        if (g->deck_pos >= 107u) {
+            /* deste tukendi: karistirilmis desteyi yeniden kur (ust kart haric) */
+            const uint8_t top = g->discard_top;
+            uno_build_deck(g);
+            for (int i = 0; i < 108; ++i) {
+                if (g->deck[i] == top) { g->deck[i] = g->deck[107]; g->deck[107] = top; break; }
+            }
+        }
+        if (g->hand_len[player] < OGUZ_UNO_HAND_MAX)
+            g->hands[player][g->hand_len[player]++] = g->deck[g->deck_pos++];
+    }
+}
+
+static void uno_advance(oguz_uno_t *g, int steps) {
+    int cur = (int)g->current + (int)g->dir * steps;
+    cur %= OGUZ_UNO_PLAYERS;
+    if (cur < 0) cur += OGUZ_UNO_PLAYERS;
+    g->current = (uint8_t)cur;
+    g->cursor = 0;
+}
+
+static void uno_post_turn(oguz_uno_t *g, uint8_t prev_player) {
+    uno_refresh_flags(g);
+    if (g->over) return;
+    if (g->humans >= 2u && g->current != prev_player &&
+        oguz_uno_is_human(g, prev_player) && oguz_uno_is_human(g, g->current)) {
+        g->state = OGUZ_UNO_ST_HIDDEN;
+    }
+}
+
+static uint8_t uno_choose_color(const oguz_uno_t *g, uint8_t player) {
+    uint8_t best = 0, best_n = 0;
+    for (uint8_t c = 0; c < 4u; ++c) {
+        uint8_t n = 0;
+        for (uint8_t i = 0; i < g->hand_len[player]; ++i)
+            if (oguz_uno_card_color(g->hands[player][i]) == c) ++n;
+        if (n > best_n) { best_n = n; best = c; }
+    }
+    return best;
+}
+
+static void uno_apply_play(oguz_uno_t *g, uint8_t player, uint8_t idx, bool bot_color) {
+    const uint8_t card = g->hands[player][idx];
+    const uint8_t value = oguz_uno_card_value(card);
+    for (uint8_t i = idx; i + 1u < g->hand_len[player]; ++i)
+        g->hands[player][i] = g->hands[player][i + 1u];
+    --g->hand_len[player];
+    g->discard_top = card;
+    g->sfx = OGUZ_SFX_CLICK;
+    uno_refresh_flags(g);
+    if (g->hand_len[player] == 0u) {
+        g->winner = player;
+        g->over = true;
+        g->state = OGUZ_UNO_ST_OVER;
+        g->sfx = OGUZ_SFX_WIN;
+        return;
+    }
+    if (value == 13u || value == 14u) {
+        if (value == 14u) { g->pending_kind = 14; g->pending_draw = (uint8_t)(g->pending_draw + 4u); }
+        if (oguz_uno_is_human(g, player) && !bot_color) {
+            g->pick_color = uno_choose_color(g, player);
+            g->state = OGUZ_UNO_ST_PICK_COLOR;
+            return;
+        }
+        g->cur_color = uno_choose_color(g, player);
+        uno_advance(g, 1);
+        uno_post_turn(g, player);
+        return;
+    }
+    g->cur_color = oguz_uno_card_color(card);
+    if (value == 10u) {
+        g->pending_kind = 10; g->pending_draw = (uint8_t)(g->pending_draw + 2u);
+        uno_advance(g, 1);
+    } else if (value == 11u) {
+        uno_advance(g, 2); /* atla */
+    } else if (value == 12u) {
+        g->dir = (int8_t)-g->dir;
+        uno_advance(g, 1);
+    } else {
+        uno_advance(g, 1);
+    }
+    uno_post_turn(g, player);
+}
+
+bool oguz_uno_playable(const oguz_uno_t *g, uint8_t card) {
+    const uint8_t value = oguz_uno_card_value(card);
+    const uint8_t color = oguz_uno_card_color(card);
+    if (g->pending_draw > 0u) return value == g->pending_kind;
+    if (color >= 4u) return true;
+    if (color == g->cur_color) return true;
+    const uint8_t top_value = oguz_uno_card_value(g->discard_top);
+    return top_value < 13u && value == top_value;
+}
+
+static void uno_do_draw_action(oguz_uno_t *g, uint8_t player) {
+    if (g->pending_draw > 0u) {
+        uno_draw_cards(g, player, g->pending_draw);
+        g->pending_draw = 0;
+        g->pending_kind = 0;
+    } else {
+        uno_draw_cards(g, player, 1);
+    }
+    g->sfx = OGUZ_SFX_CLICK;
+    uno_advance(g, 1);
+    uno_post_turn(g, player);
+}
+
+static void uno_start_deal(oguz_uno_t *g) {
+    uno_build_deck(g);
+    memset(g->hand_len, 0, sizeof(g->hand_len));
+    g->pending_draw = 0;
+    g->pending_kind = 0;
+    g->uno_flags = 0;
+    g->winner = 255;
+    g->over = false;
+    g->dir = 1;
+    g->current = 0;
+    g->cursor = 0;
+    for (int p = 0; p < OGUZ_UNO_PLAYERS; ++p)
+        for (int k = 0; k < 7; ++k)
+            g->hands[p][g->hand_len[p]++] = g->deck[g->deck_pos++];
+    /* ilk kart: wild gelirse desteye geri koyup sonrakini al */
+    for (;;) {
+        uint8_t top = g->deck[g->deck_pos++];
+        const uint8_t v = oguz_uno_card_value(top);
+        if (v == 13u || v == 14u) {
+            g->deck[g->deck_pos - 1u] = g->deck[107];
+            g->deck[107] = top;
+            continue;
+        }
+        g->discard_top = top;
+        g->cur_color = oguz_uno_card_color(top);
+        break;
+    }
+    g->state = OGUZ_UNO_ST_PLAY;
+}
+
+void oguz_uno_init(oguz_uno_t *g, uint32_t seed) {
+    memset(g, 0, sizeof(*g));
+    g->rng = seed ? seed : 0x9E3779B9u;
+    g->state = OGUZ_UNO_ST_MENU;
+    g->menu_sel = 0;
+    g->humans = 1;
+    g->dir = 1;
+    g->winner = 255;
+    uno_build_deck(g);
+}
+
+void oguz_uno_input(oguz_uno_t *g, oguz_shell_key_t key) {
+    if (g->state == OGUZ_UNO_ST_MENU) {
+        if (key == OGUZ_SHELL_KEY_UP || key == OGUZ_SHELL_KEY_DOWN)
+            g->menu_sel = (uint8_t)(g->menu_sel == 0u ? 1u : 0u);
+        else if (key == OGUZ_SHELL_KEY_ENTER) {
+            g->humans = (g->menu_sel == 0u) ? 1u : 2u;
+            uno_start_deal(g);
+            g->sfx = OGUZ_SFX_CLICK;
+        }
+        return;
+    }
+    if (g->state == OGUZ_UNO_ST_HIDDEN) {
+        if (key == OGUZ_SHELL_KEY_ENTER) g->state = OGUZ_UNO_ST_PLAY;
+        return;
+    }
+    if (g->state == OGUZ_UNO_ST_PICK_COLOR) {
+        if (key == OGUZ_SHELL_KEY_LEFT)       g->pick_color = (uint8_t)((g->pick_color + 3u) % 4u);
+        else if (key == OGUZ_SHELL_KEY_RIGHT) g->pick_color = (uint8_t)((g->pick_color + 1u) % 4u);
+        else if (key == OGUZ_SHELL_KEY_ENTER) {
+            const uint8_t prev = g->current;
+            g->cur_color = g->pick_color;
+            g->state = OGUZ_UNO_ST_PLAY;
+            uno_advance(g, 1);
+            uno_post_turn(g, prev);
+        }
+        return;
+    }
+    if (g->state != OGUZ_UNO_ST_PLAY || g->over) return;
+    if (!oguz_uno_is_human(g, g->current)) return;
+    const uint8_t p = g->current;
+    const uint8_t len = g->hand_len[p];
+    if (key == OGUZ_SHELL_KEY_LEFT)
+        g->cursor = (uint8_t)((g->cursor + len) % (uint8_t)(len + 1u));
+    else if (key == OGUZ_SHELL_KEY_RIGHT)
+        g->cursor = (uint8_t)((g->cursor + 1u) % (uint8_t)(len + 1u));
+    else if (key == OGUZ_SHELL_KEY_ENTER) {
+        if (g->cursor >= len) {
+            uno_do_draw_action(g, p);
+        } else if (oguz_uno_playable(g, g->hands[p][g->cursor])) {
+            uno_apply_play(g, p, g->cursor, false);
+        } else {
+            g->sfx = OGUZ_SFX_EMPTY;
+        }
+    }
+}
+
+bool oguz_uno_bot_turn(oguz_uno_t *g) {
+    if (g->state != OGUZ_UNO_ST_PLAY || g->over) return false;
+    const uint8_t p = g->current;
+    if (oguz_uno_is_human(g, p)) return false;
+    int best_idx = -1, best_score = -1;
+    for (uint8_t i = 0; i < g->hand_len[p]; ++i) {
+        const uint8_t card = g->hands[p][i];
+        if (!oguz_uno_playable(g, card)) continue;
+        const uint8_t v = oguz_uno_card_value(card);
+        int score;
+        if (v == 14u) score = 100;
+        else if (v == 10u) score = 80;
+        else if (v == 11u || v == 12u) score = 60;
+        else if (v == 13u) score = 40;
+        else score = (int)v;
+        if (score > best_score) { best_score = score; best_idx = (int)i; }
+    }
+    if (best_idx < 0) {
+        uno_do_draw_action(g, p);
+        return true;
+    }
+    uno_apply_play(g, p, (uint8_t)best_idx, true);
+    return true;
+}
+
+void oguz_uno_auto_play(oguz_uno_t *g) {
+    if (g->state != OGUZ_UNO_ST_PLAY || g->over) return;
+    const uint8_t p = g->current;
+    if (!oguz_uno_is_human(g, p)) return;
+    for (uint8_t i = 0; i < g->hand_len[p]; ++i) {
+        if (oguz_uno_playable(g, g->hands[p][i])) {
+            uno_apply_play(g, p, i, true);
+            return;
+        }
+    }
+    uno_do_draw_action(g, p);
+}
+
+/* =========================== BLOK DUNYA (rc78) =========================== */
+static size_t blok_index(int x, int y, int z) {
+    return (size_t)((y * OGUZ_BLOK_D + z) * OGUZ_BLOK_W + x);
+}
+
+const char *oguz_blok_block_name(uint8_t block) {
+    static const char *const kNames[OGUZ_BLOK_COUNT] = {
+        "Hava", "Cimen", "Toprak", "Tas", "Odun", "Tahta", "Yaprak", "Mesale", "Cam", "Calisma Masasi"
+    };
+    return block < OGUZ_BLOK_COUNT ? kNames[block] : kNames[0];
+}
+
+bool oguz_blok_block_solid(uint8_t block) {
+    return block != OGUZ_BLOK_AIR && block != OGUZ_BLOK_TORCH;
+}
+
+uint8_t oguz_blok_block_at(const oguz_blok_t *g, int x, int y, int z) {
+    if (y < 0) return OGUZ_BLOK_STONE;
+    if (y >= OGUZ_BLOK_H || x < 0 || x >= OGUZ_BLOK_W || z < 0 || z >= OGUZ_BLOK_D) return OGUZ_BLOK_AIR;
+    return g->world[blok_index(x, y, z)];
+}
+
+static bool blok_solid_at(const oguz_blok_t *g, int x, int y, int z) {
+    if (y < 0) return true;
+    if (y >= OGUZ_BLOK_H) return false;
+    if (x < 0 || x >= OGUZ_BLOK_W || z < 0 || z >= OGUZ_BLOK_D) return true;
+    return oguz_blok_block_solid(g->world[blok_index(x, y, z)]);
+}
+
+static int blok_ground_below(const oguz_blok_t *g, int x, int z) {
+    for (int y = OGUZ_BLOK_H - 1; y >= 0; --y)
+        if (blok_solid_at(g, x, y, z)) return y;
+    return 0;
+}
+
+static bool blok_hits(const oguz_blok_t *g, float x, float y, float z, float half, float height) {
+    const int x0 = (int)floorf(x - half);
+    const int x1 = (int)(x + half);
+    const int y0 = (int)floorf(y);
+    const int y1 = (int)(y + height - 0.001f);
+    const int z0 = (int)floorf(z - half);
+    const int z1 = (int)(z + half);
+    for (int yy = y0; yy <= y1; ++yy)
+        for (int zz = z0; zz <= z1; ++zz)
+            for (int xx = x0; xx <= x1; ++xx)
+                if (blok_solid_at(g, xx, yy, zz)) return true;
+    return false;
+}
+
+static void blok_move_entity(const oguz_blok_t *g, float *px, float *py, float *pz,
+                             float dx, float dz, float half, float height, bool step_up) {
+    float nx = *px + dx;
+    if (dx != 0.0f) {
+        if (!blok_hits(g, nx, *py, *pz, half, height)) {
+            *px = nx;
+        } else if (step_up && !blok_hits(g, nx, *py + 1.02f, *pz, half, height) &&
+                   !blok_hits(g, *px, *py + 1.02f, *pz, half, height)) {
+            *py += 1.02f;
+            *px = nx;
+        }
+    }
+    float nz = *pz + dz;
+    if (dz != 0.0f) {
+        if (!blok_hits(g, *px, *py, nz, half, height)) {
+            *pz = nz;
+        } else if (step_up && !blok_hits(g, *px, *py + 1.02f, nz, half, height) &&
+                   !blok_hits(g, *px, *py + 1.02f, *pz, half, height)) {
+            *py += 1.02f;
+            *pz = nz;
+        }
+    }
+}
+
+static uint32_t blok_hash(uint32_t x, uint32_t z, uint32_t seed) {
+    uint32_t h = seed ^ (x * 0x9E3779B1u) ^ (z * 0x85EBCA77u);
+    h ^= h >> 13;
+    h *= 0x5BD1E995u;
+    h ^= h >> 15;
+    return h;
+}
+
+static void blok_set(oguz_blok_t *g, int x, int y, int z, uint8_t block) {
+    if (x < 0 || x >= OGUZ_BLOK_W || z < 0 || z >= OGUZ_BLOK_D || y < 0 || y >= OGUZ_BLOK_H) return;
+    g->world[blok_index(x, y, z)] = block;
+}
+
+static void blok_spawn_mob(oguz_blok_t *g, int i, float x, float z) {
+    oguz_blok_mob_state_t *m = &g->mobs[i];
+    const int gx = (int)x, gz = (int)z;
+    m->x = x; m->z = z;
+    m->y = (float)(blok_ground_below(g, gx, gz) + 1);
+    m->hp = (i == OGUZ_BLOK_MOB_SKELETON) ? 10 : 12;
+    m->fuse = 0;
+    m->shoot_cd = 40;
+    m->hurt_cd = 0;
+    m->alive = true;
+}
+
+void oguz_blok_init(oguz_blok_t *g, uint32_t seed) {
+    memset(g, 0, sizeof(*g));
+    g->rng = seed ? seed : 0x9E3779B9u;
+    g->mode = OGUZ_BLOK_MODE_MENU;
+    g->menu_sel = 0;
+    g->hp = 20;
+    g->time = 600;
+    g->sel = 3; /* plan tahta ile basla */
+    static const uint8_t kHotbar[9] = {
+        OGUZ_BLOK_DIRT, OGUZ_BLOK_STONE, OGUZ_BLOK_WOOD, OGUZ_BLOK_PLANKS,
+        OGUZ_BLOK_LEAVES, OGUZ_BLOK_TORCH, OGUZ_BLOK_GLASS, OGUZ_BLOK_TABLE, OGUZ_BLOK_GRASS
+    };
+    memcpy(g->hotbar, kHotbar, sizeof(kHotbar));
+    g->inv[OGUZ_BLOK_TORCH] = 2;
+}
+
+void oguz_blok_new_world(oguz_blok_t *g, uint32_t seed) {
+    g->rng = seed ? seed : 0x9E3779B9u;
+    memset(g->world, 0, sizeof(g->world));
+    memset(g->inv, 0, sizeof(g->inv));
+    g->inv[OGUZ_BLOK_TORCH] = 2;
+    g->sword = false;
+    g->dead = false;
+    g->hp = 20;
+    g->time = 600;
+    g->vy = 0.0f;
+    g->blocks_broken = 0;
+    uint8_t top[OGUZ_BLOK_D][OGUZ_BLOK_W];
+    for (int z = 0; z < OGUZ_BLOK_D; ++z) {
+        for (int x = 0; x < OGUZ_BLOK_W; ++x) {
+            const uint32_t coarse = blok_hash((uint32_t)(x / 6), (uint32_t)(z / 6), g->rng) % 4u;
+            const uint32_t fine = blok_hash((uint32_t)x, (uint32_t)z, g->rng ^ 0x51F7u) % 2u;
+            int h = 4 + (int)coarse + (int)fine;
+            if (h > 7) h = 7;
+            top[z][x] = (uint8_t)h;
+            for (int y = 0; y <= h; ++y) {
+                uint8_t b = OGUZ_BLOK_STONE;
+                if (y == h) b = OGUZ_BLOK_GRASS;
+                else if (y >= h - 2) b = OGUZ_BLOK_DIRT;
+                blok_set(g, x, y, z, b);
+            }
+        }
+    }
+    /* ev: (3..9, 3..8) duz zemin + tahta kulube */
+    const int hx = 3, hz = 3, hw = 7, hd = 6;
+    const int base = top[hz + hd / 2][hx + hw / 2];
+    for (int z = hz; z < hz + hd; ++z) {
+        for (int x = hx; x < hx + hw; ++x) {
+            for (int y = base + 1; y < OGUZ_BLOK_H; ++y) blok_set(g, x, y, z, OGUZ_BLOK_AIR);
+            blok_set(g, x, base, z, OGUZ_BLOK_GRASS);
+            blok_set(g, x, base > 0 ? base - 1 : base, z, OGUZ_BLOK_DIRT);
+            top[z][x] = (uint8_t)base;
+        }
+    }
+    for (int z = hz; z < hz + hd; ++z) {
+        for (int x = hx; x < hx + hw; ++x) {
+            const bool wall = (x == hx || x == hx + hw - 1 || z == hz || z == hz + hd - 1);
+            if (!wall) continue;
+            for (int y = base + 1; y <= base + 3; ++y) blok_set(g, x, y, z, OGUZ_BLOK_PLANKS);
+        }
+    }
+    /* kapi: on duvar (z=hz+hd-1) ortasi 2 yukseklik bosluk */
+    blok_set(g, hx + 3, base + 1, hz + hd - 1, OGUZ_BLOK_AIR);
+    blok_set(g, hx + 3, base + 2, hz + hd - 1, OGUZ_BLOK_AIR);
+    /* pencereler cam */
+    blok_set(g, hx, base + 2, hz + 2, OGUZ_BLOK_GLASS);
+    blok_set(g, hx + hw - 1, base + 2, hz + 3, OGUZ_BLOK_GLASS);
+    /* cati: kutuk kusak + ustu tahta */
+    for (int x = hx - 1; x <= hx + hw; ++x) {
+        for (int z = hz - 1; z <= hz + hd; ++z) {
+            blok_set(g, x, base + 4, z, (z == hz - 1 || z == hz + hd) ? OGUZ_BLOK_WOOD : OGUZ_BLOK_PLANKS);
+            if (x >= hx && x < hx + hw && z > hz && z < hz + hd - 1)
+                blok_set(g, x, base + 5, z, OGUZ_BLOK_PLANKS);
+        }
+    }
+    /* ic: masa + mesale */
+    blok_set(g, hx + 1, base + 1, hz + 1, OGUZ_BLOK_TABLE);
+    blok_set(g, hx + hw - 2, base + 2, hz + 1, OGUZ_BLOK_TORCH);
+    /* agaclar */
+    for (int t = 0; t < 12; ++t) {
+        const int x = (int)(lcg(&g->rng) % (uint32_t)OGUZ_BLOK_W);
+        const int z = (int)(lcg(&g->rng) % (uint32_t)OGUZ_BLOK_D);
+        const int dxs = x > 12 ? x - 12 : 12 - x;
+        const int dzs = z > 12 ? z - 12 : 12 - z;
+        if ((dxs < 4 && dzs < 4) || (x >= hx - 1 && x < hx + hw + 1 && z >= hz - 1 && z < hz + hd + 1)) continue;
+        const int ty = top[z][x];
+        for (int y = ty + 1; y <= ty + 3 && y < OGUZ_BLOK_H; ++y) blok_set(g, x, y, z, OGUZ_BLOK_WOOD);
+        for (int ly = ty + 2; ly <= ty + 4 && ly < OGUZ_BLOK_H; ++ly) {
+            for (int lx = x - 1; lx <= x + 1; ++lx) {
+                for (int lz = z - 1; lz <= z + 1; ++lz) {
+                    if (lx == x && lz == z && ly <= ty + 3) continue;
+                    if ((lx == x - 1 || lx == x + 1) && (lz == z - 1 || lz == z + 1) &&
+                        (int)(lcg(&g->rng) & 1u)) continue;
+                    blok_set(g, lx, ly, lz, OGUZ_BLOK_LEAVES);
+                }
+            }
+        }
+    }
+    /* dogus cevresi mesaleler */
+    blok_set(g, 11, top[11][11] + 1, 11, OGUZ_BLOK_TORCH);
+    blok_set(g, 13, top[13][13] + 1, 13, OGUZ_BLOK_TORCH);
+    g->sx = 12.5f; g->sz = 12.5f;
+    g->sy = (float)(top[12][12] + 1);
+    g->px = g->sx; g->py = g->sy; g->pz = g->sz;
+    g->yaw = 0.0f;
+    g->pitch = 0.0f;
+    g->mode = OGUZ_BLOK_MODE_PLAY;
+    blok_spawn_mob(g, 0, 5.5f, 19.5f);
+    blok_spawn_mob(g, 1, 20.5f, 6.5f);
+    blok_spawn_mob(g, 2, 19.5f, 19.5f);
+    g->mobs[0].type = OGUZ_BLOK_MOB_ZOMBIE;
+    g->mobs[1].type = OGUZ_BLOK_MOB_SKELETON;
+    g->mobs[2].type = OGUZ_BLOK_MOB_CREEPER;
+}
+
+static void blok_look_dir(const oguz_blok_t *g, float *dx, float *dy, float *dz) {
+    const float cp = cosf(g->pitch);
+    *dx = sinf(g->yaw) * cp;
+    *dy = sinf(g->pitch);
+    *dz = cosf(g->yaw) * cp;
+}
+
+bool oguz_blok_raycast(const oguz_blok_t *g, float ox, float oy, float oz,
+                       float dx, float dy, float dz, float max_dist,
+                       int *bx, int *by, int *bz, int *nx, int *ny, int *nz, float *dist) {
+    const float len = sqrtf(dx * dx + dy * dy + dz * dz);
+    if (len < 1e-6f) return false;
+    dx /= len; dy /= len; dz /= len;
+    int x = (int)(ox < 0.0f ? ox - 1.0f : ox);
+    int y = (int)(oy < 0.0f ? oy - 1.0f : oy);
+    int z = (int)(oz < 0.0f ? oz - 1.0f : oz);
+    const int sx = dx > 0.0f ? 1 : -1;
+    const int sy = dy > 0.0f ? 1 : -1;
+    const int sz = dz > 0.0f ? 1 : -1;
+    const float tdx = dx != 0.0f ? fabsf_(1.0f / dx) : 1e30f;
+    const float tdy = dy != 0.0f ? fabsf_(1.0f / dy) : 1e30f;
+    const float tdz = dz != 0.0f ? fabsf_(1.0f / dz) : 1e30f;
+    float tmx = dx != 0.0f ? (dx > 0.0f ? ((float)(x + 1) - ox) : (ox - (float)x)) * tdx : 1e30f;
+    float tmy = dy != 0.0f ? (dy > 0.0f ? ((float)(y + 1) - oy) : (oy - (float)y)) * tdy : 1e30f;
+    float tmz = dz != 0.0f ? (dz > 0.0f ? ((float)(z + 1) - oz) : (oz - (float)z)) * tdz : 1e30f;
+    int fnx = 0, fny = 0, fnz = 0;
+    float t = 0.0f;
+    for (int iter = 0; iter < 96; ++iter) {
+        if (tmx < tmy && tmx < tmz) {
+            x += sx; t = tmx; tmx += tdx; fnx = -sx; fny = 0; fnz = 0;
+        } else if (tmy < tmz) {
+            y += sy; t = tmy; tmy += tdy; fnx = 0; fny = -sy; fnz = 0;
+        } else {
+            z += sz; t = tmz; tmz += tdz; fnx = 0; fny = 0; fnz = -sz;
+        }
+        if (t > max_dist) return false;
+        if (oguz_blok_block_at(g, x, y, z) != OGUZ_BLOK_AIR) {
+            if (bx) *bx = x;
+            if (by) *by = y;
+            if (bz) *bz = z;
+            if (nx) *nx = fnx;
+            if (ny) *ny = fny;
+            if (nz) *nz = fnz;
+            if (dist) *dist = t;
+            return true;
+        }
+    }
+    return false;
+}
+
+static float blok_eye_y(const oguz_blok_t *g) {
+    return g->py + (g->sneak ? 1.25f : 1.62f);
+}
+
+static void blok_damage_player(oguz_blok_t *g, int dmg) {
+    if (g->dead || dmg <= 0) return;
+    const int hp = (int)g->hp - dmg;
+    g->hp = (int8_t)(hp < 0 ? 0 : hp);
+    g->sfx = OGUZ_SFX_HURT;
+    if (g->hp <= 0) {
+        g->dead = true;
+        g->sfx = OGUZ_SFX_DEATH;
+    }
+}
+
+static void blok_mob_respawn(oguz_blok_t *g, int i) {
+    const float ang = (float)(lcg(&g->rng) % 628u) / 100.0f;
+    float x = g->px + sinf(ang) * 11.0f;
+    float z = g->pz + cosf(ang) * 11.0f;
+    if (x < 1.5f) x = 1.5f;
+    if (x > (float)(OGUZ_BLOK_W - 2)) x = (float)(OGUZ_BLOK_W - 2);
+    if (z < 1.5f) z = 1.5f;
+    if (z > (float)(OGUZ_BLOK_D - 2)) z = (float)(OGUZ_BLOK_D - 2);
+    blok_spawn_mob(g, i, x, z);
+    g->mobs[i].type = (uint8_t)i;
+}
+
+static uint16_t blok_cd_decay(uint16_t cd, float dt) {
+    const uint16_t dec = (uint16_t)(dt * 20.0f + 0.5f);
+    return cd > dec ? (uint16_t)(cd - dec) : 0;
+}
+
+static void blok_step_mobs(oguz_blok_t *g, float dt) {
+    const bool night = (g->time > 1500u || g->time < 500u);
+    for (int i = 0; i < OGUZ_BLOK_MOBS; ++i) {
+        oguz_blok_mob_state_t *m = &g->mobs[i];
+        if (!m->alive) {
+            m->hurt_cd = blok_cd_decay(m->hurt_cd, dt);
+            if (m->hurt_cd == 0) blok_mob_respawn(g, i);
+            continue;
+        }
+        const float dx = g->px - m->x;
+        const float dz = g->pz - m->z;
+        const float dist = sqrtf(dx * dx + dz * dz);
+        m->hurt_cd = blok_cd_decay(m->hurt_cd, dt);
+        float mx = 0.0f, mz = 0.0f;
+        if (m->type == OGUZ_BLOK_MOB_ZOMBIE) {
+            if (dist > 0.4f && dist < 22.0f) {
+                const float sp = (night ? 2.1f : 1.7f) / (dist > 0.001f ? dist : 1.0f);
+                mx = dx * sp * dt; mz = dz * sp * dt;
+            }
+            if (dist < 1.5f && m->hurt_cd == 0) {
+                blok_damage_player(g, 2);
+                m->hurt_cd = 20;
+            }
+        } else if (m->type == OGUZ_BLOK_MOB_SKELETON) {
+            if (dist > 10.0f && dist < 24.0f) {
+                const float sp = 2.2f / dist;
+                mx = dx * sp * dt; mz = dz * sp * dt;
+            } else if (dist < 6.0f && dist > 0.4f) {
+                const float sp = 1.8f / dist;
+                mx = -dx * sp * dt; mz = -dz * sp * dt;
+            }
+            m->shoot_cd = blok_cd_decay(m->shoot_cd, dt);
+            if (m->shoot_cd == 0 && dist < 17.0f && dist > 2.0f && !g->dead) {
+                int bx = 0, by = 0, bz = 0, nx = 0, ny = 0, nz = 0;
+                float hd = 0.0f;
+                const float ey = m->y + 1.5f;
+                const float txp = g->px, typ = g->py + 1.0f, tzp = g->pz;
+                const bool clear = !oguz_blok_raycast(g, m->x, ey, m->z,
+                                                      txp - m->x, typ - ey, tzp - m->z, dist - 1.0f,
+                                                      &bx, &by, &bz, &nx, &ny, &nz, &hd);
+                if (clear) {
+                    m->shoot_cd = 50;
+                    g->sfx = OGUZ_SFX_SHOOT;
+                    if ((lcg(&g->rng) & 3u) != 0u) blok_damage_player(g, 2);
+                } else {
+                    m->shoot_cd = 8;
+                }
+            }
+        } else { /* creeper */
+            if (dist > 1.6f && dist < 20.0f) {
+                const float sp = 2.0f / dist;
+                mx = dx * sp * dt; mz = dz * sp * dt;
+            }
+            if (dist < 2.6f) {
+                m->fuse = (uint16_t)(m->fuse + (uint16_t)(dt * 20.0f + 0.5f));
+            } else if (dist > 4.0f) {
+                m->fuse = 0;
+            }
+            if (m->fuse >= 26u) {
+                m->alive = false;
+                m->hurt_cd = 400;
+                m->fuse = 0;
+                g->sfx = OGUZ_SFX_EXPLOSION;
+                if (dist < 3.5f) blok_damage_player(g, 6);
+                else if (dist < 5.5f) blok_damage_player(g, 3);
+                const int cx = (int)m->x, cy = (int)(m->y + 0.5f), cz = (int)m->z;
+                for (int yy = cy - 1; yy <= cy + 1; ++yy)
+                    for (int zz = cz - 1; zz <= cz + 1; ++zz)
+                        for (int xx = cx - 1; xx <= cx + 1; ++xx)
+                            if (yy > 0 && blok_solid_at(g, xx, yy, zz))
+                                blok_set(g, xx, yy, zz, OGUZ_BLOK_AIR);
+                continue;
+            }
+        }
+        if (mx != 0.0f || mz != 0.0f) {
+            blok_move_entity(g, &m->x, &m->y, &m->z, mx, mz, 0.3f, 1.9f, true);
+            const int gy = blok_ground_below(g, (int)m->x, (int)m->z);
+            if (m->y > (float)(gy + 1) + 0.5f) m->y -= 8.0f * dt;
+            if (m->y < (float)(gy + 1)) m->y = (float)(gy + 1);
+        }
+    }
+}
+
+void oguz_blok_step(oguz_blok_t *g, float dt, uint32_t input_mask) {
+    if (g->mode != OGUZ_BLOK_MODE_PLAY || g->dead) return;
+    if (dt <= 0.0f) dt = 0.033f;
+    if (dt > 0.1f) dt = 0.1f;
+    g->sneak = (input_mask & OGUZ_BLOK_IN_SNEAK) != 0u;
+    if (input_mask & OGUZ_BLOK_IN_TURN_L) g->yaw += 2.4f * dt;
+    if (input_mask & OGUZ_BLOK_IN_TURN_R) g->yaw -= 2.4f * dt;
+    if (input_mask & OGUZ_BLOK_IN_LOOK_UP) g->pitch += 1.8f * dt;
+    if (input_mask & OGUZ_BLOK_IN_LOOK_DN) g->pitch -= 1.8f * dt;
+    if (g->pitch > 1.2f) g->pitch = 1.2f;
+    if (g->pitch < -1.2f) g->pitch = -1.2f;
+    const float fx = sinf(g->yaw), fz = cosf(g->yaw);
+    const float rx = cosf(g->yaw), rz = -sinf(g->yaw);
+    float wx = 0.0f, wz = 0.0f;
+    if (input_mask & OGUZ_BLOK_IN_FWD) { wx += fx; wz += fz; }
+    if (input_mask & OGUZ_BLOK_IN_BACK) { wx -= fx; wz -= fz; }
+    if (input_mask & OGUZ_BLOK_IN_RIGHT) { wx += rx; wz += rz; }
+    if (input_mask & OGUZ_BLOK_IN_LEFT) { wx -= rx; wz -= rz; }
+    float sp = 4.3f;
+    if (g->sneak) sp = 1.6f;
+    else if (input_mask & OGUZ_BLOK_IN_RUN) sp = 6.4f;
+    const float wl = sqrtf(wx * wx + wz * wz);
+    if (wl > 0.001f) {
+        wx = wx / wl * sp * dt;
+        wz = wz / wl * sp * dt;
+    } else {
+        wx = 0.0f; wz = 0.0f;
+    }
+    g->vy -= 22.0f * dt;
+    if (g->vy < -28.0f) g->vy = -28.0f;
+    if ((input_mask & OGUZ_BLOK_IN_JUMP) && g->grounded) {
+        g->vy = 8.2f;
+        g->grounded = false;
+    }
+    blok_move_entity(g, &g->px, &g->py, &g->pz, wx, wz, 0.3f, 1.8f, g->grounded);
+    const float ny = g->py + g->vy * dt;
+    if (!blok_hits(g, g->px, ny, g->pz, 0.3f, 1.8f)) {
+        g->py = ny;
+        g->grounded = false;
+    } else {
+        if (g->vy <= 0.0f) g->grounded = true;
+        g->vy = 0.0f;
+    }
+    if (g->grounded && g->vy <= 0.0f && !(input_mask & OGUZ_BLOK_IN_JUMP)) {
+        float cand = g->py;
+        while (cand > g->py - 0.6f && !blok_hits(g, g->px, cand - 0.05f, g->pz, 0.3f, 1.8f))
+            cand -= 0.05f;
+        if (blok_hits(g, g->px, cand - 0.05f, g->pz, 0.3f, 1.8f)) {
+            g->py = cand;
+            g->vy = 0.0f;
+        } else {
+            g->grounded = false;
+        }
+    }
+    if (g->py > (float)(OGUZ_BLOK_H - 1)) g->py = (float)(OGUZ_BLOK_H - 1);
+    g->time = (uint16_t)((g->time + (uint16_t)(dt * 6.0f + 0.5f)) % 2400u);
+    blok_step_mobs(g, dt);
+}
+
+static void blok_craft(oguz_blok_t *g, uint8_t recipe) {
+    switch (recipe) {
+        case 0:
+            if (g->inv[OGUZ_BLOK_WOOD] >= 1u) {
+                g->inv[OGUZ_BLOK_WOOD]--;
+                g->inv[OGUZ_BLOK_PLANKS] = (uint16_t)(g->inv[OGUZ_BLOK_PLANKS] + 4u);
+                g->sfx = OGUZ_SFX_PICKUP;
+            } else g->sfx = OGUZ_SFX_EMPTY;
+            break;
+        case 1:
+            if (g->inv[OGUZ_BLOK_PLANKS] >= 4u) {
+                g->inv[OGUZ_BLOK_PLANKS] = (uint16_t)(g->inv[OGUZ_BLOK_PLANKS] - 4u);
+                g->inv[OGUZ_BLOK_TABLE]++;
+                g->sfx = OGUZ_SFX_PICKUP;
+            } else g->sfx = OGUZ_SFX_EMPTY;
+            break;
+        case 2:
+            if (g->inv[OGUZ_BLOK_WOOD] >= 1u && g->inv[OGUZ_BLOK_STONE] >= 1u) {
+                g->inv[OGUZ_BLOK_WOOD]--;
+                g->inv[OGUZ_BLOK_STONE]--;
+                g->inv[OGUZ_BLOK_TORCH] = (uint16_t)(g->inv[OGUZ_BLOK_TORCH] + 2u);
+                g->sfx = OGUZ_SFX_PICKUP;
+            } else g->sfx = OGUZ_SFX_EMPTY;
+            break;
+        default:
+            if (!g->sword && g->inv[OGUZ_BLOK_WOOD] >= 2u && g->inv[OGUZ_BLOK_STONE] >= 1u) {
+                g->inv[OGUZ_BLOK_WOOD] = (uint16_t)(g->inv[OGUZ_BLOK_WOOD] - 2u);
+                g->inv[OGUZ_BLOK_STONE]--;
+                g->sword = true;
+                g->sfx = OGUZ_SFX_POWER;
+            } else g->sfx = OGUZ_SFX_EMPTY;
+            break;
+    }
+}
+
+uint8_t oguz_blok_input(oguz_blok_t *g, oguz_shell_key_t key) {
+    if (g->mode == OGUZ_BLOK_MODE_MENU) {
+        if (key == OGUZ_SHELL_KEY_UP) {
+            g->menu_sel = (uint8_t)(g->menu_sel == 0u ? 3u : g->menu_sel - 1u);
+        } else if (key == OGUZ_SHELL_KEY_DOWN) {
+            g->menu_sel = (uint8_t)((g->menu_sel + 1u) % 4u);
+        } else if (key == OGUZ_SHELL_KEY_ENTER) {
+            if (g->menu_sel == 3u) {
+                g->want_exit = true;
+                return 4;
+            }
+            return (uint8_t)(g->menu_sel + 1u); /* 1=devam 2=yeni 3=kaydet */
+        }
+        return 0;
+    }
+    if (g->mode == OGUZ_BLOK_MODE_INV) {
+        if (key == OGUZ_SHELL_KEY_LEFT || key == OGUZ_SHELL_KEY_UP)
+            g->inv_sel = (uint8_t)((g->inv_sel + 3u) % 4u);
+        else if (key == OGUZ_SHELL_KEY_RIGHT || key == OGUZ_SHELL_KEY_DOWN)
+            g->inv_sel = (uint8_t)((g->inv_sel + 1u) % 4u);
+        else if (key == OGUZ_SHELL_KEY_ENTER)
+            blok_craft(g, g->inv_sel);
+        return 0;
+    }
+    if (key == OGUZ_SHELL_KEY_PAGE_DOWN) {
+        g->sel = (uint8_t)((g->sel + 1u) % 9u);
+    } else if (key == OGUZ_SHELL_KEY_PAGE_UP) {
+        g->sel = (uint8_t)((g->sel + 8u) % 9u);
+    }
+    return 0;
+}
+
+static bool blok_mob_in_crosshair(const oguz_blok_t *g, int *mob_idx, float *dist) {
+    float dx = 0.0f, dy = 0.0f, dz = 0.0f;
+    blok_look_dir(g, &dx, &dy, &dz);
+    const float ex = g->px, ey = blok_eye_y(g), ez = g->pz;
+    int best = -1;
+    float best_d = 4.2f;
+    for (int i = 0; i < OGUZ_BLOK_MOBS; ++i) {
+        const oguz_blok_mob_state_t *m = &g->mobs[i];
+        if (!m->alive) continue;
+        const float tx = m->x - ex, ty = (m->y + 0.9f) - ey, tz = m->z - ez;
+        const float d = sqrtf(tx * tx + ty * ty + tz * tz);
+        if (d > 4.2f || d < 0.001f) continue;
+        const float dot = (tx * dx + ty * dy + tz * dz) / d;
+        if (dot > 0.94f && d < best_d) { best = i; best_d = d; }
+    }
+    if (best < 0) return false;
+    if (mob_idx) *mob_idx = best;
+    if (dist) *dist = best_d;
+    return true;
+}
+
+void oguz_blok_break_block(oguz_blok_t *g) {
+    if (g->mode != OGUZ_BLOK_MODE_PLAY || g->dead) return;
+    int mi = -1;
+    float md = 0.0f;
+    if (blok_mob_in_crosshair(g, &mi, &md)) {
+        oguz_blok_mob_state_t *m = &g->mobs[mi];
+        m->hp = (int8_t)(m->hp - (g->sword ? 8 : 4));
+        m->fuse = 0;
+        g->sfx = OGUZ_SFX_EVIL_HIT;
+        if (m->hp <= 0) {
+            m->alive = false;
+            m->hurt_cd = 400;
+            g->sfx = OGUZ_SFX_EVIL_DIE;
+        }
+        return;
+    }
+    float dx = 0.0f, dy = 0.0f, dz = 0.0f;
+    blok_look_dir(g, &dx, &dy, &dz);
+    int bx = 0, by = 0, bz = 0, nx = 0, ny = 0, nz = 0;
+    float dist = 0.0f;
+    if (!oguz_blok_raycast(g, g->px, blok_eye_y(g), g->pz, dx, dy, dz, 4.5f,
+                           &bx, &by, &bz, &nx, &ny, &nz, &dist)) return;
+    if (by <= 0) return; /* zemin katmani kirilmaz */
+    const uint8_t block = oguz_blok_block_at(g, bx, by, bz);
+    if (block == OGUZ_BLOK_AIR) return;
+    blok_set(g, bx, by, bz, OGUZ_BLOK_AIR);
+    ++g->blocks_broken;
+    uint8_t drop = block;
+    if (block == OGUZ_BLOK_GRASS) drop = OGUZ_BLOK_DIRT;
+    else if (block == OGUZ_BLOK_GLASS) drop = OGUZ_BLOK_AIR;
+    else if (block == OGUZ_BLOK_LEAVES) drop = ((lcg(&g->rng) & 3u) == 0u) ? OGUZ_BLOK_LEAVES : OGUZ_BLOK_AIR;
+    if (drop != OGUZ_BLOK_AIR) g->inv[drop]++;
+    g->sfx = OGUZ_SFX_CLICK;
+}
+
+void oguz_blok_place_block(oguz_blok_t *g) {
+    if (g->mode != OGUZ_BLOK_MODE_PLAY || g->dead) return;
+    const uint8_t block = g->hotbar[g->sel];
+    if (block == OGUZ_BLOK_AIR || g->inv[block] == 0u) {
+        g->sfx = OGUZ_SFX_EMPTY;
+        return;
+    }
+    float dx = 0.0f, dy = 0.0f, dz = 0.0f;
+    blok_look_dir(g, &dx, &dy, &dz);
+    int bx = 0, by = 0, bz = 0, nx = 0, ny = 0, nz = 0;
+    float dist = 0.0f;
+    if (!oguz_blok_raycast(g, g->px, blok_eye_y(g), g->pz, dx, dy, dz, 4.5f,
+                           &bx, &by, &bz, &nx, &ny, &nz, &dist)) return;
+    const int tx = bx + nx, ty = by + ny, tz = bz + nz;
+    if (tx < 0 || tx >= OGUZ_BLOK_W || tz < 0 || tz >= OGUZ_BLOK_D || ty < 0 || ty >= OGUZ_BLOK_H) return;
+    /* oyuncu govdesiyle cakisan hucreye koyulmaz (mesale haric) */
+    if (block != OGUZ_BLOK_TORCH) {
+        const float x0 = g->px - 0.3f, x1 = g->px + 0.3f;
+        const float z0 = g->pz - 0.3f, z1 = g->pz + 0.3f;
+        if ((float)tx + 1.0f > x0 && (float)tx < x1 && (float)tz + 1.0f > z0 && (float)tz < z1 &&
+            (float)ty + 1.0f > g->py && (float)ty < g->py + 1.8f) return;
+    }
+    blok_set(g, tx, ty, tz, block);
+    g->inv[block]--;
+    g->sfx = OGUZ_SFX_CLICK;
+}
+
+void oguz_blok_respawn(oguz_blok_t *g) {
+    g->px = g->sx; g->py = g->sy; g->pz = g->sz;
+    g->vy = 0.0f;
+    g->hp = 20;
+    g->dead = false;
+    g->yaw = 0.0f;
+    g->pitch = 0.0f;
+}
+
+/* ---------- kayit gorseli: OGZW baslik + CRC32 + blok dizisi ---------- */
+static uint32_t blok_crc32(const uint8_t *data, size_t len) {
+    uint32_t crc = 0xFFFFFFFFu;
+    for (size_t i = 0; i < len; ++i) {
+        crc ^= data[i];
+        for (int k = 0; k < 8; ++k)
+            crc = (crc & 1u) ? (0xEDB88320u ^ (crc >> 1)) : (crc >> 1);
+    }
+    return crc ^ 0xFFFFFFFFu;
+}
+
+static void put_u16le(uint8_t *p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
+static void put_u32le(uint8_t *p, uint32_t v) {
+    p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24);
+}
+static uint16_t get_u16le(const uint8_t *p) { return (uint16_t)(p[0] | ((uint16_t)p[1] << 8)); }
+static uint32_t get_u32le(const uint8_t *p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+#define BLOK_PAYLOAD_LEN ((size_t)(OGUZ_BLOK_WORLD_BYTES + 69u))
+
+size_t oguz_blok_save_image(const oguz_blok_t *g, uint8_t *out, size_t cap) {
+    const size_t total = 16u + BLOK_PAYLOAD_LEN;
+    if (!out || cap < total) return 0;
+    uint8_t *pl = out + 16;
+    memcpy(pl, g->world, OGUZ_BLOK_WORLD_BYTES);
+    size_t off = (size_t)OGUZ_BLOK_WORLD_BYTES;
+    const float floats[8] = {g->px, g->py, g->pz, g->yaw, g->pitch, g->sx, g->sy, g->sz};
+    for (int i = 0; i < 8; ++i) {
+        memcpy(pl + off, &floats[i], 4);
+        off += 4;
+    }
+    pl[off++] = (uint8_t)g->hp;
+    pl[off++] = (uint8_t)(g->sword ? 1u : 0u);
+    pl[off++] = g->sel;
+    pl[off++] = g->inv_sel;
+    put_u16le(pl + off, g->time); off += 2;
+    for (int i = 0; i < OGUZ_BLOK_COUNT; ++i) {
+        put_u16le(pl + off, g->inv[i]);
+        off += 2;
+    }
+    memcpy(pl + off, g->hotbar, 9);
+    off += 9;
+    put_u16le(pl + off, g->blocks_broken);
+    out[0] = 'O'; out[1] = 'G'; out[2] = 'Z'; out[3] = 'W';
+    out[4] = 1; out[5] = 0; out[6] = 0; out[7] = 0;
+    put_u32le(out + 8, blok_crc32(pl, BLOK_PAYLOAD_LEN));
+    put_u32le(out + 12, (uint32_t)BLOK_PAYLOAD_LEN);
+    return total;
+}
+
+bool oguz_blok_load_image(oguz_blok_t *g, const uint8_t *buf, size_t len) {
+    const size_t total = 16u + BLOK_PAYLOAD_LEN;
+    if (!buf || len < total) return false;
+    if (buf[0] != 'O' || buf[1] != 'G' || buf[2] != 'Z' || buf[3] != 'W' || buf[4] != 1u) return false;
+    if (get_u32le(buf + 12) != (uint32_t)BLOK_PAYLOAD_LEN) return false;
+    const uint8_t *pl = buf + 16;
+    if (get_u32le(buf + 8) != blok_crc32(pl, BLOK_PAYLOAD_LEN)) return false;
+    memcpy(g->world, pl, OGUZ_BLOK_WORLD_BYTES);
+    size_t off = (size_t)OGUZ_BLOK_WORLD_BYTES;
+    float floats[8];
+    for (int i = 0; i < 8; ++i) {
+        memcpy(&floats[i], pl + off, 4);
+        off += 4;
+    }
+    g->px = floats[0]; g->py = floats[1]; g->pz = floats[2];
+    g->yaw = floats[3]; g->pitch = floats[4];
+    g->sx = floats[5]; g->sy = floats[6]; g->sz = floats[7];
+    g->hp = (int8_t)pl[off++];
+    g->sword = pl[off++] != 0u;
+    g->sel = pl[off++];
+    if (g->sel > 8u) g->sel = 0;
+    g->inv_sel = pl[off++];
+    if (g->inv_sel > 3u) g->inv_sel = 0;
+    g->time = get_u16le(pl + off); off += 2;
+    if (g->time >= 2400u) g->time = 600;
+    for (int i = 0; i < OGUZ_BLOK_COUNT; ++i) {
+        g->inv[i] = get_u16le(pl + off);
+        off += 2;
+    }
+    memcpy(g->hotbar, pl + off, 9);
+    off += 9;
+    g->blocks_broken = get_u16le(pl + off);
+    g->vy = 0.0f;
+    g->grounded = false;
+    g->sneak = false;
+    g->want_exit = false;
+    if (g->hp <= 0 || g->hp > 20) g->hp = 20;
+    g->dead = false;
+    g->mode = OGUZ_BLOK_MODE_PLAY;
+    blok_spawn_mob(g, 0, 5.5f, 19.5f);
+    blok_spawn_mob(g, 1, 20.5f, 6.5f);
+    blok_spawn_mob(g, 2, 19.5f, 19.5f);
+    g->mobs[0].type = OGUZ_BLOK_MOB_ZOMBIE;
+    g->mobs[1].type = OGUZ_BLOK_MOB_SKELETON;
+    g->mobs[2].type = OGUZ_BLOK_MOB_CREEPER;
+    return true;
 }

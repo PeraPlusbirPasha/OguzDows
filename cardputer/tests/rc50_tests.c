@@ -314,9 +314,9 @@ static void test_games_rc51(void) {
         oguz_okey_init(&ok, 42u);
         int nonzero = 0;
         for (int i = 0; i < OGUZ_OKEY_RACK; ++i) if (ok.rack[i]) ++nonzero;
-        assert(nonzero == 14 && ok.bag_len == 89 && ok.rack[OGUZ_OKEY_RACK - 1] == 0);
+        assert(nonzero == 14 && ok.bag_len == 47 && ok.rack[OGUZ_OKEY_RACK - 1] == 0 && ok.bot_count[0] == 14 && ok.bot_count[2] == 14);
         oguz_okey_input(&ok, OGUZ_SHELL_KEY_ENTER); /* çek */
-        assert(ok.drawn_this_turn && ok.bag_len == 88);
+        assert(ok.drawn_this_turn && ok.bag_len == 46);
         oguz_okey_input(&ok, OGUZ_SHELL_KEY_ENTER); /* at */
         assert(!ok.drawn_this_turn && ok.discard_top != 0);
         const uint8_t win15[14] = {1, 2, 3, 17, 18, 19, 7, 20, 33, 47, 48, 49, 37, 38};
@@ -362,6 +362,8 @@ static void test_games_rc51(void) {
         oguz_pinball_t pb;
         oguz_pinball_init(&pb);
         oguz_pinball_input(&pb, OGUZ_SHELL_KEY_ENTER);
+        assert(pb.charging && !pb.launched); /* rc78: basili tut sarj */
+        oguz_pinball_release(&pb);
         assert(pb.launched);
         for (int i = 0; i < 400 && !pb.over; ++i) {
             oguz_pinball_step(&pb, 0.05f);
@@ -369,6 +371,79 @@ static void test_games_rc51(void) {
         }
         assert(pb.balls_left < 3);
     }
+    
+    /* rc78: UNO — dagitim, oynanabilirlik, bot turu, kazanc */
+    {
+        oguz_uno_t uno;
+        oguz_uno_init(&uno, 77u);
+        assert(uno.state == OGUZ_UNO_ST_MENU);
+        oguz_uno_input(&uno, OGUZ_SHELL_KEY_ENTER); /* 1 KISILIK baslat */
+        assert(uno.state == OGUZ_UNO_ST_PLAY && uno.humans == 1u);
+        int total = 0;
+        for (int pl = 0; pl < 4; ++pl) {
+            assert(uno.hand_len[pl] == 7u);
+            total += uno.hand_len[pl];
+        }
+        assert(total == 28);
+        bool any_playable = false;
+        for (uint8_t i = 0; i < uno.hand_len[0]; ++i)
+            if (oguz_uno_playable(&uno, uno.hands[0][i])) any_playable = true;
+        assert(any_playable); /* ilk oyuncu en az bir kart oynayabilmeli */
+        oguz_uno_auto_play(&uno); /* insan (P0) hamlesini yapsin */
+        int guard = 0;
+        while (uno.state == OGUZ_UNO_ST_PLAY && !oguz_uno_is_human(&uno, uno.current) && guard < 40) {
+            assert(oguz_uno_bot_turn(&uno));
+            ++guard;
+        }
+        assert(guard >= 1); /* botlar sirayla oynamis olmali */
+        assert(uno.state == OGUZ_UNO_ST_PLAY);
+        uno.hand_len[1] = 1;
+        uno.state = OGUZ_UNO_ST_PLAY;
+        uno.current = 1;
+        uno.cur_color = 0;
+        uno.discard_top = 0; /* kirmizi 0 */
+        uno.pending_draw = 0;
+        uno.hands[1][0] = 5; /* kirmizi 5 */
+        assert(oguz_uno_playable(&uno, uno.hands[1][0]));
+        assert(oguz_uno_bot_turn(&uno));
+        assert(uno.over && uno.winner == 1u && uno.hand_len[1] == 0u);
+    }
+    /* rc78: Blok Dunya — uretim, hareket, kir, kayit round-trip */
+    {
+        oguz_blok_t bk;
+        oguz_blok_init(&bk, 1234u);
+        assert(bk.mode == OGUZ_BLOK_MODE_MENU);
+        oguz_blok_new_world(&bk, 1234u);
+        assert(bk.mode == OGUZ_BLOK_MODE_PLAY);
+        assert(oguz_blok_block_at(&bk, 12, 0, 12) == OGUZ_BLOK_STONE);
+        const float py0 = bk.py;
+        for (int i = 0; i < 30; ++i) oguz_blok_step(&bk, 0.05f, 0u);
+        assert(bk.hp == 20 && bk.py > 0.0f && bk.py < (float)OGUZ_BLOK_H);
+        assert(bk.py <= py0 + 0.01f);
+        const uint16_t inv_dirt0 = bk.inv[OGUZ_BLOK_DIRT];
+        bk.pitch = -1.1f;
+        oguz_blok_break_block(&bk);
+        assert(bk.blocks_broken >= 1u);
+        assert(bk.inv[OGUZ_BLOK_DIRT] >= inv_dirt0 + 1u || bk.inv[OGUZ_BLOK_STONE] >= 1u || bk.inv[OGUZ_BLOK_GRASS] >= 1u);
+        static uint8_t img[OGUZ_BLOK_SAVE_BYTES];
+        const size_t n = oguz_blok_save_image(&bk, img, sizeof(img));
+        assert(n == 16u + OGUZ_BLOK_WORLD_BYTES + 69u);
+        oguz_blok_t bk2;
+        oguz_blok_init(&bk2, 7u);
+        assert(oguz_blok_load_image(&bk2, img, n));
+        assert(bk2.mode == OGUZ_BLOK_MODE_PLAY && bk2.hp == bk.hp);
+        assert(memcmp(bk2.world, bk.world, OGUZ_BLOK_WORLD_BYTES) == 0);
+        img[40] ^= 0xFFu;
+        oguz_blok_t bk3;
+        oguz_blok_init(&bk3, 7u);
+        assert(!oguz_blok_load_image(&bk3, img, n));
+        bk.inv[OGUZ_BLOK_WOOD] = 2;
+        bk.mode = OGUZ_BLOK_MODE_INV;
+        bk.inv_sel = 0;
+        oguz_blok_input(&bk, OGUZ_SHELL_KEY_ENTER);
+        assert(bk.inv[OGUZ_BLOK_WOOD] == 1u && bk.inv[OGUZ_BLOK_PLANKS] >= 4u);
+    }
+
     /* Angry Birds: kuş uçuşu taşma yapmadan biter */
     {
         oguz_angry_t ab;
@@ -560,6 +635,8 @@ static void test_games_rc52(void) {
         oguz_pinball_t pin;
         oguz_pinball_init(&pin);
         oguz_pinball_input(&pin, OGUZ_SHELL_KEY_ENTER);
+        assert(pin.charging);
+        oguz_pinball_release(&pin);
         assert(pin.sfx == OGUZ_SFX_LAUNCH);
     }
 }
