@@ -2433,10 +2433,7 @@ static void refresh_stopwatch(void) {
     }
 }
 
-static void fmt_fix1(int32_t v_x10, char *out, size_t cap) {
-    const int32_t a = v_x10 < 0 ? -v_x10 : v_x10;
-    snprintf(out, cap, "%s%ld.%ld", v_x10 < 0 ? "-" : "", (long)(a / 10), (long)(a % 10));
-}
+
 
 
 
@@ -3389,7 +3386,7 @@ static void process_key(const oguz_key_output_t *ev) {
     oguz_shell_state_t *s = &s_app.shell;
     /* rc54: Doom'da Q/E ile onceki/sonraki silah (PgUp/PgDn ile ayni) */
     if (ev->action == OGUZ_KEY_ACTION_TEXT && s->view == OGUZ_VIEW_GAMES_V3 &&
-        s_v3_active_game == OGUZ_V3_GAME_DOOM && ev->text &&
+        s_v3_active_game == OGUZ_V3_GAME_DOOM &&
         (ev->text[0] == 'q' || ev->text[0] == 'Q' || ev->text[0] == 'e' || ev->text[0] == 'E') &&
         ev->text[1] == '\0') {
         oguz_doom_input(&s_v3_u.doom,

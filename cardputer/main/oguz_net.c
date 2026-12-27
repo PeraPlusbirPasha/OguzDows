@@ -67,6 +67,7 @@ static oguz_net_news_cb_t s_news_cb;
 static oguz_net_event_cb_t s_event_cb;
 static oguz_net_ai_cb_t s_ai_cb;
 static oguz_net_text_cb_t s_translate_cb;
+static esp_err_t enqueue_exclusive(const net_request_t *req); /* rc54: asagidaki job API'leri kullanir */
 static oguz_net_text_cb_t s_weather_cb;
 static void *s_cb_ctx;
 static bool s_sntp_started;
