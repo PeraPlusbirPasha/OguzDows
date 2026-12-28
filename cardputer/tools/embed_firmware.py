@@ -52,6 +52,29 @@ def main() -> int:
     html = html.replace("Gömülü rc79 imajının", "Gömülü rc80 imajının")
     installer.write_text(html, encoding="utf-8")
 
+    # rc80: test-log sayfasi da ayni imaji tasimali (blob + fwmeta metni)
+    testlog = ROOT / "docs/cardputer/test-log/index.html"
+    tl = testlog.read_text(encoding="utf-8")
+    tl, n = re.subn(
+        r'id="fw-b64">.*?</script>',
+        f'id="fw-b64">{blob}</script>',
+        tl,
+        count=1,
+        flags=re.S,
+    )
+    if n != 1:
+        raise SystemExit("embed: test-log fw-b64 bulunamadı")
+    size_tr = f"{len(data):,}".replace(",", ".")
+    tl = re.sub(
+        r'<div class="meta" id="fwmeta">.*?</div>',
+        f'<div class="meta" id="fwmeta">oguzdows-cep-cardputer-adv.bin · {size_tr} bayt · '
+        f'0x0 birleşik imaj<br>SHA-256: {sha}</div>',
+        tl,
+        count=1,
+        flags=re.S,
+    )
+    testlog.write_text(tl, encoding="utf-8")
+
     test_file = ROOT / "tests/test_website_rc29.py"
     test = test_file.read_text(encoding="utf-8")
     test = replace_required(test, OLD_SHA, sha, "test guncel hash")
