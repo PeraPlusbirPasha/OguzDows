@@ -54,7 +54,7 @@ def packages_for(arch='armhf') -> list[str]:
             # ARMv6 uyumlu ortak armhf imajında zorunlu ağır web motoru yok.
             # NetSurf aynı web özelliğini temel / JavaScript'siz kapsamda sağlar.
             if arch == 'armhf' and package in ('firefox-esr', 'firefox-esr-l10n-tr', 'scrcpy'):
-                # scrcpy armhf (ARMv6) Pi OS deposunda güvenilir değil; adb/udev
+                # scrcpy common.list'te yok: .deb'ler engine'i gömer, repo paketi imajı düşürmemeli.
                 # kurulu kalır, Dexora için mimari notu gösterilir.
                 continue
             if package and package not in packages:
