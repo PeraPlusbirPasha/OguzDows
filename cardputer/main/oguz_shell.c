@@ -44,7 +44,7 @@ static const char *const TOOL_LABELS[OGUZ_SHELL_TOOLS_COUNT] = {
     "Çeviri + Sözlük",
     "Klavye ve Türkçe kılavuzu",
     "Köprü · yakındaki cihaz",
-    "Dünya Haritası (zoom)",
+    "Navigasyon · Dünya Haritası", /* rc82: SD tile navigasyon ayni gorunumde */
     "Hava Durumu",
     "Wi-Fi Dosya Sunucusu",
 };

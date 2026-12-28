@@ -96,7 +96,10 @@ static uint32_t s_stop_at;
  * Archy Radio's preallocated codec block, so a radio session never depends on
  * a late 21 KiB heap allocation. */
 #define AAC_ARENA_BYTES 21000
-static void *s_aac_arena;
+/* rc82: arena artik gercekten BSS'te (rc70 yorumu bunu niyet etmis ama kod
+ * malloc'liyordu; parcali heap'te 21 KiB blok bulunamamasi AAC kanallarini
+ * sessizce olduruyordu). Statik tampon hicbir zaman free edilmez. */
+static uint8_t s_aac_arena_buf[AAC_ARENA_BYTES];
 static HAACDecoder s_aac;
 /* Last PCM level that reached the DAC; a hard I2S stop leaves it in the
  * amplifier and the user hears a click. */
@@ -880,32 +883,18 @@ esp_err_t oguz_audio_prepare_mp3(void) {
 }
 
 esp_err_t oguz_audio_prepare_aac(void) {
-    if (!s_aac_arena) {
-        for (int attempt = 0; attempt < 4 && !s_aac_arena; ++attempt) {
-            s_aac_arena = malloc(AAC_ARENA_BYTES);
-            if (!s_aac_arena) vTaskDelay(pdMS_TO_TICKS(50)); /* rc70: gecici tahsislerin bosalmasi icin firsat */
-        }
-    }
-    if (!s_aac_arena) return ESP_ERR_NO_MEM;
-    s_aac = AACInitDecoderPre(s_aac_arena, AAC_ARENA_BYTES);
-    if (!s_aac) {
-        free(s_aac_arena);
-        s_aac_arena = NULL;
-        return ESP_ERR_NO_MEM;
-    }
+    /* rc82: statik BSS arena - malloc yok, NO_MEM yok (bkz. s_aac_arena_buf). */
+    if (!s_aac) s_aac = AACInitDecoderPre(s_aac_arena_buf, AAC_ARENA_BYTES);
     return ESP_OK;
 }
 
 void oguz_audio_release_aac(void) {
-    /* rc70: oturum sonu gercekten birak. Cagiran (radyo durdurma) bunu yalniz
-     * tuketici bittikten (consumer_done) sonra cagirir; arena'ya erisim yok.
-     * Sonraki radyo oturumu prepare_aac ile settle+retry'li yeniden ayirir.
-     * NOT: AACFreeDecoder CAGIRILMAZ — Pre decoder'da FreeBuffers, arena-ici
-     * pointer'lari free() eder (bkz. helix_aac/src/buffers.c); dogru birakma
-     * yalniz arena'nin kendisidir (prepare hata yolu da oyle yapar). */
+    /* rc70/rc82: tuketici bittikten (consumer_done) sonra cagirilir; arena'ya
+     * erisim yok. NOT: AACFreeDecoder CAGIRILMAZ — Pre decoder'da FreeBuffers,
+     * arena-ici pointer'lari free() eder (bkz. helix_aac/src/buffers.c).
+     * rc82: arena statik BSS oldugu icin birakilacak sey yalnizca s_aac
+     * tutamacidir; tampon sonraki prepare'de AACInitDecoderPre ile yeniden kurulur. */
     s_aac = NULL;
-    free(s_aac_arena);
-    s_aac_arena = NULL;
 }
 
 bool oguz_audio_present(void) {

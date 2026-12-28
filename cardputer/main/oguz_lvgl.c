@@ -480,11 +480,11 @@ static const char *TOOL_HINTS[OGUZ_SHELL_TOOLS_COUNT] = {
     "İşlem yaz · Enter: hesapla · Sol: temizle.",
     "SD /oguz/notlar altında UTF-8 .txt düzenle.",
     "Enter: başlat/dur · Sağ: tur/sıfırla.",
-    "İvme, jiroskop ve eğim baloncuğu (I2C 0x68).",
+    "Söz yaz, Enter: sor · çeviri/sözlük (çevrimdışı yedek).", /* rc82: ipuclari Araclar etiketleriyle hizalandi */
     "Fn kapalı; WASD ve Ctrl ile gezinme.",
     "Yalnız bu ekranda açılır; kapanınca TLS uç noktası kapanır.",
-    "Mantık matrisi + hesap/birim + Wi-Fi web özeti · Enter: sor.",
-    "Telefon bildirimleri, gelen arama ve bildirim sesi (köprü).",
+    "Navigasyon: SD tile harita · ENTER yakın · BS uzak · / ara · s kaydet · l yerlerim.",
+    "Şehir hava durumu · Enter: yenile.",
     "OğuzKöprü yoksa tarayıcıdan SD yükle/indir/sil.",
 };
 
@@ -3571,6 +3571,7 @@ static void draw_map_globe(lv_layer_t *layer, const lv_area_t *o) {
     } /* rc80: texel sonu */
     px_str(layer, o->x1 + 4, o->y1 + 3, "DUNYA", c->accent);
     if (s_tile_valid) px_str(layer, o->x1 + 4 + px_str_w("DUNYA") + 3, o->y1 + 3, "SD", c->ok); /* rc80 */
+    else px_str(layer, o->x1 + 4 + px_str_w("DUNYA") + 3, o->y1 + 3, "tile yok: /sdcard/map/tiles", c->muted); /* rc82: kullaniciya yol goster */
     char zh[20];
     snprintf(zh, sizeof(zh), "x%u", 1u << s_app.map_zoom);
     px_str(layer, o->x2 - 4 - px_str_w(zh), o->y1 + 3, zh, c->accent);
@@ -5568,7 +5569,7 @@ static void execute_actions(void) {
                     show_toast("Radyo durduruldu");
                 } else if (s_app.shell.cursor >= 2 && s_app.shell.cursor - 2u < radio_filtered_count()) {
                     oguz_net_status_t net; oguz_net_get_status(&net);
-                    if (net.wifi != OGUZ_WIFI_CONNECTED) { show_toast("Önce Ayarlar > Wi-Fi ile bağlanın"); break; }
+                    if (net.wifi != OGUZ_WIFI_CONNECTED && !oguz_net_wifi_configured()) { show_toast("Önce Ayarlar > Wi-Fi ile bir ağa bağlanın"); break; } /* rc82: kayitli ag varsa is baglantiyi arka planda kurar */
                     /* rc78: TV yerinde kalir; ayni kanal seciliyse ENTER durdurur */
                     const int target = radio_filtered_global_index(s_app.shell.cursor - 2u);
                     oguz_audio_status_t au; oguz_audio_get_status(&au);
@@ -5595,11 +5596,12 @@ static void execute_actions(void) {
             case OGUZ_ACTION_NEWS_FETCH: {
                 if (!session_gate(OGUZ_SESSION_NEWS)) break;
                 oguz_net_status_t net; oguz_net_get_status(&net);
-                if (net.wifi != OGUZ_WIFI_CONNECTED) {
+                if (net.wifi != OGUZ_WIFI_CONNECTED && !oguz_net_wifi_configured()) { /* rc82 */
                     show_toast(s_app.news.count ? "Wi-Fi yok · SD önbelleğindeki haberler"
                                                 : "Wi-Fi yok · Ayarlar > Wi-Fi ile bağlanın");
                     break;
                 }
+                if (net.wifi != OGUZ_WIFI_CONNECTED) show_toast("Wi-Fi bağlanıyor; haberler çekilecek..."); /* rc82 */
                 if (oguz_net_fetch_news_source(s_app.prefs.last_news_feed) != ESP_OK) {
                     show_toast("Ağ meşgul; birkac saniye sonra otomatik denenecek");
                     s_news_retry_at_ms = now_ms() + 4000; /* rc56 */

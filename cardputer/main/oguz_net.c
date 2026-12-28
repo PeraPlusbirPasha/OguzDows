@@ -24,6 +24,10 @@
 #include "esp_heap_caps.h"
 #include "esp_netif.h"
 #include "esp_netif_sntp.h"
+#include "nvs.h" /* rc82: kayitli Wi-Fi (acilisda otomatik baglanma) */
+#if __has_include("esp_netif_dns.h")
+#include "esp_netif_dns.h" /* rc82: DHCP DNS yedegi */
+#endif
 #include "esp_timer.h"
 #include "esp_wifi.h"
 #include "esp_sntp.h"
@@ -231,6 +235,27 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
         taskEXIT_CRITICAL(&s_lock);
         xEventGroupClearBits(s_wifi_events, WIFI_FAILED_BIT);
         xEventGroupSetBits(s_wifi_events, WIFI_CONNECTED_BIT);
+        /* rc82: DHCP DNS vermediyse 1.1.1.1/8.8.8.8 yedegi yaz. DNSsiz
+         * "bagli" Wi-Fi radyo+haberi ayni anda oldurur (hostlar cozulemez). */
+        {
+            esp_netif_dns_info_t dnsinfo;
+            memset(&dnsinfo, 0, sizeof(dnsinfo));
+            if (esp_netif_get_dns_info(s_netif, ESP_NETIF_DNS_MAIN, &dnsinfo) == ESP_OK) {
+                uint8_t db[4];
+                memcpy(db, &dnsinfo.ip.u_addr.ip4.addr, sizeof(db));
+                ESP_LOGI(TAG, "DNS ana: %u.%u.%u.%u", db[0], db[1], db[2], db[3]);
+                if (dnsinfo.ip.u_addr.ip4.addr == 0) {
+                    esp_netif_dns_info_t fb;
+                    memset(&fb, 0, sizeof(fb));
+                    fb.ip.type = ESP_IPADDR_TYPE_V4;
+                    fb.ip.u_addr.ip4.addr = 0x01010101u; /* 1.1.1.1 (simetrik baytlar) */
+                    esp_netif_set_dns_info(s_netif, ESP_NETIF_DNS_MAIN, &fb);
+                    fb.ip.u_addr.ip4.addr = 0x08080808u; /* 8.8.8.8 */
+                    esp_netif_set_dns_info(s_netif, ESP_NETIF_DNS_BACKUP, &fb);
+                    ESP_LOGW(TAG, "DNS DHCPden gelmedi; 1.1.1.1/8.8.8.8 yedegi yazildi");
+                }
+            }
+        }
         notify_user("Wi-Fi bağlandı");
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_SCAN_DONE) {
         /* Event task has only 2304 bytes. Never build record/sort arrays
@@ -378,6 +403,61 @@ bool oguz_net_ap_active(void) { return s_ap_active; }
 
 /* Bruce-style persistent STA scan -> selected BSSID/channel -> bounded join.
  * IDF event fence drains old events without cycling the Wi-Fi driver. */
+/* rc82: kayitli Wi-Fi hedefi — radyo/haber acilista yeniden baglanabilsin
+ * diye son basarili baglanma NVS'e yazilir (parola yalniz kendi cihazinda). */
+static void wifi_cfg_save(void) {
+    nvs_handle_t h;
+    if (nvs_open("oguzwifi", NVS_READWRITE, &h) != ESP_OK) return;
+    (void)nvs_set_str(h, "ssid", s_target_ssid);
+    (void)nvs_set_str(h, "pass", s_target_pass);
+    (void)nvs_set_blob(h, "bssid", s_target_bssid, 6);
+    (void)nvs_set_u8(h, "chan", s_target_channel);
+    (void)nvs_set_u8(h, "pinned", s_target_pinned ? 1u : 0u);
+    (void)nvs_commit(h);
+    nvs_close(h);
+}
+
+static void wifi_cfg_forget(void) {
+    nvs_handle_t h;
+    if (nvs_open("oguzwifi", NVS_READWRITE, &h) != ESP_OK) return;
+    (void)nvs_erase_all(h);
+    (void)nvs_commit(h);
+    nvs_close(h);
+}
+
+static bool wifi_cfg_load(void) {
+    nvs_handle_t h;
+    if (nvs_open("oguzwifi", NVS_READONLY, &h) != ESP_OK) return false;
+    char ssid[OGUZ_SSID_BYTES] = "";
+    char pass[OGUZ_PASS_BYTES] = "";
+    size_t n = sizeof(ssid);
+    const bool ok = nvs_get_str(h, "ssid", ssid, &n) == ESP_OK && ssid[0] != '\0';
+    if (ok) { n = sizeof(pass); if (nvs_get_str(h, "pass", pass, &n) != ESP_OK) pass[0] = '\0'; }
+    uint8_t bssid[6] = {0};
+    size_t bn = sizeof(bssid);
+    (void)nvs_get_blob(h, "bssid", bssid, &bn);
+    uint8_t chan = 0, pinned = 0;
+    (void)nvs_get_u8(h, "chan", &chan);
+    (void)nvs_get_u8(h, "pinned", &pinned);
+    nvs_close(h);
+    if (!ok) return false;
+    snprintf(s_target_ssid, sizeof(s_target_ssid), "%s", ssid);
+    snprintf(s_target_pass, sizeof(s_target_pass), "%s", pass);
+    memset(pass, 0, sizeof(pass));
+    s_target_channel = chan;
+    s_target_pinned = pinned != 0;
+    memcpy(s_target_bssid, bssid, 6);
+    ESP_LOGI(TAG, "Kayitli Wi-Fi: %s kanal %u - otomatik baglanma", s_target_ssid, chan);
+    return true;
+}
+
+bool oguz_net_wifi_configured(void) {
+    taskENTER_CRITICAL(&s_lock);
+    const bool yes = s_target_ssid[0] != '\0';
+    taskEXIT_CRITICAL(&s_lock);
+    return yes;
+}
+
 static bool wait_for_wifi(uint32_t timeout_ms) {
     taskENTER_CRITICAL(&s_lock);
     bool connected=s_status.wifi==OGUZ_WIFI_CONNECTED;
@@ -1986,7 +2066,7 @@ static void run_radio_job(const net_request_t *req) {
 
     net_heap_settle(); /* rc71: hazirlik tahsisleri oncesi heap toparla */
     bool aac_ready = false;
-    if (strstr(req->url, "aac") || strstr(req->url, ".m3u8")) { /* rc56: "...maac", "aacp" da yakalanir */
+    if (req->codec == OGUZ_RADIO_CODEC_AAC || strstr(req->url, ".m3u8")) { /* rc82: preset codec esastir; rc56 URL-string yolu "aac" gecmeyen AAC kanallarini (BBC Radio 1/2, PowerTurk/Power FM...) kaciriyordu */
         aac_ready = oguz_audio_prepare_aac() == ESP_OK;
         if (!aac_ready) ESP_LOGW(TAG, "AAC arenasi ayrilamadi");
     } else if (oguz_audio_prepare_mp3() != ESP_OK) {
@@ -2028,6 +2108,10 @@ static void run_radio_job(const net_request_t *req) {
             err = ESP_ERR_NOT_SUPPORTED;
         }
         if (err != ESP_OK) {
+            ESP_LOGW(TAG, "radio open fail err=%s status=%d tls=0x%x heap=%u largest=%u url=%.40s",
+                     esp_err_to_name(err), status, (unsigned)s_http_meta.tls_code,
+                     (unsigned)esp_get_free_heap_size(),
+                     (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL), radio_url);
             /* 404/410 and other 4xx answers will not improve by retrying. */
             if (status >= 400 && status < 500 && status != 408 && status != 429) break;
             if (!started && attempt >= 1u) break; /* rc79: tek otomatik yeniden baglanma */
@@ -2352,6 +2436,7 @@ static void net_task(void *arg) {
                 snprintf(s_target_pass,sizeof(s_target_pass),"%s",req.password);
                 memset(req.password,0,sizeof(req.password));
                 s_target_channel=req.channel;s_target_pinned=req.pinned;memcpy(s_target_bssid,req.bssid,6);
+                wifi_cfg_save(); /* rc82: sonraki acilista otomatik baglan */
                 taskENTER_CRITICAL(&s_lock);
                 s_status.wifi=OGUZ_WIFI_CONNECTING;
                 snprintf(s_status.connected_ssid,sizeof(s_status.connected_ssid),"%s",s_target_ssid);
@@ -2364,6 +2449,7 @@ static void net_task(void *arg) {
                 s_radio_abort = true;
                 s_target_ssid[0] = '\0';
                 memset(s_target_pass, 0, sizeof(s_target_pass));
+                wifi_cfg_forget(); /* rc82: kullanici Wi-Fi'yi kapatti; kayitli hedefi de sil */
                 xEventGroupClearBits(s_wifi_events, WIFI_DONE_BITS);
                 taskENTER_CRITICAL(&s_lock);
                 s_join.phase=OGUZ_JOIN_OFF;
@@ -2466,6 +2552,18 @@ esp_err_t oguz_net_init(oguz_net_news_cb_t news_cb, oguz_net_event_cb_t event_cb
      * tasiyordu (yigin tasmasi = gorev olumu, "calismiyor" belirtisi). */
     if (xTaskCreatePinnedToCore(net_task, "oguz_net", 12288, s_req_queue, 4, &s_net_task, 0) != pdPASS) return ESP_ERR_NO_MEM;
     s_inited = true;
+    /* rc82: kayitli Wi-Fi hedefi varsa arka planda baglan; boylece radyo ve
+     * haber her acilista Ayarlar'a ugramadan calisir (isler wait_for_wifi ile
+     * yine senkron bekler). */
+    if (wifi_cfg_load()) {
+        oguz_ap_info_t ap;
+        memset(&ap, 0, sizeof(ap));
+        snprintf(ap.ssid, sizeof(ap.ssid), "%s", s_target_ssid);
+        ap.channel = s_target_channel;
+        ap.secure = s_target_pass[0] != '\0';
+        memcpy(ap.bssid, s_target_bssid, 6);
+        (void)oguz_net_wifi_connect_ap(&ap, s_target_pass);
+    }
     return ESP_OK;
 }
 
