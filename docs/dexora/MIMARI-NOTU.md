@@ -21,7 +21,8 @@ imajların tamamını düşürdü (PC'de ayrıca `android-udev-rules` Pi'de
 bulunamadı). Gerek de yok: amd64/arm64 `.deb`'leri scrcpy engine'ini
 gömer (`Depends` yalnız `libgtk-3-0`, `libasound2`) ve uygulama önce
 kendi `engine/` dizinine bakar. `android-udev-rules` .deb'lerin
-`Recommends`'udur; imajda yoksa telefon bağlantısı Köprü ile sürer.
+`Recommends`'udur ve Pi zorunlu listesinden de çıktı (aynı depo sorunu);
+imajda yoksa telefon bağlantısı Köprü ile sürer.
 
 Desteklenen istemciler (fallback metni):
 amd64 masaüstü (gömülü), Windows (workflow `windows` işi, gömülü

@@ -1,0 +1,141 @@
+name: OğuzDows imajlarını yayınla
+
+# Tamamlanmış PC (main.yml target=pc) ve Pi (raspberrypi.yml) koşularının
+# artifact'larını aynı kaynaktan doğrular, SHA-256SUMS + manifest üretir ve
+# yeni bir genel GitHub Release olarak yayımlar. İmajları yeniden DERLEMEZ;
+# baytlar koşu artifact'larından aynen aktarılır.
+
+on:
+  workflow_dispatch:
+    inputs:
+      pc_run:
+        description: Başarılı PC ISO koşu kimliği (target=pc)
+        type: string
+        required: true
+      pi_run:
+        description: Başarılı Pi koşu kimliği (armhf+arm64)
+        type: string
+        required: true
+      tag:
+        description: Yeni sürüm etiketi (ör. v3.1.3-devrim); mevcut olmamalı
+        type: string
+        required: true
+      title:
+        description: Sürüm başlığı
+        type: string
+        required: true
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: oguzdows-publish-${{ github.event.inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Dört imajı doğrula ve Release yayımla
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PC_RUN: ${{ github.event.inputs.pc_run }}
+      PI_RUN: ${{ github.event.inputs.pi_run }}
+      TAG: ${{ github.event.inputs.tag }}
+      TITLE: ${{ github.event.inputs.title }}
+    steps:
+      - name: Kaynak kimliklerini doğrula (aynı commit şartı)
+        run: |
+          set -euo pipefail
+          pc_sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PC_RUN" -q .head_sha)
+          pi_sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PI_RUN" -q .head_sha)
+          pc_event=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PC_RUN" -q .event)
+          pi_conclusion=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PI_RUN" -q .conclusion)
+          echo "pc_sha=$pc_sha event=$pc_event"
+          echo "pi_sha=$pi_sha conclusion=$pi_conclusion"
+          [ -n "$pc_sha" ] && [ "$pc_sha" = "$pi_sha" ] || { echo "PC ve Pi koşuları aynı kaynaktan değil." >&2; exit 1; }
+          [ "$pi_conclusion" = "success" ] || { echo "Pi koşusu başarılı değil." >&2; exit 1; }
+          echo "SOURCE_SHA=$pc_sha" >> "$GITHUB_ENV"
+
+      - name: İmaj artifact indirme, SHA-256 doğrulama, manifest
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          gh run download "$PC_RUN" --name OguzDows-amd64 -D dist
+          gh run download "$PC_RUN" --name OguzDows-i386 -D dist
+          gh run download "$PI_RUN" --name OguzDows-rpi-arm64 -D dist
+          gh run download "$PI_RUN" --name OguzDows-rpi-armhf -D dist
+          cd dist
+          # pi-gen.lock.json artifact içinde raspberrypi/ altındadır; düzleştir.
+          if [ -f raspberrypi/pi-gen.lock.json ]; then mv raspberrypi/pi-gen.lock.json .; rmdir raspberrypi; fi
+          ls -la
+          for f in OguzDows-amd64.iso.sha256 OguzDows-i386.iso.sha256 \
+                   OguzDows-rpi-arm64.img.xz.sha256 OguzDows-rpi-armhf.img.xz.sha256; do
+            sha256sum -c "$f"
+          done
+          sha256sum OguzDows-amd64.iso OguzDows-i386.iso \
+                    OguzDows-rpi-arm64.img.xz OguzDows-rpi-armhf.img.xz > SHA256SUMS
+          cat SHA256SUMS
+          python3 - <<PYEOF
+          import hashlib, json, os
+          names = ["OguzDows-amd64.iso", "OguzDows-i386.iso",
+                   "OguzDows-rpi-arm64.img.xz", "OguzDows-rpi-armhf.img.xz",
+                   "OguzDows-rpi-arm64.packages.txt", "OguzDows-rpi-armhf.packages.txt",
+                   "pi-gen.lock.json"]
+          files = []
+          for name in names:
+              data = open(name, "rb").read() if os.path.getsize(name) < 200_000_000 else None
+              digest = hashlib.sha256()
+              with open(name, "rb") as handle:
+                  for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                      digest.update(chunk)
+              files.append({"name": name, "size": os.path.getsize(name), "sha256": digest.hexdigest()})
+          manifest = {
+              "tag": os.environ["TAG"],
+              "title": os.environ["TITLE"],
+              "source_revision": os.environ["SOURCE_SHA"],
+              "pc_run": int(os.environ["PC_RUN"]),
+              "pi_run": int(os.environ["PI_RUN"]),
+              "files": files,
+          }
+          open("release-manifest.json", "w", encoding="utf-8").write(json.dumps(manifest, indent=2) + "\n")
+          print("manifest yazildi:", manifest["source_revision"][:12])
+          PYEOF
+
+      - name: İndirme rehberi ve Release yayımlama
+        run: |
+          set -euo pipefail
+          cd dist
+          cat > INDIRME-REHBERI.md <<'MDEOF'
+          # OğuzDows imaj indirme rehberi
+
+          - **PC amd64:** 64 bit Intel/AMD bilgisayarlar (BIOS + UEFI). Canlı/kurucu 1 GiB+, günlük kullanım 2 GiB+, modern web için 4 GiB+ önerilir.
+          - **PC i386:** Gerçek 32 bit (i686/PAE) bilgisayarlar, yalnız BIOS. Az RAM tek başına 32 bit seçme nedeni değildir.
+          - **Raspberry Pi arm64:** Pi 4/400/5 ve uygun Zero 2/Pi 2 rev1.2/Pi 3. Eski Zero/Pi 1'de açılmaz.
+          - **Raspberry Pi armhf:** ARMv6 uyumlu (eski Zero/Pi 1 dahil); deneyseldir.
+
+          İmaj yazmak (USB/SD) hedef diski siler: önce yedek alın.
+
+          Doğrulama (Linux/macOS):
+
+          ```
+          sha256sum -c OguzDows-amd64.iso.sha256
+          sha256sum -c SHA256SUMS
+          ```
+
+          Windows PowerShell: `Get-FileHash .\OguzDows-amd64.iso -Algorithm SHA256`
+
+          Dexora telefon istemcisi yalnız amd64 ISO'da gömülüdür; scrcpy engine'i .deb paketiyle gelir.
+          Pi ve i386 imajlarında başlatıcı desteklenen istemcileri açıklar (docs/dexora/MIMARI-NOTU.md).
+          MDEOF
+          gh release create "$TAG" \
+            --title "$TITLE" \
+            --target "$SOURCE_SHA" \
+            --notes "PC ISO (amd64/i386) ve Raspberry Pi (armhf/arm64) imajları aynı kaynaktan (\`$SOURCE_SHA\`) derlendi ve SHA-256 ile doğrulandı. PC koşusu: $PC_RUN, Pi koşusu: $PI_RUN. Bkz. INDIRME-REHBERI.md ve release-manifest.json." \
+            OguzDows-amd64.iso OguzDows-amd64.iso.sha256 \
+            OguzDows-i386.iso OguzDows-i386.iso.sha256 \
+            OguzDows-rpi-arm64.img.xz OguzDows-rpi-arm64.img.xz.sha256 OguzDows-rpi-arm64.packages.txt \
+            OguzDows-rpi-armhf.img.xz OguzDows-rpi-armhf.img.xz.sha256 OguzDows-rpi-armhf.packages.txt \
+            pi-gen.lock.json SHA256SUMS INDIRME-REHBERI.md release-manifest.json
+          gh release view "$TAG" --json url,tagName,isDraft -q '"yayinlandi: "+.url+" draft="+((.isDraft|tostring))'
