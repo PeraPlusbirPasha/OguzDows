@@ -35,6 +35,7 @@
 #include "oguz_font_tr.h"
 #include "oguz_imu.h"
 #include "oguz_m3u.h"
+#include "oguz_png.h" /* rc80: SD offline tile PNG */
 #include "oguz_radio_catalog.h"
 #include "oguz_net.h"
 #include "oguz_session.h"
@@ -190,6 +191,7 @@ static QueueHandle_t s_events;
 static app_t s_app;
 static int64_t s_last_input_ms;
 static int s_pending_station=-1;
+static uint16_t s_charts_seen; /* rc80: top-liste yenileme sayaci */
 static int64_t s_station_deadline;
 static lv_obj_t *s_idle_overlay;
 static lv_obj_t *s_idle_clock;
@@ -2806,6 +2808,20 @@ static char s_map_badge[24];
 static int16_t s_map_badge_region = -1;
 static int64_t s_map_badge_until;
 static int64_t s_map_badge_inv_ms;
+/* rc80: SD offline tile + yer arama/kayit (PocketPilot deseni) */
+typedef struct { char name[24]; float lat, lon; } oguz_saved_t;
+static oguz_saved_t s_saved[8];
+static uint8_t s_saved_n;
+static char s_map_q[24];
+static bool s_map_search_open;
+static bool s_map_saved_open;
+static uint8_t s_map_saved_sel;
+static float s_hit_lat, s_hit_lon; /* rc80: arama hedefi (tam ondalik merkez) */
+static bool s_hit_ok;
+static uint16_t *s_map_fb; /* rc80: 234x86 RGB565 tile onbellegi (heap, tembel) */
+static int s_tile_z = -1;
+static int s_tile_x0, s_tile_y0;
+static bool s_tile_valid;
 static bool s_map_info_on;
 static int64_t s_map_info_until;
 static float s_mapz_last_zf = -1.0f, s_mapz_last_clon, s_mapz_last_clat; /* rc61: cizim adim niceleme */
@@ -3068,8 +3084,8 @@ static bool map_zoom_tick(void) {
     if (s_safe_boot) { /* rc59 guvenli acilis: animasyonsuz, hedefe aninda */
         s_map_zoom_dur = 0u;
         s_map_zoomf = (float)(1u << (s_app.map_zoom & 3u));
-        s_map_clon = (float)s_app.map_lon;
-        s_map_clat = (float)s_app.map_lat;
+        s_map_clon = s_hit_ok ? s_hit_lon : (float)s_app.map_lon; /* rc80 */
+        s_map_clat = s_hit_ok ? s_hit_lat : (float)s_app.map_lat;
         s_mapz_last_zf = s_map_zoomf;
         s_mapz_last_clon = s_map_clon;
         s_mapz_last_clat = s_map_clat;
@@ -3092,10 +3108,10 @@ static bool map_zoom_tick(void) {
     }
     bool panning = false;
     { /* yumusak kaydirma: merkez hedefe dogru ease-out (dateline en kisa yolu) */
-        float dlon = (float)s_app.map_lon - s_map_clon;
+        float dlon = (s_hit_ok ? s_hit_lon : (float)s_app.map_lon) - s_map_clon; /* rc80 */
         if (dlon > 180.0f) dlon -= 360.0f;
         else if (dlon < -180.0f) dlon += 360.0f;
-        const float dlat = (float)s_app.map_lat - s_map_clat;
+        const float dlat = (s_hit_ok ? s_hit_lat : (float)s_app.map_lat) - s_map_clat; /* rc80 */
         if (dlon > 0.05f || dlon < -0.05f || dlat > 0.05f || dlat < -0.05f) {
             s_map_clon += dlon * 0.22f;
             if (s_map_clon > 180.0f) s_map_clon -= 360.0f;
@@ -3103,8 +3119,8 @@ static bool map_zoom_tick(void) {
             s_map_clat += dlat * 0.22f;
             panning = true;
         } else {
-            s_map_clon = (float)s_app.map_lon;
-            s_map_clat = (float)s_app.map_lat;
+            s_map_clon = s_hit_ok ? s_hit_lon : (float)s_app.map_lon; /* rc80 */
+            s_map_clat = s_hit_ok ? s_hit_lat : (float)s_app.map_lat;
         }
     }
     const bool was_active = s_mapz_was_active;
@@ -3131,6 +3147,351 @@ static bool map_zoom_tick(void) {
     return false;
 }
 
+
+/* rc80: SD offline tile harita + PocketPilot arama/kayit desenleri.
+ * Tile yolu: /sdcard/map/tiles/<z>/<x>/<y>.png (256x256 slippy).
+ * Eksik tile'da bir ust zoomdan orneklenir; o da yoksa texel kure cizilir. */
+#define MAP_FB_W 234
+#define MAP_FB_H 86
+
+static double map_lat_frac(double lat) { /* mercator: 0=kuzey, 1=guney */
+    double la = lat * 0.017453292519943295;
+    if (la > 1.4844) la = 1.4844; else if (la < -1.4844) la = -1.4844;
+    return (1.0 - log(tan(la) + 1.0 / cos(la)) / 3.141592653589793) * 0.5;
+}
+
+static uint16_t map_rgb565(const uint8_t *rgba) {
+    return (uint16_t)(((uint16_t)(rgba[0] >> 3) << 11) |
+                      ((uint16_t)(rgba[1] >> 3) << 5) | (uint16_t)(rgba[2] >> 3));
+}
+
+/* Canvas bolgesini SD tile'larla s_map_fb'ye isle. (wx0_ref,wy0_ref) tz_ref
+ * pikseli; z gercek tile zoomu (tz_ref veya tz_ref-1). false = eksik/bozuk. */
+static bool map_tile_render(int z, int tz_ref, int wx0_ref, int wy0_ref) {
+    const int shift = tz_ref - z;
+    const int n = 1 << z;
+    const int mask = n - 1;
+    int col_tx[MAP_FB_W], col_sx[MAP_FB_W];
+    int row_ty[MAP_FB_H], row_sy[MAP_FB_H];
+    int seen_tx[4], ntx = 0, seen_ty[4], nty = 0;
+    for (int cx = 0; cx < MAP_FB_W; ++cx) {
+        const int zx = (wx0_ref + cx) >> shift;
+        col_tx[cx] = (zx >> 8) & mask;
+        col_sx[cx] = zx & 255;
+        bool dup = false;
+        for (int i = 0; i < ntx; ++i) if (seen_tx[i] == col_tx[cx]) dup = true;
+        if (!dup && ntx < 4) seen_tx[ntx++] = col_tx[cx];
+    }
+    for (int cy = 0; cy < MAP_FB_H; ++cy) {
+        const int zy = (wy0_ref + cy) >> shift;
+        row_ty[cy] = zy >> 8;
+        row_sy[cy] = zy & 255;
+        bool dup = false;
+        for (int i = 0; i < nty; ++i) if (seen_ty[i] == row_ty[cy]) dup = true;
+        if (!dup && nty < 4) seen_ty[nty++] = row_ty[cy];
+    }
+    for (int ti = 0; ti < ntx; ++ti) {
+        for (int tj = 0; tj < nty; ++tj) {
+            const int tx = seen_tx[ti], ty = seen_ty[tj];
+            char path[64];
+            snprintf(path, sizeof(path), "/sdcard/map/tiles/%d/%d/%d.png", z, tx, ty);
+            FILE *f = fopen(path, "rb");
+            if (!f) return false;
+            oguz_png_dec_t *dec = oguz_png_open(f);
+            bool ok = dec && oguz_png_width(dec) == 256u && oguz_png_height(dec) == 256u;
+            uint8_t *row = ok ? (uint8_t *)heap_caps_malloc(256u * 4u, MALLOC_CAP_INTERNAL) : NULL;
+            if (!row) ok = false;
+            for (uint32_t r = 0; ok && r < 256u; ++r) {
+                if (oguz_png_next_row(dec, row) != 1) { ok = false; break; }
+                for (int cy = 0; cy < MAP_FB_H; ++cy) {
+                    if (row_ty[cy] != ty || row_sy[cy] != (int)r) continue;
+                    uint16_t *fbrow = s_map_fb + cy * MAP_FB_W;
+                    for (int cx = 0; cx < MAP_FB_W; ++cx)
+                        if (col_tx[cx] == tx) fbrow[cx] = map_rgb565(row + col_sx[cx] * 4);
+                }
+            }
+            if (row) heap_caps_free(row);
+            oguz_png_close(dec);
+            fclose(f);
+            if (!ok) return false;
+        }
+    }
+    return true;
+}
+
+static bool map_tile_prepare(void) {
+    if (!s_map_fb) {
+        s_map_fb = (uint16_t *)heap_caps_malloc((size_t)MAP_FB_W * MAP_FB_H * 2u, MALLOC_CAP_INTERNAL);
+        if (!s_map_fb) return false;
+    }
+    const unsigned zl = s_app.map_zoom > 2u ? 2u : s_app.map_zoom;
+    const int tz = 8 + 3 * (int)zl; /* zoom 0/1/2 -> tile 8/11/14 */
+    const int world = (1 << tz) * 256;
+    const double wxc = ((double)s_map_clon + 180.0) / 360.0 * (double)world;
+    const double wyc = map_lat_frac((double)s_map_clat) * (double)world;
+    int wx0 = (int)lround(wxc) - MAP_FB_W / 2;
+    int wy0 = (int)lround(wyc) - MAP_FB_H / 2;
+    while (wx0 < 0) wx0 += world;
+    while (wx0 >= world) wx0 -= world;
+    if (wy0 < 0) wy0 = 0;
+    if (wy0 > world - MAP_FB_H) wy0 = world - MAP_FB_H;
+    const bool settled = s_map_zoom_dur == 0 &&
+        s_map_clon == (s_hit_ok ? s_hit_lon : (float)s_app.map_lon) &&
+        s_map_clat == (s_hit_ok ? s_hit_lat : (float)s_app.map_lat);
+    if (s_tile_valid && s_tile_z == tz) {
+        if (wx0 == s_tile_x0 && wy0 == s_tile_y0) return true;
+        const int dx = wx0 - s_tile_x0, dy = wy0 - s_tile_y0;
+        if (!settled && dx > -12 && dx < 12 && dy > -12 && dy < 12) return true; /* pan adimlari 12px'te bir */
+    }
+    if (!map_tile_render(tz, tz, wx0, wy0) &&
+        (tz <= 2 || !map_tile_render(tz - 1, tz, wx0, wy0))) {
+        s_tile_valid = false;
+        s_tile_z = -1;
+        return false;
+    }
+    s_tile_z = tz; s_tile_x0 = wx0; s_tile_y0 = wy0; s_tile_valid = true;
+    return true;
+}
+
+/* true: tile basariyla cizildi (texel kosusu atlanir). */
+static bool map_tile_blit(lv_layer_t *layer, const lv_area_t *o) {
+    if (s_app.map_focus != 0u) return false;
+    if ((o->x2 - o->x1 + 1) < MAP_FB_W || (o->y2 - o->y1 + 1) < MAP_FB_H) return false;
+    if (!map_tile_prepare()) return false;
+    for (int y = 0; y < MAP_FB_H; ++y) {
+        const uint16_t *row = s_map_fb + y * MAP_FB_W;
+        uint16_t prev = row[0];
+        int run = 0;
+        for (int x = 1; x < MAP_FB_W; ++x) {
+            if (row[x] != prev) {
+                fill_rect(layer, o->x1 + run, o->y1 + y, o->x1 + x - 1, o->y1 + y, prev, 0);
+                prev = row[x]; run = x;
+            }
+        }
+        fill_rect(layer, o->x1 + run, o->y1 + y, o->x2, o->y1 + y, prev, 0);
+    }
+    return true;
+}
+
+/* --- rc80: PocketPilot yer arama (PIX1 places.idx/.dat) + kayitli yerler --- */
+
+static void map_normalize_q(const char *in, char *out, size_t cap) {
+    size_t j = 0;
+    bool sp = true;
+    for (size_t i = 0; in[i] && j + 1u < cap; ++i) {
+        unsigned char ch = (unsigned char)in[i];
+        if (ch >= 'A' && ch <= 'Z') ch = (unsigned char)(ch - 'A' + 'a');
+        if ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9')) { out[j++] = (char)ch; sp = false; }
+        else if (!sp) { out[j++] = ' '; sp = true; }
+    }
+    while (j && out[j - 1] == ' ') --j;
+    out[j] = '\0';
+}
+
+static double map_haversine_km(double la1, double lo1, double la2, double lo2) {
+    const double r = 0.017453292519943295;
+    const double s1 = sin((la2 - la1) * r / 2.0), s2 = sin((lo2 - lo1) * r / 2.0);
+    double h = s1 * s1 + cos(la1 * r) * cos(la2 * r) * s2 * s2;
+    if (h > 1.0) h = 1.0;
+    return 2.0 * 6371.0 * asin(sqrt(h));
+}
+
+static void map_go_to(float lat, float lon, const char *name) {
+    s_hit_lat = lat; s_hit_lon = lon; s_hit_ok = true;
+    s_app.map_lat = (int16_t)lroundf(lat);
+    s_app.map_lon = (int16_t)lroundf(lon);
+    if (s_app.map_lat > 70) s_app.map_lat = 70;
+    else if (s_app.map_lat < -70) s_app.map_lat = -70;
+    if (name && name[0]) {
+        snprintf(s_map_badge, sizeof(s_map_badge), "%s", name);
+        s_map_badge_region = -1;
+        s_map_badge_until = now_ms() + 4000;
+    }
+    s_tile_valid = false; /* yeni merkezde tile tazelensin */
+}
+
+static void map_saved_load(void) {
+    s_saved_n = 0;
+    static const char *const kPaths[3] = {"/sdcard/map/home.txt", "/sdcard/map/work.txt", "/sdcard/map/saved.txt"};
+    static const char *const kLabels[3] = {"Ev", "Is", ""};
+    for (int pi = 0; pi < 3 && s_saved_n < 8u; ++pi) {
+        FILE *f = fopen(kPaths[pi], "rb");
+        if (!f) continue;
+        char line[128];
+        while (s_saved_n < 8u && fgets(line, sizeof(line), f)) {
+            const char *p = line;
+            while (*p == ' ' || *p == '\t') ++p;
+            if (!*p || *p == '#') continue;
+            char *e1 = NULL, *e2 = NULL;
+            const float la = strtof(p, &e1);
+            if (e1 == p) continue;
+            const float lo = strtof(e1, &e2);
+            if (e2 == e1) continue;
+            p = e2;
+            while (*p == ' ' || *p == '\t') ++p;
+            oguz_saved_t *sv = &s_saved[s_saved_n];
+            memset(sv, 0, sizeof(*sv));
+            sv->lat = la; sv->lon = lo;
+            if (kLabels[pi][0]) {
+                snprintf(sv->name, sizeof(sv->name), "%s", kLabels[pi]);
+            } else {
+                size_t nl = strcspn(p, "\r\n");
+                while (nl && (p[nl - 1] == ' ' || p[nl - 1] == '\t')) --nl;
+                if (nl) {
+                    if (nl >= sizeof(sv->name)) nl = sizeof(sv->name) - 1;
+                    memcpy(sv->name, p, nl);
+                    sv->name[nl] = '\0';
+                } else {
+                    snprintf(sv->name, sizeof(sv->name), "Yer %u", (unsigned)s_saved_n + 1u);
+                }
+            }
+            ++s_saved_n;
+            if (pi < 2) break; /* home/work tek satir */
+        }
+        fclose(f);
+    }
+}
+
+static void map_save_current(void) {
+    map_saved_load();
+    if (s_saved_n >= sizeof(s_saved) / sizeof(s_saved[0])) {
+        show_toast("Kayitli yer listesi dolu (8)");
+        return;
+    }
+    const float la = s_hit_ok ? s_hit_lat : (float)s_app.map_lat;
+    const float lo = s_hit_ok ? s_hit_lon : (float)s_app.map_lon;
+    char nm[24];
+    snprintf(nm, sizeof(nm), "Isaret %u", (unsigned)s_saved_n + 1u);
+    FILE *f = fopen("/sdcard/map/saved.txt", "ab");
+    if (f) { fprintf(f, "%.5f %.5f %s\n", (double)la, (double)lo, nm); fclose(f); }
+    map_saved_load();
+    show_toast("Yer kaydedildi");
+}
+
+/* .dat kaydi: 15B baslik (lat f32, lon f32, rank u16, zoom u8, 4 uzunluk)
+ * ardindan en/zh/det/srch dizeleri. zh atlanir, srch sinirli okunur. */
+static bool map_read_rec(FILE *dat, uint32_t off, float *lat, float *lon, uint8_t *zoom,
+                         char *en, size_t encap, char *det, size_t detcap,
+                         char *srch, size_t srchcap) {
+    if (fseek(dat, (long)off, SEEK_SET) != 0) return false;
+    uint8_t h[15];
+    if (fread(h, 1, sizeof(h), dat) != sizeof(h)) return false;
+    memcpy(lat, h, 4);
+    memcpy(lon, h + 4, 4);
+    *zoom = h[10];
+    char *dsts[4] = {en, NULL, det, srch};
+    size_t caps[4] = {encap, 0, detcap, srchcap};
+    for (int i = 0; i < 4; ++i) {
+        const size_t want = h[11 + i];
+        size_t take = 0;
+        if (dsts[i] && caps[i] > 1u) {
+            take = want < caps[i] - 1u ? want : caps[i] - 1u;
+            if (take && fread(dsts[i], 1, take, dat) != take) return false;
+            dsts[i][take] = '\0';
+        }
+        if (want > take && fseek(dat, (long)(want - take), SEEK_CUR) != 0) return false;
+    }
+    return true;
+}
+
+/* PocketPilot search: en uzun token ile PIX1 idx'te binary search,
+ * prefix adaylari rank + mesafe ile puanlanir. Bulursa merkeze gider. */
+static bool map_search_places(const char *query) {
+    char nq[24];
+    map_normalize_q(query, nq, sizeof(nq));
+    if (!nq[0]) return false;
+    char tok[24] = "";
+    {
+        const char *p = nq;
+        while (*p) {
+            const char *st = p;
+            while (*p && *p != ' ') ++p;
+            if ((size_t)(p - st) > strlen(tok)) {
+                memcpy(tok, st, (size_t)(p - st));
+                tok[p - st] = '\0';
+            }
+            if (*p == ' ') ++p;
+        }
+    }
+    size_t plen = strlen(tok);
+    if (plen > 22u) plen = 22u;
+    if (!plen) return false;
+    FILE *idx = fopen("/sdcard/map/places.idx", "rb");
+    FILE *dat = fopen("/sdcard/map/places.dat", "rb");
+    if (!idx || !dat) { if (idx) fclose(idx); if (dat) fclose(dat); return false; }
+    uint8_t hdr[8];
+    uint32_t count = 0;
+    bool ok = fread(hdr, 1, sizeof(hdr), idx) == sizeof(hdr) && memcmp(hdr, "PIX1", 4) == 0;
+    struct stat st;
+    if (ok) {
+        memcpy(&count, hdr + 4, 4);
+        ok = count > 0 && fstat(fileno(idx), &st) == 0 &&
+             8u + (uint64_t)count * 36ull <= (uint64_t)st.st_size;
+    }
+    if (!ok) { fclose(idx); fclose(dat); return false; }
+    /* lowerBound: anahtarlar 22 bayta sifir dolgulu, onekle eslesir */
+    char kp[22];
+    memset(kp, 0, sizeof(kp));
+    memcpy(kp, tok, plen);
+    uint32_t lo = 0, hi = count;
+    while (lo < hi) {
+        const uint32_t mid = (lo + hi) / 2u;
+        char kb[22];
+        if (fseek(idx, (long)(8u + mid * 36u), SEEK_SET) != 0 || fread(kb, 1, sizeof(kb), idx) != sizeof(kb)) break;
+        if (memcmp(kb, kp, sizeof(kp)) < 0) lo = mid + 1u; else hi = mid;
+    }
+    const double clat = s_hit_ok ? (double)s_hit_lat : (double)s_app.map_lat;
+    const double clon = s_hit_ok ? (double)s_hit_lon : (double)s_app.map_lon;
+    float best = -1e30f;
+    float blat = 0.0f, blon = 0.0f;
+    uint8_t bzoom = 0;
+    char bname[24] = "";
+    uint32_t scanned = 0;
+    for (uint32_t i = lo; i < count && scanned < 48u; ++i, ++scanned) {
+        uint8_t ent[36];
+        if (fseek(idx, (long)(8u + i * 36u), SEEK_SET) != 0 || fread(ent, 1, sizeof(ent), idx) != sizeof(ent)) break;
+        if (memcmp(ent, kp, plen) != 0) break; /* prefix grubu bitti */
+        uint32_t off; uint16_t rank;
+        memcpy(&off, ent + 22, 4);
+        memcpy(&rank, ent + 26, 2);
+        float elat, elon;
+        uint8_t rz = 0;
+        char en[24], det[24], srch[96];
+        if (!map_read_rec(dat, off, &elat, &elon, &rz, en, sizeof(en), det, sizeof(det), srch, sizeof(srch))) continue;
+        if (elat < -90.0f || elat > 90.0f || elon < -180.0f || elon > 180.0f) continue;
+        /* sorgudaki tum kelimeler srch icinde olmali */
+        bool words_ok = true;
+        {
+            const char *w = nq;
+            while (*w && words_ok) {
+                char word[24];
+                size_t wi = 0;
+                while (*w && *w != ' ' && wi < sizeof(word) - 1u) word[wi++] = *w++;
+                while (*w && *w != ' ') ++w;
+                while (*w == ' ') ++w;
+                word[wi] = '\0';
+                if (wi && !strstr(srch, word)) words_ok = false;
+            }
+        }
+        if (!words_ok) continue;
+        const double dist = map_haversine_km(clat, clon, (double)elat, (double)elon);
+        float score = (float)rank * 4.0f - (float)dist * 0.25f;
+        if (strstr(srch, nq)) score += 40.0f; /* tam ifade bonusu */
+        if (score > best) {
+            best = score; blat = elat; blon = elon; bzoom = rz;
+            snprintf(bname, sizeof(bname), "%s", en[0] ? en : det);
+        }
+    }
+    fclose(idx);
+    fclose(dat);
+    if (best < -1e29f) return false;
+    map_go_to(blat, blon, bname);
+    const uint8_t zl = bzoom >= 13u ? 2u : bzoom >= 10u ? 1u : 0u;
+    if (zl != s_app.map_zoom) { s_app.map_zoom = zl; map_zoom_anim_to(1u << zl); }
+    show_toast(bname[0] ? bname : "Yer bulundu");
+    return true;
+}
+
 /* rc61: harita bastan tasarlandi — bkz. draw_map_globe govdesi.
  * Gezegen odaklari draw_map_planet'te; FN paneli ikisinde de ortak. */
 static void draw_map_globe(lv_layer_t *layer, const lv_area_t *o) {
@@ -3149,6 +3510,7 @@ static void draw_map_globe(lv_layer_t *layer, const lv_area_t *o) {
     const float lon_step = 1.0f / scale;
     const bool zoomed = zf >= 1.9f;
     const uint8_t cat = s_map_category;
+    if (!map_tile_blit(layer, o)) { /* rc80: SD tile yoksa texel kure asagida */
     int last_tx = -1;
     bool last_land = false;
     uint32_t last_col = 0;
@@ -3206,7 +3568,9 @@ static void draw_map_globe(lv_layer_t *layer, const lv_area_t *o) {
         }
         if (prev != 0xFFFFFFFFu) fill_rect(layer, run, y, o->x2, y, prev, 0);
     }
+    } /* rc80: texel sonu */
     px_str(layer, o->x1 + 4, o->y1 + 3, "DUNYA", c->accent);
+    if (s_tile_valid) px_str(layer, o->x1 + 4 + px_str_w("DUNYA") + 3, o->y1 + 3, "SD", c->ok); /* rc80 */
     char zh[20];
     snprintf(zh, sizeof(zh), "x%u", 1u << s_app.map_zoom);
     px_str(layer, o->x2 - 4 - px_str_w(zh), o->y1 + 3, zh, c->accent);
@@ -3272,7 +3636,7 @@ static void draw_map_globe(lv_layer_t *layer, const lv_area_t *o) {
         }
     }
     px_str(layer, o->x1 + 4, o->y2 - 18, "TAB: gezegen CTRL: imlec", c->muted);
-    px_str(layer, o->x1 + 4, o->y2 - 9, "AA: kategori FN: bilgi", c->muted);
+    px_str(layer, o->x1 + 4, o->y2 - 9, "AA: kategori FN: bilgi /:ara", c->muted); /* rc80 */
     if (s_map_info_on) { /* rc61: FN bilgi paneli (secili kategoriye gore) */
         char il[4][48];
         const int flon = s_map_cursor_on ? s_map_cur_lon : s_app.map_lon;
@@ -3303,6 +3667,39 @@ static void draw_map_globe(lv_layer_t *layer, const lv_area_t *o) {
         snprintf(il[3], sizeof(il[3]), "FN: kapat · AA: kategori");
         const char *const lp[4] = {il[0], il[1], il[2], il[3]};
         draw_map_info_panel(layer, o, (cat && ridx >= 0) ? kMapCatNames[cat] : "DUNYA", lp, 4u);
+    }
+    /* rc80: arama kutusu + kayitli yerler listesi kaplamalari */
+    if (s_map_search_open) {
+        const int bw = 196, bx1 = o->x1 + (234 - bw) / 2, by1 = o->y2 - 36;
+        char qline[32];
+        snprintf(qline, sizeof(qline), "Ara: %s_", s_map_q);
+        fill_rect(layer, bx1, by1, bx1 + bw, by1 + 26, 0x10151F, 2);
+        fill_rect(layer, bx1, by1, bx1 + bw, by1, c->accent, 0);
+        fill_rect(layer, bx1, by1 + 26, bx1 + bw, by1 + 26, c->accent, 0);
+        fill_rect(layer, bx1, by1, bx1, by1 + 26, c->accent, 0);
+        fill_rect(layer, bx1 + bw, by1, bx1 + bw, by1 + 26, c->accent, 0);
+        px_str(layer, bx1 + 6, by1 + 4, qline, 0xFFFFFF);
+        px_str(layer, bx1 + 6, by1 + 15, "; ara · . vazgec · BS sil", c->muted);
+    }
+    if (s_map_saved_open) {
+        const int rows = s_saved_n ? s_saved_n : 1;
+        const int bh = 14 + rows * 8 + 2;
+        const int bw = 206, bx1 = o->x1 + (234 - bw) / 2, by1 = o->y1 + (86 - bh) / 2;
+        fill_rect(layer, bx1, by1, bx1 + bw, by1 + bh, 0x10151F, 2);
+        fill_rect(layer, bx1, by1, bx1 + bw, by1, c->accent, 0);
+        fill_rect(layer, bx1, by1 + bh, bx1 + bw, by1 + bh, c->accent, 0);
+        fill_rect(layer, bx1, by1, bx1, by1 + bh, c->accent, 0);
+        fill_rect(layer, bx1 + bw, by1, bx1 + bw, by1 + bh, c->accent, 0);
+        px_str(layer, bx1 + 6, by1 + 3, "KAYITLI YERLER (ENTER git)", c->accent);
+        if (!s_saved_n) {
+            px_str(layer, bx1 + 6, by1 + 13, "(bos) - once 's' ile kaydet", c->muted);
+        }
+        for (uint8_t i = 0; i < s_saved_n; ++i) {
+            char line[36];
+            snprintf(line, sizeof(line), "%d,%d %s", (int)lroundf(s_saved[i].lon), (int)lroundf(s_saved[i].lat), s_saved[i].name);
+            if (i == s_map_saved_sel) fill_rect(layer, bx1 + 2, by1 + 11 + i * 8, bx1 + bw - 2, by1 + 19 + i * 8, c->accent, 0);
+            px_str(layer, bx1 + 6, by1 + 12 + i * 8, line, i == s_map_saved_sel ? 0x10151F : 0xFFFFFF);
+        }
     }
 }
 
@@ -3436,7 +3833,8 @@ static void refresh_radio_tv(void) {
     if (s_pending_station >= 0 || net.job == OGUZ_NET_JOB_RADIO) {
         snprintf(line, sizeof(line), "Baglaniyor...");
     } else if (playing) {
-        snprintf(line, sizeof(line), "Caliyor · %s", codec);
+        if (net.icytitle[0]) snprintf(line, sizeof(line), "> %.*s", 112, net.icytitle); /* rc80: ICY StreamTitle */
+        else snprintf(line, sizeof(line), "Caliyor · %s", codec);
     } else if (net.message[0] && au.mode == OGUZ_AUDIO_IDLE) {
         snprintf(line, sizeof(line), "Hata: %.*s", 44, net.message);
     } else if (s_app.media_path[0]) {
@@ -3551,7 +3949,7 @@ static void build_radio_tv(void) {
     lv_obj_set_style_bg_color(w.bar_prog, lv_color_hex(c->accent), LV_PART_INDICATOR);
     w.lines[0] = small_label(w.body, 122, 77, 112, "", c->text);
     w.lines[1] = small_label(w.body, 122, 87, 112, "", c->muted);
-    set_footer("Yuk/Asa kanal · Sol/Sag kategori · ENTER cal/dur");
+    set_footer("ENTER cal/dur · Sol/Sag kategori · T: top liste");
 }
 
 static void build_news_list(void) {
@@ -3654,15 +4052,13 @@ static uint8_t s_article_for_feed;
 /* rc61: s_speak_buf kaldirildi (TTS yok) — 3,4 KB BSS heap'e doner. */
 
 static void build_news_item(void) {
-    /* rc57: artik akilliya baglanti (URL) GOSTERILMEZ — tam metin cekilir,
-     * en bastan sona kaydirilabilir ve FN ile tamami seslendirilir.
-     * Metin gelmezse RSS ozeti (512 bayta cikarildi) yedek olur. */
+    /* rc80: haberler eski KISA okuma formu — baslik/tarih/kaynak/ozet.
+     * Tam metin indirme (zaman + kaynak kaybi) kaldirildi; FN kisa bilgi verir. */
     const palette_t *c=pal();
     const uint8_t idx=s_app.shell.cursor?(uint8_t)(s_app.shell.cursor-1):0;
     if(idx>=s_app.news.count)return;
     const oguz_rss_item_t *item=&s_app.news.items[idx];
     const uint8_t feed=s_app.prefs.last_news_feed;
-    const bool have_body = (s_app.news_body_idx==(int16_t)idx && s_app.news_body_feed==feed && s_app.news_body[0]!='\0');
     w.heading=small_label(w.body,6,0,228,oguz_net_news_source_name(feed),c->accent);
     w.article=box(w.body,4,14,228,73,c->panel,c->border,1,3);
     lv_obj_add_flag(w.article,LV_OBJ_FLAG_SCROLLABLE);
@@ -3671,33 +4067,15 @@ static void build_news_item(void) {
     lv_obj_t *title=label(w.article,6,4,210,item->title,c->text);
     lv_label_set_long_mode(title,LV_LABEL_LONG_WRAP);lv_obj_set_height(title,LV_SIZE_CONTENT);
     lv_obj_update_layout(title);
-    lv_obj_t *date=small_label(w.article,6,0,210,item->date[0]?item->date:"Tarih belirtilmedi",c->ok);
+    char date_line[80];
+    snprintf(date_line, sizeof(date_line), "%s · %s", item->date[0]?item->date:"Tarih belirtilmedi", oguz_net_news_source_name(feed));
+    lv_obj_t *date=small_label(w.article,6,0,210,date_line,c->ok);
     lv_obj_align_to(date,title,LV_ALIGN_OUT_BOTTOM_LEFT,0,5);
     lv_obj_t *summary=small_label(w.article,6,0,210,item->summary[0]?item->summary:"Kaynak özet sağlamıyor.",c->text);
     lv_label_set_long_mode(summary,LV_LABEL_LONG_WRAP);lv_obj_set_height(summary,LV_SIZE_CONTENT);
     lv_obj_align_to(summary,date,LV_ALIGN_OUT_BOTTOM_LEFT,0,7);lv_obj_update_layout(summary);
-    const char *body_text;
-    if (have_body) {
-        body_text = s_app.news_body;
-    } else if (s_app.news_body_loading) {
-        body_text = "Haber metninin tamami indiriliyor...\nÖzet yukarıda, inene kadar okuyabilirsiniz.";
-    } else {
-        body_text = "Tam metin için bekleyin veya FN ile özeti dinleyin.";
-    }
-    lv_obj_t *body=small_label(w.article,6,0,210,body_text,c->text);
-    lv_label_set_long_mode(body,LV_LABEL_LONG_WRAP);lv_obj_set_height(body,LV_SIZE_CONTENT);
-    lv_obj_align_to(body,summary,LV_ALIGN_OUT_BOTTOM_LEFT,0,9);
-    set_footer("W/S kaydır · FN tamamını oku · ` haber listesi");
-    /* ayni haber icin tekrar cekme; farkli habere gecince govdeyi yenile */
-    if (!have_body && !s_app.news_body_loading && item->link[0]) {
-        oguz_net_status_t nst; oguz_net_get_status(&nst);
-        if (nst.wifi == OGUZ_WIFI_CONNECTED) {
-            s_article_for_idx = (int16_t)idx;
-            s_article_for_feed = feed;
-            s_app.news_body_loading = true;
-            if (oguz_net_fetch_article(item->link) != ESP_OK) s_app.news_body_loading = false;
-        }
-    }
+    /* rc80: govde/fetch yok — kisa form burada biter. */
+    set_footer("W/S kaydır · ` haber listesi");
 }
 
 static void build_wifi_pass(void) {
@@ -3745,7 +4123,7 @@ static void build_map(void) {
     w.canvas = box(w.body, 0, 0, 234, 86, c->panel, c->border, 1, 4);
     lv_obj_add_event_cb(w.canvas, draw_map_cb, LV_EVENT_DRAW_MAIN, NULL);
     lv_obj_invalidate(w.canvas);
-    set_footer("ENTER yakin · BS uzak · oklar kureyi dondurur · TAB gezegen · FN anlat");
+    set_footer("ENTER yakin · BS uzak · / ara · s kaydet · l yerlerim");
 }
 
 
@@ -4678,7 +5056,11 @@ static void refresh_scroll_text(void) {
 static void refresh_live(void) {
     const oguz_shell_state_t *s = &s_app.shell;
     if (s->page == OGUZ_SHELL_HOME && s->view == OGUZ_VIEW_ROOT) { refresh_home(); return; }
-    if (s->page == OGUZ_SHELL_RADIO && s->view == OGUZ_VIEW_ROOT) { refresh_radio_tv(); return; } /* rc78 */
+    if (s->page == OGUZ_SHELL_RADIO && s->view == OGUZ_VIEW_ROOT) {
+        oguz_net_status_t nst2; oguz_net_get_status(&nst2);
+        if (nst2.charts_seq != s_charts_seen) { s_charts_seen = nst2.charts_seq; build_radio_tv(); } /* rc80 */
+        refresh_radio_tv(); return;
+    } /* rc78/rc80 */
     switch (s->view) {
         case OGUZ_VIEW_CALC:
             set_label(w.heading, s_app.calc_text); set_label(w.big, s_app.calc_result); break;
@@ -6039,8 +6421,8 @@ static void process_key(const oguz_key_output_t *ev) {
     }
 
     if (ev->action == OGUZ_KEY_ACTION_FN_PRESS && s->view == OGUZ_VIEW_NEWS_ITEM) {
-        /* rc61: TTS kaldirildi — haber metni ekrandan kaydirilir. */
-        show_toast("Seslendirme kaldirildi");
+        /* rc80: kisa haber modu — ozet/tarih/kaynak ekranda. */
+        show_toast("Kisa haber: ozet, tarih, kaynak");
         return;
     }
     if (ev->action == OGUZ_KEY_ACTION_FN_PRESS && s->view == OGUZ_VIEW_WEATHER) {
@@ -6051,6 +6433,21 @@ static void process_key(const oguz_key_output_t *ev) {
         /* rc61: FN bilgi paneli (ekrandan); Ctrl daire imleci acar/kapatir;
          * Aa (Shift kenari) kategori filtresini cevirir. TAB odak gezdirir;
          * ENTER/SUBMIT yakinlasir; BACKSPACE/DELETE zoomdan cikar. */
+        if ((ev->action == OGUZ_KEY_ACTION_BACKSPACE || ev->action == OGUZ_KEY_ACTION_DELETE)) {
+            /* rc80: arama aciksa karakter sil; liste aciksa kapat */
+            if (s_map_search_open) {
+                const size_t ql = strlen(s_map_q);
+                if (ql) s_map_q[ql - 1] = '\0';
+                else s_map_search_open = false;
+                if (w.canvas) lv_obj_invalidate(w.canvas);
+                return;
+            }
+            if (s_map_saved_open) {
+                s_map_saved_open = false;
+                if (w.canvas) lv_obj_invalidate(w.canvas);
+                return;
+            }
+        }
         if (ev->action == OGUZ_KEY_ACTION_MODIFIER) {
             const uint8_t m = ev->modifiers;
             if ((m & OGUZ_MOD_CTRL) && !(s_map_prev_mods & OGUZ_MOD_CTRL)) {
@@ -6082,6 +6479,21 @@ static void process_key(const oguz_key_output_t *ev) {
         }
         if (ev->action == OGUZ_KEY_ACTION_SUBMIT ||
             (ev->action == OGUZ_KEY_ACTION_NAV && ev->nav == OGUZ_SHELL_KEY_ENTER)) {
+            if (s_map_saved_open && s_app.map_focus == 0u) { /* rc80 */
+                s_map_saved_open = false;
+                if (s_saved_n && s_map_saved_sel < s_saved_n) {
+                    const oguz_saved_t *sv = &s_saved[s_map_saved_sel];
+                    map_go_to(sv->lat, sv->lon, sv->name);
+                }
+                if (w.canvas) lv_obj_invalidate(w.canvas);
+                return;
+            }
+            if (s_map_search_open) { /* rc80 */
+                s_map_search_open = false;
+                if (!map_search_places(s_map_q)) show_toast("Yer bulunamadi (places.idx yok?)");
+                if (w.canvas) lv_obj_invalidate(w.canvas);
+                return;
+            }
             if (s_app.map_focus == 0u) {
                 if (s_app.map_zoom < 2u) { ++s_app.map_zoom; map_zoom_anim_to(1 << s_app.map_zoom); }
             } else { /* rc61: gezegende ENTER da FN gibi bilgi paneli acar */
@@ -6097,6 +6509,21 @@ static void process_key(const oguz_key_output_t *ev) {
             if (s_app.map_focus > 0u) s_app.map_focus = 0u;
             else if (s_app.map_zoom > 0u) { --s_app.map_zoom; map_zoom_anim_to(1 << s_app.map_zoom); }
             else { handle_nav_key(OGUZ_SHELL_KEY_BACK); return; }
+            if (w.canvas) lv_obj_invalidate(w.canvas);
+            return;
+        }
+        if (ev->action == OGUZ_KEY_ACTION_NAV && s_map_saved_open) { /* rc80 */
+            if (ev->nav == OGUZ_SHELL_KEY_UP && s_saved_n)
+                s_map_saved_sel = (uint8_t)(((unsigned)s_map_saved_sel + s_saved_n - 1u) % s_saved_n);
+            else if (ev->nav == OGUZ_SHELL_KEY_DOWN && s_saved_n)
+                s_map_saved_sel = (uint8_t)(((unsigned)s_map_saved_sel + 1u) % s_saved_n);
+            else if (ev->nav == OGUZ_SHELL_KEY_BACK)
+                s_map_saved_open = false;
+            if (w.canvas) lv_obj_invalidate(w.canvas);
+            return;
+        }
+        if (ev->action == OGUZ_KEY_ACTION_NAV && s_map_search_open && ev->nav == OGUZ_SHELL_KEY_BACK) { /* rc80 */
+            s_map_search_open = false;
             if (w.canvas) lv_obj_invalidate(w.canvas);
             return;
         }
@@ -6120,6 +6547,9 @@ static void process_key(const oguz_key_output_t *ev) {
                 if (s_map_cur_lon < -180) s_map_cur_lon += 360;
                 if (s_map_cur_lat > 80) s_map_cur_lat = 80;
                 if (s_map_cur_lat < -80) s_map_cur_lat = -80;
+                if (!s_map_cursor_on && (ev->nav == OGUZ_SHELL_KEY_LEFT || ev->nav == OGUZ_SHELL_KEY_RIGHT
+                                         || ev->nav == OGUZ_SHELL_KEY_UP || ev->nav == OGUZ_SHELL_KEY_DOWN))
+                    s_hit_ok = false; /* rc80: merkez elle kaydi */
                 if (s_map_cursor_on && (ev->nav == OGUZ_SHELL_KEY_LEFT || ev->nav == OGUZ_SHELL_KEY_RIGHT
                                         || ev->nav == OGUZ_SHELL_KEY_UP || ev->nav == OGUZ_SHELL_KEY_DOWN))
                     map_badge_show_at(s_map_cur_lon, s_map_cur_lat);
@@ -6129,13 +6559,49 @@ static void process_key(const oguz_key_output_t *ev) {
             return;
         }
         if (ev->action == OGUZ_KEY_ACTION_TEXT && ev->text[0] && s_app.map_focus == 0u) {
-            /* metin modunda ok tuslari isaret olarak gelir: , . / ; */
+            /* rc80: liste aciksa harfler yoksayilir; arama aciksa sorguya
+             * yazilir (';' ara, '.' vazgec). Kapaliyken: '/' arama ac,
+             * 's' kaydet, 'l' kayitlar; oklar , . ; isaretleriyle kayar. */
+            if (s_map_saved_open) return;
+            if (s_map_search_open) {
+                if (ev->text[0] == ';' && !ev->text[1]) {
+                    s_map_search_open = false;
+                    if (!map_search_places(s_map_q)) show_toast("Yer bulunamadi (places.idx yok?)");
+                } else if (ev->text[0] == '.' && !ev->text[1]) {
+                    s_map_search_open = false;
+                } else {
+                    for (size_t i = 0; ev->text[i]; ++i) {
+                        const unsigned char ch = (unsigned char)ev->text[i];
+                        const size_t ql = strlen(s_map_q);
+                        if (ch >= 0x20 && ch != ',' && ch != '/' && ch != ';' && ch != '.' && ql + 1u < sizeof(s_map_q)) {
+                            s_map_q[ql] = (char)ch;
+                            s_map_q[ql + 1u] = '\0';
+                        }
+                    }
+                }
+                if (w.canvas) lv_obj_invalidate(w.canvas);
+                return;
+            }
+            if (!strcmp(ev->text, "/")) {
+                s_map_q[0] = '\0';
+                s_map_search_open = true;
+                if (w.canvas) lv_obj_invalidate(w.canvas);
+                return;
+            }
+            if (!strcmp(ev->text, "s")) { map_save_current(); if (w.canvas) lv_obj_invalidate(w.canvas); return; }
+            if (!strcmp(ev->text, "l")) {
+                map_saved_load();
+                s_map_saved_open = true;
+                s_map_saved_sel = 0;
+                if (w.canvas) lv_obj_invalidate(w.canvas);
+                return;
+            }
+            /* metin modunda ok tuslari isaret olarak gelir: , . ; */
             const int16_t step = (int16_t)(s_app.map_zoom == 0u ? 12 : (s_app.map_zoom == 1u ? 8 : 4));
             bool moved = true;
             int16_t *mv_lon = s_map_cursor_on ? &s_map_cur_lon : &s_app.map_lon;
             int16_t *mv_lat = s_map_cursor_on ? &s_map_cur_lat : &s_app.map_lat;
             if (ev->text[0] == ',') *mv_lon -= step;
-            else if (ev->text[0] == '/') *mv_lon += step;
             else if (ev->text[0] == ';') *mv_lat += step / 2;
             else if (ev->text[0] == '.') *mv_lat -= step / 2;
             else moved = false;
@@ -6147,6 +6613,7 @@ static void process_key(const oguz_key_output_t *ev) {
             if (s_map_cur_lon < -180) s_map_cur_lon += 360;
             if (s_map_cur_lat > 80) s_map_cur_lat = 80;
             if (s_map_cur_lat < -80) s_map_cur_lat = -80;
+            if (moved && !s_map_cursor_on) s_hit_ok = false; /* rc80 */
             if (moved && s_map_cursor_on) map_badge_show_at(s_map_cur_lon, s_map_cur_lat);
             if (moved && w.canvas) lv_obj_invalidate(w.canvas);
             return;
@@ -6194,6 +6661,11 @@ static void process_key(const oguz_key_output_t *ev) {
             handle_nav_key(ev->nav);
             return;
         case OGUZ_KEY_ACTION_TEXT:
+            if (s->view == OGUZ_VIEW_ROOT && s->page == OGUZ_SHELL_RADIO && ev->text[0] == 't' && !ev->text[1]) {
+                /* rc80: radio-browser top liste (Archy Radio chartlari) */
+                show_toast(oguz_net_fetch_top_charts() ? "Top listeler indiriliyor..." : "Top liste: Wi-Fi yok veya baska is suruyor");
+                return;
+            }
             if (editing_note && oguz_textbuf_insert(&s_app.note_buf, ev->text)) {
                 s_app.note_modified = true;
                 refresh_editor();

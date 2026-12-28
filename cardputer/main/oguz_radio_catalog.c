@@ -4,6 +4,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+static void load_station_txt_append(void); /* rc80 */
+
 /*
  * OguzDows 3.0 "Devrim" - radyo katalugu (rc79: 80 -> 50 kanal).
  *
@@ -213,5 +215,96 @@ size_t oguz_radio_load_custom_json(const char *path) {
         ++s_custom_count;
     }
     fclose(f);
+    load_station_txt_append(); /* rc80: /sdcard/station_list.txt (Name,URL satirlari) */
     return s_custom_count;
+}
+
+/* rc80: Archy Radio "station_list.txt" formati: "Name,URL" satirlari.
+ * URL, ",http" isaretinden baslar (isim virgul icerebilir); '#' satirlari
+ * atlanir. JSON havuzuyla ayni tekillik kurallari uygulanir. */
+static bool custom_is_dup(const char *name, const char *url) {
+    for (size_t i = 0; i < OGUZ_RADIO_PRESET_COUNT; ++i) {
+        if (strcmp(presets[i].stream.url, url) == 0 || strcmp(presets[i].stream.name, name) == 0) return true;
+    }
+    for (size_t i = 0; i < s_custom_count; ++i) {
+        if (strcmp(s_custom[i].stream.url, url) == 0 || strcmp(s_custom[i].stream.name, name) == 0) return true;
+    }
+    return false;
+}
+
+static uint8_t station_txt_category(const char *name) {
+    /* kaba anahtar kelime eslemesi (kucuk harfe bakmadan, ASCII) */
+    const char *keys[][2] = {
+        {"news", "haber"}, {"rock", ""}, {"jazz", "caz"}, {"chill", ""},
+        {"turk", "türk"}, {"arabesk", ""}, {"pop", ""}, {"dance", "dans"},
+        {"electronic", "elektronik"},
+    };
+    static const uint8_t cats[] = {
+        OGUZ_RADIO_CAT_NEWS, OGUZ_RADIO_CAT_ROCK, OGUZ_RADIO_CAT_CHILL_JAZZ,
+        OGUZ_RADIO_CAT_CHILL_JAZZ, OGUZ_RADIO_CAT_TURKU_ARABESK,
+        OGUZ_RADIO_CAT_TURKU_ARABESK, OGUZ_RADIO_CAT_TR_POP,
+        OGUZ_RADIO_CAT_ELECTRONIC, OGUZ_RADIO_CAT_ELECTRONIC,
+    };
+    char low[48];
+    size_t n = 0;
+    for (const char *p = name; *p && n + 1u < sizeof(low); ++p) {
+        char c = *p;
+        if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+        low[n++] = c;
+    }
+    low[n] = '\0';
+    for (size_t i = 0; i < sizeof(cats) / sizeof(cats[0]); ++i) {
+        if (strstr(low, keys[i][0]) != NULL) return cats[i];
+        if (keys[i][1][0] && strstr(low, keys[i][1]) != NULL) return cats[i];
+    }
+    return OGUZ_RADIO_CAT_INTL_HITS;
+}
+
+bool oguz_radio_add_custom(const char *name, const char *url) {
+    if (!name || !name[0] || !url || !oguz_m3u_valid_stream_url(url)) return false;
+    if (s_custom_count >= OGUZ_RADIO_CUSTOM_MAX) return false;
+    if (custom_is_dup(name, url)) return false;
+    oguz_radio_preset_t *e = &s_custom[s_custom_count];
+    memset(e, 0, sizeof(*e));
+    snprintf(e->stream.name, sizeof(e->stream.name), "%s", name);
+    snprintf(e->stream.url, sizeof(e->stream.url), "%s", url);
+    snprintf(s_custom_genre[s_custom_count], sizeof(s_custom_genre[0]), "Listem");
+    e->genre = s_custom_genre[s_custom_count];
+    e->kbps = 128;
+    e->codec = strstr(url, "aac") ? OGUZ_RADIO_CODEC_AAC : OGUZ_RADIO_CODEC_MP3;
+    e->category = station_txt_category(name);
+    ++s_custom_count;
+    return true;
+}
+
+static void load_station_txt_append(void) {
+    FILE *f = fopen(OGUZ_RADIO_TXT_PATH, "rb");
+    if (!f) return;
+    char line[560];
+    while (fgets(line, sizeof(line), f) && s_custom_count < OGUZ_RADIO_CUSTOM_MAX) {
+        /* URL, son ",http" isaretinden baslar */
+        char *url_at = NULL;
+        for (char *p = line; *p; ++p) {
+            if (p[0] == ',' && (p[1] == 'h' || p[1] == 'H') && (p[2] == 't' || p[2] == 'T') &&
+                (p[3] == 't' || p[3] == 'T') && (p[4] == 'p' || p[4] == 'P')) url_at = p + 1;
+        }
+        if (!url_at) continue;
+        /* isim: satir basi .. virgul (kirpilir) */
+        char *name_end = url_at - 1;
+        while (name_end > line && (name_end[-1] == ' ' || name_end[-1] == '\t')) --name_end;
+        if (name_end == line) continue;
+        char name[OGUZ_M3U_NAME_BYTES];
+        size_t nlen = (size_t)(name_end - line);
+        if (nlen >= sizeof(name)) nlen = sizeof(name) - 1;
+        memcpy(name, line, nlen);
+        name[nlen] = '\0';
+        if (name[0] == '#') continue;
+        char *url = url_at;
+        while (*url == ' ' || *url == '\t') ++url;
+        char *uend = url + strlen(url);
+        while (uend > url && (uend[-1] == ' ' || uend[-1] == '\t' || uend[-1] == '\r' || uend[-1] == '\n')) --uend;
+        *uend = '\0';
+        if (!oguz_radio_add_custom(name, url)) continue;
+    }
+    fclose(f);
 }
