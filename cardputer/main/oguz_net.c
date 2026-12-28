@@ -1805,22 +1805,38 @@ static RingbufHandle_t radio_ring_create(void) {
 
 /* rc80: goreceli playlist URL'sini taban URL'ye gore coz (Archy resolve). */
 static void resolve_relative_url(const char *base, const char *rel, char *out, size_t cap) {
+    if (!out || cap == 0) return;
+    size_t o = 0;
+    const char *copy_n = NULL; /* rc80: snprintf'siz (format-truncation) */
+    size_t copy_len = 0;
+    bool slash = false;
     if (strncmp(rel, "//", 2) == 0) {
         const char *colon = strchr(base, ':');
-        if (colon) snprintf(out, cap, "%.*s:%s", (int)(colon - base), base, rel);
-        else snprintf(out, cap, "%s", rel);
+        if (colon) { copy_n = base; copy_len = (size_t)(colon - base); }
+        for (size_t i = 0; i < copy_len && o + 1u < cap; ++i) out[o++] = copy_n[i];
+        if (colon && o + 1u < cap) out[o++] = ':';
+        for (size_t i = 0; rel[i] && o + 1u < cap; ++i) out[o++] = rel[i];
+        out[o] = '\0';
         return;
     }
     while (strncmp(rel, "./", 2) == 0) rel += 2;
     const char *scheme_end = strstr(base, "://");
-    if (!scheme_end) { snprintf(out, cap, "%s", rel); return; }
-    const char *host = scheme_end + 3;
-    const char *path = strchr(host, '/');
-    if (rel[0] == '/') { snprintf(out, cap, "%.*s%s", (int)(host - base), base, rel); return; }
-    if (!path) { snprintf(out, cap, "%s/%s", base, rel); return; }
-    const char *last = path;
-    for (const char *p = path; *p && *p != '?'; ++p) if (*p == '/') last = p;
-    snprintf(out, cap, "%.*s%s", (int)(last - base + 1), base, rel);
+    if (!scheme_end) { copy_n = rel; copy_len = strlen(rel); }
+    else {
+        const char *host = scheme_end + 3;
+        const char *path = strchr(host, '/');
+        if (rel[0] == '/') { copy_n = base; copy_len = (size_t)(host - base); }
+        else if (!path) { copy_n = base; copy_len = strlen(base); slash = true; }
+        else {
+            const char *last = path;
+            for (const char *p = path; *p && *p != '?'; ++p) if (*p == '/') last = p;
+            copy_n = base; copy_len = (size_t)(last - base + 1);
+        }
+    }
+    for (size_t i = 0; i < copy_len && o + 1u < cap; ++i) out[o++] = copy_n[i];
+    if (slash && o + 1u < cap) out[o++] = '/';
+    for (size_t i = 0; rel[i] && o + 1u < cap; ++i) out[o++] = rel[i];
+    out[o] = '\0';
 }
 
 /* rc80: radio-browser.info top liste (Archy Radio chartlari duzeni).
