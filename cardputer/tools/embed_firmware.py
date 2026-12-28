@@ -85,6 +85,7 @@ def main() -> int:
     tl = tl.replace("cardputer-v0.2.0-rc83", "cardputer-v0.2.0-rc84")
     tl = tl.replace("Gömülü rc83 imajının", "Gömülü rc84 imajının")
     tl = tl.replace("rc83 sürekli log terminali", "rc84 sürekli log terminali")
+    tl = tl.replace("rc83 kaynak kodu", "rc84 kaynak kodu")
     testlog.write_text(tl, encoding="utf-8")
 
     test_file = ROOT / "tests/test_website_rc29.py"
