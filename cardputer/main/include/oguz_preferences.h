@@ -19,6 +19,8 @@ typedef struct {
     uint8_t last_radio_station;
     uint8_t last_news_feed;
     uint16_t idle_timeout_seconds;
+    /* rc84: FM radyo hafiza tuslari (MHz*10, -1 = bos) */
+    int16_t fm_mem[6];
 } oguz_preferences_t;
 
 void oguz_preferences_defaults(oguz_preferences_t *preferences);

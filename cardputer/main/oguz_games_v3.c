@@ -37,18 +37,18 @@ static const oguz_v3_game_meta_t kGameMeta[OGUZ_V3_GAME_COUNT] = {
       { 0xFF, 0x81, 0xBD, 0xDB, 0xE7, 0xC3, 0x81, 0xFF } },
     { "BLOK DUNYA", "Voxel Sandbox · Kaydet", "WASD Hareket SPACE Zip ENTER Kir DEL Koy E Envanter", 0xFFE0, 0x3208,
       { 0xFF, 0xFF, 0xE7, 0xDB, 0xFF, 0x99, 0xFF, 0xFF } },
-    /* rc83: AD-Arcade (ADdevx) oyunlari - oguz_arcade shim'i */
-    { "Chrome Dino", "AD Arcade · Zıpla/Eğil", "SPACE Zıpla · B Eğil · P Duraklat · ` Çıkış", 0xFFE0, 0x4208,
+    /* rc84: yerli arcade (rc83 direkt port kaldirildi, mantik baştan yazildi) */
+    { "Chrome Dino", "Yerli Arcade · Zıpla/Eğil", "SPACE Zıpla · B Eğil · P Duraklat · ` Çıkış", 0xFFE0, 0x4208,
       { 0x38, 0x3C, 0x7E, 0x7E, 0x36, 0x36, 0x66, 0x00 } },
-    { "Flap Bird", "AD Arcade · Kanat Çırp", "SPACE: Kanat Çırp · P Duraklat · ` Çıkış", 0x07FF, 0x001F,
+    { "Flap Bird", "Yerli Arcade · Kanat Çırp", "SPACE: Kanat Çırp · P Duraklat · ` Çıkış", 0x07FF, 0x001F,
       { 0x10, 0x38, 0x7C, 0xFE, 0x7C, 0x38, 0x10, 0x00 } },
-    { "Breakout", "AD Arcade · Tuğla Kır", "Sol/Sag: Sopa SPACE: Top · P Duraklat · ` Çıkış", 0xF81F, 0x0800,
+    { "Breakout", "Yerli Arcade · Tuğla Kır", "Sol/Sag: Sopa SPACE: Top · P Duraklat · ` Çıkış", 0xF81F, 0x0800,
       { 0x18, 0x18, 0x00, 0xFF, 0x00, 0x00, 0x00, 0xFF } },
-    { "Labirent", "AD Arcade · Topu Yuvarla", "Ok/WASD: Topu Yuvarla SPACE: Sonraki · P Duraklat · ` Çıkış", 0x07E0, 0x0020,
+    { "Labirent", "Yerli Arcade · Topu Yuvarla", "Ok/WASD: Topu Yuvarla SPACE: Sonraki · P Duraklat · ` Çıkış", 0x07E0, 0x0020,
       { 0x7E, 0x42, 0x5A, 0x42, 0x5A, 0x42, 0x7E, 0x00 } },
-    { "Stack", "AD Arcade · Kule Kur", "SPACE: Bloğu Bırak · P Duraklat · ` Çıkış", 0xFFE0, 0x1800,
+    { "Stack", "Yerli Arcade · Kule Kur", "SPACE: Bloğu Bırak · P Duraklat · ` Çıkış", 0xFFE0, 0x1800,
       { 0x18, 0x00, 0x3C, 0x00, 0x7E, 0x00, 0xFF, 0x00 } },
-    { "Snake", "AD Arcade · Yilan", "Ok/WASD: Yön SPACE/B: Dön · P Duraklat · ` Çıkış", 0x07E0, 0x0A20,
+    { "Snake", "Yerli Arcade · Yilan", "Ok/WASD: Yön SPACE/B: Dön · P Duraklat · ` Çıkış", 0x07E0, 0x0A20,
       { 0x00, 0x7E, 0x40, 0x3E, 0x02, 0x7C, 0x00, 0x00 } },
 };
 
@@ -2351,4 +2351,464 @@ bool oguz_blok_load_image(oguz_blok_t *g, const uint8_t *buf, size_t len) {
     g->mobs[1].type = OGUZ_BLOK_MOB_SKELETON;
     g->mobs[2].type = OGUZ_BLOK_MOB_CREEPER;
     return true;
+}
+
+/* =========================== rc84: YERLI ARCADE =========================== */
+/* AD-Arcade oyunlarinin mantigi okunarak sifir-heap yerli yeniden yazim.
+ * Adim birimi saniyedir (dt); hizlar AD-Arcade 50 Hz sabitlerinin px/sn
+ * karsiliklaridir (dino 6px/adim ~ 300px/sn baslangic hizi vb.). */
+
+static uint32_t arc_lcg(uint32_t *s) { return lcg(s); }
+static float arc_clampf(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+/* ---------------- Chrome Dino ---------------- */
+void oguz_dino_init(oguz_dino_t *g, uint32_t seed) {
+    memset(g, 0, sizeof(*g));
+    g->rng = seed | 1u;
+    g->speed = 175.0f;
+    g->spawn_in = 210.0f;
+}
+static void dino_jump(oguz_dino_t *g) {
+    if (g->over || g->paused) return;
+    if (!g->started) { g->started = true; return; }
+    if (!g->jumping) {
+        g->jumping = true;
+        g->vy = 565.0f + g->speed * 0.35f;
+        g->sfx = OGUZ_SFX_LAUNCH;
+    }
+}
+void oguz_dino_input(oguz_dino_t *g, oguz_shell_key_t key) {
+    if (key == OGUZ_SHELL_KEY_ENTER || key == OGUZ_SHELL_KEY_UP) dino_jump(g);
+    if (g->over && key == OGUZ_SHELL_KEY_ENTER) oguz_dino_init(g, g->rng ^ 0x9E3779B9u);
+}
+static bool dino_hit_box(float ax, float ay, float aw, float ah,
+                         float bx, float by, float bw, float bh) {
+    return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+}
+void oguz_dino_step(oguz_dino_t *g, float dt, uint8_t held) {
+    if (g->paused || g->over || dt <= 0.0f) return;
+    g->ducking = (held & OGUZ_ARC_IN_DOWN) != 0u && !g->jumping;
+    if (!g->started) return;
+    if (g->speed < 400.0f) g->speed += 2.1f * dt;
+    const float dx = g->speed * dt;
+    g->dist += dx;
+    g->score = (uint32_t)(g->dist / 18.0f);
+    if (g->score >= (uint32_t)g->last_mile + 500u) {
+        g->last_mile = (uint16_t)(g->last_mile + 500u);
+        g->sfx = OGUZ_SFX_PICKUP;
+    }
+    if (g->jumping) {
+        g->vy -= 1680.0f * dt;
+        if (held & OGUZ_ARC_IN_DOWN) g->vy -= 1900.0f * dt; /* hizli dus */
+        g->y += g->vy * dt;
+        if (g->y <= 0.0f) { g->y = 0.0f; g->vy = 0.0f; g->jumping = false; }
+    } else if ((held & OGUZ_ARC_IN_UP) || (held & OGUZ_ARC_IN_ACT)) {
+        /* basili tutma ile zemin temasinda yeniden ziplama oyuncuda akici his verir;
+         * tek ziplama input() olayiyla da tetiklenir */
+        dino_jump(g);
+    }
+    if (!g->jumping) g->anim = (uint8_t)(g->anim + dt * 14.0f);
+    /* engeller kayar */
+    for (uint8_t i = 0; i < g->nobs; ++i) g->obs_x[i] -= dx;
+    while (g->nobs > 0u && g->obs_x[0] < -24.0f) {
+        for (uint8_t i = 1u; i < g->nobs; ++i) { g->obs_x[i - 1u] = g->obs_x[i]; g->obs_kind[i - 1u] = g->obs_kind[i]; }
+        --g->nobs;
+    }
+    g->spawn_in -= dx;
+    if (g->spawn_in <= 0.0f && g->nobs < OGUZ_DINO_MAX_OBS) {
+        const uint32_t r = arc_lcg(&g->rng);
+        g->obs_kind[g->nobs] = (uint8_t)(r % 5u < 2u ? 2u : (r % 5u < 3u ? 1u : 0u));
+        g->obs_x[g->nobs] = 252.0f;
+        ++g->nobs;
+        g->spawn_in = 215.0f + (float)(r % 190u) + g->speed * 0.55f;
+    }
+    /* carpisma: dino kutusu (x=26 sabit) */
+    const float dw = g->ducking ? 19.0f : 13.0f;
+    const float dh = g->ducking ? 10.0f : 18.0f;
+    for (uint8_t i = 0; i < g->nobs; ++i) {
+        float ow, oh, oy;
+        if (g->obs_kind[i] == 0u) { ow = 10.0f; oh = 15.0f; oy = 0.0f; }
+        else if (g->obs_kind[i] == 1u) { ow = 14.0f; oh = 22.0f; oy = 0.0f; }
+        else { ow = 17.0f; oh = 9.0f; oy = 12.0f; }
+        if (dino_hit_box(27.0f, g->y + 1.0f, dw - 2.0f, dh - 1.0f,
+                         g->obs_x[i] + 1.0f, oy, ow - 2.0f, oh)) {
+            g->over = true;
+            g->sfx = OGUZ_SFX_DEATH;
+            return;
+        }
+    }
+}
+
+/* ---------------- Flap Bird ---------------- */
+void oguz_flap_init(oguz_flap_t *g, uint32_t seed) {
+    memset(g, 0, sizeof(*g));
+    g->rng = seed | 1u;
+    g->by = 46.0f;
+    for (int i = 0; i < 3; ++i) {
+        g->pipe_x[i] = 185.0f + (float)i * 95.0f;
+        g->pipe_gap[i] = (int16_t)(28 + (int)(arc_lcg(&g->rng) % 40u));
+    }
+}
+static void flap_do(oguz_flap_t *g) {
+    if (g->over || g->paused) return;
+    if (!g->started) { g->started = true; g->vy = -175.0f; return; }
+    g->vy = -175.0f;
+    g->sfx = OGUZ_SFX_LAUNCH;
+}
+void oguz_flap_input(oguz_flap_t *g, oguz_shell_key_t key) {
+    if (key == OGUZ_SHELL_KEY_ENTER || key == OGUZ_SHELL_KEY_UP) {
+        if (g->over) { oguz_flap_init(g, g->rng ^ 0x51ED270Bu); return; }
+        flap_do(g);
+    }
+}
+void oguz_flap_step(oguz_flap_t *g, float dt, uint8_t held) {
+    (void)held;
+    if (g->paused || g->over || dt <= 0.0f) return;
+    if (!g->started) { g->ang += dt * 3.0f; g->by = 46.0f + (float)((int)(g->ang * 2.0f) & 1) * 2.0f - 1.0f; return; }
+    g->vy += 520.0f * dt;
+    if (g->vy > 235.0f) g->vy = 235.0f;
+    g->by += g->vy * dt;
+    g->ang = arc_clampf(g->vy * 0.004f, -0.45f, 1.25f);
+    const float spd = 108.0f * dt;
+    for (int i = 0; i < 3; ++i) {
+        g->pipe_x[i] -= spd;
+        if (g->pipe_x[i] < -30.0f) {
+            g->pipe_x[i] += 285.0f;
+            g->pipe_gap[i] = (int16_t)(28 + (int)(arc_lcg(&g->rng) % 40u));
+            g->pipe_scored[i] = 0;
+        }
+        if (!g->pipe_scored[i] && g->pipe_x[i] + 26.0f < 52.0f) {
+            g->pipe_scored[i] = 1;
+            ++g->score;
+            g->sfx = OGUZ_SFX_PICKUP;
+        }
+    }
+    if (g->by < 7.0f) { g->by = 7.0f; g->vy = 0.0f; }
+    if (g->by > 85.0f) { g->by = 85.0f; g->over = true; g->sfx = OGUZ_SFX_DEATH; return; }
+    for (int i = 0; i < 3; ++i) {
+        const float px = g->pipe_x[i];
+        if (52.0f + 6.0f < px || 52.0f - 6.0f > px + 26.0f) continue;
+        const float gt = (float)g->pipe_gap[i] - 19.0f, gb = (float)g->pipe_gap[i] + 19.0f;
+        if (g->by - 6.0f < gt || g->by + 6.0f > gb) {
+            g->over = true;
+            g->sfx = OGUZ_SFX_DEATH;
+            return;
+        }
+    }
+}
+
+/* ---------------- Breakout ---------------- */
+static void brk_build(oguz_breakout_t *g) {
+    for (int r = 0; r < OGUZ_BRK_ROWS; ++r)
+        for (int c = 0; c < OGUZ_BRK_COLS; ++c) g->bricks[r][c] = 1u;
+    g->bricks_left = (uint8_t)(OGUZ_BRK_ROWS * OGUZ_BRK_COLS);
+    g->stuck = true;
+    g->px = 97.0f; g->pv = 0.0f;
+    g->bx = 120.0f; g->by = 80.0f;
+    const float sp = 175.0f + (float)g->level * 13.0f;
+    const float a = 0.6f + (float)(arc_lcg(&g->rng) % 40u) * 0.01f;
+    g->vx = sp * (arc_lcg(&g->rng) & 1u ? sinf(a) : -sinf(a));
+    g->vy = -sp * cosf(a);
+}
+void oguz_breakout_init(oguz_breakout_t *g, uint32_t seed) {
+    memset(g, 0, sizeof(*g));
+    g->rng = seed | 1u;
+    g->lives = 3;
+    brk_build(g);
+}
+static void brk_launch(oguz_breakout_t *g) {
+    if (!g->started) { g->started = true; return; }
+    if (g->stuck && !g->over && !g->paused) {
+        g->stuck = false;
+        g->sfx = OGUZ_SFX_LAUNCH;
+    }
+}
+void oguz_breakout_input(oguz_breakout_t *g, oguz_shell_key_t key) {
+    if (key == OGUZ_SHELL_KEY_ENTER) {
+        if (g->over) { oguz_breakout_init(g, g->rng ^ 0xB5297A4Du); return; }
+        brk_launch(g);
+    }
+}
+void oguz_breakout_step(oguz_breakout_t *g, float dt, uint8_t held) {
+    if (g->paused || g->over || dt <= 0.0f) return;
+    float tgt = 0.0f;
+    if (held & OGUZ_ARC_IN_LEFT) tgt -= 270.0f;
+    if (held & OGUZ_ARC_IN_RIGHT) tgt += 270.0f;
+    g->pv += (tgt - g->pv) * (dt * 14.0f > 1.0f ? 1.0f : dt * 14.0f);
+    if (dt * 14.0f >= 1.0f) g->pv = tgt;
+    g->px += g->pv * dt;
+    if (g->px < 4.0f) g->px = 4.0f;
+    if (g->px > 190.0f) g->px = 190.0f;
+    if (!g->started) return;
+    if (g->stuck) {
+        g->bx = g->px + 23.0f;
+        g->by = 80.0f;
+        if (held & OGUZ_ARC_IN_ACT) brk_launch(g);
+        return;
+    }
+    g->bx += g->vx * dt;
+    g->by += g->vy * dt;
+    if (g->bx < 5.0f) { g->bx = 5.0f; g->vx = -g->vx; }
+    if (g->bx > 235.0f) { g->bx = 235.0f; g->vx = -g->vx; }
+    if (g->by < 4.0f) { g->by = 4.0f; g->vy = -g->vy; }
+    /* sopa */
+    if (g->vy > 0.0f && g->by + 3.0f >= 84.0f && g->by < 92.0f
+        && g->bx >= g->px - 3.0f && g->bx <= g->px + 49.0f) {
+        const float rel = arc_clampf(((g->bx) - (g->px + 23.0f)) / 23.0f, -1.0f, 1.0f);
+        const float sp = sqrtf(g->vx * g->vx + g->vy * g->vy);
+        const float ang = rel * 1.05f;
+        g->vx = sp * sinf(ang);
+        g->vy = -sp * cosf(ang);
+        if (g->vy > -60.0f) g->vy = -60.0f;
+        g->by = 81.0f;
+        g->sfx = OGUZ_SFX_FLIP;
+    }
+    /* tuglalar */
+    const int bc = (int)((g->bx - 8.0f) / 22.4f);
+    const int br = (int)((g->by - 12.0f) / 8.0f);
+    if (bc >= 0 && bc < OGUZ_BRK_COLS && br >= 0 && br < OGUZ_BRK_ROWS && g->bricks[br][bc]) {
+        const float bx0 = 8.0f + (float)bc * 22.4f, by0 = 12.0f + (float)br * 8.0f;
+        const float ox = (g->bx + 3.0f > bx0 && g->bx - 3.0f < bx0 + 21.4f) ? 1.0f : 0.0f;
+        const float oy = (g->by + 3.0f > by0 && g->by - 3.0f < by0 + 7.0f) ? 1.0f : 0.0f;
+        if (ox && oy) {
+            g->bricks[br][bc] = 0u;
+            --g->bricks_left;
+            g->score = (uint16_t)(g->score + 10u);
+            g->sfx = OGUZ_SFX_BUMP; g->sfx_aux = (uint8_t)br;
+            const float pen_x = (g->bx < bx0 + 10.7f) ? (bx0 + 10.7f - g->bx) : (g->bx - (bx0 + 10.7f));
+            const float pen_y = (g->by < by0 + 4.0f) ? (by0 + 4.0f - g->by) : (g->by - (by0 + 4.0f));
+            if (pen_x < pen_y) g->vx = -g->vx; else g->vy = -g->vy;
+            if (!g->bricks_left) {
+                ++g->level;
+                g->flash_t = 1u; g->level_flash = true;
+                g->sfx = OGUZ_SFX_WIN;
+                brk_build(g);
+                return;
+            }
+        }
+    }
+    if (g->by > 98.0f) {
+        if (--g->lives == 0u) { g->over = true; g->sfx = OGUZ_SFX_DEATH; }
+        else { g->stuck = true; g->sfx = OGUZ_SFX_HURT; g->pv = 0.0f; }
+    }
+}
+
+/* ---------------- Labirent ---------------- */
+static void maze_gen(oguz_maze_t *g) {
+    for (int y = 0; y < OGUZ_MAZE_H; ++y)
+        for (int x = 0; x < OGUZ_MAZE_W; ++x) { g->wall[y][x] = 1u; g->item[y][x] = 0u; }
+    /* hucreler tek koordinatlarda: 10 x 4 — DFS + acik yigin ile tam labirent */
+    static uint8_t seen[4][10];
+    static const int8_t dx[4] = {1, -1, 0, 0};
+    static const int8_t dy[4] = {0, 0, 1, -1};
+    memset(seen, 0, sizeof(seen));
+    uint8_t stack[40];
+    int sp = 0;
+    int cx = 0, cy = 0;
+    seen[0][0] = 1u;
+    stack[sp++] = 0u;
+    g->wall[1][1] = 0u;
+    while (sp > 0) {
+        int opts[4], no = 0;
+        for (int d = 0; d < 4; ++d) {
+            const int nx = cx + dx[d], ny = cy + dy[d];
+            if (nx >= 0 && nx < 10 && ny >= 0 && ny < 4 && !seen[ny][nx]) opts[no++] = d;
+        }
+        if (!no) { --sp; if (sp <= 0) break; const uint8_t cur = stack[sp - 1]; cx = cur % 10; cy = cur / 10; continue; }
+        const int d = opts[arc_lcg(&g->rng) % (uint32_t)no];
+        g->wall[cy * 2 + 1 + dy[d]][cx * 2 + 1 + dx[d]] = 0u; /* aradaki duvar */
+        cx += dx[d]; cy += dy[d];
+        g->wall[cy * 2 + 1][cx * 2 + 1] = 0u;
+        seen[cy][cx] = 1u;
+        stack[sp++] = (uint8_t)(cy * 10 + cx);
+    }
+    /* portal: sag-alt hucre bolgesine zorla ac (hucre (17,5) yukaridan bagli) */
+    g->wall[7][19] = 0u; g->wall[7][17] = 0u; g->wall[6][19] = 0u; g->wall[6][17] = 0u;
+    g->item[6][17] = 2u; /* portal */
+    /* paralar: rastgele acik hucrelere */
+    int placed = 0;
+    for (int t = 0; t < 80 && placed < 7; ++t) {
+        const int x = (int)(arc_lcg(&g->rng) % (uint32_t)OGUZ_MAZE_W);
+        const int y = (int)(arc_lcg(&g->rng) % (uint32_t)OGUZ_MAZE_H);
+        if (!g->wall[y][x] && !g->item[y][x] && !(x == 1 && y == 1)) { g->item[y][x] = 1u; ++placed; }
+    }
+}
+void oguz_maze_init(oguz_maze_t *g, uint32_t seed) {
+    memset(g, 0, sizeof(*g));
+    g->rng = seed | 1u;
+    g->level = 1;
+    maze_gen(g);
+    g->px = 18.0f; g->py = 18.0f;
+    g->started = true;
+}
+void oguz_maze_input(oguz_maze_t *g, oguz_shell_key_t key) { (void)g; (void)key; }
+static bool maze_solid(const oguz_maze_t *g, float x, float y, float r) {
+    const int x0 = (int)((x - r) / 12.0f), x1 = (int)((x + r) / 12.0f);
+    const int y0 = (int)((y - r) / 12.0f), y1 = (int)((y + r) / 12.0f);
+    for (int ty = y0; ty <= y1; ++ty)
+        for (int tx = x0; tx <= x1; ++tx) {
+            if (tx < 0 || ty < 0 || tx >= OGUZ_MAZE_W || ty >= OGUZ_MAZE_H) return true;
+            if (!g->wall[ty][tx]) continue;
+            const float cx = (float)tx * 12.0f + 6.0f, cy = (float)ty * 12.0f + 6.0f;
+            if (x > cx - 6.0f - r && x < cx + 6.0f + r && y > cy - 6.0f - r && y < cy + 6.0f + r) return true;
+        }
+    return false;
+}
+void oguz_maze_step(oguz_maze_t *g, float dt, uint8_t held) {
+    if (g->paused || dt <= 0.0f) return;
+    if (g->level_flash && --g->flash_t == 0u) g->level_flash = false;
+    float ax = 0.0f, ay = 0.0f;
+    if (held & OGUZ_ARC_IN_LEFT) ax -= 1.0f;
+    if (held & OGUZ_ARC_IN_RIGHT) ax += 1.0f;
+    if (held & OGUZ_ARC_IN_UP) ay -= 1.0f;
+    if (held & OGUZ_ARC_IN_DOWN) ay += 1.0f;
+    g->vx += ax * 980.0f * dt;
+    g->vy += ay * 980.0f * dt;
+    const float fr = 1.0f / (1.0f + 9.0f * dt);
+    g->vx *= fr; g->vy *= fr;
+    const float sp2 = g->vx * g->vx + g->vy * g->vy;
+    if (sp2 > 112.0f * 112.0f) {
+        const float k = 112.0f / sqrtf(sp2);
+        g->vx *= k; g->vy *= k;
+    }
+    const float nx = g->px + g->vx * dt;
+    if (!maze_solid(g, nx, g->py, 4.0f)) g->px = nx; else g->vx = 0.0f;
+    const float ny = g->py + g->vy * dt;
+    if (!maze_solid(g, g->px, ny, 4.0f)) g->py = ny; else g->vy = 0.0f;
+    const int tx = (int)(g->px / 12.0f), ty = (int)(g->py / 12.0f);
+    if (tx >= 0 && tx < OGUZ_MAZE_W && ty >= 0 && ty < OGUZ_MAZE_H) {
+        if (g->item[ty][tx] == 1u) {
+            g->item[ty][tx] = 0u;
+            g->score = (uint16_t)(g->score + 10u);
+            g->sfx = OGUZ_SFX_PICKUP;
+        } else if (g->item[ty][tx] == 2u) {
+            g->score = (uint16_t)(g->score + 50u + (uint16_t)g->level * 25u);
+            ++g->level;
+            g->sfx = OGUZ_SFX_WIN;
+            maze_gen(g);
+            g->px = 18.0f; g->py = 18.0f; g->vx = 0.0f; g->vy = 0.0f;
+            g->flash_t = 24u; g->level_flash = true;
+        }
+    }
+}
+
+/* ---------------- Stack ---------------- */
+void oguz_stack_init(oguz_stack_t *g, uint32_t seed) {
+    memset(g, 0, sizeof(*g));
+    g->rng = seed | 1u;
+    g->lx[0] = 88.0f; g->lw[0] = 64.0f;
+    g->n = 1;
+    g->cur_x = 8.0f; g->cur_v = 62.0f;
+}
+static void stack_drop(oguz_stack_t *g) {
+    if (g->over || g->paused || g->n >= OGUZ_STACK_MAX) return;
+    if (!g->started) { g->started = true; return; }
+    const float pl = g->lx[g->n - 1u], pw = g->lw[g->n - 1u];
+    const float nl = g->cur_x < pl ? pl : g->cur_x;
+    const float nr = g->cur_x + pw < pl + pw ? g->cur_x + pw : pl + pw;
+    const float nw = nr - nl;
+    if (nw < 3.0f) {
+        g->over = true;
+        g->sfx = OGUZ_SFX_DEATH;
+        return;
+    }
+    const bool perfect = fabsf_(g->cur_x - pl) <= 2.0f;
+    g->lx[g->n] = perfect ? pl : nl;
+    g->lw[g->n] = perfect ? pw : nw;
+    ++g->n;
+    g->score = (uint16_t)(g->score + (perfect ? 2u : 1u));
+    g->sfx = perfect ? OGUZ_SFX_PICKUP : OGUZ_SFX_CLICK;
+    g->perfect_flash = perfect;
+    g->cur_x = 8.0f;
+    g->cur_v = 62.0f + (float)g->n * 3.6f;
+    if (g->cur_v > 235.0f) g->cur_v = 235.0f;
+}
+void oguz_stack_input(oguz_stack_t *g, oguz_shell_key_t key) {
+    if (key == OGUZ_SHELL_KEY_ENTER) {
+        if (g->over) { oguz_stack_init(g, g->rng ^ 0x27D4EB2Fu); return; }
+        stack_drop(g);
+    }
+}
+void oguz_stack_step(oguz_stack_t *g, float dt, uint8_t held) {
+    (void)held;
+    if (g->paused || g->over || dt <= 0.0f) return;
+    g->perfect_flash = false;
+    if (!g->started) return;
+    const float pw = g->lw[g->n - 1u];
+    g->cur_x += g->cur_v * dt;
+    if (g->cur_x < 2.0f) { g->cur_x = 2.0f; g->cur_v = -g->cur_v; }
+    if (g->cur_x > 238.0f - pw) { g->cur_x = 238.0f - pw; g->cur_v = -g->cur_v; }
+}
+
+/* ---------------- Snake ---------------- */
+void oguz_snake_init(oguz_snake_t *g, uint32_t seed) {
+    memset(g, 0, sizeof(*g));
+    g->rng = seed | 1u;
+    g->len = 4;
+    for (int i = 0; i < 4; ++i) {
+        g->sx[i] = (uint8_t)(6 - i); g->sy[i] = 6;
+        g->px_[i] = g->sx[i]; g->py_[i] = g->sy[i];
+    }
+    g->dx = 1; g->ndx = 1;
+    g->step_time = 0.160f;
+    g->food_x = 18; g->food_y = 6;
+}
+static void snake_food(oguz_snake_t *g) {
+    for (int t = 0; t < 200; ++t) {
+        const uint8_t fx = (uint8_t)(arc_lcg(&g->rng) % (uint32_t)OGUZ_SNAKE_W);
+        const uint8_t fy = (uint8_t)(arc_lcg(&g->rng) % (uint32_t)OGUZ_SNAKE_H);
+        bool bad = false;
+        for (uint16_t i = 0; i < g->len; ++i)
+            if (g->sx[i] == fx && g->sy[i] == fy) { bad = true; break; }
+        if (!bad) { g->food_x = fx; g->food_y = fy; return; }
+    }
+}
+void oguz_snake_input(oguz_snake_t *g, oguz_shell_key_t key) {
+    int8_t nx = g->ndx, ny = g->ndy;
+    if (key == OGUZ_SHELL_KEY_LEFT) { nx = -1; ny = 0; }
+    else if (key == OGUZ_SHELL_KEY_RIGHT) { nx = 1; ny = 0; }
+    else if (key == OGUZ_SHELL_KEY_UP) { nx = 0; ny = -1; }
+    else if (key == OGUZ_SHELL_KEY_DOWN) { nx = 0; ny = 1; }
+    else if (key == OGUZ_SHELL_KEY_ENTER) {
+        if (g->over) { oguz_snake_init(g, g->rng ^ 0x165667B1u); return; }
+        if (!g->started) g->started = true;
+        return;
+    } else return;
+    if (nx == -g->dx && ny == -g->dy && g->len > 1u) return; /* geri donus yok */
+    if (nx == -g->ndx && ny == -g->ndy && g->len > 1u && (g->ndx || g->ndy)) return;
+    g->ndx = nx; g->ndy = ny;
+    g->started = true;
+}
+void oguz_snake_step(oguz_snake_t *g, float dt, uint8_t held) {
+    (void)held;
+    if (g->paused || g->over || dt <= 0.0f || !g->started) return;
+    g->step_acc += dt;
+    while (g->step_acc >= g->step_time && !g->over) {
+        g->step_acc -= g->step_time;
+        g->dx = g->ndx; g->dy = g->ndy;
+        for (uint16_t i = 0; i < g->len; ++i) { g->px_[i] = g->sx[i]; g->py_[i] = g->sy[i]; }
+        const int hx = (int)g->sx[0] + g->dx;
+        const int hy = (int)g->sy[0] + g->dy;
+        const bool eats = hx == g->food_x && hy == g->food_y;
+        if (hx < 0 || hy < 0 || hx >= OGUZ_SNAKE_W || hy >= OGUZ_SNAKE_H) {
+            g->over = true; g->sfx = OGUZ_SFX_DEATH; break;
+        }
+        bool self = false;
+        const uint16_t lim = eats ? g->len : (uint16_t)(g->len - 1u);
+        for (uint16_t i = 0; i < lim; ++i)
+            if (g->sx[i] == (uint8_t)hx && g->sy[i] == (uint8_t)hy) { self = true; break; }
+        if (self) { g->over = true; g->sfx = OGUZ_SFX_DEATH; break; }
+        if (eats && g->len < OGUZ_SNAKE_MAX) {
+            for (uint16_t i = g->len; i > 0; --i) { g->sx[i] = g->sx[i - 1u]; g->sy[i] = g->sy[i - 1u]; g->px_[i] = g->sx[i]; g->py_[i] = g->sy[i]; }
+            ++g->len;
+            g->score = (uint16_t)(g->score + 10u);
+            g->sfx = OGUZ_SFX_PICKUP;
+            g->step_time *= 0.985f;
+            if (g->step_time < 0.070f) g->step_time = 0.070f;
+            snake_food(g);
+        } else {
+            for (int i = (int)g->len - 1; i > 0; --i) { g->sx[i] = g->sx[i - 1]; g->sy[i] = g->sy[i - 1]; }
+        }
+        g->sx[0] = (uint8_t)hx; g->sy[0] = (uint8_t)hy;
+    }
 }
