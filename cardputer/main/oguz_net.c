@@ -7,7 +7,6 @@
 #include "oguz_radio_catalog.h" /* rc80: istasyon havuzu (add_custom) */
 #include "oguz_radio_catalog.h" /* rc56: preset codec degerleri */
 #include "oguz_wifi_flow.h"
-#include "oguz_storage.h" /* rc87: SD wifi aynasi (mount/one-shot load) */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -15,7 +14,6 @@
 #include <strings.h>
 #include <time.h>
 #include <sys/time.h>
-#include <sys/statvfs.h> /* rc87: SD wifi aynasi mount kontrolu */
 #include <errno.h>
 
 #include "esp_event.h"
@@ -412,7 +410,7 @@ bool oguz_net_ap_active(void) { return s_ap_active; }
  * SSID, ikinci satir sifre, ucuncu satir bssid(hex)+kanal. NVS cihaza
  * ozgudur; SD aynasi kullanicinin sifreyi gordu/firindirdi katmanidir
  * ve her oturumda parola girme sorununu ikinci yedekten giderir. SD
- * takili degilse sessizce gecilir (erisilebilirlik statvfs kontroluyle). */
+ * takili degilse fopen NULL doner, sessizce gecilir. */
 static void wifi_cfg_save(void) {
     nvs_handle_t h;
     if (nvs_open("oguzwifi", NVS_READWRITE, &h) != ESP_OK) return;
@@ -423,19 +421,17 @@ static void wifi_cfg_save(void) {
     (void)nvs_set_u8(h, "pinned", s_target_pinned ? 1u : 0u);
     (void)nvs_commit(h);
     nvs_close(h);
-    /* rc87: SD aynasi — /sdcard/oguz/wifi.txt (SSID \\n sifre). */
+    /* rc87: SD aynasi — /sdcard/oguz/wifi.txt (SSID / sifre / bssid+kanal).
+     * Kart takili degilse fopen NULL doner, sessizce gecilir. */
     {
-        struct statvfs fs;
-        if (statvfs("/sdcard", &fs) == 0) {
-            char bssid_hex[13];
-            snprintf(bssid_hex, sizeof(bssid_hex), "%02x%02x%02x%02x%02x%02x",
-                     s_target_bssid[0], s_target_bssid[1], s_target_bssid[2],
-                     s_target_bssid[3], s_target_bssid[4], s_target_bssid[5]);
-            FILE *f = fopen("/sdcard/oguz/wifi.txt", "w");
-            if (f) {
-                fprintf(f, "%s\n%s\n%s %u\n", s_target_ssid, s_target_pass, bssid_hex, (unsigned)s_target_channel);
-                fclose(f);
-            }
+        char bssid_hex[13];
+        snprintf(bssid_hex, sizeof(bssid_hex), "%02x%02x%02x%02x%02x%02x",
+                 s_target_bssid[0], s_target_bssid[1], s_target_bssid[2],
+                 s_target_bssid[3], s_target_bssid[4], s_target_bssid[5]);
+        FILE *f = fopen("/sdcard/oguz/wifi.txt", "w");
+        if (f) {
+            fprintf(f, "%s\n%s\n%s %u\n", s_target_ssid, s_target_pass, bssid_hex, (unsigned)s_target_channel);
+            fclose(f);
         }
     }
 }
