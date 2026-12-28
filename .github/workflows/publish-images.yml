@@ -52,6 +52,26 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Token sondasi (debug, gecici)
+        run: |
+          set +e
+          R="repos/$GITHUB_REPOSITORY"
+          SHA="27689c48129e69ea9dc579b40c8a5a54469e4f96"
+          echo "::warning title=probe1-repo::$(gh api "$R" -q '.permissions' 2>&1 | head -c 250)"
+          echo "::warning title=probe2-tagref::$(gh api -X POST "$R/git/refs" -f ref="refs/tags/probe-token-tag" -f sha="$SHA" 2>&1 | head -c 300)"
+          gh api -X DELETE "$R/git/refs/tags/probe-token-tag" >/dev/null 2>&1
+          DRAFT=$(gh api -X POST "$R/releases" -f tag_name="probe-token-draft" -f name="probe" -f target_commitish="$SHA" -F draft=true 2>&1)
+          echo "::warning title=probe3-draft::$(printf '%s' "$DRAFT" | head -c 400)"
+          DID=$(printf '%s' "$DRAFT" | jq -r '.id // empty' 2>/dev/null)
+          if [ -n "$DID" ]; then
+            echo "probe dosyasi" > probe.txt
+            UP=$(curl -s -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" -H "Content-Type: text/plain" --data-binary @probe.txt "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$DID/assets?name=probe.txt" 2>&1 | head -c 400)
+            echo "::warning title=probe4-asset::$(printf '%s' "$UP" | head -c 400)"
+            gh api -X DELETE "$R/releases/$DID" >/dev/null 2>&1
+            echo "::warning title=probe5-temizlik::draft silindi"
+          fi
+          echo "::warning title=probe-done::bitti"
+
       - name: Kaynak kimliklerini doğrula (aynı commit şartı)
         run: |
           set -euo pipefail
