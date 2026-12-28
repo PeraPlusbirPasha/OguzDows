@@ -909,6 +909,14 @@ esp_err_t oguz_audio_prepare_aac(void) {
     return ESP_OK;
 }
 
+/* rc86: radyo isi acilis sonrasi hazirlar; tuketici (decode dongusu) hic
+ * baslamadiysa decoder_done calismaz, scratch oturum sonunda birakilir.
+ * Calistiysa decoder_done zaten free+NULL yapti; ikinci cagri no-op. */
+void oguz_audio_release_mp3(void) {
+    free(s_mp3_workspace);
+    s_mp3_workspace = NULL;
+}
+
 void oguz_audio_release_aac(void) {
     /* rc70: oturum sonu gercekten birak. Cagiran (radyo durdurma) bunu yalniz
      * tuketici bittikten (consumer_done) sonra cagirir; arena'ya erisim yok.

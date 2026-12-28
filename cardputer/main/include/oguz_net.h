@@ -82,6 +82,7 @@ esp_err_t oguz_net_play_radio(const char *url, const char *title);
 /* rc56: preset_codec = OGUZ_RADIO_CODEC_* (AAC ise tuketici AAC yolu acar) */
 esp_err_t oguz_net_play_radio_ex(const char *url, const char *title, uint8_t preset_codec);
 void oguz_net_stop_radio(void);
+void oguz_net_abort_news(void); /* rc86: bekleyen haber cekmesini iptal et (oturum stop'u) */
 esp_err_t oguz_net_sync_time(void);
 
 #define OGUZ_NEWS_SOURCES 4
