@@ -70,7 +70,7 @@ lb config \
 
 python3 "$ROOT/scripts/configure.py" --arch "$ARCH" --output "$WORK/config"
 if [ "$ARCH" = "i386" ]; then
-  echo "Mimari notu: native Dexora istemcisi i386 için yok (Flutter Linux 32-bit desteklemez); adb/scrcpy bağımlılıkları kurulur, yanlış mimari amd64 .deb'i gömülmez." >&2
+  echo "Mimari notu: native Dexora istemcisi i386 için yok (Flutter Linux 32-bit desteklemez); adb bağımlılığı kurulur; scrcpy/android-udev-rules depolarda varsa hook ile kurulur, yanlış mimari amd64 .deb'i gömülmez." >&2
 fi
 if [ "$ARCH" = "amd64" ] && ! "$CONFIGURE_ONLY"; then
   mkdir -p "$WORK/config/packages.chroot"

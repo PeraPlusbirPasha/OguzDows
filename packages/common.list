@@ -38,8 +38,6 @@ xdg-utils
 # Dexora telefon istemcisi bağımlılıkları (native paket ayrıca gömülür;
 # yanlış mimari .deb asla konmaz — bkz. docs/dexora/MIMARI-NOTU.md)
 adb
-scrcpy
-android-udev-rules
 libgtk-3-0
 libasound2
 udev
