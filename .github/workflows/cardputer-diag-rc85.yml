@@ -1,0 +1,71 @@
+name: DIAG rc85 double-build diagnosis (temporary)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diag:
+    name: Diagnose prerelease double build
+    runs-on: ubuntu-24.04
+    container: espressif/idf:v5.4.2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+      - name: Stage-by-stage double build with annotations
+        shell: bash
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git config --global --add safe.directory "$GITHUB_WORKSPACE/cardputer/components/lvgl"
+          st="$(git status --porcelain --untracked-files=no)"
+          if [ -z "$st" ]; then
+            echo "::notice::DIAG stage0 git-status CLEAN"
+          else
+            echo "::error::DIAG stage0 git-status DIRTY: $st"
+          fi
+          . /opt/esp/idf/export.sh
+          stage="$RUNNER_TEMP/diag-stage"
+          mkdir -p "$stage"
+          cardputer/tools/build-candidate.sh > "$stage/build-1.log" 2>&1
+          rc1=$?
+          echo "::notice::DIAG stage1 build1 exit=$rc1"
+          if [ $rc1 -ne 0 ]; then
+            tail -n 30 "$stage/build-1.log" | sed 's/^/BUILD1: /'
+            echo "::error::DIAG build1 FAILED tail printed above"
+            exit 1
+          fi
+          cp cardputer/build/release-candidate/oguzdows-cep-cardputer-adv.bin "$stage/first.bin"
+          sha256sum "$stage/first.bin"
+          st2="$(git status --porcelain --untracked-files=no)"
+          if [ -z "$st2" ]; then
+            echo "::notice::DIAG stage2 git-status-after-build1 CLEAN"
+          else
+            echo "::error::DIAG stage2 git-status-after-build1 DIRTY: $st2"
+          fi
+          cardputer/tools/build-candidate.sh > "$stage/build-2.log" 2>&1
+          rc2=$?
+          echo "::notice::DIAG stage3 build2 exit=$rc2"
+          if [ $rc2 -ne 0 ]; then
+            tail -n 30 "$stage/build-2.log" | sed 's/^/BUILD2: /'
+            echo "::error::DIAG build2 FAILED tail printed above"
+            exit 1
+          fi
+          cp cardputer/build/release-candidate/oguzdows-cep-cardputer-adv.bin "$stage/second.bin"
+          sha256sum "$stage/second.bin"
+          w="$(grep -E 'warning: ' "$stage/build-1.log" "$stage/build-2.log" | head -c 900)"
+          if [ -z "$w" ]; then
+            echo "::notice::DIAG stage4 warnings NONE"
+          else
+            echo "::error::DIAG stage4 warnings FOUND: $w"
+          fi
+          if cmp -s "$stage/first.bin" "$stage/second.bin"; then
+            echo "::notice::DIAG stage5 cmp IDENTICAL"
+          else
+            d="$(cmp -l "$stage/first.bin" "$stage/second.bin" | head -c 900)"
+            echo "::error::DIAG stage5 cmp DIFFER: $d"
+          fi
+          ls -l "$stage"
