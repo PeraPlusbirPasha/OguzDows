@@ -80,6 +80,11 @@ def main() -> int:
         tl,
         count=1,
     )
+    # test-log aciklayici metinlerindeki surum etiketleri de guncellenmeli
+    # (rc83 dongusunde canli sayfada rc82 kalintisi goruldu; bir daha olmasin)
+    tl = tl.replace("cardputer-v0.2.0-rc82", "cardputer-v0.2.0-rc83")
+    tl = tl.replace("Gömülü rc82 imajının", "Gömülü rc83 imajının")
+    tl = tl.replace("rc82 sürekli log terminali", "rc83 sürekli log terminali")
     testlog.write_text(tl, encoding="utf-8")
 
     test_file = ROOT / "tests/test_website_rc29.py"
