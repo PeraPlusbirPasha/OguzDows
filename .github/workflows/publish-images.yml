@@ -61,10 +61,17 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          gh run download --repo "$GITHUB_REPOSITORY" "$PC_RUN" --name OguzDows-amd64 -D dist
-          gh run download --repo "$GITHUB_REPOSITORY" "$PC_RUN" --name OguzDows-i386 -D dist
-          gh run download --repo "$GITHUB_REPOSITORY" "$PI_RUN" --name OguzDows-rpi-arm64 -D dist
-          gh run download --repo "$GITHUB_REPOSITORY" "$PI_RUN" --name OguzDows-rpi-armhf -D dist
+          dl() {
+            if ! gh run download --repo "$GITHUB_REPOSITORY" "$3" --name "$1" -D dist; then
+              echo "::error title=Artifact indirme::$1 indirilemedi (kosu $3, artifact $2) disk: $(df -Pk . | tail -1)"
+              exit 1
+            fi
+            echo "ok: $1 -> $(find dist -maxdepth 2 -name "$2*" | head -1)"
+          }
+          dl OguzDows-amd64 OguzDows-amd64.iso "$PC_RUN"
+          dl OguzDows-i386 OguzDows-i386.iso "$PC_RUN"
+          dl OguzDows-rpi-arm64 OguzDows-rpi-arm64.img.xz "$PI_RUN"
+          dl OguzDows-rpi-armhf OguzDows-rpi-armhf.img.xz "$PI_RUN"
           cd dist
           # pi-gen.lock.json artifact içinde raspberrypi/ altındadır; düzleştir.
           if [ -f raspberrypi/pi-gen.lock.json ]; then mv raspberrypi/pi-gen.lock.json .; fi
