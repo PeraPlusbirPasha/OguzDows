@@ -44,6 +44,9 @@ jobs:
       PI_RUN: ${{ github.event.inputs.pi_run }}
       TAG: ${{ github.event.inputs.tag }}
       TITLE: ${{ github.event.inputs.title }}
+    permissions:
+      contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -134,6 +137,7 @@ jobs:
         run: |
           set -euo pipefail
           cd dist
+          echo "::warning title=Token izin tanisi::repo yetkisi: $(gh api "repos/$GITHUB_REPOSITORY" -q '.permissions' 2>&1 | head -c 300)"
           cat > INDIRME-REHBERI.md <<'MDEOF'
           # OğuzDows imaj indirme rehberi
 
