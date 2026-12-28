@@ -9,7 +9,7 @@ static const char *const HOME_ITEMS[OGUZ_SHELL_HOME_ITEM_COUNT] = {
 
 static const char *const HOME_DETAILS[OGUZ_SHELL_HOME_ITEM_COUNT] = {
     "SD karttan MP3/WAV çal veya mikrofonla WAV kaydet.",
-    "80 kanal: yalnızca doğrudan HTTPS MP3 / AAC-LC. A/D: kategori.",
+    "77 kanal: MP3 / AAC-LC akışlar. Sol/Sağ: kategori, ENTER: çal/dur.", /* rc85 */
     "Wi-Fi açıkken TRT Haber gündem, ekonomi, spor ve teknoloji başlıkları.",
     "SD dosya yöneticisi, hesap makinesi, notlar, kronometre.",
     "Pixel-art 7 oyun: Pac-Man, Doom, Solitaire, Okey, Mayın, Pinball, Angry Birds.",
@@ -528,7 +528,7 @@ const char *oguz_shell_page_detail(const oguz_shell_state_t *s) {
     switch (s->page) {
         case OGUZ_SHELL_HOME: return "Klavye odaklı, Türkçe cep kabuğu.";
         case OGUZ_SHELL_MEDIA: return s->sd_mounted ? "MP3/WAV listede. Enter: çal · Geri: durdur." : "SD kart takılı değil. Kart takıp Yenile'yi seçin.";
-        case OGUZ_SHELL_RADIO: return "80 kanal; A/D kategori, ENTER çal; /sdcard/oguz/radyo.json ekler.";
+        case OGUZ_SHELL_RADIO: return "77 kanal; Sol/Sağ kategori, ENTER çal; /sdcard/oguz/radyo.json ekler."; /* rc85 */
         case OGUZ_SHELL_NEWS: return s->wifi_connected ? "Enter: seç · İlk satır: RSS yenile." : "Wi-Fi kapalı. Ayarlar > Wi-Fi ile kullanıcı onaylı bağlanın.";
         case OGUZ_SHELL_TOOLS: return "Dosya yöneticisi SD'nin tamamını gösterir; mikrofon/ağ açılmaz.";
         case OGUZ_SHELL_GAMES: return "Enter: başlat/duraklat · WASD: yön · Geri: çık.";
