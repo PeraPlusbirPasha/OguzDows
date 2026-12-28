@@ -8,6 +8,7 @@
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include <string.h>
 
 /* TCA8418 register subset. */
 #define REG_CFG 0x01
@@ -32,6 +33,12 @@ static oguz_input_handler_t s_handler;
 static oguz_input_mode_query_t s_text_query;
 static void *s_context;
 static oguz_keymap_state_t s_keymap;
+/* rc83: arcade oyunlari icin basili-tus anlik goruntusu (ham kod -> semantik).
+ * drain_keyboard her ham baytta gunceller; sorgu gorevleri kilitsiz okur. */
+static volatile uint8_t s_held_nav_code[16];
+typedef struct { volatile uint8_t code; volatile char ch; } held_char_t;
+static held_char_t s_held_char[8];
+static uint8_t s_held_char_next;
 static TaskHandle_t s_task;
 static bool s_keyboard_present;
 
@@ -83,8 +90,44 @@ static void drain_keyboard(void) {
     for (uint8_t i = 0; i < count && i < 10; ++i) {
         uint8_t raw = 0;
         if (oguz_i2c_read_reg8(OGUZ_KEYBOARD_I2C_ADDRESS, REG_KEY_EVENT_A, &raw) != ESP_OK) break;
+        const uint8_t code = raw & 0x7fu;
+        const bool pressed = (raw & 0x80u) != 0;
         oguz_key_output_t out;
-        if (oguz_keymap_feed(&s_keymap, raw, in_text_mode(), &out)) dispatch(&out);
+        /* rc83: oyun gorunumleri metin modu olmadigi icin keymap B/P gibi
+         * harfleri tus olayina cevirmez. Basili-tus anlik goruntusu icin
+         * ayni olayi kopya durumla metin modunda coz; gercek durum ve
+         * dispatch akisi degismez. */
+        oguz_key_output_t predicted;
+        memset(&predicted, 0, sizeof(predicted));
+        if (pressed && !in_text_mode()) {
+            oguz_keymap_state_t copy = s_keymap;
+            (void)oguz_keymap_feed(&copy, raw, true, &predicted);
+        }
+        const bool feed_ok = oguz_keymap_feed(&s_keymap, raw, in_text_mode(), &out);
+        if (pressed && feed_ok && out.action == OGUZ_KEY_ACTION_NAV && out.nav > 0 && out.nav < 16)
+            s_held_nav_code[out.nav] = code;
+        if (pressed) {
+            const oguz_key_output_t *text_out =
+                (feed_ok && out.action == OGUZ_KEY_ACTION_TEXT) ? &out : &predicted;
+            if (text_out->action == OGUZ_KEY_ACTION_TEXT && text_out->text[0]) {
+                unsigned char lc = (unsigned char)text_out->text[0];
+                if (lc >= 'A' && lc <= 'Z') lc = (unsigned char)(lc - 'A' + 'a');
+                bool placed = false;
+                for (uint8_t k = 0; k < 8; ++k)
+                    if (s_held_char[k].code == code) { s_held_char[k].ch = (char)lc; placed = true; break; }
+                if (!placed) {
+                    s_held_char[s_held_char_next].code = code;
+                    s_held_char[s_held_char_next].ch = (char)lc;
+                    s_held_char_next = (uint8_t)((s_held_char_next + 1u) % 8u);
+                }
+            }
+        } else if (!pressed) {
+            for (uint8_t k = 0; k < 16; ++k)
+                if (s_held_nav_code[k] == code) s_held_nav_code[k] = 0;
+            for (uint8_t k = 0; k < 8; ++k)
+                if (s_held_char[k].code == code) s_held_char[k].code = 0;
+        }
+        if (feed_ok) dispatch(&out);
     }
     /* Must clear K_INT after draining or INT stays asserted. */
     (void)oguz_i2c_write_reg8(OGUZ_KEYBOARD_I2C_ADDRESS, REG_INT_STAT, INT_K_INT);
@@ -140,6 +183,18 @@ static void input_task(void *arg) {
             g0_since = 0;
         }
     }
+}
+
+bool oguz_input_nav_down(oguz_shell_key_t nav) {
+    return nav > 0 && nav < 16 && s_held_nav_code[nav] != 0;
+}
+
+bool oguz_input_char_down(char c) {
+    unsigned char lc = (unsigned char)c;
+    if (lc >= 'A' && lc <= 'Z') lc = (unsigned char)(lc - 'A' + 'a');
+    for (uint8_t k = 0; k < 8; ++k)
+        if (s_held_char[k].code != 0 && s_held_char[k].ch == (char)lc) return true;
+    return false;
 }
 
 esp_err_t oguz_input_set_handler(oguz_input_handler_t handler,
