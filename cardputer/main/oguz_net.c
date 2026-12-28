@@ -277,7 +277,10 @@ static bool ensure_wifi_started(void) {
     if (!ensure_wifi_initialized()) return false;
     /* 12/13 channels are legal in TR; world default can prevent joining an
      * AP discovered on these channels. Keep 802.11d auto country policy. */
-    const wifi_country_t country={.cc="TR",.schan=1,.nchan=13,.max_tx_power=20,.policy=WIFI_COUNTRY_POLICY_AUTO};
+    /* rc81: init'teki DE (ETSI 1-13) ile ayni plan; MANUAL politika AP'nin
+     * 802.11d IE'sinin calisma aninda ulkeyi degistirmesini engeller. Eski
+     * TR blogu IDF 5.4 tablosunda olmadigi icin sessizce basarisiz oluyordu. */
+    const wifi_country_t country={.cc="DE",.schan=1,.nchan=13,.max_tx_power=20,.policy=WIFI_COUNTRY_POLICY_MANUAL};
     (void)esp_wifi_set_country(&country);
     wifi_mode_t mode;
     if (esp_wifi_get_mode(&mode) == ESP_OK && (mode == WIFI_MODE_STA || mode == WIFI_MODE_APSTA) && s_wifi_started) return true;
@@ -298,7 +301,10 @@ esp_err_t oguz_net_ap_start(const char *ssid, const char *password) {
         if (!s_ap_netif) return ESP_ERR_NO_MEM;
     }
     if (!ensure_wifi_initialized()) return ESP_FAIL;
-    const wifi_country_t country={.cc="TR",.schan=1,.nchan=13,.max_tx_power=20,.policy=WIFI_COUNTRY_POLICY_AUTO};
+    /* rc81: init'teki DE (ETSI 1-13) ile ayni plan; MANUAL politika AP'nin
+     * 802.11d IE'sinin calisma aninda ulkeyi degistirmesini engeller. Eski
+     * TR blogu IDF 5.4 tablosunda olmadigi icin sessizce basarisiz oluyordu. */
+    const wifi_country_t country={.cc="DE",.schan=1,.nchan=13,.max_tx_power=20,.policy=WIFI_COUNTRY_POLICY_MANUAL};
     (void)esp_wifi_set_country(&country);
     wifi_config_t cfg = {0};
     const size_t slen = strlen(ssid) < 32u ? strlen(ssid) : 32u;
@@ -2249,19 +2255,44 @@ static void run_radio_job(const net_request_t *req) {
 static void collect_scan_results(void){
     if(!(xEventGroupGetBits(s_wifi_events)&WIFI_SCAN_READY_BIT))return;
     xEventGroupClearBits(s_wifi_events,WIFI_SCAN_READY_BIT);
-    wifi_ap_record_t record; /* one AP at a time, not an array on event stack */
     uint16_t count=0;oguz_ap_info_t sorted[OGUZ_NET_MAX_APS]={0};unsigned kept=0;
-    if(esp_wifi_scan_get_ap_num(&count)==ESP_OK){
-        for(unsigned i=0;i<count;i++){
-            if(esp_wifi_scan_get_ap_record(&record)!=ESP_OK)break;
-            if(kept<OGUZ_NET_MAX_APS){
-                oguz_ap_info_t *a=&sorted[kept++];
-                snprintf(a->ssid,sizeof(a->ssid),"%s",(char*)record.ssid);
-                a->rssi=record.rssi;a->secure=record.authmode!=WIFI_AUTH_OPEN;
-                a->channel=record.primary;a->authmode=record.authmode;memcpy(a->bssid,record.bssid,6);
+    if(esp_wifi_scan_get_ap_num(&count)==ESP_OK && count){
+        /* rc81: coklu okuma (esp_wifi_scan_get_ap_records). Eski tekil
+         * esp_wifi_scan_get_ap_record dongusu bazi dizilimlerde kayitlari
+         * eksik donduruyordu; heap gecici dizisi alinamazsa tekil okumaya dusulur. */
+        const uint16_t want = count > 32u ? 32u : count;
+        wifi_ap_record_t *records=(wifi_ap_record_t *)heap_caps_malloc(sizeof(wifi_ap_record_t)*want,MALLOC_CAP_INTERNAL);
+        bool copied=false;
+        if(records){
+            uint16_t got=want;
+            if(esp_wifi_scan_get_ap_records(&got,records)==ESP_OK){
+                copied=true;
+                for(unsigned i=0;i<got && kept<OGUZ_NET_MAX_APS;++i){
+                    const wifi_ap_record_t *r=&records[i];
+                    oguz_ap_info_t *a=&sorted[kept++];
+                    snprintf(a->ssid,sizeof(a->ssid),"%s",(char*)r->ssid);
+                    a->rssi=r->rssi;a->secure=r->authmode!=WIFI_AUTH_OPEN;
+                    a->channel=r->primary;a->authmode=r->authmode;memcpy(a->bssid,r->bssid,6);
+                    ESP_LOGI(TAG,"scan ap ch=%u rssi=%d auth=%d %.16s",(unsigned)r->primary,(int)r->rssi,(int)r->authmode,(char*)r->ssid);
+                }
+            }
+            heap_caps_free(records);
+        }
+        if(!copied){
+            wifi_ap_record_t record;
+            for(unsigned i=0;i<count;i++){
+                if(esp_wifi_scan_get_ap_record(&record)!=ESP_OK)break;
+                if(kept<OGUZ_NET_MAX_APS){
+                    oguz_ap_info_t *a=&sorted[kept++];
+                    snprintf(a->ssid,sizeof(a->ssid),"%s",(char*)record.ssid);
+                    a->rssi=record.rssi;a->secure=record.authmode!=WIFI_AUTH_OPEN;
+                    a->channel=record.primary;a->authmode=record.authmode;memcpy(a->bssid,record.bssid,6);
+                    ESP_LOGI(TAG,"scan ap ch=%u rssi=%d auth=%d %.16s",(unsigned)record.primary,(int)record.rssi,(int)record.authmode,(char*)record.ssid);
+                }
             }
         }
     }
+    ESP_LOGI(TAG,"scan tamam: ap_num=%u kept=%u",(unsigned)count,kept); /* rc81 tani logu */
     esp_wifi_clear_ap_list();
     taskENTER_CRITICAL(&s_lock);
     memcpy(s_aps,sorted,sizeof(sorted));s_status.ap_count=(uint8_t)kept;s_scanning=false;
@@ -2297,12 +2328,19 @@ static void net_task(void *arg) {
         switch (req.type) {
             case REQ_SCAN:
                 taskENTER_CRITICAL(&s_lock);s_scan_pending=false;taskEXIT_CRITICAL(&s_lock);
+                /* rc81: SoftAP (APSTA) acikken STA scan yalnizca AP kanalinda
+                 * (kanal 1) tarama yapar -> listede 1-3 ag kalir. Wi-Fi
+                 * ekranindan tarama istendiyse once AP'yi kapatip STA'ya don. */
+                if (oguz_net_ap_active()) oguz_net_ap_stop();
                 if (ensure_wifi_started() && !s_scanning && s_status.wifi != OGUZ_WIFI_CONNECTING) {
                     set_job(OGUZ_NET_JOB_NONE, "WIFI TARANIYOR");
                     taskENTER_CRITICAL(&s_lock);
                     s_scanning = true;
                     taskEXIT_CRITICAL(&s_lock);
-                    const wifi_scan_config_t scan_cfg = {.show_hidden = false, .scan_type = WIFI_SCAN_TYPE_ACTIVE};
+                    /* rc81: gizli SSID'ler de listelensin; aktif-olcum suresi
+                     * yogun ortamda probe yanitlarini kacirmamak icin acikca verilir. */
+                    const wifi_scan_config_t scan_cfg = {.show_hidden = true, .scan_type = WIFI_SCAN_TYPE_ACTIVE,
+                                                         .scan_time = {.active = {.min = 40, .max = 150}}};
                     if (esp_wifi_scan_start(&scan_cfg, false) != ESP_OK) {
                         s_scanning = false;
                         notify_user("Wi-Fi taraması başlatılamadı");
