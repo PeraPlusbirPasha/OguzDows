@@ -447,7 +447,7 @@ static bool wifi_cfg_load(void) {
     s_target_channel = chan;
     s_target_pinned = pinned != 0;
     memcpy(s_target_bssid, bssid, 6);
-    ESP_LOGI(TAG, "Kayitli Wi-Fi: %s kanal %u - otomatik baglanma", s_target_ssid, chan);
+    ESP_LOGI(TAG, "Kayitli Wi-Fi: %s kanal %u - otomatik baglanma", s_target_ssid, (unsigned)chan);
     return true;
 }
 
@@ -2789,5 +2789,8 @@ esp_err_t oguz_net_ai_query(const char *question) {
     memset(&req, 0, sizeof(req));
     req.type = REQ_AI_WEB;
     snprintf(req.title, sizeof(req.title), "%s", question);
+    return enqueue_exclusive(&req);
+}
+"%s", question);
     return enqueue_exclusive(&req);
 }
