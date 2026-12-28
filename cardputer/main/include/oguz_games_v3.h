@@ -443,3 +443,133 @@ bool oguz_blok_block_solid(uint8_t block);
 /* rc79: akici gunduz aydinligi 24..255 (24 = derin gece, 255 = tam gunduz) */
 uint8_t oguz_blok_dayness(const oguz_blok_t *g);
 bool oguz_blok_is_night(const oguz_blok_t *g);
+
+/* =========================== rc84: YERLI ARCADE =========================== */
+/* rc83'teki AD-Arcade shim/canvas yolu KALDIRILDI (64,8K bitişik FB parçalı
+ * heap'te bulunamıyor, oyunlar açılmıyordu). Altı oyun, mantıkları okunarak
+ * mevcut yerli çerçeveye (init/input/step + LVGL katmanında px çizim)
+ * BAŞTAN YAZILDI: sıfır heap, sıfır FB. step() basılı-tuş maskesini alır. */
+enum {
+    OGUZ_ARC_IN_LEFT = 1u << 0,
+    OGUZ_ARC_IN_RIGHT = 1u << 1,
+    OGUZ_ARC_IN_UP = 1u << 2,
+    OGUZ_ARC_IN_DOWN = 1u << 3,
+    OGUZ_ARC_IN_ACT = 1u << 4, /* ENTER veya SPACE */
+    OGUZ_ARC_IN_ALT = 1u << 5  /* B tusu */
+};
+
+/* Chrome Dino: zipla (ACT/UP), egil (DOWN basili), hiz giderek artar */
+#define OGUZ_DINO_MAX_OBS 8
+typedef struct {
+    float y;            /* dino taban Y (piksel, 0 = zemin) */
+    float vy;
+    bool jumping, ducking, started, over, paused;
+    float speed, dist;
+    uint32_t score;     /* dist tabanlı */
+    uint16_t last_mile; /* 500'lük skor kilometre taşı sesi */
+    uint8_t obs_kind[OGUZ_DINO_MAX_OBS]; /* 0 kucuk kaktus 1 buyuk 2 pterodaktil */
+    float obs_x[OGUZ_DINO_MAX_OBS];
+    uint8_t nobs;
+    float spawn_in;     /* sonraki engel mesafesi */
+    uint8_t anim;
+    uint32_t rng;
+    uint8_t sfx, sfx_aux;
+} oguz_dino_t;
+
+/* Flap Bird: ACT ile kanat, borulardan gec */
+typedef struct {
+    float by, vy, ang;
+    float pipe_x[4];
+    int16_t pipe_gap[4]; /* gap merkezi Y (0..96) */
+    uint8_t pipe_scored[4];
+    uint16_t score;
+    bool started, over, paused;
+    float next_pipe;
+    uint8_t sfx, sfx_aux;
+    uint32_t rng;
+} oguz_flap_t;
+
+/* Breakout: sopa (LEFT/RIGHT basili), top ACT ile firlatilir */
+#define OGUZ_BRK_ROWS 5
+#define OGUZ_BRK_COLS 10
+typedef struct {
+    float px, pv;
+    float bx, by, vx, vy;
+    bool stuck, started, over, paused, level_flash;
+    uint8_t bricks[OGUZ_BRK_ROWS][OGUZ_BRK_COLS];
+    uint8_t bricks_left;
+    uint8_t lives, level;
+    uint8_t flash_t;
+    uint16_t score;
+    uint8_t sfx, sfx_aux;
+    uint32_t rng;
+} oguz_breakout_t;
+
+/* Labirent: topu oklarla yuvarla, parayi topla, portala ulas (tile 12px) */
+#define OGUZ_MAZE_W 20
+#define OGUZ_MAZE_H 8
+typedef struct {
+    uint8_t wall[OGUZ_MAZE_H][OGUZ_MAZE_W];
+    uint8_t item[OGUZ_MAZE_H][OGUZ_MAZE_W]; /* 1 para, 2 portal */
+    float px, py, vx, vy;
+    uint8_t level;
+    uint16_t score;
+    bool started, paused, level_flash;
+    uint8_t flash_t;
+    uint32_t rng;
+    uint8_t sfx, sfx_aux;
+} oguz_maze_t;
+
+/* Stack: blok saga/sola kayar, ACT/B ile birak, tasani kirp */
+#define OGUZ_STACK_MAX 48
+typedef struct {
+    float lx[OGUZ_STACK_MAX]; /* sol kenar (px) */
+    float lw[OGUZ_STACK_MAX]; /* genislik */
+    uint8_t n;                /* yerlesmis katman sayisi */
+    float cur_x, cur_v;
+    uint16_t score;
+    bool started, over, paused, perfect_flash;
+    uint8_t sfx, sfx_aux;
+    uint32_t rng;
+} oguz_stack_t;
+
+/* Snake: yon oklarla, yemek ye buyu; duvar/beden = olum (hucre 8px) */
+#define OGUZ_SNAKE_W 30
+#define OGUZ_SNAKE_H 12
+#define OGUZ_SNAKE_MAX (OGUZ_SNAKE_W * OGUZ_SNAKE_H)
+typedef struct {
+    uint8_t sx[OGUZ_SNAKE_MAX], sy[OGUZ_SNAKE_MAX];
+    uint8_t px_[OGUZ_SNAKE_MAX], py_[OGUZ_SNAKE_MAX]; /* onceki hucre (yumusak cizim) */
+    uint16_t len;
+    int8_t dx, dy, ndx, ndy;
+    float step_acc, step_time;
+    uint8_t food_x, food_y;
+    uint16_t score;
+    bool started, over, paused;
+    uint8_t sfx, sfx_aux;
+    uint32_t rng;
+} oguz_snake_t;
+
+void oguz_dino_init(oguz_dino_t *g, uint32_t seed);
+void oguz_dino_input(oguz_dino_t *g, oguz_shell_key_t key);
+void oguz_dino_step(oguz_dino_t *g, float dt, uint8_t held);
+
+void oguz_flap_init(oguz_flap_t *g, uint32_t seed);
+void oguz_flap_input(oguz_flap_t *g, oguz_shell_key_t key);
+void oguz_flap_step(oguz_flap_t *g, float dt, uint8_t held);
+
+void oguz_breakout_init(oguz_breakout_t *g, uint32_t seed);
+void oguz_breakout_input(oguz_breakout_t *g, oguz_shell_key_t key);
+void oguz_breakout_step(oguz_breakout_t *g, float dt, uint8_t held);
+
+void oguz_maze_init(oguz_maze_t *g, uint32_t seed);
+void oguz_maze_input(oguz_maze_t *g, oguz_shell_key_t key);
+void oguz_maze_step(oguz_maze_t *g, float dt, uint8_t held);
+
+void oguz_stack_init(oguz_stack_t *g, uint32_t seed);
+void oguz_stack_input(oguz_stack_t *g, oguz_shell_key_t key);
+void oguz_stack_step(oguz_stack_t *g, float dt, uint8_t held);
+
+void oguz_snake_init(oguz_snake_t *g, uint32_t seed);
+void oguz_snake_input(oguz_snake_t *g, oguz_shell_key_t key);
+void oguz_snake_step(oguz_snake_t *g, float dt, uint8_t held);

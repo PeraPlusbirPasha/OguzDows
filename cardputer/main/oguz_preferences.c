@@ -18,11 +18,14 @@ void oguz_preferences_defaults(oguz_preferences_t *p) {
     p->volume = 50;
     p->key_sound = true;
     p->snake_high_score = 0;
+    for (int i = 0; i < 6; ++i) p->fm_mem[i] = -1; /* rc84: FM hafiza bos */
 }
 
-/* Stable little-endian wire format: never persist compiler padding or enums. */
-#define PREF_BYTES 32
-#define PREF_VERSION 1
+/* Stable little-endian wire format: never persist compiler padding or enums.
+ * rc84: v2 = v1 alanlari + fm_mem[6] (22..33), CRC 40..43. v1 (32B) okunur. */
+#define PREF_BYTES 44
+#define PREF_V1_BYTES 32
+#define PREF_VERSION 2
 static uint32_t prefs_crc(const uint8_t *data, size_t length) {
     uint32_t crc = UINT32_MAX;
     for (size_t i = 0; i < length; ++i) {
@@ -53,9 +56,13 @@ esp_err_t oguz_preferences_load(oguz_preferences_t *p) {
     size_t length = sizeof(blob);
     err = nvs_get_blob(handle, "prefs_v1", blob, &length);
     if (err != ESP_ERR_NVS_NOT_FOUND) {
-        if (err == ESP_OK && length == PREF_BYTES && memcmp(blob, "OGP1", 4) == 0
+        const bool ok_v2 = err == ESP_OK && length == PREF_BYTES && memcmp(blob, "OGP1", 4) == 0
             && blob[4] == PREF_VERSION && blob[5] == PREF_BYTES
-            && get32(blob + 28) == prefs_crc(blob, 28)
+            && length >= 44u && get32(blob + 40) == prefs_crc(blob, 40);
+        const bool ok_v1 = err == ESP_OK && length == PREF_V1_BYTES && memcmp(blob, "OGP1", 4) == 0
+            && blob[4] == 1 && blob[5] == PREF_V1_BYTES
+            && get32(blob + 28) == prefs_crc(blob, 28);
+        if ((ok_v1 || ok_v2)
             && valid_theme(blob[6]) && blob[7] >= 10 && blob[7] <= 100
             && blob[8] <= 100 && blob[9] <= 1
             && get16(blob + 12) >= 15 && get16(blob + 12) <= 3600) {
@@ -65,6 +72,12 @@ esp_err_t oguz_preferences_load(oguz_preferences_t *p) {
             p->idle_timeout_seconds = get16(blob + 12);
             p->snake_high_score = get16(blob + 14); p->platform_high_score = get16(blob + 16);
             p->tetris_high_score = get16(blob + 18); p->race_high_score = get16(blob + 20);
+            if (ok_v2) { /* rc84: FM hafiza tuslari (gecersiz deger bos sayilir) */
+                for (int i = 0; i < 6; ++i) {
+                    const int16_t v = (int16_t)get16(blob + 22 + i * 2);
+                    p->fm_mem[i] = (v == -1 || (v >= 875 && v <= 1080)) ? v : -1;
+                }
+            }
         }
         /* A corrupt or unknown blob cannot resurrect stale legacy preferences. */
         nvs_close(handle);
@@ -96,7 +109,9 @@ esp_err_t oguz_preferences_save(const oguz_preferences_t *p) {
     blob[9] = p->key_sound ? 1 : 0; blob[10] = p->last_radio_station; blob[11] = p->last_news_feed;
     put16(blob + 12, p->idle_timeout_seconds); put16(blob + 14, p->snake_high_score);
     put16(blob + 16, p->platform_high_score); put16(blob + 18, p->tetris_high_score);
-    put16(blob + 20, p->race_high_score); put32(blob + 28, prefs_crc(blob, 28));
+    put16(blob + 20, p->race_high_score);
+    for (int i = 0; i < 6; ++i) put16(blob + 22 + i * 2, (uint16_t)p->fm_mem[i]); /* rc84 */
+    put32(blob + 40, prefs_crc(blob, 40));
     uint8_t existing[PREF_BYTES]; size_t length = sizeof(existing);
     if (nvs_get_blob(handle, "prefs_v1", existing, &length) == ESP_OK
         && length == sizeof(blob) && memcmp(existing, blob, sizeof(blob)) == 0) {
