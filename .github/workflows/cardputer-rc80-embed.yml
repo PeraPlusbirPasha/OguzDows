@@ -1,6 +1,6 @@
-name: Embed rc68 firmware into website installer
+name: Embed rc80 firmware into website installer
 
-# One-shot helper: downloads the published cardputer-v0.2.0-rc68 .bin,
+# One-shot helper: downloads the published cardputer-v0.2.0-rc80 .bin,
 # verifies SHA256SUMS, embeds blob+hash into the site installer via
 # cardputer/tools/embed_firmware.py and pushes the result back to the
 # branch this workflow was dispatched from. Docs regeneration and the
@@ -12,12 +12,12 @@ permissions:
   contents: write
 
 concurrency:
-  group: cardputer-rc68-embed
+  group: cardputer-rc80-embed
   cancel-in-progress: false
 
 jobs:
   embed:
-    name: Embed rc68 .bin into installer
+    name: Embed rc80 .bin into installer
     runs-on: ubuntu-24.04
     env:
       GH_TOKEN: ${{ github.token }}
@@ -26,11 +26,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Download rc68 release assets and verify digest
+      - name: Download rc80 release assets and verify digest
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/fw"
-          gh release download cardputer-v0.2.0-rc68 --dir "$RUNNER_TEMP/fw"
+          gh release download cardputer-v0.2.0-rc80 --dir "$RUNNER_TEMP/fw"
           (cd "$RUNNER_TEMP/fw" && sha256sum -c SHA256SUMS)
           sha256sum "$RUNNER_TEMP/fw/oguzdows-cep-cardputer-adv.bin"
       - name: Embed firmware blob and hashes
@@ -47,5 +47,5 @@ jobs:
             echo "No changes to embed (already up to date)."
             exit 0
           fi
-          git commit -m "Embed cardputer-v0.2.0-rc68 firmware into website installer"
+          git commit -m "Embed cardputer-v0.2.0-rc80 firmware into website installer"
           git push origin "HEAD:${{ github.ref_name }}"
