@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>UMAY: Virüs Avcıları — 20 Bölümlük Piksel Macera</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="game-wrap">
+  <canvas id="game" width="384" height="216"></canvas>
+
+  <div id="ui">
+
+    <!-- ANA MENÜ -->
+    <div class="screen active" id="screen-menu">
+      <div class="stars"></div>
+      <div class="logo">
+        <div class="logo-top">UMAY</div>
+        <div class="logo-sub">VİRÜS AVCILARI</div>
+        <div class="logo-tag">20 bölümlük piksel macera</div>
+      </div>
+      <div class="menu-buttons">
+        <button id="btn-start" class="btn big">▶ OYNA</button>
+        <button id="btn-levels" class="btn">BÖLÜM SEÇ</button>
+        <button id="btn-help" class="btn">NASIL OYNANIR</button>
+        <button id="btn-mute" class="btn small">🔊 SES: AÇIK</button>
+      </div>
+      <div class="dedication">bir sevgiliye özel ❤ bug'ları kimseye bırakma!</div>
+    </div>
+
+    <!-- YARDIM -->
+    <div class="screen" id="screen-help">
+      <h2>NASIL OYNANIR</h2>
+      <div class="help-grid">
+        <div><span class="key">← →</span> / <span class="key">A D</span></div><div>Koş</div>
+        <div><span class="key">Z</span> / <span class="key">K</span> / <span class="key">↑</span></div><div>Zıpla (basılı tut: yüksek)</div>
+        <div><span class="key">X</span> / <span class="key">J</span></div><div>Komut Tabancası ile ateş</div>
+        <div><span class="key">P</span> / <span class="key">ESC</span></div><div>Duraklat</div>
+        <div><span class="key">M</span></div><div>Sesi aç / kapat</div>
+      </div>
+      <p class="help-text">
+        Bug'lar virüs gibi! Vur, püskürt, ezin. <b>W</b> harfi silahını güçlendirir,
+        <b>B</b> hoverboard, <b>J</b> jetpack, <b>D</b> kalkan verir.
+        <b>✦</b> veri bitlerini topla, <b>♥</b> canını yenile.
+        5 bölgede 20 bölüm: Şehir, Buz, Yanardağ, Orman, Çöl.
+        Her bölgenin sonunda dev bir VIRÜS seni bekliyor!
+      </p>
+      <button class="btn back" data-back>◀ GERİ</button>
+    </div>
+
+    <!-- BÖLÜM SEÇ -->
+    <div class="screen" id="screen-levels">
+      <h2>BÖLÜMLER</h2>
+      <div id="level-grid"></div>
+      <button class="btn back" data-back>◀ GERİ</button>
+    </div>
+
+    <!-- HİKAYE KARTI -->
+    <div class="screen" id="screen-story">
+      <div class="story-card">
+        <div class="story-level" id="story-level">BÖLÜM 1</div>
+        <div class="story-name" id="story-name">Şehir</div>
+        <div class="story-rule"></div>
+        <div class="story-text" id="story-text"></div>
+        <div class="story-who" id="story-who"></div>
+        <button id="btn-play" class="btn big pulse">BAŞLA ▶</button>
+      </div>
+    </div>
+
+    <!-- BÖLÜM TAMAM -->
+    <div class="screen" id="screen-complete">
+      <div class="story-card">
+        <div class="complete-title">BÖLÜM TAMAMLANDI!</div>
+        <div class="complete-stars" id="complete-stars">★★★</div>
+        <div class="complete-stats" id="complete-stats"></div>
+        <button id="btn-next" class="btn big pulse">DEVAM ▶</button>
+      </div>
+    </div>
+
+    <!-- ÖLÜM -->
+    <div class="screen" id="screen-over">
+      <div class="over-title">💥 ÇÖKÜŞ! 💥</div>
+      <p class="over-text">Virüs seni geçti... ama güçlü yazılımcılar pes etmez!</p>
+      <button id="btn-retry" class="btn big">↻ TEKRAR DENE</button>
+      <button id="btn-menu2" class="btn">ANA MENÜ</button>
+    </div>
+
+    <!-- PAUSE -->
+    <div class="screen" id="screen-pause">
+      <div class="over-title">⏸ DURAKLATILDI</div>
+      <button id="btn-resume" class="btn big">DEVAM ET</button>
+      <button id="btn-quit" class="btn">ANA MENÜ</button>
+    </div>
+
+    <!-- MUTLU SON -->
+    <div class="screen" id="screen-win">
+      <div class="stars"></div>
+      <div class="win-card">
+        <div class="win-title">SİSTEM TEMİZ! 🎉</div>
+        <div class="win-text" id="win-text"></div>
+        <div class="win-stats" id="win-stats"></div>
+        <div class="win-love">bug'lar ebediyen sustu... çünkü sen kodumu sevdin ❤</div>
+        <button id="btn-again" class="btn big pulse">↻ TEKRAR OYNA</button>
+        <button id="btn-menu3" class="btn">ANA MENÜ</button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- MOBİL KONTROLLER -->
+  <div id="touch">
+    <div class="t-left">
+      <button class="tbtn" id="t-left">◀</button>
+      <button class="tbtn" id="t-right">▶</button>
+    </div>
+    <div class="t-right">
+      <button class="tbtn fire" id="t-fire">✸</button>
+      <button class="tbtn jump" id="t-jump">▲</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/audio.js"></script>
+<script src="js/sprites.js"></script>
+<script src="js/backgrounds.js"></script>
+<script src="js/levels.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/entities.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
