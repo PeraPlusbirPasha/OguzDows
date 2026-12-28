@@ -188,7 +188,7 @@ class Welcome(Gtk.Application):
         header.pack_end(help_button)
         emblem = Gtk.Image.new_from_icon_name('oguzdows-welcome', Gtk.IconSize.LARGE_TOOLBAR)
         emblem.set_tooltip_text('OğuzDows 3.1 · Devrim')
-        header.pack_start(emblem, False, False, 0)
+        header.pack_start(emblem)
         self.speaker = Speaker(GLib.idle_add, self.voice_error)
         self.stack = Gtk.Stack()
         reduced = not current_policy()['animations'] if is_pi() else light_profile(read_text(Path('/proc/cmdline')), memory_kib())
