@@ -45,6 +45,10 @@ jobs:
       TAG: ${{ github.event.inputs.tag }}
       TITLE: ${{ github.event.inputs.title }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
       - name: Kaynak kimliklerini doğrula (aynı commit şartı)
         run: |
           set -euo pipefail
@@ -61,14 +65,24 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          gh run download --repo "$GITHUB_REPOSITORY" "$PC_RUN" --name OguzDows-amd64 -D dist
-          gh run download --repo "$GITHUB_REPOSITORY" "$PC_RUN" --name OguzDows-i386 -D dist
-          gh run download --repo "$GITHUB_REPOSITORY" "$PI_RUN" --name OguzDows-rpi-arm64 -D dist
-          gh run download --repo "$GITHUB_REPOSITORY" "$PI_RUN" --name OguzDows-rpi-armhf -D dist
+          dl() {
+            # Her artifact ayrı dizine: Pi artifact'larındaki ortak
+            # raspberrypi/pi-gen.lock.json yolu üst üste yazılmasın.
+            if ! gh run download --repo "$GITHUB_REPOSITORY" "$2" --name "$1" -D "dist/$1"; then
+              echo "::error title=Artifact indirme::$1 indirilemedi (kosu $2) disk: $(df -Pk . | tail -1)"
+              exit 1
+            fi
+            echo "ok: $1"
+          }
+          dl OguzDows-amd64 "$PC_RUN"
+          dl OguzDows-i386 "$PC_RUN"
+          dl OguzDows-rpi-arm64 "$PI_RUN"
+          dl OguzDows-rpi-armhf "$PI_RUN"
           cd dist
-          # pi-gen.lock.json artifact içinde raspberrypi/ altındadır; düzleştir.
-          if [ -f raspberrypi/pi-gen.lock.json ]; then mv raspberrypi/pi-gen.lock.json .; fi
-          rm -rf raspberrypi
+          for d in OguzDows-amd64 OguzDows-i386 OguzDows-rpi-arm64 OguzDows-rpi-armhf; do
+            find "$d" -type f -exec mv {} . \;
+          done
+          rm -rf OguzDows-amd64 OguzDows-i386 OguzDows-rpi-arm64 OguzDows-rpi-armhf raspberrypi
           find . -type f -printf '%s %p\n' | sort -k2
 
       - name: SHA-256 doğrulama ve SHA256SUMS üretme
@@ -142,13 +156,21 @@ jobs:
           Dexora telefon istemcisi yalnız amd64 ISO'da gömülüdür; scrcpy engine'i .deb paketiyle gelir.
           Pi ve i386 imajlarında başlatıcı desteklenen istemcileri açıklar (docs/dexora/MIMARI-NOTU.md).
           MDEOF
-          gh release create --repo "$GITHUB_REPOSITORY" "$TAG" \
-            --title "$TITLE" \
-            --target "$SOURCE_SHA" \
-            --notes "PC ISO (amd64/i386) ve Raspberry Pi (armhf/arm64) imajları aynı kaynaktan ($SOURCE_SHA) derlendi ve SHA-256 ile doğrulandı. PC koşusu: $PC_RUN, Pi koşusu: $PI_RUN. Bkz. INDIRME-REHBERI.md ve release-manifest.json." \
-            OguzDows-amd64.iso OguzDows-amd64.iso.sha256 \
-            OguzDows-i386.iso OguzDows-i386.iso.sha256 \
-            OguzDows-rpi-arm64.img.xz OguzDows-rpi-arm64.img.xz.sha256 OguzDows-rpi-arm64.packages.txt \
-            OguzDows-rpi-armhf.img.xz OguzDows-rpi-armhf.img.xz.sha256 OguzDows-rpi-armhf.packages.txt \
-            pi-gen.lock.json SHA256SUMS INDIRME-REHBERI.md release-manifest.json
-          gh release view --repo "$GITHUB_REPOSITORY" "$TAG" --json url,tagName,isDraft -q '"yayinlandi: "+.url+" draft="+((.isDraft|tostring))'
+          notes="PC ISO (amd64/i386) ve Raspberry Pi (armhf/arm64) imajları aynı kaynaktan ($SOURCE_SHA) derlendi ve SHA-256 ile doğrulandı. PC koşusu: $PC_RUN, Pi koşusu: $PI_RUN. Bkz. INDIRME-REHBERI.md ve release-manifest.json."
+          if ! out=$(gh release create "$TAG" --title "$TITLE" --target "$SOURCE_SHA" --notes "$notes" 2>&1); then
+            echo "::error title=Release oluşturma::$(printf '%s' "$out" | tail -c 900)"
+            exit 1
+          fi
+          echo "release olusturuldu: $out"
+          for f in OguzDows-amd64.iso OguzDows-amd64.iso.sha256 \
+                   OguzDows-i386.iso OguzDows-i386.iso.sha256 \
+                   OguzDows-rpi-arm64.img.xz OguzDows-rpi-arm64.img.xz.sha256 OguzDows-rpi-arm64.packages.txt \
+                   OguzDows-rpi-armhf.img.xz OguzDows-rpi-armhf.img.xz.sha256 OguzDows-rpi-armhf.packages.txt \
+                   pi-gen.lock.json SHA256SUMS INDIRME-REHBERI.md release-manifest.json; do
+            if ! out=$(gh release upload "$TAG" "$f" 2>&1); then
+              echo "::error title=Asset yükleme::$f yüklenemedi: $(printf '%s' "$out" | tail -c 700)"
+              exit 1
+            fi
+            echo "yuklendi: $f"
+          done
+          gh release view "$TAG" --json url,tagName,isDraft -q '"yayinlandi: "+.url+" draft="+((.isDraft|tostring))'
