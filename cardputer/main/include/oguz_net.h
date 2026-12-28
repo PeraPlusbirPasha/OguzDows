@@ -7,7 +7,7 @@
 #include "esp_err.h"
 #include "oguz_rss.h"
 
-#define OGUZ_NET_MAX_APS 10
+#define OGUZ_NET_MAX_APS 20 /* rc87: 10 -> 20 (ortamdaki tum aglar gorunsun) */
 #define OGUZ_SSID_BYTES 33
 #define OGUZ_PASS_BYTES 65
 /* Only TRT Haber feeds are used. These four endpoints were checked live;

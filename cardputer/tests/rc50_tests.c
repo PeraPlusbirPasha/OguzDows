@@ -19,24 +19,24 @@
 #include <string.h>
 
 static void test_radio_catalog(void) {
-    assert(OGUZ_RADIO_PRESET_COUNT == 77); /* rc85: 50 -> 77 */
+    assert(OGUZ_RADIO_PRESET_COUNT == 32); /* rc87: AAC-only 32 */
     size_t total_by_cat = 0;
     for (int c = 0; c < OGUZ_RADIO_CAT_COUNT; ++c) {
         total_by_cat += oguz_radio_count_by_category((oguz_radio_cat_t)c == OGUZ_RADIO_CAT_ALL
                                                          ? OGUZ_RADIO_CAT_TR_POP
                                                          : (oguz_radio_cat_t)c);
         if (c != OGUZ_RADIO_CAT_ALL) {
-            assert(oguz_radio_count_by_category((oguz_radio_cat_t)c) >= 4u);
+            assert(oguz_radio_count_by_category((oguz_radio_cat_t)c) >= 2u); /* rc87: AAC-only (Rock=2) */
         }
     }
-    assert(total_by_cat > 50); /* ALL (50) + kategoriler (50) */
+    assert(total_by_cat == 41u); /* rc87: TR_POP(9) + tum kategoriler (32) */
     for (size_t i = 0; i < OGUZ_RADIO_PRESET_COUNT; ++i) {
         const oguz_radio_preset_t *p = oguz_radio_preset(i);
         assert(p && p->stream.name[0] && p->stream.url[0]);
         /* rc85: HTTP serbest (TLS'siz akis RAM'de ~26K kazanir; oguz_m3u_valid_stream_url de izin veriyor) */
         assert(strncmp(p->stream.url, "https://", 8) == 0 || strncmp(p->stream.url, "http://", 7) == 0);
-        /* rc85: HLS preset serbest (Best FM vb); oynatici HLS'i zaten destekliyor */
-        assert(p->codec == OGUZ_RADIO_CODEC_MP3 || p->codec == OGUZ_RADIO_CODEC_AAC);
+        /* rc87: yerlesik katalog AAC-only (MP3 cozucu SD/ozel listelerde durur) */
+        assert(p->codec == OGUZ_RADIO_CODEC_AAC);
         for (size_t j = i + 1; j < OGUZ_RADIO_PRESET_COUNT; ++j) {
             const oguz_radio_preset_t *q = oguz_radio_preset(j);
             assert(strcmp(p->stream.url, q->stream.url) != 0);

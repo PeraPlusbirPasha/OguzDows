@@ -7,6 +7,7 @@
 #include "oguz_radio_catalog.h" /* rc80: istasyon havuzu (add_custom) */
 #include "oguz_radio_catalog.h" /* rc56: preset codec degerleri */
 #include "oguz_wifi_flow.h"
+#include "oguz_storage.h" /* rc87: SD wifi aynasi (mount/one-shot load) */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,6 +15,7 @@
 #include <strings.h>
 #include <time.h>
 #include <sys/time.h>
+#include <sys/statvfs.h> /* rc87: SD wifi aynasi mount kontrolu */
 #include <errno.h>
 
 #include "esp_event.h"
@@ -405,7 +407,12 @@ bool oguz_net_ap_active(void) { return s_ap_active; }
 /* Bruce-style persistent STA scan -> selected BSSID/channel -> bounded join.
  * IDF event fence drains old events without cycling the Wi-Fi driver. */
 /* rc82: kayitli Wi-Fi hedefi — radyo/haber acilista yeniden baglanabilsin
- * diye son basarili baglanma NVS'e yazilir (parola yalniz kendi cihazinda). */
+ * diye son basarili baglanma NVS'e yazilir (parola yalniz kendi cihazinda).
+ * rc87: ayni bilgi SD'deki /sdcard/oguz/wifi.txt'e de yazilir: ilk satir
+ * SSID, ikinci satir sifre, ucuncu satir bssid(hex)+kanal. NVS cihaza
+ * ozgudur; SD aynasi kullanicinin sifreyi gordu/firindirdi katmanidir
+ * ve her oturumda parola girme sorununu ikinci yedekten giderir. SD
+ * takili degilse sessizce gecilir (erisilebilirlik statvfs kontroluyle). */
 static void wifi_cfg_save(void) {
     nvs_handle_t h;
     if (nvs_open("oguzwifi", NVS_READWRITE, &h) != ESP_OK) return;
@@ -416,9 +423,25 @@ static void wifi_cfg_save(void) {
     (void)nvs_set_u8(h, "pinned", s_target_pinned ? 1u : 0u);
     (void)nvs_commit(h);
     nvs_close(h);
+    /* rc87: SD aynasi — /sdcard/oguz/wifi.txt (SSID \\n sifre). */
+    {
+        struct statvfs fs;
+        if (statvfs("/sdcard", &fs) == 0) {
+            char bssid_hex[13];
+            snprintf(bssid_hex, sizeof(bssid_hex), "%02x%02x%02x%02x%02x%02x",
+                     s_target_bssid[0], s_target_bssid[1], s_target_bssid[2],
+                     s_target_bssid[3], s_target_bssid[4], s_target_bssid[5]);
+            FILE *f = fopen("/sdcard/oguz/wifi.txt", "w");
+            if (f) {
+                fprintf(f, "%s\n%s\n%s %u\n", s_target_ssid, s_target_pass, bssid_hex, (unsigned)s_target_channel);
+                fclose(f);
+            }
+        }
+    }
 }
 
 static void wifi_cfg_forget(void) {
+    (void)remove("/sdcard/oguz/wifi.txt"); /* rc87: SD aynasini da sil (unutma gercekten unutsun) */
     nvs_handle_t h;
     if (nvs_open("oguzwifi", NVS_READWRITE, &h) != ESP_OK) return;
     (void)nvs_erase_all(h);
@@ -441,7 +464,38 @@ static bool wifi_cfg_load(void) {
     (void)nvs_get_u8(h, "chan", &chan);
     (void)nvs_get_u8(h, "pinned", &pinned);
     nvs_close(h);
-    if (!ok) return false;
+    if (!ok) {
+        /* rc87: NVS bos (flas / ilk kurulum) -> SD aynasini dene. Satirlar:
+         * 1) SSID  2) sifre  3) bssidhex kanal. */
+        FILE *f = fopen("/sdcard/oguz/wifi.txt", "r");
+        if (!f) return false;
+        char l_ssid[OGUZ_SSID_BYTES] = "", l_pass[OGUZ_PASS_BYTES] = "", l_bssid[16] = "";
+        unsigned l_chan = 0;
+        bool got = fgets(l_ssid, sizeof(l_ssid), f) != NULL;
+        if (got) {
+            l_ssid[strcspn(l_ssid, "\r\n")] = '\0';
+            if (!fgets(l_pass, sizeof(l_pass), f)) l_pass[0] = '\0';
+            l_pass[strcspn(l_pass, "\r\n")] = '\0';
+            if (fgets(l_bssid, sizeof(l_bssid), f)) {
+                l_bssid[strcspn(l_bssid, "\r\n")] = ' ';
+                unsigned bv[6] = {0};
+                if (sscanf(l_bssid, "%02x%02x%02x%02x%02x%02x %u",
+                           &bv[0], &bv[1], &bv[2], &bv[3], &bv[4], &bv[5], &l_chan) == 7) {
+                    for (int i = 0; i < 6; ++i) s_target_bssid[i] = (uint8_t)bv[i];
+                    s_target_channel = (uint8_t)l_chan;
+                    s_target_pinned = l_chan != 0;
+                }
+            }
+            fclose(f);
+            if (l_ssid[0] == '\0') return false;
+            snprintf(s_target_ssid, sizeof(s_target_ssid), "%s", l_ssid);
+            snprintf(s_target_pass, sizeof(s_target_pass), "%s", l_pass);
+            ESP_LOGI(TAG, "Kayitli Wi-Fi (SD): %s - otomatik baglanma", s_target_ssid);
+            return true;
+        }
+        fclose(f);
+        return false;
+    }
     snprintf(s_target_ssid, sizeof(s_target_ssid), "%s", ssid);
     snprintf(s_target_pass, sizeof(s_target_pass), "%s", pass);
     memset(pass, 0, sizeof(pass));
@@ -466,13 +520,46 @@ static bool wait_for_wifi(uint32_t timeout_ms) {
     if(connected)return true;
     if(!s_target_ssid[0] || !ensure_wifi_started())return false;
     if(timeout_ms<70000)timeout_ms=70000;
-    for(unsigned attempt=1;attempt<=2;++attempt){
+    for(unsigned attempt=1;attempt<=3;++attempt){ /* rc87: 3. deneme = acik-aga dusus */
         taskENTER_CRITICAL(&s_lock);
         oguz_wifi_flow_reset(&s_join,attempt);
         s_status.wifi=OGUZ_WIFI_CONNECTING;s_status.connect_attempt=(uint8_t)attempt;
         s_status.ip[0]='\0';s_status.disconnect_reason=0;
-        snprintf(s_status.message,sizeof(s_status.message),"Bağlanıyor %u/2 · 2.4 GHz",attempt);
+        snprintf(s_status.message,sizeof(s_status.message),"Bağlanıyor %u/3 · 2.4 GHz",attempt);
         taskEXIT_CRITICAL(&s_lock);
+        if(attempt==3){
+            /* rc87 dusus: kayitli ag ulasilamazsa once tum aglari tara, en
+             * guclu ACIK ag varsa ona baglan (parola gerekmez). Sifreli
+             * yabanci aglara sifresiz deneme yapilmaz. Bulunamazsa vazgec. */
+            const wifi_scan_config_t fcfg={.show_hidden=true,.scan_type=WIFI_SCAN_TYPE_ACTIVE,.scan_time={.active={.min=60,.max=200}}};
+            bool found=false;
+            if(esp_wifi_scan_start(&fcfg,true)==ESP_OK){
+                uint16_t num=0;
+                if(esp_wifi_scan_get_ap_num(&num)==ESP_OK && num){
+                    const uint16_t want=num>32u?32u:num;
+                    wifi_ap_record_t *recs=(wifi_ap_record_t*)heap_caps_malloc(sizeof(wifi_ap_record_t)*want,MALLOC_CAP_INTERNAL);
+                    if(recs){
+                        uint16_t got=want;
+                        if(esp_wifi_scan_get_ap_records(&got,recs)==ESP_OK){
+                            int best=-1;int8_t best_rssi=-128;
+                            for(unsigned i=0;i<got;++i){
+                                if(recs[i].authmode==WIFI_AUTH_OPEN && recs[i].ssid[0] && recs[i].rssi>best_rssi){best=(int)i;best_rssi=recs[i].rssi;}
+                            }
+                            if(best>=0){
+                                snprintf(s_target_ssid,sizeof(s_target_ssid),"%s",(const char*)recs[best].ssid);
+                                memset(s_target_pass,0,sizeof(s_target_pass));
+                                s_target_channel=recs[best].primary;s_target_pinned=true;
+                                memcpy(s_target_bssid,recs[best].bssid,6);
+                                found=true;
+                                ESP_LOGI(TAG,"Wi-Fi dusus: acik ag %s kanal %u rssi %d",(const char*)recs[best].ssid,(unsigned)s_target_channel,(int)best_rssi);
+                            }
+                        }
+                        heap_caps_free(recs);
+                    }
+                }
+            }
+            if(!found)break;
+        }
         /* Bruce WiFi.mode(STA), delay(10), WiFi.begin(...): keep the
          * already-started STA from scanning. Do NOT stop/start the driver or
          * tear down netif/DHCP after selecting an AP. */
@@ -499,14 +586,14 @@ static bool wait_for_wifi(uint32_t timeout_ms) {
         cfg.sta.threshold.authmode=s_target_pass[0]?WIFI_AUTH_WPA_PSK:WIFI_AUTH_OPEN;
         cfg.sta.pmf_cfg.capable=true;cfg.sta.pmf_cfg.required=false;
         cfg.sta.sae_pwe_h2e=WPA3_SAE_PWE_BOTH;
-        if(attempt==1 && s_target_pinned){cfg.sta.channel=s_target_channel;cfg.sta.bssid_set=true;memcpy(cfg.sta.bssid,s_target_bssid,6);}
+        if(attempt!=2 && s_target_pinned){cfg.sta.channel=s_target_channel;cfg.sta.bssid_set=true;memcpy(cfg.sta.bssid,s_target_bssid,6);} /* rc87: 3. deneme de pinli */
         if(esp_wifi_set_config(WIFI_IF_STA,&cfg)!=ESP_OK)break;
         memset(&cfg,0,sizeof(cfg)); /* no password copies linger on worker stack */
         xEventGroupClearBits(s_wifi_events,WIFI_DONE_BITS);
         taskENTER_CRITICAL(&s_lock);s_join.phase=OGUZ_JOIN_WAIT;taskEXIT_CRITICAL(&s_lock);
         esp_err_t connect_err=esp_wifi_connect();
         ESP_LOGI(TAG,"Join attempt=%u channel=%u pinned=%d result=%s",attempt,
-            attempt==1?s_target_channel:0,attempt==1&&s_target_pinned,esp_err_to_name(connect_err));
+            attempt!=2?s_target_channel:0,attempt!=2&&s_target_pinned,esp_err_to_name(connect_err));
         if(connect_err!=ESP_OK){ESP_LOGE(TAG,"STA connect start failed: %s",esp_err_to_name(connect_err));break;}
         /* Association and DHCP are independent deadlines. Do not report a
          * password error for an AP that accepted us but did not lease an IP. */
@@ -2284,13 +2371,18 @@ static void collect_scan_results(void){
         /* rc81: coklu okuma (esp_wifi_scan_get_ap_records). Eski tekil
          * esp_wifi_scan_get_ap_record dongusu bazi dizilimlerde kayitlari
          * eksik donduruyordu; heap gecici dizisi alinamazsa tekil okumaya dusulur. */
-        const uint16_t want = count > 32u ? 32u : count;
+        const uint16_t want = count > 48u ? 48u : count; /* rc87: 32 -> 48 kayit oku */
         wifi_ap_record_t *records=(wifi_ap_record_t *)heap_caps_malloc(sizeof(wifi_ap_record_t)*want,MALLOC_CAP_INTERNAL);
         bool copied=false;
         if(records){
             uint16_t got=want;
             if(esp_wifi_scan_get_ap_records(&got,records)==ESP_OK){
                 copied=true;
+                /* rc87: RSSI'ye gore azalan sirala; WALKS ilk 20 en guclu agi alir
+                 * (eskiden surucu sirasindaki ilk 10 kesiliyordu -> "sadece 2 ag"). */
+                for(unsigned i=0;i<got;++i)for(unsigned j=i+1;j<got;++j){
+                    if(records[j].rssi>records[i].rssi){const wifi_ap_record_t tmp=records[i];records[i]=records[j];records[j]=tmp;}
+                }
                 for(unsigned i=0;i<got && kept<OGUZ_NET_MAX_APS;++i){
                     const wifi_ap_record_t *r=&records[i];
                     oguz_ap_info_t *a=&sorted[kept++];
@@ -2319,6 +2411,10 @@ static void collect_scan_results(void){
     ESP_LOGI(TAG,"scan tamam: ap_num=%u kept=%u",(unsigned)count,kept); /* rc81 tani logu */
     esp_wifi_clear_ap_list();
     taskENTER_CRITICAL(&s_lock);
+    /* rc87: tekil-okuma yolunu da RSSI azalan sirala (coklu yol yukarida sirali). */
+    for(unsigned i=0;i<kept;++i)for(unsigned j=i+1;j<kept;++j){
+        if(sorted[j].rssi>sorted[i].rssi){const oguz_ap_info_t tmp=sorted[i];sorted[i]=sorted[j];sorted[j]=tmp;}
+    }
     memcpy(s_aps,sorted,sizeof(sorted));s_status.ap_count=(uint8_t)kept;s_scanning=false;
     if(s_status.wifi!=OGUZ_WIFI_CONNECTING)snprintf(s_status.message,sizeof(s_status.message),"%u ağ bulundu",kept);
     taskEXIT_CRITICAL(&s_lock);
@@ -2363,8 +2459,10 @@ static void net_task(void *arg) {
                     taskEXIT_CRITICAL(&s_lock);
                     /* rc81: gizli SSID'ler de listelensin; aktif-olcum suresi
                      * yogun ortamda probe yanitlarini kacirmamak icin acikca verilir. */
+                    /* rc87: kanal basi olcu suresi 40/150 -> 100/350 ms; yogun
+                     * ortamda probe yanitlari kaybolmayip tum aglar listelenir. */
                     const wifi_scan_config_t scan_cfg = {.show_hidden = true, .scan_type = WIFI_SCAN_TYPE_ACTIVE,
-                                                         .scan_time = {.active = {.min = 40, .max = 150}}};
+                                                         .scan_time = {.active = {.min = 100, .max = 350}}};
                     if (esp_wifi_scan_start(&scan_cfg, false) != ESP_OK) {
                         s_scanning = false;
                         notify_user("Wi-Fi taraması başlatılamadı");
@@ -2376,12 +2474,18 @@ static void net_task(void *arg) {
                 snprintf(s_target_pass,sizeof(s_target_pass),"%s",req.password);
                 memset(req.password,0,sizeof(req.password));
                 s_target_channel=req.channel;s_target_pinned=req.pinned;memcpy(s_target_bssid,req.bssid,6);
-                wifi_cfg_save(); /* rc82: sonraki acilista otomatik baglan */
+                /* rc87: kayit ANCAK basarili baglanmada (asagida). Eskiden
+                 * deneme ONCESI yaziliyordu -> yanlis sifre iyi kaydi eziyordu. */
                 taskENTER_CRITICAL(&s_lock);
                 s_status.wifi=OGUZ_WIFI_CONNECTING;
                 snprintf(s_status.connected_ssid,sizeof(s_status.connected_ssid),"%s",s_target_ssid);
                 taskEXIT_CRITICAL(&s_lock);
-                if(wait_for_wifi(30000))run_ntp_job();
+                if(wait_for_wifi(30000)){
+                    /* rc87: basariyla baglanilan hedefi kaydet (NVS + SD aynasi);
+                     * dusus (acik-ag yedegi) hedefi ezmesin diye SSID eslesmesi sart. */
+                    if(!strcmp(s_target_ssid,req.ssid))wifi_cfg_save();
+                    run_ntp_job();
+                }
                 else {oguz_net_status_t status;oguz_net_get_status(&status);notify_user(status.message);}
                 taskENTER_CRITICAL(&s_lock);s_connect_pending=false;taskEXIT_CRITICAL(&s_lock);
                 break;

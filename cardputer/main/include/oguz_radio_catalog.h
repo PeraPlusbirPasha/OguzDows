@@ -4,11 +4,12 @@
 #include <stdint.h>
 #include "oguz_m3u.h"
 
-/* OğuzDows 3.0 "Devrim": 50 kanallık Flash .rodata katalog (0 bayt SRAM).
+/* OğuzDows 3.0 "Devrim": 32 kanallık Flash .rodata katalog (0 bayt SRAM).
+ * rc87: AAC-LC ONLY (MP3 presetler cikarildi; Elektronik kategorisi kaldirildi).
  * Yerel + Uluslararası + Hit Listeler + Haber + Tür bazlı kategoriler.
  * İsteğe bağlı SD kart JSON yapılandırması (/sdcard/oguz/radyo.json) ile
  * yerleşik katalog üzerine eklenebilir/güncellenebilir. */
-#define OGUZ_RADIO_PRESET_COUNT 77 /* rc85: 50 -> 77 (radio-browser "calisan" kayitlari + desen genisletme) */
+#define OGUZ_RADIO_PRESET_COUNT 32 /* rc87: AAC-only 32 (rc85 77 karisik) */
 #define OGUZ_RADIO_CODEC_MP3 1
 #define OGUZ_RADIO_CODEC_AAC 2
 #define OGUZ_RADIO_CUSTOM_MAX 24 /* rc80: JSON + station_list.txt ortak havuz */
@@ -21,8 +22,7 @@ typedef enum {
     OGUZ_RADIO_CAT_INTL_HITS,
     OGUZ_RADIO_CAT_NEWS,
     OGUZ_RADIO_CAT_ROCK,
-    OGUZ_RADIO_CAT_ELECTRONIC,
-    OGUZ_RADIO_CAT_CHILL_JAZZ,
+    OGUZ_RADIO_CAT_CHILL_JAZZ, /* rc87: ELECTRONIC kaldirildi (AAC-only'de bos) */
     OGUZ_RADIO_CAT_TURKU_ARABESK,
     OGUZ_RADIO_CAT_COUNT
 } oguz_radio_cat_t;
