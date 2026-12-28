@@ -1,7 +1,11 @@
+#define _POSIX_C_SOURCE 200809L /* fmemopen: rc80 png testi */
 /* rc50 host sözleşme testleri: radyo tekilliği, captive DNS, dosya yolu
  * güvenliği, hibrit AI (yerel + ai.json bulut), BLE yük ayrıştırıcısı,
  * M.LAUNCH katalog ve kabuk yönlendirmesi. -Wall -Wextra -Werror ile. */
 #include "oguz_ai.h"
+#include "oguz_charts.h"   /* rc80 */
+#include "oguz_m3u.h"      /* rc80 */
+#include "oguz_png.h"      /* rc80 */
 #include "oguz_bt_notify.h"
 #include "oguz_fileserver.h"
 #include "oguz_games_v3.h"
@@ -813,6 +817,74 @@ static void test_translate_weather_tts_rc55(void) {
     assert(tts_sink_count == 0u);
 }
 
+/* rc80: SD tile PNG decoder + radio-browser chart parser + playlist/ICY
+ * yardimcilari + havuza istasyon ekleme (add_custom). */
+static const unsigned char kTinyPng2x2[] = {
+    0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a,0x00,0x00,0x00,0x0d,0x49,0x48,0x44,
+    0x52,0x00,0x00,0x00,0x02,0x00,0x00,0x00,0x02,0x08,0x06,0x00,0x00,0x00,0x72,
+    0xb6,0x0d,0x24,0x00,0x00,0x00,0x13,0x49,0x44,0x41,0x54,0x78,0x9c,0x63,0xf8,
+    0xcf,0xc0,0xf0,0x1f,0x0c,0x81,0x34,0x08,0x34,0x00,0x00,0x49,0x49,0x09,0x78,
+    0x28,0xa0,0xdb,0x77,0x00,0x00,0x00,0x00,0x49,0x45,0x4e,0x44,0xae,0x42,0x60,
+    0x82
+};
+
+static void test_rc80_png_charts_m3u(void) {
+    /* PNG: 2x2 RGBA8 — satirlar (kirmizi,yesil)/(mavi,beyaz-opakdegil) */
+    FILE *f = fmemopen((void *)kTinyPng2x2, sizeof(kTinyPng2x2), "rb");
+    assert(f != NULL);
+    oguz_png_dec_t *d = oguz_png_open(f);
+    assert(d != NULL);
+    assert(oguz_png_width(d) == 2u && oguz_png_height(d) == 2u);
+    uint8_t row[8];
+    assert(oguz_png_next_row(d, row) == 1);
+    assert(row[0] == 255u && row[1] == 0u && row[2] == 0u && row[3] == 255u);
+    assert(row[4] == 0u && row[5] == 255u && row[6] == 0u && row[7] == 255u);
+    assert(oguz_png_next_row(d, row) == 1);
+    assert(row[0] == 0u && row[1] == 0u && row[2] == 255u && row[3] == 255u);
+    assert(row[4] == 255u && row[5] == 255u && row[6] == 255u && row[7] == 128u);
+    assert(oguz_png_next_row(d, row) == 0);
+    oguz_png_close(d);
+    fclose(f);
+
+    /* charts: MP3 + AAC+ + tekil-isim elemesi + hls UNKNOWN kabulü */
+    static const char kJson[] =
+        "[{\"codec\":\"MP3\",\"name\":\"Rock FM\",\"url_resolved\":\"https://s1.example.com/rock.mp3\",\"hls\":0},"
+        "{\"name\":\"Jazz AAC\",\"url_resolved\":\"https://s2.example.com/jazz.aac\",\"codec\":\"AAC+\",\"hls\":0},"
+        "{\"name\":\"Rock FM\",\"url_resolved\":\"https://dup.example.com/x.mp3\",\"codec\":\"MP3\",\"hls\":0},"
+        "{\"name\":\"HLS Gizli\",\"url_resolved\":\"https://s3.example.com/h.m3u8\",\"codec\":\"UNKNOWN\",\"hls\":1},"
+        "{\"name\":\"Ogg Kotuu\",\"url_resolved\":\"https://s4.example.com/o.ogg\",\"codec\":\"OGG\",\"hls\":0}]";
+    oguz_chart_entry_t out[4];
+    const size_t n = oguz_charts_parse(kJson, strlen(kJson), out, 4);
+    assert(n == 3u);
+    assert(!strcmp(out[0].name, "Rock FM") && out[0].codec == 1u);
+    assert(!strcmp(out[1].name, "Jazz AAC") && out[1].codec == 2u);
+    assert(!strcmp(out[2].name, "HLS Gizli") && out[2].codec == 0u);
+
+    /* m3u: ilk URL, HLS govde tespiti */
+    char url[96];
+    const char *pl = "#EXTM3U\n#EXTINF:-1,Radyo X\nhttp://stream.example.com/x.mp3\nhttp://y.example.com/z.mp3\n";
+    assert(oguz_m3u_first_url(pl, strlen(pl), url, sizeof(url)) == 1);
+    assert(!strcmp(url, "http://stream.example.com/x.mp3"));
+    const char *hls = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:8\n#EXT-X-MEDIA-SEQUENCE:100\n#EXTINF:8.0,\nseg100.ts\n";
+    assert(oguz_m3u_first_url(hls, strlen(hls), url, sizeof(url)) == -1);
+    const char *pls = "[playlist]\nNumberOfEntries=1\nFile1=http://deg.example.com/a.mp3\n";
+    assert(oguz_m3u_first_url(pls, strlen(pls), url, sizeof(url)) == 1);
+    assert(!strcmp(url, "http://deg.example.com/a.mp3"));
+
+    /* ICY StreamTitle ayiklama */
+    char title[64];
+    const char *icy = "StreamTitle='Radyo X - Gece Sarkisi';StreamUrl='';";
+    assert(oguz_icy_title(icy, strlen(icy), title, sizeof(title)));
+    assert(!strcmp(title, "Radyo X - Gece Sarkisi"));
+    assert(!oguz_icy_title("StreamUrl='x';", 13u, title, sizeof(title)));
+
+    /* havuza ekleme: tekillik + URL dogrulama */
+    assert(oguz_radio_add_custom("RC80 Test Radyo", "https://example.com/rc80.mp3"));
+    assert(!oguz_radio_add_custom("RC80 Test Radyo", "https://example.com/diger.mp3"));
+    assert(!oguz_radio_add_custom("Kotu Sem", "ftp://example.com/x.mp3"));
+}
+
+
 int main(void) {
     test_radio_catalog();
     test_radio_custom_dedup();
@@ -824,6 +896,7 @@ int main(void) {
     test_games_rc51();
     test_games_rc52();
     test_translate_weather_tts_rc55();
+    test_rc80_png_charts_m3u(); /* rc80 */
     printf("PASS: rc50 host contracts (radio50/dns/ai/cloud/bt/shell/session)\n");
     return 0;
 }

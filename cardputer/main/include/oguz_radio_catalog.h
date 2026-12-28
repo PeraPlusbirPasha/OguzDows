@@ -11,8 +11,9 @@
 #define OGUZ_RADIO_PRESET_COUNT 50
 #define OGUZ_RADIO_CODEC_MP3 1
 #define OGUZ_RADIO_CODEC_AAC 2
-#define OGUZ_RADIO_CUSTOM_MAX 16
+#define OGUZ_RADIO_CUSTOM_MAX 24 /* rc80: JSON + station_list.txt ortak havuz */
 #define OGUZ_RADIO_CUSTOM_JSON_PATH "/sdcard/oguz/radyo.json"
+#define OGUZ_RADIO_TXT_PATH "/sdcard/station_list.txt" /* rc80: Archy Radio formati */
 
 typedef enum {
     OGUZ_RADIO_CAT_ALL = 0,
@@ -41,5 +42,9 @@ const oguz_radio_preset_t *oguz_radio_preset_by_category(oguz_radio_cat_t cat, s
 
 /* SD karttan /sdcard/oguz/radyo.json yükler; başarısız olursa yerleşik liste kullanılır. */
 size_t oguz_radio_load_custom_json(const char *path);
+/* rc80: tek kayit ekle (top-liste kaydetme); URL/isim cakismasi ve havuz
+ * dolulugunda false doner. Kayit yalnizca RAM'dedir; cagiran isterse
+ * station_list.txt dosyasina da ekleyebilir. */
+bool oguz_radio_add_custom(const char *name, const char *url);
 size_t oguz_radio_total_count(void);
 const oguz_radio_preset_t *oguz_radio_entry(size_t index);

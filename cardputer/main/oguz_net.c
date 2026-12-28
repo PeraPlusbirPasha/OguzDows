@@ -2,6 +2,9 @@
 #include "oguz_ai.h"
 #include "oguz_audio.h"
 #include "oguz_hls.h"
+#include "oguz_m3u.h"          /* rc80: playlist ilk-URL + ICY baslik */
+#include "oguz_charts.h"       /* rc80: radio-browser top liste */
+#include "oguz_radio_catalog.h" /* rc80: istasyon havuzu (add_custom) */
 #include "oguz_radio_catalog.h" /* rc56: preset codec degerleri */
 #include "oguz_wifi_flow.h"
 
@@ -118,6 +121,7 @@ typedef enum {
     REQ_TRANSLATE,
     REQ_WEATHER,
     REQ_ARTICLE, /* rc57: haber makale govdesi */
+    REQ_CHARTS,  /* rc80: radio-browser top liste */
 } net_request_type_t;
 
 typedef struct {
@@ -137,6 +141,50 @@ static void set_job(oguz_net_job_t job, const char *message) {
     s_status.job = job;
     if (message) snprintf(s_status.message, sizeof(s_status.message), "%s", message);
     taskEXIT_CRITICAL(&s_lock);
+}
+
+/* rc80: ICY StreamTitle ayrimi (Archy Radio mimarisinden esinlenme).
+ * Metainterval header'dan gelir; blok sinirinda baslik ayiklanir ve status
+ * ile mesaj alanina yazilir. Ses baytlari yerinde sikistirilir. */
+static int s_icy_metaint;
+static int s_icy_count;       /* sonraki uzunluk baytina kalan ses bayti */
+static int s_icy_block_left;  /* guncel metadata blogunda kalan bayt */
+static uint8_t s_icy_block[512];
+static size_t s_icy_block_len;
+static void icy_reset_window(int metaint) {
+    s_icy_metaint = metaint > 0 ? metaint : 0;
+    s_icy_count = s_icy_metaint;
+    s_icy_block_left = 0;
+    s_icy_block_len = 0;
+}
+static void icy_finish_block(void) {
+    char t[64];
+    if (oguz_icy_title((const char *)s_icy_block, s_icy_block_len, t, sizeof(t)) && t[0]) {
+        taskENTER_CRITICAL(&s_lock);
+        snprintf(s_status.icytitle, sizeof(s_status.icytitle), "%s", t);
+        taskEXIT_CRITICAL(&s_lock);
+        set_job(OGUZ_NET_JOB_RADIO, t);
+    }
+    s_icy_block_len = 0;
+}
+static size_t icy_strip(uint8_t *buf, size_t len) {
+    if (s_icy_metaint <= 0) return len;
+    size_t outp = 0;
+    for (size_t i = 0; i < len; ++i) {
+        const uint8_t b = buf[i];
+        if (s_icy_block_left > 0) {
+            if (s_icy_block_len < sizeof(s_icy_block)) s_icy_block[s_icy_block_len++] = b;
+            if (--s_icy_block_left == 0) { icy_finish_block(); s_icy_count = s_icy_metaint; }
+        } else if (s_icy_count > 0) {
+            --s_icy_count;
+            buf[outp++] = b;
+        } else {
+            s_icy_block_left = (int)b * 16;
+            s_icy_block_len = 0;
+            if (s_icy_block_left == 0) { icy_finish_block(); s_icy_count = s_icy_metaint; }
+        }
+    }
+    return outp;
 }
 
 static void notify_user(const char *message) {
@@ -405,11 +453,14 @@ static bool wait_for_wifi(uint32_t timeout_ms) {
  * radio path deliberately skips certificate verification. The full CA bundle
  * does not fit comfortably on this no-PSRAM board, and a clock-less device must
  * not turn a public stream into a dead end. HTTPS never downgrades to HTTP. */
-static struct { char content_type[96]; int http_status, tls_code, tls_flags; } s_http_meta;
+static struct { char content_type[96]; int http_status, tls_code, tls_flags, icy_metaint; } s_http_meta; /* rc80: +icy-metaint */
 static esp_err_t on_http_event(esp_http_client_event_t *ev) {
     if (ev->event_id==HTTP_EVENT_ON_HEADER && ev->header_key && ev->header_value
         && !strcasecmp(ev->header_key,"Content-Type"))
         snprintf(s_http_meta.content_type,sizeof(s_http_meta.content_type),"%s",ev->header_value);
+    if (ev->event_id==HTTP_EVENT_ON_HEADER && ev->header_key && ev->header_value
+        && !strcasecmp(ev->header_key,"icy-metaint"))
+        s_http_meta.icy_metaint = atoi(ev->header_value); /* rc80 */
     if (ev->event_id==HTTP_EVENT_ERROR)
         (void)esp_http_client_get_and_clear_last_tls_error(ev->client,&s_http_meta.tls_code,&s_http_meta.tls_flags);
     return ESP_OK;
@@ -452,7 +503,7 @@ static esp_err_t open_url_once(const char *url, esp_http_client_handle_t *out_cl
         esp_http_client_handle_t client = esp_http_client_init(&cfg);
         if (!client) return ESP_ERR_NO_MEM;
         esp_http_client_set_header(client, "Accept-Encoding", "identity");
-        esp_http_client_set_header(client,"Icy-MetaData","0");
+        esp_http_client_set_header(client,"Icy-MetaData","1"); /* rc80: StreamTitle blogu */
         esp_err_t err = esp_http_client_open(client, 0);
         if (err != ESP_OK) {
             int tls_error = 0, tls_flags = 0;
@@ -1395,6 +1446,13 @@ esp_err_t oguz_net_fetch_article(const char *url) {
     return enqueue_exclusive(&req);
 }
 
+bool oguz_net_fetch_top_charts(void) {
+    net_request_t req;
+    memset(&req, 0, sizeof(req));
+    req.type = REQ_CHARTS;
+    return enqueue_exclusive(&req) == ESP_OK;
+}
+
 void oguz_net_set_translate_cb(oguz_net_text_cb_t cb) { s_translate_cb = cb; }
 void oguz_net_set_weather_cb(oguz_net_text_cb_t cb) { s_weather_cb = cb; }
 
@@ -1649,7 +1707,9 @@ static bool ring_emit(const uint8_t *data, size_t size, void *ctx) {
     return false;
 }
 /* 2 KiB ortak okuma tamponu: manifest artık ayrı 6 KiB BSS tutmuyor. */
+static bool s_hls_have_body; /* rc80: playlist govdesi zaten s_io_buf'ta */
 static esp_err_t read_manifest(esp_http_client_handle_t client) {
+    if (s_hls_have_body) { s_hls_have_body = false; return s_io_buf[0] ? ESP_OK : ESP_ERR_INVALID_SIZE; }
     size_t used=0;
     int64_t last_data=esp_timer_get_time();
     while (used+1<sizeof(s_io_buf) && !s_radio_abort) {
@@ -1743,6 +1803,107 @@ static RingbufHandle_t radio_ring_create(void) {
     return xRingbufferCreate(8u * 1024u, RINGBUF_TYPE_BYTEBUF);
 }
 
+/* rc80: goreceli playlist URL'sini taban URL'ye gore coz (Archy resolve). */
+static void resolve_relative_url(const char *base, const char *rel, char *out, size_t cap) {
+    if (strncmp(rel, "//", 2) == 0) {
+        const char *colon = strchr(base, ':');
+        if (colon) snprintf(out, cap, "%.*s:%s", (int)(colon - base), base, rel);
+        else snprintf(out, cap, "%s", rel);
+        return;
+    }
+    while (strncmp(rel, "./", 2) == 0) rel += 2;
+    const char *scheme_end = strstr(base, "://");
+    if (!scheme_end) { snprintf(out, cap, "%s", rel); return; }
+    const char *host = scheme_end + 3;
+    const char *path = strchr(host, '/');
+    if (rel[0] == '/') { snprintf(out, cap, "%.*s%s", (int)(host - base), base, rel); return; }
+    if (!path) { snprintf(out, cap, "%s/%s", base, rel); return; }
+    const char *last = path;
+    for (const char *p = path; *p && *p != '?'; ++p) if (*p == '/') last = p;
+    snprintf(out, cap, "%.*s%s", (int)(last - base + 1), base, rel);
+}
+
+/* rc80: radio-browser.info top liste (Archy Radio chartlari duzeni).
+ * de1/de2 (http) ve fi1 (https) uzerinden topvote/50 cekilir, oynatilabilir
+ * MP3/AAC kayitlar havuza eklenir ve station_list.txt'e de yazilir. */
+static void run_charts_job(const net_request_t *req) {
+    (void)req;
+    if (s_status.wifi != OGUZ_WIFI_CONNECTED) {
+        set_job(OGUZ_NET_JOB_NONE, "LISTELER: WIFI YOK");
+        return;
+    }
+    wait_radio_retired();
+    set_job(OGUZ_NET_JOB_RADIO, "TOP LISTELER INDIRILIYOR");
+    static const char *const kHosts[] = {
+        "http://de1.api.radio-browser.info",
+        "http://de2.api.radio-browser.info",
+        "https://fi1.api.radio-browser.info",
+    };
+    static const char kPath[] = "/json/stations/topvote/50?hidebroken=true&order=clickcount&reverse=true";
+    size_t cap = 64u * 1024u;
+    char *body = (char *)heap_caps_malloc(cap, MALLOC_CAP_INTERNAL);
+    if (!body) { cap = 32u * 1024u; body = (char *)heap_caps_malloc(cap, MALLOC_CAP_INTERNAL); }
+    if (!body) { set_job(OGUZ_NET_JOB_NONE, "LISTELER: BELLEK YOK"); return; }
+    esp_err_t err = ESP_FAIL;
+    size_t used = 0;
+    for (size_t h = 0; h < sizeof(kHosts) / sizeof(kHosts[0]) && err != ESP_OK; ++h) {
+        char url[192];
+        snprintf(url, sizeof(url), "%s%s", kHosts[h], kPath);
+        esp_http_client_handle_t client = NULL;
+        char final_url[OGUZ_HLS_URL];
+        int status = 0;
+        err = open_url(url, &client, final_url, sizeof(final_url), 0, &status, false);
+        if (err != ESP_OK) continue;
+        used = 0;
+        int64_t last_data = esp_timer_get_time();
+        while (used + 1u < cap && !s_radio_abort) {
+            const int n = esp_http_client_read(client, body + used, (int)(cap - used - 1u));
+            if (n < 0) {
+                if (http_read_retryable(n) && esp_timer_get_time() - last_data < 8000000) { vTaskDelay(pdMS_TO_TICKS(20)); continue; }
+                err = ESP_FAIL; break;
+            }
+            if (!n) break;
+            last_data = esp_timer_get_time();
+            used += (size_t)n;
+        }
+        esp_http_client_cleanup(client);
+        if (used > 0) err = ESP_OK;
+    }
+    unsigned added = 0;
+    if (err == ESP_OK && used > 0) {
+        body[used] = '\0';
+        oguz_chart_entry_t *entries = (oguz_chart_entry_t *)heap_caps_malloc(
+            sizeof(oguz_chart_entry_t) * OGUZ_CHART_MAX, MALLOC_CAP_INTERNAL);
+        if (entries) {
+            const size_t n = oguz_charts_parse(body, used, entries, OGUZ_CHART_MAX);
+            FILE *lf = fopen(OGUZ_RADIO_TXT_PATH, "ab");
+            for (size_t i = 0; i < n; ++i) {
+                if (!oguz_radio_add_custom(entries[i].name, entries[i].url)) continue;
+                ++added;
+                if (lf) {
+                    char clean[48];
+                    snprintf(clean, sizeof(clean), "%s", entries[i].name);
+                    for (char *p = clean; *p; ++p)
+                        if (*p == ',' || *p == '\n' || *p == '\r') *p = ' ';
+                    fprintf(lf, "%s,%s\n", clean, entries[i].url);
+                }
+            }
+            if (lf) fclose(lf);
+            heap_caps_free(entries);
+        }
+    }
+    heap_caps_free(body);
+    char msg[56];
+    if (added) snprintf(msg, sizeof(msg), "Top liste: %u istasyon eklendi", added);
+    else snprintf(msg, sizeof(msg), "Top liste alinamadi");
+    set_job(OGUZ_NET_JOB_NONE, msg);
+    notify_user(msg);
+    taskENTER_CRITICAL(&s_lock);
+    ++s_status.charts_seq;
+    taskEXIT_CRITICAL(&s_lock);
+    ESP_LOGI(TAG, "charts: added=%u err=%s", added, esp_err_to_name(err));
+}
+
 static void run_radio_job(const net_request_t *req) {
     set_job(OGUZ_NET_JOB_RADIO, "RADYO BAGLANIYOR");
     notify_user("Radyo akışına bağlanılıyor...");
@@ -1811,6 +1972,11 @@ static void run_radio_job(const net_request_t *req) {
         ESP_LOGW(TAG, "MP3 scratch on hazirlik basarisiz; gec tahsis denenecek");
     }
 
+    char radio_url[OGUZ_HLS_URL];
+    snprintf(radio_url, sizeof(radio_url), "%s", req->url);
+    unsigned playlist_hops = 0;
+    bool force_hls = false; /* rc80: .m3u govdesi HLS manifesti cikti */
+
     bool started = false;
     esp_err_t err = ESP_OK;
     unsigned attempt = 0;
@@ -1832,7 +1998,7 @@ static void run_radio_job(const net_request_t *req) {
         esp_http_client_handle_t client = NULL;
         char final_url[OGUZ_HLS_URL];
         int status = 0;
-        err = open_url(req->url, &client, final_url, sizeof(final_url), 0, &status, false);
+        err = open_url(radio_url, &client, final_url, sizeof(final_url), 0, &status, false);
         if (err == ESP_OK && (strstr(s_http_meta.content_type, "text/html")
                               || strstr(s_http_meta.content_type, "application/json"))) {
             esp_http_client_cleanup(client);
@@ -1847,8 +2013,69 @@ static void run_radio_job(const net_request_t *req) {
             continue;
         }
 
+        /* rc80 (Archy Radio): .m3u/.pls playlist ise ilk URL'e gec; govde
+         * HLS manifesti ise s_io_buf uzerinden run_hls'e ver (okunmus govde
+         * geri alinamaz; bu yuzden govde once okunup sonra karar verilir).
+         * https->http downgrade yasagi open_url'de aynen korunur. */
+        {
+            const char *ctype0 = s_http_meta.content_type;
+            bool could_playlist = false;
+            if (ctype0 && (strstr(ctype0, "mpegurl") || strstr(ctype0, "x-scpls")
+                           || strstr(ctype0, "audio/x-pls") || strstr(ctype0, "application/pls"))) could_playlist = true;
+            if (!could_playlist) {
+                const char *qmark = strchr(final_url, '?');
+                const size_t plen = qmark ? (size_t)(qmark - final_url) : strlen(final_url);
+                if (plen > 4u) {
+                    const char *ext = final_url + plen - 4u;
+                    const bool is_m3u8 = plen > 5u && !strncasecmp(final_url + plen - 5u, ".m3u8", 5u);
+                    if ((!strncasecmp(ext, ".m3u", 4u) && !is_m3u8) || !strncasecmp(ext, ".pls", 4u)) could_playlist = true;
+                }
+            }
+            if (could_playlist && playlist_hops < 3u && !force_hls) {
+                size_t used = 0;
+                int64_t pl_last = esp_timer_get_time();
+                esp_err_t perr = ESP_OK;
+                while (used + 1u < sizeof(s_io_buf) && !s_radio_abort && !session->abort) {
+                    const int n = esp_http_client_read(client, (char *)s_io_buf + used,
+                                                       (int)(sizeof(s_io_buf) - used - 1u));
+                    if (n < 0) {
+                        if (http_read_retryable(n) && esp_timer_get_time() - pl_last < 8000000) { vTaskDelay(pdMS_TO_TICKS(20)); continue; }
+                        perr = ESP_FAIL; break;
+                    }
+                    if (!n) break;
+                    pl_last = esp_timer_get_time();
+                    used += (size_t)n;
+                }
+                esp_http_client_cleanup(client);
+                client = NULL;
+                if (perr != ESP_OK || used == 0) { err = perr != ESP_OK ? perr : ESP_ERR_TIMEOUT; break; }
+                s_io_buf[used] = '\0';
+                char pl_url[OGUZ_HLS_URL];
+                const int pr = oguz_m3u_first_url((const char *)s_io_buf, used, pl_url, sizeof(pl_url));
+                if (pr == 1) {
+                    if (!strncasecmp(pl_url, "http://", 7u) || !strncasecmp(pl_url, "https://", 8u))
+                        snprintf(radio_url, sizeof(radio_url), "%s", pl_url);
+                    else
+                        resolve_relative_url(final_url, pl_url, radio_url, sizeof(radio_url));
+                    ++playlist_hops;
+                    continue;
+                }
+                if (pr == -1) {
+                    /* Govde HLS manifesti: baglantiyi yenile, run_hls govdeyi
+                     * s_io_buf'tan alsin (read_manifest bayragi). */
+                    s_hls_have_body = true;
+                    force_hls = true;
+                    err = open_url(radio_url, &client, final_url, sizeof(final_url), 0, &status, false);
+                    if (err != ESP_OK) { s_hls_have_body = false; break; }
+                } else {
+                    err = ESP_ERR_NOT_SUPPORTED;
+                    break;
+                }
+            }
+        }
+
         const char *ctype = s_http_meta.content_type;
-        const bool hls = strstr(final_url, ".m3u8")
+        const bool hls = force_hls || strstr(final_url, ".m3u8")
                          || (ctype && (strstr(ctype, "mpegurl") || strstr(ctype, "vnd.apple")));
         const bool is_aac = hls || (ctype && strstr(ctype, "aac")) || strstr(final_url, "aac");
         if (is_aac && !aac_ready) {
@@ -1873,6 +2100,7 @@ static void run_radio_job(const net_request_t *req) {
                  (unsigned)esp_get_free_heap_size(),
                  (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
         (void)esp_http_client_set_timeout_ms(client, 3000); /* rc64: bir kez */
+        icy_reset_window(s_http_meta.icy_metaint); /* rc80: ICY StreamTitle penceresi */
         if (!started) {
             /* rc64: halka ilk baglantidan sonra kurulur (bkz. radio_ring_create). */
             session->ring = radio_ring_create();
@@ -1929,7 +2157,9 @@ static void run_radio_job(const net_request_t *req) {
                     continue;
                 }
                 last_data = esp_timer_get_time();
-                if (!ring_emit(buf, (size_t)got, session)) { err = ESP_ERR_TIMEOUT; break; }
+                { const size_t audible = icy_strip(buf, (size_t)got); /* rc80: ICY ayikla */
+                  if (audible == 0) continue;
+                  if (!ring_emit(buf, audible, session)) { err = ESP_ERR_TIMEOUT; break; } }
             }
             esp_http_client_cleanup(client);
             client = NULL;
@@ -1971,6 +2201,9 @@ static void run_radio_job(const net_request_t *req) {
         oguz_audio_release_aac();
     }
 
+    taskENTER_CRITICAL(&s_lock);
+    s_status.icytitle[0] = '\0'; /* rc80 */
+    taskEXIT_CRITICAL(&s_lock);
     const bool user_stopped = s_radio_abort;
     set_job(OGUZ_NET_JOB_NONE, user_stopped ? "RADYO DURDU"
                                            : err == ESP_OK ? "RADYO DURDU" : "RADYO AKIS HATASI");
@@ -2128,6 +2361,12 @@ static void net_task(void *arg) {
                 break;
             case REQ_ARTICLE:
                 run_article_job(&req);
+                taskENTER_CRITICAL(&s_lock);
+                s_job_reserved = false;
+                taskEXIT_CRITICAL(&s_lock);
+                break;
+            case REQ_CHARTS: /* rc80 */
+                run_charts_job(&req);
                 taskENTER_CRITICAL(&s_lock);
                 s_job_reserved = false;
                 taskEXIT_CRITICAL(&s_lock);

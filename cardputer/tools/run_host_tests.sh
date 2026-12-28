@@ -43,6 +43,7 @@ fi
     "$ROOT/cardputer/main/oguz_calc.c" "$ROOT/cardputer/main/oguz_fileserver.c" \
     "$ROOT/cardputer/main/oguz_games_v3.c" \
     "$ROOT/cardputer/main/oguz_m3u.c" "$ROOT/cardputer/main/oguz_radio_catalog.c" \
+    "$ROOT/cardputer/main/oguz_png.c" "$ROOT/cardputer/main/oguz_charts.c" \
     "$ROOT/cardputer/main/oguz_session.c" "$ROOT/cardputer/main/oguz_shell.c" \
     "$ROOT/cardputer/main/oguz_tts.c" \
     "$ROOT/cardputer/tests/rc50_tests.c" -o "$TMP/rc50_tests" -lm

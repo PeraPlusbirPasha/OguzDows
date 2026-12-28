@@ -84,3 +84,81 @@ size_t oguz_m3u_parse(const char *text, size_t length, oguz_m3u_entry_t *out, si
     }
     return count;
 }
+
+int oguz_m3u_first_url(const char *body, size_t len, char *out, size_t cap) {
+    if (!body || !out || cap == 0) return 0;
+    out[0] = '\0';
+    size_t pos = 0;
+    int lines = 0;
+    bool hls_body = false;
+    char first[320] = "";
+    while (pos < len && lines < 400) {
+        size_t end = pos;
+        while (end < len && body[end] != '\n') ++end;
+        const char *line = body + pos;
+        size_t llen = end - pos;
+        pos = end + 1;
+        ++lines;
+        while (llen > 0 && isspace((unsigned char)*line)) { ++line; --llen; }
+        while (llen > 0 && isspace((unsigned char)line[llen - 1])) --llen;
+        if (llen == 0) continue;
+        if (line[0] == '#') {
+            if ((llen >= 17 && memcmp(line, "#EXT-X-STREAM-INF", 17) == 0) ||
+                (llen >= 20 && memcmp(line, "#EXT-X-TARGETDURATION", 20) == 0) ||
+                (llen >= 21 && memcmp(line, "#EXT-X-MEDIA-SEQUENCE", 21) == 0))
+                hls_body = true;
+            continue;
+        }
+        if (line[0] == '[') continue; /* .pls bolum basligi */
+        if (first[0]) continue;
+        const char *hit = NULL;
+        for (size_t i = 0; i + 4 <= llen; ++i) {
+            if ((line[i] == 'h' || line[i] == 'H') && (line[i+1] == 't' || line[i+1] == 'T') &&
+                (line[i+2] == 't' || line[i+2] == 'T') && (line[i+3] == 'p' || line[i+3] == 'P')) { hit = line + i; break; }
+        }
+        const char *src = hit ? hit : line;
+        size_t slen = (size_t)((line + llen) - src);
+        if (!hit && memchr(line, '=', llen) != NULL) continue; /* File1=... */
+        while (slen > 0 && isspace((unsigned char)src[slen - 1])) --slen;
+        if (slen == 0) continue;
+        if (slen >= sizeof(first)) slen = sizeof(first) - 1;
+        memcpy(first, src, slen);
+        first[slen] = '\0';
+    }
+    if (hls_body) return -1;
+    if (!first[0]) return 0;
+    size_t fl = strlen(first);
+    if (fl >= cap) fl = cap - 1;
+    memcpy(out, first, fl);
+    out[fl] = '\0';
+    return 1;
+}
+
+bool oguz_icy_title(const char *block, size_t len, char *out, size_t cap) {
+    if (!block || !out || cap == 0) return false;
+    out[0] = '\0';
+    static const char kKey[] = "StreamTitle=";
+    const size_t klen = sizeof(kKey) - 1;
+    if (len < klen) return false;
+    const char *p = NULL;
+    for (size_t i = 0; i + klen <= len; ++i) {
+        if (memcmp(block + i, kKey, klen) == 0) { p = block + i + klen; break; }
+    }
+    if (!p) return false;
+    const char *end = block + len;
+    char quote = 0;
+    if (p < end && (*p == '\'' || *p == '"')) quote = *p++;
+    const char *stop = p;
+    while (stop < end) {
+        if (quote && *stop == quote) break;
+        if (*stop == ';') break;
+        ++stop;
+    }
+    while (p < stop && (*p == ' ' || *p == '\t')) ++p;
+    while (stop > p && (stop[-1] == ' ' || stop[-1] == '\t' || stop[-1] == '\r')) --stop;
+    size_t n = (size_t)(stop - p);
+    if (n >= cap) n = cap - 1;
+    memcpy(out, p, n);
+    out[n] = '\0';
+    return n > 0;
+}
