@@ -22,7 +22,14 @@ typedef enum {
     OGUZ_V3_GAME_RACE,
     OGUZ_V3_GAME_UNO,      /* rc78: klasik UNO (1P/2P) */
     OGUZ_V3_GAME_BLOK,     /* rc78: Blok Dunya voxel sandbox */
-    OGUZ_V3_GAME_COUNT
+    OGUZ_V3_GAME_DINO,     /* rc83: AD-Arcade (ADdevx) - shim uzerinden */
+    OGUZ_V3_GAME_FLAP,
+    OGUZ_V3_GAME_BREAKOUT,
+    OGUZ_V3_GAME_MAZE,
+    OGUZ_V3_GAME_STACK,
+    OGUZ_V3_GAME_SNAKE,
+    OGUZ_V3_GAME_COUNT,
+    OGUZ_V3_GAME_ARCADE_FIRST = OGUZ_V3_GAME_DINO
 } oguz_v3_game_id_t;
 
 /* rc52: paylaşılan ses-olay kodları. Mantık katmanı bunları sfx

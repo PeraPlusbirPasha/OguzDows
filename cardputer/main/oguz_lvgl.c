@@ -47,6 +47,7 @@
 #include "oguz_textbuf.h"
 #include "oguz_ui_icons.h"
 #include "oguz_games_v3.h"
+#include "oguz_arcade.h" /* rc83: AD-Arcade shim (tam ekran canvas) */
 #include "oguz_posters.h" /* rc78: UNO/Blok const afisler */
 #include "oguz_input.h" /* rc78: oguz_input_modifiers (FN/CTRL) */
 #include <math.h>
@@ -195,6 +196,8 @@ static uint16_t s_charts_seen; /* rc80: top-liste yenileme sayaci */
 static int64_t s_station_deadline;
 static lv_obj_t *s_idle_overlay;
 static lv_obj_t *s_idle_clock;
+static lv_obj_t *s_arcade_canvas; /* rc83: tam ekran AD-Arcade lv_canvas */
+static int64_t s_arcade_last_tick_ms;
 /* The completed feed is ~5 KiB. Copying it through a task-stack temporary
  * overflowed the 12 KiB UI stack on the no-PSRAM board, so one mutex-protected
  * static buffer hands it over without a stack copy. */
@@ -357,6 +360,8 @@ static void help_key_cb(lv_event_t *e) {
 static void build_chrome(void) {
     const palette_t *c = pal();
     lv_obj_t *scr = lv_screen_active();
+    s_arcade_canvas = NULL; /* rc83: clean() eski canvas nesnesini de siler */
+    oguz_arcade_stop();
     lv_obj_clean(scr);
     memset(&w, 0, sizeof(w));
     lv_obj_set_style_bg_color(scr, lv_color_hex(c->ink), 0);
@@ -869,6 +874,62 @@ static void v3_sfx_drain(void) {
 
 static uint32_t s_v3_last_tick = 0;
 
+/* rc83: AD-Arcade oyunlari 240x135 RGB565 framebuffer'ini dogrudan
+ * lv_canvas'a baglar (ara kopya yok). Canvas ekranin tamamina yerlesir;
+ * durum cubugu oyun sirasinda gizlenir. */
+static void arcade_canvas_close(void) {
+    if (s_arcade_canvas) {
+        lv_obj_delete(s_arcade_canvas);
+        s_arcade_canvas = NULL;
+    }
+    oguz_arcade_stop();
+    s_app.game_active = false;
+}
+
+static bool arcade_canvas_open(int game_id) {
+    arcade_canvas_close();
+    if (!oguz_arcade_begin(game_id)) {
+        show_toast("Oyun acilamadi (bellek)");
+        return false;
+    }
+    uint16_t *fb = oguz_arcade_fb();
+    if (!fb) {
+        oguz_arcade_stop();
+        show_toast("Oyun acilamadi (bellek)");
+        return false;
+    }
+    s_arcade_canvas = lv_canvas_create(lv_screen_active());
+    if (!s_arcade_canvas) {
+        oguz_arcade_stop();
+        show_toast("Oyun acilamadi (ekran)");
+        return false;
+    }
+    lv_obj_set_pos(s_arcade_canvas, 0, 0);
+    lv_obj_set_size(s_arcade_canvas, 240, 135);
+    lv_canvas_set_buffer(s_arcade_canvas, fb, 240, 135, LV_COLOR_FORMAT_RGB565);
+    lv_obj_remove_flag(s_arcade_canvas, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_move_foreground(s_arcade_canvas);
+    s_app.game_active = true;
+    s_arcade_last_tick_ms = now_ms();
+    (void)oguz_arcade_tick();
+    lv_obj_invalidate(s_arcade_canvas);
+    return true;
+}
+
+static void arcade_canvas_tick(void) {
+    if (!s_arcade_canvas) return;
+    const int64_t ms = now_ms();
+    if (ms - s_arcade_last_tick_ms < 33) return;
+    s_arcade_last_tick_ms = ms;
+    if (!oguz_arcade_tick()) {
+        arcade_canvas_close();
+        s_v3_active_game = -1;
+        if (w.canvas) lv_obj_invalidate(w.canvas);
+        return;
+    }
+    lv_obj_invalidate(s_arcade_canvas);
+}
+
 /* rc51: tuval içi 5x7 piksel yazıtımı (0-9, A-Z) — kart/taş/mayın değerleri */
 static const uint8_t kPxFont[36][5] = {
     {0x3E,0x51,0x49,0x45,0x3E},{0x00,0x42,0x7F,0x40,0x00},{0x42,0x61,0x51,0x49,0x46},
@@ -884,6 +945,10 @@ static const uint8_t kPxFont[36][5] = {
     {0x3F,0x40,0x40,0x40,0x3F},{0x1F,0x20,0x40,0x20,0x1F},{0x3F,0x40,0x38,0x40,0x3F},
     {0x63,0x14,0x08,0x14,0x63},{0x07,0x08,0x70,0x08,0x07},{0x61,0x51,0x49,0x45,0x43},
 };
+/* rc83: oguz_arcade.cpp ayni 5x7 glifleri kullanir (0-9, A-Z; sutun-major). */
+const uint8_t *oguz_px_font_glyph(int idx36) {
+    return (idx36 >= 0 && idx36 < 36) ? kPxFont[idx36] : NULL;
+}
 static void px_char(lv_layer_t *layer, int x, int y, char ch, uint32_t col) {
     int idx = -1;
     if (ch >= '0' && ch <= '9') idx = ch - '0';
@@ -1196,6 +1261,94 @@ static void draw_game_poster(lv_layer_t *layer, const lv_area_t *o, int center_x
         case OGUZ_V3_GAME_BLOK: /* rc78: uretilmis const pixel-art afis */
             poster_blit_565(layer, x0, y0, kPosterBlok);
             break;
+        case OGUZ_V3_GAME_DINO: { /* rc83: AD-Arcade prosedurel afis */
+            fill_rect(layer, x0, y0 + 48, x0 + 103, y0 + 61, 0xD8C9A3, 0);
+            fill_rect(layer, x0, y0 + 47, x0 + 103, y0 + 48, 0x8A7A52, 0);
+            px_circle(layer, x0 + 78, y0 + 13, 6, 0xFFFFFF);
+            px_circle(layer, x0 + 86, y0 + 11, 5, 0xFFFFFF);
+            fill_rect(layer, x0 + 72, y0 + 28, x0 + 80, y0 + 47, 0x2F7A35, 2);
+            fill_rect(layer, x0 + 66, y0 + 33, x0 + 71, y0 + 40, 0x2F7A35, 1);
+            fill_rect(layer, x0 + 81, y0 + 30, x0 + 87, y0 + 41, 0x2F7A35, 1);
+            fill_rect(layer, x0 + 18, y0 + 28, x0 + 38, y0 + 38, 0x333333, 2);
+            fill_rect(layer, x0 + 34, y0 + 20, x0 + 46, y0 + 30, 0x333333, 2);
+            fill_rect(layer, x0 + 14, y0 + 36, x0 + 20, y0 + 44, 0x333333, 2);
+            fill_rect(layer, x0 + 12, y0 + 44, x0 + 19, y0 + 47, 0x333333, 1);
+            fill_rect(layer, x0 + 30, y0 + 38, x0 + 37, y0 + 47, 0x333333, 1);
+            fill_rect(layer, x0 + 40, y0 + 23, x0 + 43, y0 + 26, 0xFFFFFF, 0);
+            break;
+        }
+        case OGUZ_V3_GAME_FLAP: {
+            fill_rect(layer, x0, y0 + 34, x0 + 103, y0 + 61, 0x70B8E8, 0);
+            px_circle(layer, x0 + 30, y0 + 48, 22, 0x3FA34D);
+            px_circle(layer, x0 + 82, y0 + 52, 26, 0x3FA34D);
+            fill_rect(layer, x0, y0 + 50, x0 + 103, y0 + 61, 0x2F7A35, 0);
+            fill_rect(layer, x0 + 12, y0 + 0, x0 + 25, y0 + 18, 0x3FA34D, 1);
+            fill_rect(layer, x0 + 10, y0 + 16, x0 + 27, y0 + 20, 0x3FA34D, 1);
+            fill_rect(layer, x0 + 76, y0 + 38, x0 + 89, y0 + 61, 0x3FA34D, 1);
+            fill_rect(layer, x0 + 74, y0 + 36, x0 + 91, y0 + 40, 0x3FA34D, 1);
+            px_circle(layer, x0 + 50, y0 + 27, 10, 0xFFD93B);
+            fill_rect(layer, x0 + 58, y0 + 25, x0 + 67, y0 + 29, 0xF28C28, 1);
+            fill_rect(layer, x0 + 40, y0 + 30, x0 + 50, y0 + 36, 0xF28C28, 2);
+            fill_rect(layer, x0 + 53, y0 + 22, x0 + 57, y0 + 26, 0x222222, 0);
+            fill_rect(layer, x0 + 43, y0 + 35, x0 + 50, y0 + 37, 0xFFFFFF, 0);
+            break;
+        }
+        case OGUZ_V3_GAME_BREAKOUT: {
+            static const uint32_t kBrick[3] = {0xE5484D, 0xF28C28, 0xFFD93B};
+            for (int r = 0; r < 3; ++r)
+                for (int bxi = 0; bxi < 6; ++bxi)
+                    fill_rect(layer, x0 + 8 + bxi * 15, y0 + 7 + r * 8, x0 + 19 + bxi * 15, y0 + 12 + r * 8, kBrick[r], 1);
+            fill_rect(layer, x0 + 12, y0 + 52, x0 + 91, y0 + 56, 0xF2EDE3, 2);
+            fill_rect(layer, x0 + 18, y0 + 52, x0 + 36, y0 + 56, 0xE5484D, 1);
+            px_circle(layer, x0 + 58, y0 + 40, 4, 0xFFFFFF);
+            px_circle(layer, x0 + 57, y0 + 39, 2, 0xFFFFFF);
+            break;
+        }
+        case OGUZ_V3_GAME_MAZE: {
+            fill_rect(layer, x0 + 4, y0 + 4, x0 + 99, y0 + 57, 0xF2EDE3, 2);
+            fill_rect(layer, x0 + 10, y0 + 10, x0 + 93, y0 + 16, 0x2F7A35, 1);
+            fill_rect(layer, x0 + 10, y0 + 10, x0 + 16, y0 + 51, 0x2F7A35, 1);
+            fill_rect(layer, x0 + 10, y0 + 45, x0 + 62, y0 + 51, 0x2F7A35, 1);
+            fill_rect(layer, x0 + 56, y0 + 10, x0 + 62, y0 + 36, 0x2F7A35, 1);
+            fill_rect(layer, x0 + 42, y0 + 30, x0 + 93, y0 + 36, 0x2F7A35, 1);
+            fill_rect(layer, x0 + 87, y0 + 30, x0 + 93, y0 + 51, 0x2F7A35, 1);
+            fill_rect(layer, x0 + 42, y0 + 36, x0 + 48, y0 + 51, 0x2F7A35, 1);
+            px_circle(layer, x0 + 28, y0 + 28, 6, 0xE5484D);
+            fill_rect(layer, x0 + 25, y0 + 25, x0 + 28, y0 + 28, 0xFFFFFF, 0);
+            px_circle(layer, x0 + 68, y0 + 43, 6, 0x35C4DC);
+            fill_rect(layer, x0 + 64, y0 + 39, x0 + 72, y0 + 47, 0xBFE8FF, 1);
+            break;
+        }
+        case OGUZ_V3_GAME_STACK: {
+            static const uint32_t kStackCol[5] = {0xE5484D, 0xF28C28, 0xFFD93B, 0x3FA34D, 0x35C4DC};
+            for (int sxi = 0; sxi < 5; ++sxi) {
+                const int sx = x0 + 22 + (sxi & 1) * 8;
+                fill_rect(layer, sx, y0 + 42 - sxi * 8, sx + 58, y0 + 48 - sxi * 8, kStackCol[sxi], 1);
+                fill_rect(layer, sx, y0 + 42 - sxi * 8, sx + 58, y0 + 44 - sxi * 8, 0xFFFFFF, 0);
+            }
+            fill_rect(layer, x0 + 34, y0 + 4, x0 + 74, y0 + 9, 0xBFE8FF, 1);
+            for (int sy = 12; sy < 30; sy += 5)
+                fill_rect(layer, x0 + 53, y0 + sy, x0 + 54, y0 + sy + 2, 0x8A939C, 0);
+            break;
+        }
+        case OGUZ_V3_GAME_SNAKE: {
+            for (int ry = 0; ry < 8; ++ry)
+                for (int rx = 0; rx < 13; ++rx)
+                    if (((rx + ry) & 1) == 0)
+                        fill_rect(layer, x0 + rx * 8, y0 + ry * 8, x0 + rx * 8 + 7, y0 + ry * 8 + 7, 0x3FA34D, 0);
+            fill_rect(layer, x0, y0 + 56, x0 + 103, y0 + 61, 0x2F7A35, 0);
+            px_circle(layer, x0 + 18, y0 + 18, 5, 0x7CFF4F);
+            px_circle(layer, x0 + 30, y0 + 18, 5, 0x5ED63A);
+            px_circle(layer, x0 + 42, y0 + 24, 5, 0x7CFF4F);
+            px_circle(layer, x0 + 42, y0 + 36, 5, 0x5ED63A);
+            px_circle(layer, x0 + 54, y0 + 36, 5, 0x7CFF4F);
+            px_circle(layer, x0 + 66, y0 + 30, 6, 0x5ED63A);
+            fill_rect(layer, x0 + 70, y0 + 28, x0 + 72, y0 + 30, 0x111111, 0);
+            fill_rect(layer, x0 + 68, y0 + 24, x0 + 70, y0 + 26, 0x111111, 0);
+            px_circle(layer, x0 + 88, y0 + 16, 5, 0xE5484D);
+            fill_rect(layer, x0 + 90, y0 + 9, x0 + 94, y0 + 12, 0x3FA34D, 1);
+            break;
+        }
         default:
             break;
     }
@@ -1804,6 +1957,7 @@ static void draw_games_v3_cb(lv_event_t *e) {
         draw_blok_game(layer, &o);
         return;
     }
+    if (oguz_arcade_is_id(s_v3_active_game)) return; /* rc83: tam ekran lv_canvas ustte */
     if (s_v3_active_game == OGUZ_V3_GAME_PACMAN) {
         const int ox = o.x1 + 44, oy = o.y1 + 4;
         for (int r = 0; r < OGUZ_PAC_H; ++r) {
@@ -4691,7 +4845,11 @@ static void app_exit_reclaim(void) {
     if (pv == OGUZ_VIEW_PLAYER && pp == OGUZ_SHELL_MEDIA) oguz_audio_stop();
     if (pv == OGUZ_VIEW_RECORDER) oguz_audio_record_stop();
     if (pv == OGUZ_VIEW_KOPRU) oguz_kopru_stop();
-    if (pv == OGUZ_VIEW_GAMES_V3) s_app.game_active = false;
+    if (pv == OGUZ_VIEW_GAMES_V3) {
+        s_app.game_active = false;
+        arcade_canvas_close(); /* rc83 */
+        s_v3_active_game = -1;
+    }
     if (pv == OGUZ_VIEW_MAP) oguz_audio_stop();
     const bool radio_exited = (pp == OGUZ_SHELL_RADIO && s->page != OGUZ_SHELL_RADIO);
     if (radio_exited) oguz_net_stop_radio();
@@ -5379,7 +5537,8 @@ static void stop_media_session(void) { oguz_audio_stop(); }
 static void stop_record_session(void) { oguz_audio_record_stop(); }
 static void stop_kopru_session(void) { oguz_kopru_stop(); }
 static void stop_game_session(void) {
-    s_app.game_active = false;
+    arcade_canvas_close(); /* rc83: canvas + FB + indeks tamponu */
+    s_v3_active_game = -1;
     /* rc51: arcade[3] running bayraklari kaldirildi; games_v3 oturumlari
      * kendi durumlarini reset ile kapatir. */
 }
@@ -6014,7 +6173,9 @@ static void handle_nav_key(oguz_shell_key_t key) {
                 return;
             }
             if (key == OGUZ_SHELL_KEY_BACK) {
+                arcade_canvas_close(); /* rc83: diger oyunlarda no-op */
                 s_v3_active_game = -1;
+                oguz_session_end(OGUZ_SESSION_GAME);
                 if (w.canvas) lv_obj_invalidate(w.canvas);
                 return;
             }
@@ -6054,6 +6215,8 @@ static void handle_nav_key(oguz_shell_key_t key) {
             } else if (s_v3_active_game == OGUZ_V3_GAME_UNO) {
                 if (key == OGUZ_SHELL_KEY_ENTER && s_v3_u.uno.state == OGUZ_UNO_ST_OVER) oguz_uno_init(&s_v3_u.uno, seed);
                 else oguz_uno_input(&s_v3_u.uno, key);
+            } else if (oguz_arcade_is_id(s_v3_active_game)) {
+                /* rc83: tuslar oguz_arcade_tick'te basili-tus anlik goruntusunden orneklenir */
             } else if (s_v3_active_game == OGUZ_V3_GAME_BLOK) {
                 oguz_blok_t *bk = &s_v3_u.blok;
                 if (bk->dead) {
@@ -6105,6 +6268,15 @@ static void handle_nav_key(oguz_shell_key_t key) {
                 case OGUZ_V3_GAME_RACE: oguz_race_init(&s_v3_u.race, seed); break;
                 case OGUZ_V3_GAME_UNO: oguz_uno_init(&s_v3_u.uno, seed); s_uno_last_current = 255; s_uno_last_state = 255; s_uno_deadline_ms = 0; s_uno_last_bot_ms = 0; break;
                 case OGUZ_V3_GAME_BLOK: oguz_blok_init(&s_v3_u.blok, seed); s_blok_has_save = blok_has_save_file(); memset(s_blok_key_ms, 0, sizeof(s_blok_key_ms)); break;
+                case OGUZ_V3_GAME_DINO:
+                case OGUZ_V3_GAME_FLAP:
+                case OGUZ_V3_GAME_BREAKOUT:
+                case OGUZ_V3_GAME_MAZE:
+                case OGUZ_V3_GAME_STACK:
+                case OGUZ_V3_GAME_SNAKE:
+                    if (!session_gate(OGUZ_SESSION_GAME) || !arcade_canvas_open(s_v3_active_game))
+                        s_v3_active_game = -1;
+                    break;
                 default: s_v3_active_game = -1; break;
             }
             if (s_v3_active_game >= 0) {
@@ -7044,7 +7216,9 @@ static void lvgl_task(void *arg) {
             if (map_inv && w.canvas) lv_obj_invalidate(w.canvas);
         }
         if (s_app.shell.view == OGUZ_VIEW_GAMES_V3 && s_v3_active_game >= 0) {
-            if (s_v3_active_game == OGUZ_V3_GAME_PACMAN && !s_v3_pac.over && !s_v3_pac.won && ms - s_v3_last_tick >= 240) {
+            if (oguz_arcade_is_id(s_v3_active_game)) {
+                arcade_canvas_tick(); /* rc83: 33 ms'de bir kare + invalidate */
+            } else if (s_v3_active_game == OGUZ_V3_GAME_PACMAN && !s_v3_pac.over && !s_v3_pac.won && ms - s_v3_last_tick >= 240) {
                 s_v3_last_tick = ms;
                 oguz_pacman_step(&s_v3_pac);
                 if (w.canvas) lv_obj_invalidate(w.canvas);

@@ -6,6 +6,14 @@ idf_component_register(
         "oguz_bt_notify.c"
         "oguz_fileserver.c"
         "oguz_games_v3.c"
+        "arcade/dino.cpp"
+        "arcade/flap.cpp"
+        "arcade/breakout.cpp"
+        "arcade/maze.cpp"
+        "arcade/stack.cpp"
+        "arcade/snake.cpp"
+        "arcade/px16.cpp"
+        "arcade/oguz_arcade.cpp"
         "oguz_hls.c"
         "oguz_calc.c"
         "oguz_board.c"
@@ -34,7 +42,7 @@ idf_component_register(
         "oguz_textbuf.c"
         "oguz_tts.c"
         "oguz_wav.c"
-    INCLUDE_DIRS "include"
+    INCLUDE_DIRS "include" "arcade"
     REQUIRES
         app_update
         bmi270
