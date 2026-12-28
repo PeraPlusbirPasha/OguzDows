@@ -62,20 +62,23 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           dl() {
-            if ! gh run download --repo "$GITHUB_REPOSITORY" "$3" --name "$1" -D dist; then
-              echo "::error title=Artifact indirme::$1 indirilemedi (kosu $3, artifact $2) disk: $(df -Pk . | tail -1)"
+            # Her artifact ayrı dizine: Pi artifact'larındaki ortak
+            # raspberrypi/pi-gen.lock.json yolu üst üste yazılmasın.
+            if ! gh run download --repo "$GITHUB_REPOSITORY" "$2" --name "$1" -D "dist/$1"; then
+              echo "::error title=Artifact indirme::$1 indirilemedi (kosu $2) disk: $(df -Pk . | tail -1)"
               exit 1
             fi
-            echo "ok: $1 -> $(find dist -maxdepth 2 -name "$2*" | head -1)"
+            echo "ok: $1"
           }
-          dl OguzDows-amd64 OguzDows-amd64.iso "$PC_RUN"
-          dl OguzDows-i386 OguzDows-i386.iso "$PC_RUN"
-          dl OguzDows-rpi-arm64 OguzDows-rpi-arm64.img.xz "$PI_RUN"
-          dl OguzDows-rpi-armhf OguzDows-rpi-armhf.img.xz "$PI_RUN"
+          dl OguzDows-amd64 "$PC_RUN"
+          dl OguzDows-i386 "$PC_RUN"
+          dl OguzDows-rpi-arm64 "$PI_RUN"
+          dl OguzDows-rpi-armhf "$PI_RUN"
           cd dist
-          # pi-gen.lock.json artifact içinde raspberrypi/ altındadır; düzleştir.
-          if [ -f raspberrypi/pi-gen.lock.json ]; then mv raspberrypi/pi-gen.lock.json .; fi
-          rm -rf raspberrypi
+          for d in OguzDows-amd64 OguzDows-i386 OguzDows-rpi-arm64 OguzDows-rpi-armhf; do
+            find "$d" -type f -exec mv {} . \;
+          done
+          rm -rf OguzDows-amd64 OguzDows-i386 OguzDows-rpi-arm64 OguzDows-rpi-armhf raspberrypi
           find . -type f -printf '%s %p\n' | sort -k2
 
       - name: SHA-256 doğrulama ve SHA256SUMS üretme
