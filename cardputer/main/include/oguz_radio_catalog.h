@@ -8,7 +8,7 @@
  * Yerel + Uluslararası + Hit Listeler + Haber + Tür bazlı kategoriler.
  * İsteğe bağlı SD kart JSON yapılandırması (/sdcard/oguz/radyo.json) ile
  * yerleşik katalog üzerine eklenebilir/güncellenebilir. */
-#define OGUZ_RADIO_PRESET_COUNT 50
+#define OGUZ_RADIO_PRESET_COUNT 77 /* rc85: 50 -> 77 (radio-browser "calisan" kayitlari + desen genisletme) */
 #define OGUZ_RADIO_CODEC_MP3 1
 #define OGUZ_RADIO_CODEC_AAC 2
 #define OGUZ_RADIO_CUSTOM_MAX 24 /* rc80: JSON + station_list.txt ortak havuz */

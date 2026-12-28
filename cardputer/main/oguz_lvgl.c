@@ -192,19 +192,9 @@ static QueueHandle_t s_events;
 static app_t s_app;
 static int64_t s_last_input_ms;
 static int s_pending_station=-1;
-/* rc84: FM radyo durumu — klasik alici: 87.5..108.0 MHz, 0.1 adim */
-static int16_t s_fm_freq10 = -1;
-static bool s_fm_scan;
-static int64_t s_fm_scan_last_ms;
-static int16_t s_fm_scan_from = -1;
-static bool session_gate(oguz_session_kind_t kind); /* rc84: FM bildirimi (tanimi asagida) */
+static bool session_gate(oguz_session_kind_t kind); /* tanimi asagida */
 static void refresh_live(void);
-static int fm_total(void); /* rc84: FM yardimcilari refresh_radio_tv'den once bildirilir */
-static int fm_index_at_freq(int f10);
-static void fm_ensure_tuned(void);
-static bool fm_is_playing_idx(int idx, const oguz_audio_status_t *au);
 static void mark_prefs_dirty(void);
-static uint16_t s_charts_seen; /* rc80: top-liste yenileme sayaci */
 static int64_t s_station_deadline;
 static lv_obj_t *s_idle_overlay;
 static lv_obj_t *s_idle_clock;
@@ -621,14 +611,27 @@ static void list_row_text(uint8_t index, char *out, size_t cap) {
                 else copy_str(out, cap, e->name);
             }
             break;
-        case OGUZ_SHELL_RADIO:
-            if (index == 0) copy_str(out, cap, "[SD radyo listesini yenile]");
-            else if (index == 1) copy_str(out, cap, "[Yayını durdur]");
+        case OGUZ_SHELL_RADIO: { /* rc85 */
+            oguz_audio_status_t au; oguz_audio_get_status(&au);
+            const bool playing = au.mode == OGUZ_AUDIO_STREAMING && au.sample_rate > 0;
+            if (index == 0) snprintf(out, cap, "[%s · SD listesini yenile]",
+                                     oguz_radio_category_name((oguz_radio_cat_t)s_app.radio_cat));
+            else if (index == 1) {
+                if (s_pending_station >= 0) copy_str(out, cap, "[Baglaniyor... durdur]");
+                else if (playing) {
+                    const oguz_m3u_entry_t *st = radio_station_at((unsigned)s_app.prefs.last_radio_station);
+                    snprintf(out, cap, "[Caliyor: %s - durdur]", st ? st->name : "?");
+                } else copy_str(out, cap, "[Yayini durdur]");
+            }
             else if (index - 2u < radio_filtered_count()) {
                 const oguz_m3u_entry_t *st = radio_filtered_station(index - 2u);
-                copy_str(out, cap, st ? st->name : "");
+                const int gi = radio_filtered_global_index(index - 2u);
+                if (playing && gi == s_app.prefs.last_radio_station)
+                    snprintf(out, cap, "> %s", st ? st->name : "");
+                else copy_str(out, cap, st ? st->name : "");
             }
             break;
+        }
         case OGUZ_SHELL_NEWS:
             if (index == 0) snprintf(out, cap, "[%s · yenile]", oguz_net_news_source_name(s_app.prefs.last_news_feed));
             else if (index - 1u < s_app.news.count) copy_str(out, cap, s_app.news.items[index - 1u].title);
@@ -729,7 +732,13 @@ static void list_detail_text(uint8_t index, char *out, size_t cap) {
             break;
         case OGUZ_SHELL_RADIO:
             if (index == 1) {
-                copy_str(out, cap, "A/D kategori değiştir · ENTER kanalı çalar.");
+                oguz_audio_status_t au; oguz_audio_get_status(&au);
+                if (au.mode == OGUZ_AUDIO_STREAMING && au.sample_rate > 0) {
+                    snprintf(out, cap, "Caliyor \u00b7 %s %lu Hz %s \u00b7 ENTER durdur \u00b7 ses %%%u",
+                             au.stream_codec == 2u ? "AAC-LC" : "MP3",
+                             (unsigned long)au.sample_rate,
+                             au.channels == 1u ? "mono" : "stereo", (unsigned)s->volume);
+                } else copy_str(out, cap, "Sol/Sag kategori \u00b7 ENTER cal/dur \u00b7 ` cikista durdurur.");
             } else if (index >= 2) {
                 const oguz_radio_preset_t *preset = radio_filtered_preset(index - 2u);
                 if (preset) snprintf(out, cap, "%s · %u kbps · %s · Enter: çal", preset->genre, preset->kbps,
@@ -4048,57 +4057,17 @@ static void build_list(const char *footer_hint) {
 }
 
 /* rc78: radyo TV sag paneli — durum/codec/tampon+ekolayzer tazeleme (10 Hz) */
-static void refresh_radio_tv(void) { /* rc84: FM alici */
-    const oguz_shell_state_t *s = &s_app.shell;
-    fm_ensure_tuned();
-    const int idx = fm_index_at_freq(s_fm_freq10);
-    char heading[24];
-    snprintf(heading, sizeof(heading), "%u KANAL", (unsigned)fm_total());
-    set_label(w.heading, heading);
-    oguz_audio_status_t au;
-    oguz_audio_get_status(&au);
-    oguz_net_status_t net;
-    oguz_net_get_status(&net);
-    const bool playing = (au.mode == OGUZ_AUDIO_STREAMING && au.sample_rate > 0);
-    const oguz_m3u_entry_t *st = idx >= 0 ? radio_station_at((unsigned)idx) : NULL;
-    const oguz_radio_preset_t *pr = idx >= 0 ? oguz_radio_entry((unsigned)idx) : NULL;
-    set_label(w.big, st ? st->name : "BOS FREKANS");
-    char line[120];
-    const char *codec = au.stream_codec == 2u ? "AAC-LC" : (au.stream_codec == 1u ? "MP3" : "Ses");
-    if (s_fm_scan) {
-        snprintf(line, sizeof(line), "Tarama: Yuk/As istasyon, ENTER cal");
-    } else if (s_pending_station >= 0 || net.job == OGUZ_NET_JOB_RADIO) {
-        snprintf(line, sizeof(line), "Baglaniyor...");
-    } else if (playing && fm_is_playing_idx(idx, &au)) {
-        if (net.icytitle[0]) snprintf(line, sizeof(line), "> %.*s", 112, net.icytitle); /* rc80: ICY StreamTitle */
-        else snprintf(line, sizeof(line), "Caliyor · %s", codec);
-    } else if (net.message[0] && au.mode == OGUZ_AUDIO_IDLE) {
-        snprintf(line, sizeof(line), "Hata: %.*s", 44, net.message);
-    } else if (idx < 0) {
-        snprintf(line, sizeof(line), "Bos frekans: TAB tara veya Yuk/As ile istasyon sec");
-    } else if (playing) {
-        snprintf(line, sizeof(line), "Baska kanal caliyor: ENTER ile bu kanala gec");
-    } else {
-        snprintf(line, sizeof(line), "ENTER: cal · %s", pr && pr->genre ? pr->genre : "istasyon");
-    }
-    set_label(w.sub, line);
-    if (au.sample_rate > 0 && playing)
-        snprintf(line, sizeof(line), "%s · %lu Hz · %s", codec, (unsigned long)au.sample_rate,
-                 au.channels == 1u ? "mono" : "stereo");
-    else
-        snprintf(line, sizeof(line), "%s", pr && pr->genre ? pr->genre : "FM 87.5-108.0");
-    set_label(w.lines[0], line);
-    snprintf(line, sizeof(line), "Tampon %%%u · Ses %%%u · FN kaydet 1-6 hafiza",
-             (au.queue_known && playing) ? (unsigned)au.queue_percent : 0u, (unsigned)s->volume);
-    set_label(w.lines[1], line);
-    if (w.canvas) lv_obj_invalidate(w.canvas);
+static void refresh_radio_tv(void) { /* rc85: FM kalkti; yalniz baslik, satirlar generic */
+    char heading[48];
+    snprintf(heading, sizeof(heading), "RADYO \u00b7 %s",
+             oguz_radio_category_name((oguz_radio_cat_t)s_app.radio_cat));
+    if (w.heading) set_label(w.heading, heading);
 }
 
 static void refresh_list(void) {
-    /* rc78: radyo sayfasi TV duzeniyle tazelenir */
+    /* rc85: radyo standart liste; baslik kategori, satirlar generic */
     if (s_app.shell.page == OGUZ_SHELL_RADIO && s_app.shell.view == OGUZ_VIEW_ROOT) {
         refresh_radio_tv();
-        return;
     }
     /* Modal screens do not own list row widgets. Never style NULL/stale rows. */
     if(!w.count || !w.detail)return;
@@ -4130,196 +4099,10 @@ static void refresh_list(void) {
     set_label(w.detail, det);
 }
 
-/* rc84: klasik FM alici — istasyonlar 87.5'ten 0.2'ser MHz arayla/bantta.
- * Sol/Sag 0.1 MHz ince ayar, Yuk/Aş istasyon arama (seek), TAB otomatik
- * tarama, ENTER cal/dur, FN hafizaya kaydet, 1-6 hafiza geri cagir. */
-static int fm_total(void) {
-    return s_app.radio_count ? (int)s_app.radio_count : (int)oguz_radio_total_count();
-}
-static int fm_freq_of_index(int idx) { return 875 + idx * 2; }
-static int fm_index_at_freq(int f10) {
-    if (f10 < 875 || f10 > 1080) return -1;
-    const int d = f10 - 875;
-    if (d & 1) return -1;
-    const int idx = d / 2;
-    return idx < fm_total() ? idx : -1;
-}
-static void fm_ensure_tuned(void) {
-    if (s_fm_freq10 >= 875) return;
-    int idx = s_app.prefs.last_radio_station;
-    const int tot = fm_total();
-    if (idx < 0 || idx >= tot) idx = 0;
-    s_fm_freq10 = (int16_t)fm_freq_of_index(idx);
-}
-static void fm_play_station(int idx) {
-    if (idx < 0) { s_pending_station = -1; oguz_net_stop_radio(); return; }
-    if (!session_gate(OGUZ_SESSION_RADIO)) return;
-    oguz_net_status_t net;
-    oguz_net_get_status(&net);
-    if (net.wifi != OGUZ_WIFI_CONNECTED && !oguz_net_wifi_configured()) {
-        show_toast("Önce Ayarlar > Wi-Fi ile bir ağa bağlanın");
-        return;
-    }
-    s_pending_station = idx;
-    s_station_deadline = now_ms() + 60000;
-    oguz_net_stop_radio();
-    refresh_live();
-}
-static bool fm_is_playing_idx(int idx, const oguz_audio_status_t *au) {
-    return idx >= 0 && au->mode == OGUZ_AUDIO_STREAMING && au->sample_rate > 0
-        && s_app.prefs.last_radio_station == idx;
-}
-static void fm_toggle_play(void) {
-    fm_ensure_tuned();
-    const int idx = fm_index_at_freq(s_fm_freq10);
-    if (idx < 0) { show_toast("Bos frekans: TAB ile tarayin"); return; }
-    oguz_audio_status_t au;
-    oguz_audio_get_status(&au);
-    if (s_pending_station == idx || fm_is_playing_idx(idx, &au)) {
-        s_pending_station = -1;
-        oguz_net_stop_radio();
-        show_toast("Radyo durduruldu");
-    } else {
-        fm_play_station(idx);
-    }
-}
-static int fm_seek_freq(int dir) {
-    fm_ensure_tuned();
-    const int tot = fm_total();
-    if (tot <= 0) return s_fm_freq10;
-    int idx = fm_index_at_freq(s_fm_freq10);
-    if (idx < 0) { /* iki istasyon arasi: yonundeki ilk istasyona git */
-        const int d = (int)s_fm_freq10 - 875;
-        idx = dir > 0 ? d / 2 + 1 : (d - 1) / 2;
-        if (idx < 0) idx = tot - 1;
-        if (idx >= tot) idx = dir > 0 ? 0 : tot - 1; /* bant sonunda basa sar (tarama da doner) */
-        return fm_freq_of_index(idx);
-    }
-    idx = (idx + dir + tot) % tot;
-    return fm_freq_of_index(idx);
-}
-static void fm_save_mem(void) {
-    fm_ensure_tuned();
-    static uint8_t next_slot;
-    int slot = -1;
-    for (int i = 0; i < 6; ++i) {
-        const int s = (next_slot + i) % 6;
-        if (s_app.prefs.fm_mem[s] < 0) { slot = s; break; }
-    }
-    if (slot < 0) slot = next_slot;
-    s_app.prefs.fm_mem[slot] = s_fm_freq10;
-    next_slot = (uint8_t)((slot + 1) % 6);
-    mark_prefs_dirty();
-    char msg[40];
-    snprintf(msg, sizeof(msg), "M%u hafizaya %.1f kaydedildi", (unsigned)(slot + 1),
-             s_fm_freq10 / 10.0);
-    show_toast(msg);
-}
-static void fm_recall_mem(int slot) {
-    if (slot < 0 || slot > 5) return;
-    const int16_t f = s_app.prefs.fm_mem[slot];
-    if (f < 875) { show_toast("Hafiza bos: FN ile kaydedin"); return; }
-    s_fm_scan = false;
-    s_fm_freq10 = f;
-    const int idx = fm_index_at_freq(f);
-    if (idx >= 0) fm_play_station(idx);
-    if (w.canvas) lv_obj_invalidate(w.canvas);
-}
-/* buyuk rakamlar (2x olcekli 5x7 glif) — FM gostergesi icin */
-static void fm_big_text(lv_layer_t *layer, int x, int y, const char *s, uint32_t col) {
-    for (int i = 0; s[i]; ++i) {
-        const unsigned char ch = (unsigned char)s[i];
-        if (ch >= '0' && ch <= '9') {
-            const uint8_t *g = kPxFont[ch - '0'];
-            for (int gx = 0; gx < 5; ++gx)
-                for (int gy = 0; gy < 7; ++gy)
-                    if (g[gx] & (uint8_t)(1u << gy))
-                        fill_rect(layer, x + gx * 2, y + gy * 2, x + gx * 2 + 1, y + gy * 2 + 1, col, 0);
-            x += 12;
-        } else if (ch == '.') {
-            fill_rect(layer, x + 1, y + 12, x + 2, y + 13, col, 0);
-            x += 6;
-        } else if (ch == ' ') {
-            x += 6;
-        }
-    }
-}
-static int fm_big_text_w(const char *s) {
-    int w = 0;
-    for (int i = 0; s[i]; ++i) w += (s[i] >= '0' && s[i] <= '9') ? 12 : 6;
-    return w > 0 ? w - 2 : 0;
-}
-static void draw_fm_cb(lv_event_t *e) {
-    lv_layer_t *layer = lv_event_get_param(e);
-    lv_obj_t *obj = lv_event_get_current_target(e);
-    lv_area_t o;
-    lv_obj_get_coords(obj, &o);
-    const palette_t *c = pal();
-    fill_rect(layer, o.x1, o.y1, o.x2, o.y2, 0x0B1026, 2);
-    fm_ensure_tuned();
-    const int f10 = s_fm_freq10;
-    const int idx = fm_index_at_freq(f10);
-    oguz_audio_status_t au;
-    oguz_audio_get_status(&au);
-    const bool playing_this = fm_is_playing_idx(idx, &au) || (idx >= 0 && s_pending_station == idx);
-    char fbuf[16];
-    snprintf(fbuf, sizeof(fbuf), "%u.%u", (unsigned)(f10 / 10), (unsigned)(f10 % 10));
-    const int fw = fm_big_text_w(fbuf);
-    const int fx = o.x1 + 12;
-    fm_big_text(layer, fx, o.y1 + 4, fbuf, playing_this ? 0x7EE787 : 0xFFC93B);
-    px_str(layer, fx + fw + 4, o.y1 + 11, "MHz", c->muted);
-    if (s_fm_scan) {
-        if ((now_ms() / 400) & 1)
-            px_str(layer, o.x2 - 4 - px_str_w("TARAMA"), o.y1 + 4, "TARAMA", 0xFF9F43);
-    } else if (playing_this) {
-        px_circle(layer, o.x2 - 4 - px_str_w("CALIYOR") - 7, o.y1 + 7, 2, 0x3FA34D);
-        px_str(layer, o.x2 - 4 - px_str_w("CALIYOR"), o.y1 + 4, "CALIYOR", 0x3FA34D);
-    }
-    /* kadran seridi: 87.5 .. 108.0 */
-    const int dx1 = o.x1 + 8, dx2 = o.x2 - 8;
-    const int dy = o.y2 - 7;
-    fill_rect(layer, dx1, dy, dx2, dy, 0x4A5266, 0);
-    for (int f = 880; f <= 1080; f += 10) {
-        const int tx = dx1 + (f - 875) * (dx2 - dx1) / 205;
-        const int th = (f % 50 == 30) ? 5 : 3; /* 1 MHz'de bir (880,890..) */
-        fill_rect(layer, tx, dy - th, tx, dy - 1, 0x4A5266, 0);
-    }
-    px_str(layer, dx1, dy - 12, "87.5", 0x4A5266);
-    px_str(layer, dx2 - px_str_w("108"), dy - 12, "108", 0x4A5266);
-    const int tot = fm_total();
-    for (int i = 0; i < tot; ++i) {
-        const int f = fm_freq_of_index(i);
-        const int tx = dx1 + (f - 875) * (dx2 - dx1) / 205;
-        if (i == idx) fill_rect(layer, tx - 1, dy - 4, tx + 1, dy - 2, 0xFFFFFF, 0);
-        else fill_rect(layer, tx, dy - 3, tx, dy - 1, 0xFF9F43, 0);
-    }
-    const int mx = dx1 + (f10 - 875) * (dx2 - dx1) / 205;
-    fill_rect(layer, mx, dy - 8, mx, dy + 1, 0xFFFFFF, 0);
-    /* hafiza gostergeleri (M1..M6) */
-    for (int i = 0; i < 6; ++i) {
-        const int sx = o.x2 - 48 + i * 7;
-        const int sy = o.y1 + 3;
-        const bool has = s_app.prefs.fm_mem[i] >= 875;
-        const bool cur = has && s_app.prefs.fm_mem[i] == f10;
-        if (cur) fill_rect(layer, sx - 1, sy - 1, sx + 5, sy + 5, 0xFFFFFF, 0);
-        fill_rect(layer, sx, sy, sx + 4, sy + 4, has ? 0xFF9F43 : 0x39415A, 1);
-    }
-}
+/* rc85: FM yardimcilari/draw_fm_cb kalkti (liste duzeni) */
 
-/* rc84: klasik FM alici duzeni (rc78 TV listesi kaldirildi) */
-static void build_radio_tv(void) {
-    const palette_t *c = pal();
-    fm_ensure_tuned();
-    w.canvas = box(w.body, 2, 2, 230, 38, c->panel, c->border, 1, 2);
-    lv_obj_add_event_cb(w.canvas, draw_fm_cb, LV_EVENT_DRAW_MAIN, NULL);
-    w.heading = small_label(w.body, 168, 42, 62, "", c->muted);
-    lv_obj_set_style_text_align(w.heading, LV_TEXT_ALIGN_RIGHT, 0);
-    w.big = label(w.body, 6, 41, 160, "", c->text);
-    lv_label_set_long_mode(w.big, LV_LABEL_LONG_SCROLL_CIRCULAR);
-    w.sub = small_label(w.body, 6, 56, 222, "", c->ok);
-    w.lines[0] = small_label(w.body, 6, 68, 222, "", c->text);
-    w.lines[1] = small_label(w.body, 6, 79, 222, "", c->muted);
-    set_footer("Sol/Sag: ayar Yuk/As: istasyon ENTER: cal TAB: tara");
+static void build_radio_tv(void) { /* rc85: standart kanal listesi */
+    build_list("ENTER çal/dur · Sol/Sağ kategori · ` çıkış (durur)");
 }
 
 static void build_news_list(void) {
@@ -5228,7 +5011,7 @@ static void rebuild_screen(void) {
                 }
                 return;
             }
-            if(s->page==OGUZ_SHELL_RADIO){build_radio_tv();refresh_radio_tv();return;} /* rc78 TV duzeni */
+            if(s->page==OGUZ_SHELL_RADIO){build_radio_tv();refresh_list();return;} /* rc85 liste duzeni */
             if (s->page == OGUZ_SHELL_SETTINGS) build_list("Sol/Sağ: değiştir · Enter: uygula · `: ana");
             else build_list("Yuk/Aş: seç · Enter: aç · `: geri");
             break;
@@ -5429,11 +5212,7 @@ static void refresh_scroll_text(void) {
 static void refresh_live(void) {
     const oguz_shell_state_t *s = &s_app.shell;
     if (s->page == OGUZ_SHELL_HOME && s->view == OGUZ_VIEW_ROOT) { refresh_home(); return; }
-    if (s->page == OGUZ_SHELL_RADIO && s->view == OGUZ_VIEW_ROOT) {
-        oguz_net_status_t nst2; oguz_net_get_status(&nst2);
-        if (nst2.charts_seq != s_charts_seen) { s_charts_seen = nst2.charts_seq; build_radio_tv(); } /* rc80 */
-        refresh_radio_tv(); return;
-    } /* rc78/rc80 */
+    if (s->page == OGUZ_SHELL_RADIO && s->view == OGUZ_VIEW_ROOT) { refresh_list(); return; } /* rc85 */
     switch (s->view) {
         case OGUZ_VIEW_CALC:
             set_label(w.heading, s_app.calc_text); set_label(w.big, s_app.calc_result); break;
@@ -5652,16 +5431,15 @@ static void refresh_sd_lists(void) {
          * cache_load'daki ikinci kopya, acilista mount/liste derinligiyle
          * lvgl stack'ini tasiyordu (log: "microSD mounted" sonrasi
          * stack overflow panic -> surekli reset). Gecici heap kopyasi. */
-        oguz_rss_parser_t *cached = malloc(sizeof(*cached));
-        if (cached) {
-            uint8_t source = 0;
-            if (oguz_storage_news_cache_load(cached, &source) == ESP_OK && cached->count) {
-                s_app.news = *cached;
-                s_app.prefs.last_news_feed = source;
-                s_app.news_from_cache = true;
-            }
-            free(cached);
+        /* rc85: gecici heap kopyasi yerine bekleyen-haber statik alani (kullanim disi) */
+        uint8_t source = 0;
+        if (oguz_storage_news_cache_load(&s_pending_news_storage, &source) == ESP_OK && s_pending_news_storage.count) {
+            s_app.news = s_pending_news_storage;
+            s_app.prefs.last_news_feed = source;
+            s_app.news_from_cache = true;
         }
+        memset(&s_pending_news_storage, 0, sizeof(s_pending_news_storage));
+        s_pending_news_valid = false;
     }
 
     s_app.media_index = -1;
@@ -5763,14 +5541,16 @@ static bool session_gate(oguz_session_kind_t kind) {
     /* rc55: bellek tazele (diger oturumlar kapanir, buyuk tamponlar ayrilir),
      * kisa beklemeyle bir kez daha dene — heap parcaliyken ilk deneme sanala baglanabilir. */
     oguz_session_reclaim(kind);
-    heap_settle_probe(); /* rc62: parcalanmis heap'te ikinci deneme oncesi toparla */
-    vTaskDelay(pdMS_TO_TICKS(80));
-    if (oguz_session_begin(kind)) {
-        s_session_since_ms = now_ms();
-        ESP_LOGI(TAG, "session_gate: reclaim sonrasi acildi (free=%u largest=%u)",
-                 (unsigned)esp_get_free_heap_size(),
-                 (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
-        return true;
+    for (int attempt = 0; attempt < 4; ++attempt) { /* rc85: senkron stop sonrasi settle ile 4 deneme */
+        heap_settle_probe();
+        vTaskDelay(pdMS_TO_TICKS(80));
+        if (oguz_session_begin(kind)) {
+            s_session_since_ms = now_ms();
+            ESP_LOGI(TAG, "session_gate: reclaim sonrasi acildi (free=%u largest=%u)",
+                     (unsigned)esp_get_free_heap_size(),
+                     (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+            return true;
+        }
     }
     ESP_LOGW(TAG, "session_gate reddi kind=%d free=%u required=%u largest=%u",
              (int)kind, (unsigned)oguz_session_last_available(),
@@ -5934,7 +5714,6 @@ static void execute_actions(void) {
                 }
                 break;
             case OGUZ_ACTION_RADIO_PLAY:
-                if (s_app.shell.page == OGUZ_SHELL_RADIO) { fm_toggle_play(); break; } /* rc84: FM */
                 if (!session_gate(OGUZ_SESSION_RADIO)) break;
                 s_pending_station=-1;
                 if (s_app.shell.cursor == 1) {
@@ -6277,30 +6056,19 @@ static void handle_nav_key(oguz_shell_key_t key) {
         memset(&s_app.news,0,sizeof(s_app.news)); s->cursor=0;s->scroll=0;mark_prefs_dirty();
         sync_list_count(); rebuild_screen(); show_toast("Enter: seçili haber kaynağını yenile"); return;
     }
-    /* rc84: FM alici tuslari (klasik radyo): Sol/Sag 0.1 MHz, Yuk/As istasyon
-     * arama, ENTER cal/dur. TAB tarama, FN kaydet, 1-6 hafiza process_key'de. */
+    /* rc85: Sol/Sag kategori cevirir (FM kadran kalkti, liste duzeni) */
     if (s->page == OGUZ_SHELL_RADIO && s->view == OGUZ_VIEW_ROOT
-        && (key == OGUZ_SHELL_KEY_LEFT || key == OGUZ_SHELL_KEY_RIGHT
-            || key == OGUZ_SHELL_KEY_UP || key == OGUZ_SHELL_KEY_DOWN
-            || key == OGUZ_SHELL_KEY_ENTER)) {
-        fm_ensure_tuned();
-        s_fm_scan = false;
-        if (key == OGUZ_SHELL_KEY_LEFT) {
-            if (s_fm_freq10 > 875) --s_fm_freq10;
-        } else if (key == OGUZ_SHELL_KEY_RIGHT) {
-            if (s_fm_freq10 < 1080) ++s_fm_freq10;
-        } else if (key == OGUZ_SHELL_KEY_UP || key == OGUZ_SHELL_KEY_DOWN) {
-            const int was = s_pending_station;
-            oguz_audio_status_t au0;
-            oguz_audio_get_status(&au0);
-            const bool was_playing = was >= 0 || au0.mode == OGUZ_AUDIO_STREAMING;
-            s_fm_freq10 = (int16_t)fm_seek_freq(key == OGUZ_SHELL_KEY_UP ? 1 : -1);
-            if (was_playing) fm_play_station(fm_index_at_freq(s_fm_freq10));
-        } else { /* ENTER */
-            fm_toggle_play();
-        }
-        if (w.canvas) lv_obj_invalidate(w.canvas);
-        refresh_live();
+        && (key == OGUZ_SHELL_KEY_LEFT || key == OGUZ_SHELL_KEY_RIGHT)) {
+        const int delta = key == OGUZ_SHELL_KEY_RIGHT ? 1 : -1;
+        const int next = ((int)s_app.radio_cat + delta + (int)OGUZ_RADIO_CAT_COUNT) % (int)OGUZ_RADIO_CAT_COUNT;
+        s_app.radio_cat = (uint8_t)next;
+        s->cursor = 0; s->scroll = 0;
+        sync_list_count(); rebuild_screen();
+        char catmsg[64];
+        snprintf(catmsg, sizeof(catmsg), "%s: %u kanal",
+                 oguz_radio_category_name((oguz_radio_cat_t)s_app.radio_cat),
+                 (unsigned)radio_filtered_count());
+        show_toast(catmsg);
         return;
     }
     /* Stop the file player on the spot. The queued MEDIA_STOP action stays as a
@@ -6610,23 +6378,6 @@ static void process_key(const oguz_key_output_t *ev) {
         }
     }
     oguz_shell_state_t *s = &s_app.shell;
-    /* rc84: FM alici ozel tuslari — TAB tarama, FN hafizaya kaydet, 1-6 cagir */
-    if (s->page == OGUZ_SHELL_RADIO && s->view == OGUZ_VIEW_ROOT) {
-        if (ev->action == OGUZ_KEY_ACTION_TAB) {
-            fm_ensure_tuned();
-            s_fm_scan = !s_fm_scan;
-            s_fm_scan_from = s_fm_freq10;
-            s_fm_scan_last_ms = now_ms();
-            show_toast(s_fm_scan ? "Tarama basladi: istasyonlar geziliyor" : "Tarama durdu");
-            if (w.canvas) lv_obj_invalidate(w.canvas);
-            return;
-        }
-        if (ev->action == OGUZ_KEY_ACTION_FN_PRESS) { fm_save_mem(); return; }
-        if (ev->action == OGUZ_KEY_ACTION_TEXT && ev->text[0] >= '1' && ev->text[0] <= '6' && !ev->text[1]) {
-            fm_recall_mem(ev->text[0] - '1');
-            return;
-        }
-    }
     /* rc54: Doom'da Q/E ile onceki/sonraki silah (PgUp/PgDn ile ayni) */
     if (ev->action == OGUZ_KEY_ACTION_TEXT && s->view == OGUZ_VIEW_GAMES_V3 &&
         s_v3_active_game == OGUZ_V3_GAME_DOOM &&
@@ -7084,11 +6835,6 @@ static void process_key(const oguz_key_output_t *ev) {
             handle_nav_key(ev->nav);
             return;
         case OGUZ_KEY_ACTION_TEXT:
-            if (s->view == OGUZ_VIEW_ROOT && s->page == OGUZ_SHELL_RADIO && ev->text[0] == 't' && !ev->text[1]) {
-                /* rc80: radio-browser top liste (Archy Radio chartlari) */
-                show_toast(oguz_net_fetch_top_charts() ? "Top listeler indiriliyor..." : "Top liste: Wi-Fi yok veya baska is suruyor");
-                return;
-            }
             if (editing_note && oguz_textbuf_insert(&s_app.note_buf, ev->text)) {
                 s_app.note_modified = true;
                 refresh_editor();
@@ -7408,18 +7154,6 @@ static void lvgl_task(void *arg) {
                 }
             }
         }
-        /* rc84: FM tarama — 800 ms'de bir sonraki istasyona atla */
-        if (s_fm_scan && s_app.shell.page == OGUZ_SHELL_RADIO && s_app.shell.view == OGUZ_VIEW_ROOT
-            && ms - s_fm_scan_last_ms >= 800) {
-            s_fm_scan_last_ms = ms;
-            const int nf = fm_seek_freq(1);
-            s_fm_freq10 = (int16_t)nf;
-            if (nf == s_fm_scan_from) {
-                s_fm_scan = false;
-                show_toast("Tarama bitti");
-            }
-            if (w.canvas) lv_obj_invalidate(w.canvas);
-        }
         if(s_pending_station>=0){
             if(s_app.shell.page!=OGUZ_SHELL_RADIO || s_pending_station>=s_app.radio_count || ms>s_station_deadline){
                 s_pending_station=-1;show_toast("İstasyon geçişi iptal edildi");
@@ -7431,7 +7165,11 @@ static void lvgl_task(void *arg) {
                     const oguz_radio_preset_t *pr=oguz_radio_entry((unsigned)index);
                     esp_err_t result=oguz_net_play_radio_ex(st->url,st->name, pr ? pr->codec : 0);
                     if(result==ESP_OK){
-                        s_pending_station=-1;s_app.shell.cursor=index+2;
+                        s_pending_station=-1;
+                        /* rc85: imlec filtreli listedeki gercek siraya gelsin */
+                        for (size_t fi = 0; fi < radio_filtered_count(); ++fi) {
+                            if (radio_filtered_global_index(fi) == index) { s_app.shell.cursor = (uint8_t)(fi + 2u); break; }
+                        }
                         copy_str(s_app.media_path,sizeof(s_app.media_path),st->name);
                         s_app.prefs.last_radio_station=index;mark_prefs_dirty();
                     }

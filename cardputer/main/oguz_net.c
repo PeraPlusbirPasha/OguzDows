@@ -1532,13 +1532,6 @@ esp_err_t oguz_net_fetch_article(const char *url) {
     return enqueue_exclusive(&req);
 }
 
-bool oguz_net_fetch_top_charts(void) {
-    net_request_t req;
-    memset(&req, 0, sizeof(req));
-    req.type = REQ_CHARTS;
-    return enqueue_exclusive(&req) == ESP_OK;
-}
-
 void oguz_net_set_translate_cb(oguz_net_text_cb_t cb) { s_translate_cb = cb; }
 void oguz_net_set_weather_cb(oguz_net_text_cb_t cb) { s_weather_cb = cb; }
 
@@ -1881,8 +1874,16 @@ static esp_err_t run_hls(esp_http_client_handle_t initial, const char *initial_u
 
 /* rc66: rc41 deseni — dinamik 12 KiB halka, olusmazsa 8 KiB yedek.
  * Statik BSS halkasi (rc56) ve buyuk heap halkalari (rc64) kaldirildi. */
-static RingbufHandle_t radio_ring_create(void) {
-    RingbufHandle_t h = xRingbufferCreate(RADIO_RING_BYTES, RINGBUF_TYPE_BYTEBUF);
+static RingbufHandle_t radio_ring_create(bool secure) {
+    /* rc85: HTTPS akista TLS ~26 KB alir; halka 12K'dan baslar (8K yedek).
+     * HTTP akista 16K jitter kapsami korunur. */
+    RingbufHandle_t h = NULL;
+    if (secure) {
+        h = xRingbufferCreate(12u * 1024u, RINGBUF_TYPE_BYTEBUF);
+        if (!h) h = xRingbufferCreate(8u * 1024u, RINGBUF_TYPE_BYTEBUF);
+        return h;
+    }
+    h = xRingbufferCreate(RADIO_RING_BYTES, RINGBUF_TYPE_BYTEBUF);
     if (h) return h;
     h = xRingbufferCreate(12u * 1024u, RINGBUF_TYPE_BYTEBUF); /* rc73 */
     if (h) return h;
@@ -1925,87 +1926,8 @@ static void resolve_relative_url(const char *base, const char *rel, char *out, s
     out[o] = '\0';
 }
 
-/* rc80: radio-browser.info top liste (Archy Radio chartlari duzeni).
- * de1/de2 (http) ve fi1 (https) uzerinden topvote/50 cekilir, oynatilabilir
- * MP3/AAC kayitlar havuza eklenir ve station_list.txt'e de yazilir. */
-static void run_charts_job(const net_request_t *req) {
-    (void)req;
-    if (s_status.wifi != OGUZ_WIFI_CONNECTED) {
-        set_job(OGUZ_NET_JOB_NONE, "LISTELER: WIFI YOK");
-        return;
-    }
-    wait_radio_retired();
-    set_job(OGUZ_NET_JOB_RADIO, "TOP LISTELER INDIRILIYOR");
-    static const char *const kHosts[] = {
-        "http://de1.api.radio-browser.info",
-        "http://de2.api.radio-browser.info",
-        "https://fi1.api.radio-browser.info",
-    };
-    static const char kPath[] = "/json/stations/topvote/50?hidebroken=true&order=clickcount&reverse=true";
-    size_t cap = 64u * 1024u;
-    char *body = (char *)heap_caps_malloc(cap, MALLOC_CAP_INTERNAL);
-    if (!body) { cap = 32u * 1024u; body = (char *)heap_caps_malloc(cap, MALLOC_CAP_INTERNAL); }
-    if (!body) { set_job(OGUZ_NET_JOB_NONE, "LISTELER: BELLEK YOK"); return; }
-    esp_err_t err = ESP_FAIL;
-    size_t used = 0;
-    for (size_t h = 0; h < sizeof(kHosts) / sizeof(kHosts[0]) && err != ESP_OK; ++h) {
-        char url[192];
-        snprintf(url, sizeof(url), "%s%s", kHosts[h], kPath);
-        esp_http_client_handle_t client = NULL;
-        char final_url[OGUZ_HLS_URL];
-        int status = 0;
-        err = open_url(url, &client, final_url, sizeof(final_url), 0, &status, false);
-        if (err != ESP_OK) continue;
-        used = 0;
-        int64_t last_data = esp_timer_get_time();
-        while (used + 1u < cap && !s_radio_abort) {
-            const int n = esp_http_client_read(client, body + used, (int)(cap - used - 1u));
-            if (n < 0) {
-                if (http_read_retryable(n) && esp_timer_get_time() - last_data < 8000000) { vTaskDelay(pdMS_TO_TICKS(20)); continue; }
-                err = ESP_FAIL; break;
-            }
-            if (!n) break;
-            last_data = esp_timer_get_time();
-            used += (size_t)n;
-        }
-        esp_http_client_cleanup(client);
-        if (used > 0) err = ESP_OK;
-    }
-    unsigned added = 0;
-    if (err == ESP_OK && used > 0) {
-        body[used] = '\0';
-        oguz_chart_entry_t *entries = (oguz_chart_entry_t *)heap_caps_malloc(
-            sizeof(oguz_chart_entry_t) * OGUZ_CHART_MAX, MALLOC_CAP_INTERNAL);
-        if (entries) {
-            const size_t n = oguz_charts_parse(body, used, entries, OGUZ_CHART_MAX);
-            FILE *lf = fopen(OGUZ_RADIO_TXT_PATH, "ab");
-            for (size_t i = 0; i < n; ++i) {
-                if (!oguz_radio_add_custom(entries[i].name, entries[i].url)) continue;
-                ++added;
-                if (lf) {
-                    char clean[48];
-                    snprintf(clean, sizeof(clean), "%s", entries[i].name);
-                    for (char *p = clean; *p; ++p)
-                        if (*p == ',' || *p == '\n' || *p == '\r') *p = ' ';
-                    fprintf(lf, "%s,%s\n", clean, entries[i].url);
-                }
-            }
-            if (lf) fclose(lf);
-            heap_caps_free(entries);
-        }
-    }
-    heap_caps_free(body);
-    char msg[56];
-    if (added) snprintf(msg, sizeof(msg), "Top liste: %u istasyon eklendi", added);
-    else snprintf(msg, sizeof(msg), "Top liste alinamadi");
-    set_job(OGUZ_NET_JOB_NONE, msg);
-    notify_user(msg);
-    taskENTER_CRITICAL(&s_lock);
-    ++s_status.charts_seq;
-    taskEXIT_CRITICAL(&s_lock);
-    ESP_LOGI(TAG, "charts: added=%u err=%s", added, esp_err_to_name(err));
-}
-
+/* rc85: top-liste indirme isi kalkti — 64 KiB'lik govde heap'i
+ * parcaliyordu; katalog artik flash'ta gomulu (77 preset). */
 static void run_radio_job(const net_request_t *req) {
     set_job(OGUZ_NET_JOB_RADIO, "RADYO BAGLANIYOR");
     notify_user("Radyo akışına bağlanılıyor...");
@@ -2209,7 +2131,7 @@ static void run_radio_job(const net_request_t *req) {
         icy_reset_window(s_http_meta.icy_metaint); /* rc80: ICY StreamTitle penceresi */
         if (!started) {
             /* rc64: halka ilk baglantidan sonra kurulur (bkz. radio_ring_create). */
-            session->ring = radio_ring_create();
+            session->ring = radio_ring_create(strncmp(final_url, "https://", 8u) == 0); /* rc85 */
             ESP_LOGI(TAG, "radio ring=%u heap=%u largest=%u",
                      session->ring ? (unsigned)xRingbufferGetMaxItemSize(session->ring) : 0u,
                      (unsigned)esp_get_free_heap_size(),
@@ -2505,12 +2427,6 @@ static void net_task(void *arg) {
                 s_job_reserved = false;
                 taskEXIT_CRITICAL(&s_lock);
                 break;
-            case REQ_CHARTS: /* rc80 */
-                run_charts_job(&req);
-                taskENTER_CRITICAL(&s_lock);
-                s_job_reserved = false;
-                taskEXIT_CRITICAL(&s_lock);
-                break;
             default: break;
         }
     }
@@ -2678,6 +2594,19 @@ void oguz_net_stop_radio(void) {
     if (s_radio_session) s_radio_session->abort = true;
     taskEXIT_CRITICAL(&s_lock);
     oguz_audio_stop();
+    /* rc85: SENKRON stop — halka/arena gercekten birakilip oturum emekli
+     * olana dek bekle; yoksa cagiran (oturum kapisi/reclaim) bosaldi sanip
+     * olcuyor, kisa sure sonra "bellek yok" diyordu. Uretici gorevinden
+     * cagrilirsa bekleme (kendini bekler); cagiran LVGL gorevidir. */
+    if (s_net_task && xTaskGetCurrentTaskHandle() == s_net_task) return;
+    for (unsigned i = 0u; i < 120u; ++i) {
+        taskENTER_CRITICAL(&s_lock);
+        const bool alive = s_radio_session != NULL;
+        taskEXIT_CRITICAL(&s_lock);
+        if (!alive) break;
+        vTaskDelay(pdMS_TO_TICKS(25));
+    }
+    net_heap_settle();
 }
 
 esp_err_t oguz_net_sync_time(void) {

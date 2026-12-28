@@ -56,7 +56,6 @@ typedef struct {
     uint16_t disconnect_reason;
     uint8_t connect_attempt;
     char icytitle[64];   /* rc80: ICY StreamTitle (bos = yok) */
-    uint16_t charts_seq; /* rc80: top-liste indirme sayaci (UI yenileme) */
     char message[64];
 } oguz_net_status_t;
 
@@ -100,7 +99,6 @@ esp_err_t oguz_net_fetch_article(const char *url);
 /* rc80: radio-browser.info en cok dinlenenler (Archy Radio chartlari).
  * Bir kez indirilip havuza eklenir; yeni istasyonlar "Listem"de gorunur ve
  * /sdcard/station_list.txt'e de yazilir. */
-bool oguz_net_fetch_top_charts(void);
 /* rc51: son bulut AI hatasi (bos ise hata yok). */
 const char *oguz_net_ai_cloud_error(void);
 
