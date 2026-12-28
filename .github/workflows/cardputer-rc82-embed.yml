@@ -42,7 +42,7 @@ jobs:
           set -euo pipefail
           git config user.name "oguzdows-ci"
           git config user.email "ci@oguzdows.invalid"
-          git add website/assets/rc41-installer.html tests/test_website_rc29.py website/cardputer_install.py
+          git add website/assets/rc41-installer.html tests/test_website_rc29.py website/cardputer_install.py docs/cardputer/test-log/index.html
           if git diff --cached --quiet; then
             echo "No changes to embed (already up to date)."
             exit 0
