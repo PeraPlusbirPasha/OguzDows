@@ -62,10 +62,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          gh run download "$PC_RUN" --name OguzDows-amd64 -D dist
-          gh run download "$PC_RUN" --name OguzDows-i386 -D dist
-          gh run download "$PI_RUN" --name OguzDows-rpi-arm64 -D dist
-          gh run download "$PI_RUN" --name OguzDows-rpi-armhf -D dist
+          gh run download --repo "$GITHUB_REPOSITORY" "$PC_RUN" --name OguzDows-amd64 -D dist
+          gh run download --repo "$GITHUB_REPOSITORY" "$PC_RUN" --name OguzDows-i386 -D dist
+          gh run download --repo "$GITHUB_REPOSITORY" "$PI_RUN" --name OguzDows-rpi-arm64 -D dist
+          gh run download --repo "$GITHUB_REPOSITORY" "$PI_RUN" --name OguzDows-rpi-armhf -D dist
           cd dist
           # pi-gen.lock.json artifact içinde raspberrypi/ altındadır; düzleştir.
           if [ -f raspberrypi/pi-gen.lock.json ]; then mv raspberrypi/pi-gen.lock.json .; rmdir raspberrypi; fi
@@ -129,7 +129,7 @@ jobs:
           Dexora telefon istemcisi yalnız amd64 ISO'da gömülüdür; scrcpy engine'i .deb paketiyle gelir.
           Pi ve i386 imajlarında başlatıcı desteklenen istemcileri açıklar (docs/dexora/MIMARI-NOTU.md).
           MDEOF
-          gh release create "$TAG" \
+          gh release create --repo "$GITHUB_REPOSITORY" "$TAG" \
             --title "$TITLE" \
             --target "$SOURCE_SHA" \
             --notes "PC ISO (amd64/i386) ve Raspberry Pi (armhf/arm64) imajları aynı kaynaktan (\`$SOURCE_SHA\`) derlendi ve SHA-256 ile doğrulandı. PC koşusu: $PC_RUN, Pi koşusu: $PI_RUN. Bkz. INDIRME-REHBERI.md ve release-manifest.json." \
@@ -138,4 +138,4 @@ jobs:
             OguzDows-rpi-arm64.img.xz OguzDows-rpi-arm64.img.xz.sha256 OguzDows-rpi-arm64.packages.txt \
             OguzDows-rpi-armhf.img.xz OguzDows-rpi-armhf.img.xz.sha256 OguzDows-rpi-armhf.packages.txt \
             pi-gen.lock.json SHA256SUMS INDIRME-REHBERI.md release-manifest.json
-          gh release view "$TAG" --json url,tagName,isDraft -q '"yayinlandi: "+.url+" draft="+((.isDraft|tostring))'
+          gh release view --repo "$GITHUB_REPOSITORY" "$TAG" --json url,tagName,isDraft -q '"yayinlandi: "+.url+" draft="+((.isDraft|tostring))'
