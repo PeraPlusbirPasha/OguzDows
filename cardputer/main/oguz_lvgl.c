@@ -199,6 +199,11 @@ static int64_t s_fm_scan_last_ms;
 static int16_t s_fm_scan_from = -1;
 static bool session_gate(oguz_session_kind_t kind); /* rc84: FM bildirimi (tanimi asagida) */
 static void refresh_live(void);
+static int fm_total(void); /* rc84: FM yardimcilari refresh_radio_tv'den once bildirilir */
+static int fm_index_at_freq(int f10);
+static void fm_ensure_tuned(void);
+static bool fm_is_playing_idx(int idx, const oguz_audio_status_t *au);
+static void mark_prefs_dirty(void);
 static uint16_t s_charts_seen; /* rc80: top-liste yenileme sayaci */
 static int64_t s_station_deadline;
 static lv_obj_t *s_idle_overlay;
