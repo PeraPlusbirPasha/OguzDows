@@ -2791,6 +2791,3 @@ esp_err_t oguz_net_ai_query(const char *question) {
     snprintf(req.title, sizeof(req.title), "%s", question);
     return enqueue_exclusive(&req);
 }
-"%s", question);
-    return enqueue_exclusive(&req);
-}
