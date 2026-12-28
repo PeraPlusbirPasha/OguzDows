@@ -121,6 +121,8 @@ Başarısız yazmada kabloyu çıkarmayın; cihazı üreticinin ADV yönergesiyl
 
 OğuzDows Cep kaynakları proje lisansı altındadır. Üçüncü taraf kaynaklar, sabitlenmiş commit'ler ve SHA-256 özetleri için `THIRD_PARTY.md` dosyasına bakın (LVGL MIT, BMI270 BSD-3-Clause, minimp3 CC0-1.0, Montserrat OFL-1.1).
 
+AD-Arcade oyunları (Tetris, Snake, Lunar Lander, Flap Bird, Racing, Flight, Fish, River, Chrome Dino, Meteors, Maze, Breakout, Invaders, Slalom, Stack vb.) **ADdevx**'e aittir. Bu projede kaynakları, yazarın yazılı e-posta izniyle, Türkçe arayüz ve Cardputer ADV tuş takımına uyarlanarak kullanılır; tersine mühendislik yapılmamıştır. Telif ve kullanım şartları `github.com/ADdevx/AD-Arcade-M5StickCPlus2` deposundaki AD Arcade License'a tabidir.
+
 ## Gerçek Doom (PrBoom / GBADoom) Notu
 
 OğuzDows Cep içindeki **Oyunlar 3.0 → Doom** hafif, sıfır-heap bir raycaster'dır (`oguz_doom_t`).

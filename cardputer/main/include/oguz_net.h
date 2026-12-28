@@ -73,9 +73,11 @@ size_t oguz_net_get_aps(oguz_ap_info_t *out, size_t max_aps);
 
 /* Radio is off at boot; scanning and connecting require explicit user keys. */
 esp_err_t oguz_net_wifi_scan(void);
-/* Password stays in RAM only for this session; never written to NVS. */
+/* rc82: parola kendi cihazinda NVS'e yazilir (kayitli ag); boylece radyo/haber
+ * acilista otomatik baglanir. Wi-Fi'yi kapatmak kaydi da siler. */
 esp_err_t oguz_net_wifi_connect(const char *ssid, const char *password);
 void oguz_net_wifi_disconnect(void);
+bool oguz_net_wifi_configured(void); /* rc82: kayitli Wi-Fi hedefi var mi (UI kapilari) */
 esp_err_t oguz_net_fetch_news(void);
 esp_err_t oguz_net_play_radio(const char *url, const char *title);
 /* rc56: preset_codec = OGUZ_RADIO_CODEC_* (AAC ise tuketici AAC yolu acar) */

@@ -58,7 +58,7 @@ int main(void) {
     assert(oguz_session_last_conflicts() == 0);
     assert(oguz_session_last_available() == 200000u);
     assert(oguz_session_last_largest() == 200000u);
-    assert(oguz_session_last_required() == 12288u + 4096u);
+    assert(oguz_session_last_required() == 16384u + 4096u); /* rc66: RADIO bütçesi 16384 */
 
     /* Yeni oturum açılınca radyo dahil herkes kapanır. */
     assert(oguz_session_begin(OGUZ_SESSION_NEWS));

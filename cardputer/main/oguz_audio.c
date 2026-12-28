@@ -881,9 +881,22 @@ esp_err_t oguz_audio_prepare_mp3(void) {
 
 esp_err_t oguz_audio_prepare_aac(void) {
     if (!s_aac_arena) {
-        for (int attempt = 0; attempt < 4 && !s_aac_arena; ++attempt) {
+        /* rc82: denemeler arasi heap toparla (en buyuk bloga yakin gecici
+         * tahsis/birakma parcalari birlestirir); radyo isi bunu zaten TLS
+         * oncesi settle ile cagirir, buradaki prob son savunmadir. Arena
+         * oturum sonu yine birakilir (rc70: kalici tutma oturum kapilarini
+         * boguyordu) - kritik olan, TLS+ring sonrasi degil onceki ayrilmasi. */
+        for (int attempt = 0; attempt < 6 && !s_aac_arena; ++attempt) {
             s_aac_arena = malloc(AAC_ARENA_BYTES);
-            if (!s_aac_arena) vTaskDelay(pdMS_TO_TICKS(50)); /* rc70: gecici tahsislerin bosalmasi icin firsat */
+            if (!s_aac_arena) {
+                const size_t large = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
+                if (large >= 8192u) {
+                    void *probe = malloc(large - 1024u);
+                    if (probe) free(probe);
+                }
+                ESP_LOGW(TAG, "AAC arena deneme %d basarisiz (largest=%u)", attempt, (unsigned)large);
+                vTaskDelay(pdMS_TO_TICKS(80));
+            }
         }
     }
     if (!s_aac_arena) return ESP_ERR_NO_MEM;
