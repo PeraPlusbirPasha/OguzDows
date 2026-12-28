@@ -74,6 +74,13 @@ def main() -> int:
         flags=re.S,
     )
     testlog.write_text(tl, encoding="utf-8")
+    tl = re.sub(
+        r'const FW_SHA = "[0-9a-f]{64}";',
+        f'const FW_SHA = "{sha}";',
+        tl,
+        count=1,
+    )
+    testlog.write_text(tl, encoding="utf-8")
 
     test_file = ROOT / "tests/test_website_rc29.py"
     test = test_file.read_text(encoding="utf-8")
