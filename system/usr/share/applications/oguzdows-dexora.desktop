@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=OğuzDows Dexora
+Comment=Telefon istemcisi: Dexora ekosistemi (yerel mimaride gömülü değilse mimari notu gösterir)
+Exec=/usr/local/bin/oguzdows-dexora
+Icon=oguzdows-dexora
+Terminal=false
+Categories=Utility;
+StartupNotify=true

@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""A local, explicit .deb inspector and Polkit-backed installer."""
+"""A local, explicit .deb inspector and Polkit-backed installer (3.1 GDebi düzeni).
+
+Paket bilgisi, apt ön kontrolü (dry-run) ve dosya listesi arka iş parçalarında
+okunur; arayüz kilitlenmez. Kurulum tek yetkili işlemde
+`apt-get install --fix-broken` ile yapılır ve sonrasında doğrulanır.
+"""
 from __future__ import annotations
 
 import os
@@ -16,6 +21,9 @@ gi.require_version('Gtk', '3.0')
 from gi.repository import Gio, GLib, Gtk
 
 HELPER = ('/usr/bin/pkexec', '/usr/local/sbin/oguzdows-package-helper')
+RECOVERY_HINT = ('Kurtarma önerisi: bağımlılıklar çözülemediyse kaynağın imzalı '
+                 'depolarında paketi yeniden indirmeyi dene; ayrıntılı günlük: '
+                 '/var/log/oguzdows/package-installer.log')
 
 
 def label(text='', style=None):
@@ -37,12 +45,33 @@ def append_buffer(buffer, line):
         buffer.delete(start, cut)
 
 
+def install_state_text(result, dry):
+    """GDebi durum rozeti metni."""
+    if result['architecture_state'] == 'different':
+        return 'Mimari uyumsuz'
+    if result.get('conflicts_installed'):
+        return 'Çakışma var'
+    state = result.get('installed_state')
+    if state == 'installed-same':
+        return 'Zaten kurulu'
+    if state == 'installed-newer':
+        return 'Daha yeni sürüm mevcut'
+    if state == 'installed-older':
+        return 'Daha eski sürüm mevcut — güncellenecek'
+    if dry is not None and not dry.get('ok', True):
+        return 'Kurulabilir — bağımlılıklar kurulumda çözülecek'
+    if dry and dry.get('install'):
+        return 'Eksik bağımlılıklar kurulacak'
+    return 'Kurulabilir'
+
+
 class PackageInstaller(Gtk.Application):
     def __init__(self):
         super().__init__(application_id='org.oguzdows.PackageInstaller', flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
         self.window = None
         self.path = None
         self.info = None
+        self.dry = None
         self.busy = False
         self.pulse_source = 0
 
@@ -63,7 +92,7 @@ class PackageInstaller(Gtk.Application):
 
     def build(self):
         self.window = Gtk.ApplicationWindow(application=self, title='OğuzDows · Yerel Paket')
-        self.window.set_default_size(680, 560)
+        self.window.set_default_size(680, 580)
         self.window.set_size_request(480, 400)
         self.window.set_icon_name('oguzdows-package')
         self.window.connect('delete-event', self.closing)
@@ -80,19 +109,54 @@ class PackageInstaller(Gtk.Application):
         self.choose.connect('clicked', self.choose_file)
         row.pack_start(self.file_label, True, True, 0); row.pack_end(self.choose, False, False, 0)
         body.pack_start(row, False, False, 0)
+
+        # --- Sekme 1: Genel ---
+        general = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.badge = label('—', 'pill')
+        self.badge.set_selectable(True)
+        general.pack_start(self.badge, False, False, 0)
         self.details = Gtk.Grid(column_spacing=16, row_spacing=7)
-        for index, title in enumerate(('Paket', 'Sürüm', 'Mimari', 'Dosya boyutu', 'Kurulum boyutu', 'Açıklama', 'Bağımlılıklar')):
+        for index, title in enumerate(('Paket', 'Sürüm', 'Mimari', 'Dosya boyutu', 'Kurulum boyutu', 'Kurulu sürüm')):
             key = title.lower().replace(' ', '_').replace('ı', 'i').replace('ü', 'u').replace('ş', 's').replace('ğ', 'g').replace('ö', 'o')
             left = label(title, 'muted'); right = label('—')
             right.set_selectable(True)
             self.details.attach(left, 0, index, 1, 1); self.details.attach(right, 1, index, 1, 1)
             setattr(self, 'field_' + key, right)
         self.details.set_column_homogeneous(False)
-        body.pack_start(self.details, False, False, 0)
+        general.pack_start(self.details, False, False, 0)
+        general.pack_start(label('Açıklama', 'muted'), False, False, 0)
+        self.description_label = label('—')
+        self.description_label.set_selectable(True)
+        general.pack_start(self.description_label, False, False, 0)
+
+        # --- Sekme 2: Bagimliliklar ---
+        self.dep_list = Gtk.ListBox()
+        self.dep_list.set_selection_mode(Gtk.SelectionMode.NONE)
+        dep_scroll = Gtk.ScrolledWindow()
+        dep_scroll.set_min_content_height(180)
+        dep_scroll.add(self.dep_list)
+        dependencies_page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        dependencies_page.pack_start(dep_scroll, True, True, 0)
+
+        # --- Sekme 3: Icerilen Dosyalar ---
+        self.file_list = Gtk.ListBox()
+        self.file_list.set_selection_mode(Gtk.SelectionMode.NONE)
+        files_scroll = Gtk.ScrolledWindow()
+        files_scroll.set_min_content_height(180)
+        files_scroll.add(self.file_list)
+        files_page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        files_page.pack_start(files_scroll, True, True, 0)
+
+        self.notebook = Gtk.Notebook()
+        self.notebook.append_page(general, Gtk.Label(label='Genel'))
+        self.notebook.append_page(dependencies_page, Gtk.Label(label='Bağımlılıklar'))
+        self.notebook.append_page(files_page, Gtk.Label(label='İçerilen Dosyalar'))
+        body.pack_start(self.notebook, True, True, 0)
+
         self.progress = Gtk.ProgressBar(show_text=True)
         self.progress.set_show_text(True); self.progress.set_text('Hazır')
         body.pack_start(self.progress, False, False, 0)
-        self.status = label('Dosya seçildiğinde paket başlığı ve kurulu bağımlılık durumu yerel olarak okunur.', 'muted')
+        self.status = label('Dosya seçildiğinde paket başlığı, bağımlılık durumu ve apt ön kontrolü yerel olarak okunur.', 'muted')
         body.pack_start(self.status, False, False, 0)
         self.log = Gtk.TextView(editable=False, cursor_visible=False, wrap_mode=Gtk.WrapMode.WORD_CHAR)
         self.log.get_style_context().add_class('monospace')
@@ -136,9 +200,12 @@ class PackageInstaller(Gtk.Application):
     def select_path(self, path):
         if self.busy:
             return
-        self.path, self.info = path, None
+        self.path, self.info, self.dry = path, None, None
         self.file_label.set_text(Path(path).name)
         self.install.set_sensitive(False)
+        self.badge.set_text('İnceleniyor…')
+        self._clear_list(self.dep_list, 'Bağımlılıklar inceleniyor…')
+        self._clear_list(self.file_list, 'Dosya listesi inceleniyor…')
         self.status.set_text('Paket meta verisi ve kurulu bağımlılık durumu okunuyor…')
         self.progress.set_fraction(0); self.progress.set_text('İnceleniyor…')
         def worker():
@@ -149,10 +216,33 @@ class PackageInstaller(Gtk.Application):
             GLib.idle_add(self.inspected, path, result, error)
         threading.Thread(target=worker, name='oguzdows-deb-inspect', daemon=True).start()
 
+    def _clear_list(self, listbox, text):
+        for child in listbox.get_children():
+            listbox.remove(child)
+        row = Gtk.ListBoxRow()
+        row.add(label(text, 'muted'))
+        listbox.add(row)
+        listbox.show_all()
+
+    def _append_row(self, listbox, text, style=None):
+        row = Gtk.ListBoxRow()
+        widget = label(text, style)
+        widget.set_selectable(True)
+        row.add(widget)
+        listbox.add(row)
+        return row
+
+    def _refresh_gate(self):
+        allowed = bool(self.info) and self.info['architecture_state'] == 'compatible' \
+            and not self.info.get('conflicts_installed') and not self.busy
+        self.install.set_sensitive(allowed)
+        return allowed
+
     def inspected(self, path, result, error):
         if path != self.path or self.busy:
             return GLib.SOURCE_REMOVE
         if error:
+            self.badge.set_text('İncelenemedi')
             self.status.set_text('Paket incelenemedi: ' + error)
             self.progress.set_text('İnceleme başarısız'); return GLib.SOURCE_REMOVE
         self.info = result
@@ -162,18 +252,79 @@ class PackageInstaller(Gtk.Application):
             architecture += ' · uyumsuz'
         self.field_mimari.set_text(architecture)
         self.field_dosya_boyutu.set_text(result['size_text']); self.field_kurulum_boyutu.set_text(result['installed_size_text'])
-        self.field_aciklama.set_text(result['description'])
+        installed = result.get('installed_version')
+        state_text = {'not-installed': 'kurulu değil', 'installed-same': 'aynısı kurulu',
+                      'installed-newer': 'daha yeni sürüm kurulu', 'installed-older': 'daha eski sürüm kurulu'}.get(result.get('installed_state'), 'bilinmiyor')
+        self.field_kurulu_surum.set_text((installed + ' · ' + state_text) if installed else state_text)
+        self.description_label.set_text(result.get('description_full') or result['description'])
+        self.badge.set_text(install_state_text(result, None))
+        self._fill_dependencies(result, None)
+        self._refresh_gate()
+        self.progress.set_fraction(0.5); self.progress.set_text('Bağımlılıklar denetleniyor…')
+        self.status.set_text('Paket yerel olarak incelendi. apt ön kontrolü ve dosya listesi arka planda okunuyor…')
+        def worker():
+            try:
+                dry, files = local_tools.apt_dry_run(path), local_tools.deb_files(path)
+                error_text = None
+            except (local_tools.LocalToolError, OSError) as failure:
+                dry, files, error_text = None, None, str(failure)
+            GLib.idle_add(self.dry_ready, path, dry, files, error_text)
+        threading.Thread(target=worker, name='oguzdows-deb-dryrun', daemon=True).start()
+        return GLib.SOURCE_REMOVE
+
+    def _fill_dependencies(self, result, dry):
+        for child in list(self.dep_list.get_children()):
+            self.dep_list.remove(child)
         deps = result['dependencies']
-        summary = f"{deps['installed']} kurulu · {deps['missing']} çözümleme gerekli"
-        if deps['uncertain']:
-            summary += f" · {deps['uncertain']} elle denetlenecek"
-        if deps['missing']:
-            summary += ' · sağlayıcı / eksikler yalnız imzalı etkin depolardan kurulum sırasında çözümlenebilir'
-        self.field_bagimliliklar.set_text(summary)
-        allowed = result['architecture_state'] == 'compatible'
-        self.install.set_sensitive(allowed)
+        rows = deps.get('rows', [])
+        if rows:
+            self._append_row(self.dep_list, 'Zorunlu bağımlılıklar')
+            for row in rows:
+                mark = '✓ ' if row['state'] == 'installed' else '• '
+                self._append_row(self.dep_list, mark + row['expression'] + (' — kurulu' if row['state'] == 'installed' else ' — eksik (kurulumda çözülecek)'))
+        rec = result.get('recommends') or {}
+        if rec.get('rows'):
+            self._append_row(self.dep_list, 'Önerilenler (Recommends)')
+            for row in rec['rows']:
+                mark = '✓ ' if row['state'] == 'installed' else '• '
+                self._append_row(self.dep_list, mark + row['expression'])
+        for conflict in result.get('conflicts_installed') or []:
+            self._append_row(self.dep_list, '✕ Çakışma: ' + conflict['name'] + ' (' + conflict['version'] + ') kurulu', 'heading')
+        if dry is not None:
+            if dry.get('install'):
+                self._append_row(self.dep_list, 'Kurulumda kurulacaklar (apt ön kontrolü)')
+                for name in dry['install']:
+                    self._append_row(self.dep_list, '＋ ' + name)
+            elif dry.get('ok'):
+                self._append_row(self.dep_list, 'Ön kontrol: eksik bağımlılık yok.')
+            else:
+                self._append_row(self.dep_list, 'Ön kontrol tamamlanamadı' + (': ' + dry['error'] if dry.get('error') else ''), 'muted')
+        if not self.dep_list.get_children():
+            self._append_row(self.dep_list, 'Bağımlılık bildirimi yok.', 'muted')
+        self.dep_list.show_all()
+
+    def dry_ready(self, path, dry, files, error):
+        if path != self.path or self.busy:
+            return GLib.SOURCE_REMOVE
+        self.dry = dry
+        if self.info:
+            self.badge.set_text(install_state_text(self.info, dry))
+            self._fill_dependencies(self.info, dry)
+            allowed = self._refresh_gate()
+            self.status.set_text('İnceleme hazır. ' + ('Yönetici onayıyla kurulabilir.' if allowed else 'Kurulum kapalı: durum rozetine bakın.'))
+        for child in list(self.file_list.get_children()):
+            self.file_list.remove(child)
+        if files is None:
+            self._append_row(self.file_list, 'Dosya listesi okunamadı' + (': ' + error if error else ''), 'muted')
+        else:
+            for name in files['files']:
+                self._append_row(self.file_list, name)
+            if files['truncated']:
+                self._append_row(self.file_list, '… (sonraki %d dosya gösterilmedi)' % (files['total'] - len(files['files'])), 'muted')
+            if not files['files']:
+                self._append_row(self.file_list, '(dosya yok)', 'muted')
+        self.file_list.show_all()
         self.progress.set_fraction(1); self.progress.set_text('İnceleme hazır')
-        self.status.set_text('Paket yerel olarak incelendi. ' + ('Yönetici onayıyla kurulabilir.' if allowed else 'Mimari uyumsuz olduğu için kurulum kapalı.'))
         return GLib.SOURCE_REMOVE
 
     def confirm_install(self, *_args):
@@ -181,7 +332,11 @@ class PackageInstaller(Gtk.Application):
             return
         dialog = Gtk.MessageDialog(transient_for=self.window, modal=True, message_type=Gtk.MessageType.WARNING,
                                    buttons=Gtk.ButtonsType.OK_CANCEL, text='Bu yerel paket kurulsun mu?')
-        dialog.format_secondary_text('Paket: ' + self.info['package'] + '\nYalnız bu .deb ve gereken bağımlılıklar APT ile işlenecek. Paketler yönetici yetkisiyle betik çalıştırabilir; kaynağa güveniyorsan devam et.')
+        extra = ''
+        if self.dry and self.dry.get('install'):
+            extra = '\nKurulacak ek paketler: ' + ', '.join(self.dry['install'][:12])
+        dialog.format_secondary_text('Paket: ' + self.info['package'] + ' ' + self.info['version'] + extra +
+                                     '\nYalnız bu .deb ve gereken bağımlılıklar APT ile tek işlemde kurulacak. Paketler yönetici yetkisiyle betik çalıştırabilir; kaynağa güveniyorsan devam et.')
         dialog.set_default_response(Gtk.ResponseType.CANCEL)
         accepted = dialog.run() == Gtk.ResponseType.OK
         dialog.destroy()
@@ -248,16 +403,26 @@ class PackageInstaller(Gtk.Application):
         self.busy = False
         if self.pulse_source:
             GLib.source_remove(self.pulse_source); self.pulse_source = 0
-        self.choose.set_sensitive(True); self.install.set_sensitive(self.info is not None and self.info['architecture_state'] == 'compatible')
-        self.progress.set_fraction(1 if ok else 0); self.progress.set_text('Tamamlandı' if ok else 'Tamamlanamadı')
-        self.status.set_text(message)
-        self.notify('Paket kuruldu' if ok else 'Paket kurulamadı', message)
+        self.choose.set_sensitive(True)
+        if ok:
+            self.progress.set_fraction(1); self.progress.set_text('Tamamlandı')
+            self.status.set_text(message)
+            self.notify('Paket kuruldu', message)
+        else:
+            self.progress.set_fraction(0); self.progress.set_text('Tamamlanamadı')
+            self.status.set_text(message + '\n' + RECOVERY_HINT)
+            self.badge.set_text('Kurulum başarısız')
+            self._refresh_gate()
+            self.notify('Paket kurulamadı', message)
         try:
             import ui_feedback
             ui_feedback.play()
         except (ImportError, OSError):
             pass
         self.window.present()
+        if ok and self.path:
+            # Kurulum sonrası doğrulama: rozet ve kurulu sürüm taze okunur.
+            self.select_path(self.path)
         return GLib.SOURCE_REMOVE
 
 

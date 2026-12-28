@@ -1,8 +1,82 @@
-QWidget { color: #f3eee6; background-color: #1c202a; }
-QPushButton { background-color: #292e3b; border: 1px solid #485060; border-radius: 4px; padding: 7px 16px; }
-QPushButton:hover { border-color: #3fc5c1; }
-QPushButton:default { background-color: #a8263a; border-color: #c93246; color: white; }
-QPushButton:disabled { color: #737b8c; }
-QLineEdit, QComboBox, QListView, QTreeView { background-color: #141821; selection-background-color: #a8263a; selection-color: #ffffff; }
-QProgressBar { border: 0; background-color: #303644; text-align: center; }
-QProgressBar::chunk { background-color: #3fc5c1; }
+/* OğuzDows 3.1 · Devrim — modern koyu arduvaz kurulum teması (Calamares).
+ * Düz yüzeyler; ağır gölge/blur yok. Vurgu cyan #22D3EE, kritik #E11D48. */
+QWidget {
+    background-color: #0B1220;
+    color: #F8FAFC;
+    font-size: 10pt;
+}
+QFrame#sidebarWidget, QWidget#sidebarWidget {
+    background-color: #0F172A;
+    border-right: 1px solid #263244;
+}
+QLabel#sidebarCaption, QLabel#sidebarWidgetLabel {
+    background-color: #0F172A;
+    color: #CBD5E1;
+}
+QListWidget#sidebarWidgetList, QListWidget {
+    background-color: #0F172A;
+    color: #CBD5E1;
+    border: none;
+    outline: none;
+}
+QListWidget::item {
+    padding: 7px 10px;
+    border-left: 3px solid transparent;
+}
+QListWidget::item:selected {
+    background-color: #111827;
+    color: #F8FAFC;
+    border-left: 3px solid #22D3EE;
+}
+QPushButton {
+    background-color: #111827;
+    border: 1px solid #263244;
+    border-radius: 10px;
+    padding: 7px 16px;
+    color: #F8FAFC;
+}
+QPushButton:hover { border-color: #22D3EE; }
+QPushButton:default {
+    background-color: #22D3EE;
+    border-color: #22D3EE;
+    color: #04222E;
+    font-weight: bold;
+}
+QPushButton:disabled { color: #64748B; background-color: #0F172A; }
+QLineEdit, QComboBox, QListView, QTreeView, QTextEdit {
+    background-color: #111827;
+    border: 1px solid #263244;
+    border-radius: 10px;
+    color: #F8FAFC;
+    selection-background-color: #164E63;
+    selection-color: #F8FAFC;
+}
+QComboBox::drop-down { border: none; }
+QProgressBar {
+    border: 1px solid #263244;
+    border-radius: 6px;
+    background-color: #0F172A;
+    text-align: center;
+    color: #CBD5E1;
+}
+QProgressBar::chunk { background-color: #22D3EE; border-radius: 5px; }
+QFrame#navigationBar, QWidget#navigationBar {
+    background-color: #0F172A;
+    border-top: 1px solid #263244;
+}
+QCheckBox { spacing: 8px; }
+QCheckBox::indicator {
+    width: 16px; height: 16px;
+    border: 1px solid #263244;
+    border-radius: 4px;
+    background-color: #111827;
+}
+QCheckBox::indicator:checked { background-color: #22D3EE; }
+QTabBar::tab {
+    background-color: #111827;
+    border: 1px solid #263244;
+    border-radius: 10px;
+    padding: 6px 12px;
+    color: #CBD5E1;
+}
+QTabBar::tab:selected { background-color: #164E63; color: #F8FAFC; }

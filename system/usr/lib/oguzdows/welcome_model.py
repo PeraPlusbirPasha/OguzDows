@@ -58,12 +58,12 @@ def save_autostart_preference(directory, session, show_again):
 def context(live=False, pi=False):
     # Pi zaten SD/USB'ye kuruludur; /proc/cmdline üstünden PC kurucusu önerme.
     if pi:
-        return Context('pi', 'OğuzDows · Pi karşılayıcısı', 'SD / USB üzerinde senin masaüstün',
+        return Context('pi', 'OğuzDows 3.1 · Pi karşılayıcısı', '3.1 · Devrim — SD / USB üzerinde senin masaüstün',
                        'Sistemin SD veya USB üzerinde hazır. İlk adımlarını, görünümünü ve donanımını birlikte düzenleyelim.')
     if live:
-        return Context('live', 'OğuzDows · Canlı karşılayıcı', 'Önce dene, hazır olunca kur',
-                       'Diskine dokunmadan keşfet. Hazır olduğunda kurucuyu aç; disk ve kullanıcı seçimlerini son özette sen onaylarsın.')
-    return Context('installed', 'OğuzDows · İlk adımlar', 'Kurulum bitti, şimdi kişiselleştirme zamanı',
+        return Context('live', 'OğuzDows 3.1 · Canlı karşılayıcı', '3.1 · Devrim — Önce dene, hazır olunca kur',
+                       'Diskine dokunmadan keşfet. Hazır olduğunda kurucuyu aç; Dexora ile telefonunu da bağlayabilirsin. Disk ve kullanıcı seçimlerini son özette sen onaylarsın.')
+    return Context('installed', 'OğuzDows 3.1 · İlk adımlar', '3.1 · Devrim — Kurulum bitti, şimdi kişiselleştirme zamanı',
                    'Masaüstün hazır. Tarzını ve temanı seç; uygulamalarını, güncellemelerini ve donanımını buradan yönet.')
 
 

@@ -218,10 +218,10 @@ class PiAbiAndFeatureTests(unittest.TestCase):
                 config.configure(arch, output)
                 overlay = output / 'stage-oguzdows/00-desktop/files/overlay'
                 contract = json.loads((overlay / 'usr/share/oguzdows/pi-contract.json').read_text())
-                expected = common - ({'firefox-esr', 'firefox-esr-l10n-tr'} if arch == 'armhf' else set())
+                expected = common - ({'firefox-esr', 'firefox-esr-l10n-tr', 'scrcpy'} if arch == 'armhf' else set())  # scrcpy: ARMv6'da yok (MIMARI-NOTU)
                 self.assertTrue(expected.issubset(contract['required_packages']))
                 if arch == 'armhf':
-                    self.assertTrue({'firefox-esr', 'firefox-esr-l10n-tr'}.isdisjoint(contract['required_packages']))
+                    self.assertTrue({'firefox-esr', 'firefox-esr-l10n-tr', 'scrcpy'}.isdisjoint(contract['required_packages']))
                     self.assertIn('netsurf-gtk', contract['required_packages'])
                 self.assertEqual(len(contract['asset_hashes']), 114)  # Previous 98 retained + 16 new desktop paths
                 self.assertEqual(contract['mac_shell_schema'], 1)

@@ -38,6 +38,11 @@ if ! "$CONFIGURE_ONLY"; then
     FREE_KIB=$(df -Pk "$ROOT" | awk 'END { print $4 }')
     [ "$FREE_KIB" -ge 20971520 ] || { echo 'En az 20 GiB boş çalışma alanı gerekli; 30 GiB önerilir.' >&2; exit 1; }
 fi
+if [ "$ARCH" = armhf ]; then
+    echo "Mimari notu: native Dexora armhf (ARMv6) için yok; adb + android-udev-rules kurulur, desteklenen istemci amd64/Windows/Android Köprü'dür."
+else
+    echo "Mimari notu: native Dexora arm64 .deb'i dexora-flutter workflow'undan (oguzdows-dexora_1.0.0_arm64.deb) üretilir; otomatik gömme yok, imaja eklemek ayrıca stage-oguzdows dosya kopyasıyla yapılır."
+fi
 python3 "$ROOT/scripts/configure-pi.py" --arch "$ARCH" --output "$WORK/configuration"
 if "$CONFIGURE_ONLY"; then usage; exit 0; fi
 (

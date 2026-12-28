@@ -3,7 +3,7 @@ componentName: oguzdows
 welcomeStyleCalamares: false
 welcomeExpandingLogo: false
 windowExpanding: normal
-windowSize: 800px,560px
+windowSize: 900px,600px
 windowPlacement: center
 sidebar: widget
 navigation: widget
@@ -12,8 +12,8 @@ strings:
   shortProductName: "OğuzDows"
   version: "2.3"
   shortVersion: "2.3"
-  versionedName: "OğuzDows 2.3 · Akıncı"
-  shortVersionedName: "OğuzDows 2.3"
+  versionedName: "OğuzDows 3.1 · Devrim"
+  shortVersionedName: "OğuzDows 3.1"
   bootloaderEntryName: "OğuzDows"
   productUrl: "https://github.com/PeraPlusbirPasha/OguzDows"
   supportUrl: "https://github.com/PeraPlusbirPasha/OguzDows/issues"
@@ -24,10 +24,10 @@ images:
   productLogo: logo.png
   productWelcome: welcome.png
 style:
-  sidebarBackground: "#151820"
-  sidebarText: "#b6bac7"
-  sidebarTextSelect: "#fff9ef"
-  sidebarTextHighlight: "#a8263a"
+  sidebarBackground: "#0F172A"
+  sidebarText: "#CBD5E1"
+  sidebarTextSelect: "#F8FAFC"
+  sidebarTextHighlight: "#22D3EE"
 slideshow: show.qml
 slideshowAPI: 2
 uploadServer:

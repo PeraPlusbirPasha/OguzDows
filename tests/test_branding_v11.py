@@ -46,8 +46,9 @@ class BrandingV11Tests(unittest.TestCase):
         lsb = (ROOT / 'system/etc/lsb-release').read_text()
         self.assertIn('DISTRIB_RELEASE=2.3', lsb)
         installer = yaml.safe_load((ROOT / 'installer/branding/branding.desc').read_text())['strings']
-        self.assertEqual(installer['version'], '2.3')
+        self.assertEqual(installer['version'], '2.3')  # urun kimligi; gorunen ad asagida
         self.assertEqual(installer['shortVersion'], '2.3')
+        self.assertEqual(installer['versionedName'], 'OğuzDows 3.1 · Devrim')
         self.assertEqual(installer['bootloaderEntryName'], 'OğuzDows')
         self.assertEqual(installer['productUrl'], 'https://github.com/PeraPlusbirPasha/OguzDows')
         release = (ROOT / 'docs/releases/v1.0.0.md').read_text()
