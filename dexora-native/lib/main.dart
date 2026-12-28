@@ -47,6 +47,7 @@ class _DexoraHomeState extends State<DexoraHome> {
   double _bright = 128;
   bool _forwarded = false, _drawer = false, _qs = false, _settings = false, _recents = false;
   bool _wifiOn = true, _btOn = false, _syncing = false, _splash = true;
+  int _syncCount = 0; // 3.1 perf: agir dumpsys adimlari seyrek calisir
   List<String> _pins = [];
   File get _pinFile {
     if (Platform.isLinux) {
@@ -83,7 +84,8 @@ class _DexoraHomeState extends State<DexoraHome> {
     _syncing = false;
   }
 
-  @override void initState() { super.initState(); _loadPins(); _playStartup(); Future.delayed(const Duration(milliseconds: 1800), () { if (mounted) setState(() => _splash = false); }); _sync(); _timer = Timer.periodic(const Duration(seconds: 4), (_) => _sync()); _tick = Timer.periodic(const Duration(seconds: 1), (_) { if (mounted && _mstate == 'Çalıyor') setState(() => _posMs += 1000); }); }
+  // 3.1 perf: senkron yoklamasi 4s -> 8s; agir bildirim sorgusu her 4. turda.
+  @override void initState() { super.initState(); _loadPins(); _playStartup(); Future.delayed(const Duration(milliseconds: 1800), () { if (mounted) setState(() => _splash = false); }); _sync(); _timer = Timer.periodic(const Duration(seconds: 8), (_) => _sync()); _tick = Timer.periodic(const Duration(seconds: 1), (_) { if (mounted && _mstate == 'Çalıyor') setState(() => _posMs += 1000); }); }
   @override void dispose() { _timer?.cancel(); _tick?.cancel(); super.dispose(); }
 
   Future<String> _adb(List<String> args) async {
@@ -96,6 +98,7 @@ class _DexoraHomeState extends State<DexoraHome> {
   Future<void> _sync() async {
     if (_syncing) return;
     _syncing = true;
+    _syncCount++;
     try {
       bool bridgeOk = false;
       try {
@@ -142,8 +145,12 @@ class _DexoraHomeState extends State<DexoraHome> {
         final pms = RegExp(r'position=(\d+)').allMatches(msText).map((m) => int.tryParse(m.group(1)!) ?? 0).where((v) => v > 0).toList();
         final pMs = pms.isNotEmpty ? pms.first : 0;
         final mst = (msText.contains('state=3') || msText.contains('PLAYING')) ? 'Çalıyor' : (msText.contains('state=2') || msText.contains('PAUSED') ? 'Duraklatıldı' : '');
-        final nText = await _adb(['shell', 'dumpsys', 'notification', '--noredact']);
-        final ns = RegExp(r'android\.title=(?:String )?\(([^)]+)\)').allMatches(nText).map((m) => m.group(1)!.trim()).where((x) => x.isNotEmpty).toSet().take(4).toList();
+        // 3.1 perf: bildirim dumpsys en agir sorgu; her 4. senkronda bir calisir.
+        List<String> ns = _notifs;
+        if (_syncCount % 4 == 1) {
+          final nText = await _adb(['shell', 'dumpsys', 'notification', '--noredact']);
+          ns = RegExp(r'android\.title=(?:String )?\(([^)]+)\)').allMatches(nText).map((m) => m.group(1)!.trim()).where((x) => x.isNotEmpty).toSet().take(4).toList();
+        }
         final now = DateTime.now();
         if (mounted) setState(() {
           if (now.difference(_lastWifiToggle).inSeconds > 6) _wifiOn = w == '1' || w == '2';
@@ -169,7 +176,7 @@ class _DexoraHomeState extends State<DexoraHome> {
   }
 
   Widget _glass(Widget child, {EdgeInsets padding = const EdgeInsets.all(14), double radius = 20, double alpha = 0.42}) =>
-      ClipRRect(borderRadius: BorderRadius.circular(radius), child: BackdropFilter(filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22), child: Container(padding: padding, decoration: BoxDecoration(color: Colors.black.withOpacity(alpha), borderRadius: BorderRadius.circular(radius), border: Border.all(color: Colors.white24)), child: child)));
+      ClipRRect(borderRadius: BorderRadius.circular(radius), child: BackdropFilter(filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8), child: Container(padding: padding, decoration: BoxDecoration(color: Colors.black.withOpacity(alpha), borderRadius: BorderRadius.circular(radius), border: Border.all(color: Colors.white24)), child: child)));
 
   Widget _buildSettings() {
     final tabs = ['Bağlantılar', 'Ekran & Tema', 'Ses', 'Cihaz'];

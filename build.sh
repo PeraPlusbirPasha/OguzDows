@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# OğuzDows • Akıncı — canlı sistem ve kurulum ISO'su
+# OğuzDows • Devrim (3.1) — canlı sistem ve kurulum ISO'su
 # Kullanım: sudo ./build.sh [amd64|i386]
 # Yalnızca yapılandırma üretmek için: ./build.sh [amd64|i386] --configure-only
 set -euo pipefail
@@ -69,6 +69,9 @@ lb config \
   --bootappend-live "$BOOTAPPEND"
 
 python3 "$ROOT/scripts/configure.py" --arch "$ARCH" --output "$WORK/config"
+if [ "$ARCH" = "i386" ]; then
+  echo "Mimari notu: native Dexora istemcisi i386 için yok (Flutter Linux 32-bit desteklemez); adb/scrcpy bağımlılıkları kurulur, yanlış mimari amd64 .deb'i gömülmez." >&2
+fi
 if [ "$ARCH" = "amd64" ] && ! "$CONFIGURE_ONLY"; then
   mkdir -p "$WORK/config/packages.chroot"
   python3 -c "import urllib.request; urllib.request.urlretrieve('https://github.com/PeraPlusbirPasha/OguzDows/releases/download/dexora-v1.0.0/oguzdows-dexora_1.0.0_amd64.deb', '$WORK/config/packages.chroot/oguzdows-dexora_1.0.0_amd64.deb')"

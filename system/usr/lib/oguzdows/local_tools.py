@@ -186,7 +186,8 @@ def dependency_summary(expression, execute=_run):
 def inspect_deb(value, execute=_run):
     file = regular_file(value, ('.deb',))
     fields = {name: _field(file['path'], name, execute) for name in
-              ('Package', 'Version', 'Architecture', 'Installed-Size', 'Description', 'Depends', 'Pre-Depends')}
+              ('Package', 'Version', 'Architecture', 'Installed-Size', 'Description', 'Depends', 'Pre-Depends',
+               'Recommends', 'Conflicts')}
     package = _short(fields['Package'], 160)
     version = _short(fields['Version'], 160)
     architecture = _short(fields['Architecture'], 64)
@@ -198,6 +199,25 @@ def inspect_deb(value, execute=_run):
         installed_size = None
     requirements = ', '.join(part for part in (fields['Pre-Depends'], fields['Depends']) if part)
     dependency = dependency_summary(requirements, execute)
+    recommends = dependency_summary(fields['Recommends'], execute) if fields['Recommends'] else \
+        {'installed': 0, 'missing': 0, 'uncertain': 0, 'rows': []}
+    # Kurulu karsiligi ve gercek cakismalar (3.1 GDebi durumu icin).
+    installed_version = _query_installed(package, execute)
+    if installed_version is None:
+        installed_state = 'not-installed'
+    elif _version_matches(installed_version, '=', version, execute):
+        installed_state = 'installed-same'
+    elif _version_matches(installed_version, '>>', version, execute):
+        installed_state = 'installed-newer'
+    else:
+        installed_state = 'installed-older'
+    conflicts_installed = []
+    for group in split_dependencies(fields['Conflicts'])[:32]:
+        for choice in dependency_alternatives(group):
+            actual = _query_installed(choice['name'], execute)
+            if actual is not None and _version_matches(actual, choice['operator'], choice['version'], execute):
+                conflicts_installed.append({'name': choice['name'], 'version': actual})
+                break
     arch_result = execute(['/usr/bin/dpkg', '--print-architecture'])
     native_arch = arch_result.stdout.strip() if not arch_result.returncode else ''
     architecture_state = 'compatible' if architecture in ('all', native_arch) else 'different'
@@ -205,7 +225,54 @@ def inspect_deb(value, execute=_run):
             'native_architecture': native_arch, 'architecture_state': architecture_state,
             'installed_size': installed_size, 'installed_size_text': human_size(installed_size) if installed_size is not None else 'bilinmiyor',
             'description': _short(fields['Description'].splitlines()[0] if fields['Description'] else 'Açıklama yok.'),
-            'dependencies': dependency}
+            'description_full': _short(fields['Description'], 4000),
+            'dependencies': dependency, 'recommends': recommends,
+            'installed_state': installed_state, 'installed_version': installed_version,
+            'conflicts_installed': conflicts_installed,
+            'conflicts_text': _short(fields['Conflicts'], 1000)}
+
+
+def deb_files(value, execute=_run, limit=400):
+    """Paket icindeki dosyalari sinirli listeler (dpkg-deb --contents)."""
+    file = regular_file(value, ('.deb',))
+    result = execute(['/usr/bin/dpkg-deb', '--contents', file['path']], timeout=30)
+    if result.returncode:
+        detail = (result.stderr or result.stdout or 'okunamadı').strip().replace('\n', ' ')
+        raise LocalToolError('.deb dosya listesi okunamadı: ' + detail[:400])
+    files, total = [], 0
+    for line in result.stdout.splitlines()[:20000]:
+        parts = line.split(None, 5)
+        if len(parts) < 6:
+            continue
+        total += 1
+        if len(files) < limit:
+            files.append(_short(parts[5], 300))
+    return {'files': files, 'total': total, 'truncated': total > limit}
+
+
+def apt_dry_run(value, execute=_run):
+    """Kullanici yetkisiyle apt simulasyonu; durum rozeti ve kurulacaklar icin."""
+    file = regular_file(value, ('.deb',))
+    result = execute(['/usr/bin/apt-get', '--dry-run', '--yes', 'install', file['path']], timeout=60)
+    install, configure = [], []
+    for line in (result.stdout or '').splitlines():
+        stripped = line.strip()
+        if stripped.startswith('Inst '):
+            name = stripped[5:].split(None, 1)[0].rstrip(')')
+            if name and len(install) < 128:
+                install.append(name)
+        elif stripped.startswith('Conf '):
+            name = stripped[5:].split(None, 1)[0].rstrip(')')
+            if name and len(configure) < 128:
+                configure.append(name)
+    error = ''
+    if result.returncode:
+        detail = (result.stderr or result.stdout or '').strip()
+        for candidate in detail.splitlines():
+            if candidate.strip():
+                error = _short(candidate, 300)
+                break
+    return {'ok': result.returncode == 0, 'install': install, 'configure': configure, 'error': error}
 
 
 def _bool(value):

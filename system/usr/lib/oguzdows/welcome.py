@@ -172,7 +172,7 @@ class Welcome(Gtk.Application):
         self.window.set_position(Gtk.WindowPosition.CENTER)
         screen = self.window.get_screen()
         self.window.set_default_size(min(400 if self.phone else 980, screen.get_width() - 24), min(700, screen.get_height() - 48))
-        self.window.set_size_request(320 if self.phone else 550, 380)
+        self.window.set_size_request(320 if self.phone else 520, 380)
         self.window.connect('delete-event', self.on_close)
         self.window.connect('destroy', self.window_destroyed)
         self.window.connect('notify::is-active', self.focus_changed)
@@ -186,6 +186,9 @@ class Welcome(Gtk.Application):
         help_button.get_accessible().set_name('Rıfkı’ya sor')
         help_button.connect('clicked', lambda *_: self.open_assistant())
         header.pack_end(help_button)
+        emblem = Gtk.Image.new_from_icon_name('oguzdows-welcome', Gtk.IconSize.LARGE_TOOLBAR)
+        emblem.set_tooltip_text('OğuzDows 3.1 · Devrim')
+        header.pack_start(emblem, False, False, 0)
         self.speaker = Speaker(GLib.idle_add, self.voice_error)
         self.stack = Gtk.Stack()
         reduced = not current_policy()['animations'] if is_pi() else light_profile(read_text(Path('/proc/cmdline')), memory_kib())
@@ -367,7 +370,7 @@ class Welcome(Gtk.Application):
         hero.pack_start(image, False, False, 0)
         words = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9)
         words.pack_start(label("RIFKI · YANINDAYIM", "eyebrow"), False, False, 0)
-        words.pack_start(label("OğuzDows'a hoş geldin.", "heading", 28), False, False, 0)
+        words.pack_start(label("OğuzDows 3.1 Devrim'e hoş geldin.", "heading", 28), False, False, 0)
         words.pack_start(label(self.context.intro, "muted", 46), False, False, 0)
         hero.pack_start(words, True, True, 0)
         page.pack_start(hero, False, False, 12)
@@ -385,7 +388,7 @@ class Welcome(Gtk.Application):
         if is_pi():
             self.install_button = self.card("Pi masaüstü ayarları", "Sistem zaten kurulu. Görünüm, ekran, ses ve güç ayarlarını düzenle.", "preferences-system-symbolic", lambda *_: self.launch(["/usr/local/bin/oguzdows-desktop", "--control", "settings"]))
         else:
-            self.install_button = self.card("OğuzDows'u kur", "Canlı USB'den, internet gerekmeden bilgisayarına yerleştir.", "system-software-install-symbolic", self.install)
+            self.install_button = self.card("OğuzDows'u kur", "Canlı oturumdan hızlıca kurucuyu aç, sistemi kur.", "system-software-install-symbolic", self.install)
             self.install_button.set_sensitive(self.can_install())
             if not is_live():
                 self.install_button.set_tooltip_text("Kurulum canlı OğuzDows USB'sinden başlatılır.")
@@ -396,11 +399,10 @@ class Welcome(Gtk.Application):
             self.install_button.set_no_show_all(True)
             choices.add(self.card('Masaüstünü kişiselleştir', 'Tarzını, açık/koyu temanı ve duvar kâğıdını seç.',
                                   'preferences-desktop-theme-symbolic', lambda *_: self.navigate('styles')))
-        choices.add(self.card("Donanımını tanı", "Aygıtları, yüklü firmware'i ve gömülü ek sürücüleri gör.", "preferences-system-symbolic", lambda *_: self.show_drivers()))
-        choices.add(self.card('Masaüstü tarzını seç', 'Altı hafif düzen; gerçek oturumlar ayrıca seçilir. Pencere düğmeleri ve panel daima okunaklı.', 'preferences-desktop-theme-symbolic', lambda *_: self.stack.set_visible_child_name('styles')))
-        if not is_pi():
-            choices.add(self.card('Uygulamalar ve güncellemeler', 'Mağaza ve Güncelleyici ayrı, anlaşılır düğmelerle.', 'system-software-update-symbolic', lambda *_: self.navigate('applications')))
-        choices.add(self.card('İmece araçları', 'Çay Molası · Türkçe Hızlı Yazım · Heybe · Yerel paylaşım paketi.', 'oguzdows-imece', lambda *_: self.launch(['/usr/local/bin/oguzdows-imece'])))
+        choices.add(self.card("Donanımını tanı", "Sistem bileşenlerini, sürücüleri ve aygıtları kontrol et.", "preferences-system-symbolic", lambda *_: self.show_drivers()))
+        choices.add(self.card('Masaüstü tarzını seç', 'Özel temalar, paneller ve pencere stillerini ayarla.', 'preferences-desktop-theme-symbolic', lambda *_: self.stack.set_visible_child_name('styles')))
+        choices.add(self.card('Dexora & Uygulamalar', 'Dexora ekosistemini ve temel araçları incele.', 'video-display-symbolic', self.open_dexora))
+        choices.add(self.card('İmece araçları', 'Topluluk araçları, terminal ve geliştirici kaynakları.', 'oguzdows-imece', lambda *_: self.launch(['/usr/local/bin/oguzdows-imece'])))
         page.pack_start(choices, False, False, 0)
         setup_note = (f"{pi_model() or 'Raspberry Pi'} · {current_policy()['profile']} profili. Değişikliklerin SD/USB üzerinde kalıcıdır."
                       if is_pi() else ('Kurulum günlüğü: /var/log/oguzdows/installer.log' if self.context.offers_installer
@@ -421,7 +423,7 @@ class Welcome(Gtk.Application):
 
     def card(self, title, description, icon, callback, primary=False) -> Gtk.Button:
         button = Gtk.Button()
-        button.set_size_request(208, -1)
+        button.set_size_request(196, -1)
         button.get_style_context().add_class("card")
         if primary:
             button.get_style_context().add_class("primary")
@@ -731,6 +733,7 @@ class Welcome(Gtk.Application):
     def applications_page(self):
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
         page.pack_start(label('İhtiyacın olan, elinin altında.', 'heading'), False, False, 0)
+        page.pack_start(self.card('Dexora · telefon istemcisi', 'Dexora ekosistemini incele.', 'video-display-symbolic', self.open_dexora), False, False, 0)
         if not self.pc:
             page.pack_start(self.card('OğuzDows Mağaza', 'Yerel uygulama seçkisi, cihazının kendi imzalı APT kaynaklarından planlar. ARM64’te isteğe bağlı Flathub.', 'oguzdows-store', lambda *_: self.launch(['/usr/local/bin/oguzdows-store'])), False, False, 0)
         else:
@@ -800,25 +803,42 @@ class Welcome(Gtk.Application):
     def populate_wallpapers(self):
         if self.wallpaper_buttons:
             return
-        grid=self.wallpaper_grid
+        grid = self.wallpaper_grid
+        self._wp_pending = []
         for item in wallpapers.catalog():
             button = Gtk.Button()
             box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
             box.set_border_width(8)
-            try:
-                pixels = current_policy()['thumbnail_pixels']
-                pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(item["preview"], pixels, pixels * 9 // 16, True)
-                box.pack_start(Gtk.Image.new_from_pixbuf(pixbuf), False, False, 0)
-            except GLib.Error:
-                box.pack_start(Gtk.Image.new_from_icon_name("image-x-generic", Gtk.IconSize.DIALOG), False, False, 0)
+            # Once yer tutucu; gercek kucuk resimler idle'da parca parca yuklenir
+            # (3.1 perf: sayfa acilisi tum resimleri senkron cozmez).
+            image = Gtk.Image.new_from_icon_name("image-x-generic", Gtk.IconSize.DIALOG)
+            box.pack_start(image, False, False, 0)
             box.pack_start(label(item["name"], "card-title", 25), False, False, 0)
             box.pack_start(label("Masaüstüne uygula", "muted"), False, False, 0)
             button.add(box)
             button.connect("clicked", lambda _, choice=item: self.apply_wallpaper(choice))
             grid.add(button)
             self.wallpaper_buttons.append(button)
+            self._wp_pending.append((image, item))
         grid.show_all()
+        GLib.idle_add(self._wallpaper_load_step)
         self.refresh_appearance_controls()
+
+    def _wallpaper_load_step(self):
+        # Her idle diliminde en fazla 3 resim; ana thread'i bloklama.
+        pending = getattr(self, '_wp_pending', [])
+        for _ in range(3):
+            if not pending:
+                self._wp_pending = []
+                return GLib.SOURCE_REMOVE
+            image, item = pending.pop(0)
+            try:
+                pixels = current_policy()['thumbnail_pixels']
+                pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(item["preview"], pixels, pixels * 9 // 16, True)
+                image.set_from_pixbuf(pixbuf)
+            except GLib.Error:
+                pass
+        return GLib.SOURCE_CONTINUE
 
     def apply_wallpaper(self, item):
         if self.install_busy or self.external_installing or self.theme_busy or self.profile_busy or self.driver_busy:
@@ -1063,6 +1083,18 @@ class Welcome(Gtk.Application):
         self.report_ready(text, [], [])
         self.status.set_text('Salt-okunur açılış raporu hazır. Disk veya firmware ayarı değiştirilmedi; istersen raporu kaydet.')
         return GLib.SOURCE_REMOVE
+
+    def open_dexora(self, *_):
+        # 3.1: native Dexora yalniz gomulu mimaride acar; degilse mimari notunu goster.
+        for candidate in ('/usr/bin/oguzdows-dexora', '/opt/oguzdows-dexora/oguzdows_dexora'):
+            if Path(candidate).is_file():
+                self.launch([candidate])
+                return
+        mimari = self.device.get('arch') or 'bilinmeyen mimari'
+        self.message('Dexora bu mimaride gömülü değil',
+                     'Mimari notu: native Dexora istemcisi ' + str(mimari) + ' için hazır değil; yanlış mimari paket kurulmadı. '
+                     'Desteklenen istemciler: amd64 masaüstü (Dexora gömülü), Windows ve Android Köprü. '
+                     'Bu cihazda adb ve android-udev-rules kuruluysa telefon bağlantısını Köprü ile kullanabilirsin.')
 
     def launch(self, command):
         try:

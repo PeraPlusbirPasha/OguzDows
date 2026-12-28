@@ -12,10 +12,10 @@ from pathlib import Path
 
 from PIL import Image, ImageColor, ImageDraw, ImageFont
 
-INK = "#131620"
-PAPER = "#fff9ef"
-RED = "#c93246"
-TURQUOISE = "#3fc5c1"
+INK = "#0B1220"
+PAPER = "#F8FAFC"
+RED = "#E11D48"
+TURQUOISE = "#22D3EE"
 
 
 def font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
@@ -801,8 +801,8 @@ def render(root: Path) -> None:
     for name, image in {
         "emblem": emblem(128),
         "wordmark": text_image("OğuzDows", 48, PAPER, True),
-        "tagline": text_image("Köklerinden güç alır.", 15, "#aeb9c8"),
-        "track": Image.new("RGBA", (280, 4), "#343948"),
+        "tagline": text_image("3.1 · Devrim", 15, "#CBD5E1"),
+        "track": Image.new("RGBA", (280, 4), "#263244"),
         "fill": Image.new("RGBA", (280, 4), RED),
         "dot": Image.new("RGBA", (4, 4), TURQUOISE),
     }.items():

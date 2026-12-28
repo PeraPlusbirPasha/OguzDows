@@ -79,9 +79,11 @@ def log_line(stream, line):
 
 
 def run_apt(package, log):
+    # 3.1 (GDebi davranisi): tek islemde eksik bagimliliklari coz ve yarim
+    # kalmis dpkg -i durumu birakma; ayni sürüme yeniden kurulum da gecer.
     command = ['/usr/bin/apt-get', '--yes', '--no-install-recommends', '--no-remove', '-o', 'Dpkg::Use-Pty=0',
                '-o', 'APT::Get::AllowUnauthenticated=false', '-o', 'Acquire::AllowInsecureRepositories=false',
-               '-o', 'Acquire::AllowDowngradeToInsecureRepositories=false', 'install', str(package)]
+               'install', '--fix-broken', '--allow-downgrade', str(package)]
     emit('stage', text='Yerel paket ve gereken bağımlılıklar APT ile hazırlanıyor.')
     log_line(log, 'Komut: ' + ' '.join(command[:-1]) + ' [root-private .deb]')
     process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -92,6 +94,19 @@ def run_apt(package, log):
     code = process.wait()
     if code:
         raise LocalToolError('Paket işlemi tamamlanamadı. Ayrıntılar günlükte: ' + str(LOG))
+    # Islem sonrasi dogrulama: paket gercekten 'ii' durumunda mi?
+    name_result = subprocess.run(['/usr/bin/dpkg-deb', '--field', str(package), 'Package'],
+                                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                 text=True, errors='replace', env=ENV, check=False)
+    package_name = name_result.stdout.strip()
+    if package_name:
+        check = subprocess.run(['/usr/bin/dpkg-query', '--show', '--showformat=${db:Status-Abbrev}', package_name],
+                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               text=True, errors='replace', env=ENV, check=False)
+        log_line(log, 'Dogrulama (' + package_name + '): ' + (check.stdout or '').strip())
+        if check.returncode or not (check.stdout or '').strip().startswith('ii'):
+            raise LocalToolError('Kurulum dogrulaması basarisiz: paket kurulu gorunmuyor. Ayrıntılar günlükte: ' + str(LOG))
+        emit('stage', text='Kurulum dogrulandi: ' + package_name + ' kurulu durumda.')
 
 
 def main(argv=None):

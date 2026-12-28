@@ -1,11 +1,13 @@
 /* Yerel GTK kutuları; önizleme için Python/Cairo/Pillow döngüsü yoktur. */
 .oguzdows-window .welcome-sidebar { background-color: @welcome_sidebar_bg; }
 .oguzdows-window .welcome-sidebar row { border: 0; border-radius: 11px; margin: 3px 6px; padding: 0; }
-.oguzdows-window .welcome-sidebar row:selected { background-color: @theme_selected_bg_color; color: @theme_selected_fg_color; }
-.oguzdows-window .welcome-sidebar row:selected label { color: @theme_selected_fg_color; }
+/* 3.1: aktif sayfa cyan hap; koyu metin AA kontrastı korur. */
+.oguzdows-window .welcome-sidebar row:selected { background-color: #22D3EE; color: #04222E; }
+.oguzdows-window .welcome-sidebar row:selected image { color: #04222E; }
+.oguzdows-window .welcome-sidebar row:selected label { color: #04222E; }
 .oguzdows-window .style-card { border: 2px solid @borders; border-radius: 8px; background-image: none; padding: 2px; }
-.oguzdows-window .style-card:hover { border-color: #278f92; }
-.oguzdows-window .selected-style { border-color: #c93246; }
+.oguzdows-window .style-card:hover { border-color: #22D3EE; }
+.oguzdows-window .selected-style { border-color: #22D3EE; }
 .oguzdows-window .style-preview { border: 1px solid #657488; border-radius: 4px; }
 .oguzdows-window .preview-workspace { background-color: #8eb0b2; min-height: 74px; }
 .oguzdows-window .preview-panel { background-image: none; background-color: #245ca5; color: #ffffff; min-height: 15px; }
