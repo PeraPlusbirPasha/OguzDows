@@ -50,15 +50,14 @@ jobs:
           set -euo pipefail
           pc_sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PC_RUN" -q .head_sha)
           pi_sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PI_RUN" -q .head_sha)
-          pc_event=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PC_RUN" -q .event)
           pi_conclusion=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PI_RUN" -q .conclusion)
-          echo "pc_sha=$pc_sha event=$pc_event"
+          echo "pc_sha=$pc_sha"
           echo "pi_sha=$pi_sha conclusion=$pi_conclusion"
           [ -n "$pc_sha" ] && [ "$pc_sha" = "$pi_sha" ] || { echo "PC ve Pi koşuları aynı kaynaktan değil." >&2; exit 1; }
           [ "$pi_conclusion" = "success" ] || { echo "Pi koşusu başarılı değil." >&2; exit 1; }
           echo "SOURCE_SHA=$pc_sha" >> "$GITHUB_ENV"
 
-      - name: İmaj artifact indirme, SHA-256 doğrulama, manifest
+      - name: İmaj artifact indirme
         run: |
           set -euo pipefail
           mkdir -p dist
@@ -68,16 +67,30 @@ jobs:
           gh run download --repo "$GITHUB_REPOSITORY" "$PI_RUN" --name OguzDows-rpi-armhf -D dist
           cd dist
           # pi-gen.lock.json artifact içinde raspberrypi/ altındadır; düzleştir.
-          if [ -f raspberrypi/pi-gen.lock.json ]; then mv raspberrypi/pi-gen.lock.json .; rmdir raspberrypi; fi
-          ls -la
-          for f in OguzDows-amd64.iso.sha256 OguzDows-i386.iso.sha256 \
-                   OguzDows-rpi-arm64.img.xz.sha256 OguzDows-rpi-armhf.img.xz.sha256; do
-            sha256sum -c "$f"
+          if [ -f raspberrypi/pi-gen.lock.json ]; then mv raspberrypi/pi-gen.lock.json .; fi
+          rm -rf raspberrypi
+          find . -type f -printf '%s %p\n' | sort -k2
+
+      - name: SHA-256 doğrulama ve SHA256SUMS üretme
+        run: |
+          set -euo pipefail
+          cd dist
+          for image in OguzDows-amd64.iso OguzDows-i386.iso \
+                       OguzDows-rpi-arm64.img.xz OguzDows-rpi-armhf.img.xz; do
+            expected=$(awk 'NR==1 {print $1}' "$image.sha256")
+            actual=$(sha256sum "$image" | awk '{print $1}')
+            echo "$image beklenen=$expected hesaplanan=$actual"
+            [ "$expected" = "$actual" ] || { echo "$image SHA-256 uyuşmuyor." >&2; exit 1; }
           done
           sha256sum OguzDows-amd64.iso OguzDows-i386.iso \
                     OguzDows-rpi-arm64.img.xz OguzDows-rpi-armhf.img.xz > SHA256SUMS
           cat SHA256SUMS
-          python3 - <<PYEOF
+
+      - name: Release manifest üretme
+        run: |
+          set -euo pipefail
+          cd dist
+          python3 - <<'PYEOF'
           import hashlib, json, os
           names = ["OguzDows-amd64.iso", "OguzDows-i386.iso",
                    "OguzDows-rpi-arm64.img.xz", "OguzDows-rpi-armhf.img.xz",
@@ -85,7 +98,6 @@ jobs:
                    "pi-gen.lock.json"]
           files = []
           for name in names:
-              data = open(name, "rb").read() if os.path.getsize(name) < 200_000_000 else None
               digest = hashlib.sha256()
               with open(name, "rb") as handle:
                   for chunk in iter(lambda: handle.read(1024 * 1024), b""):
@@ -99,7 +111,8 @@ jobs:
               "pi_run": int(os.environ["PI_RUN"]),
               "files": files,
           }
-          open("release-manifest.json", "w", encoding="utf-8").write(json.dumps(manifest, indent=2) + "\n")
+          with open("release-manifest.json", "w", encoding="utf-8") as out:
+              out.write(json.dumps(manifest, indent=2) + "\n")
           print("manifest yazildi:", manifest["source_revision"][:12])
           PYEOF
 
@@ -132,7 +145,7 @@ jobs:
           gh release create --repo "$GITHUB_REPOSITORY" "$TAG" \
             --title "$TITLE" \
             --target "$SOURCE_SHA" \
-            --notes "PC ISO (amd64/i386) ve Raspberry Pi (armhf/arm64) imajları aynı kaynaktan (\`$SOURCE_SHA\`) derlendi ve SHA-256 ile doğrulandı. PC koşusu: $PC_RUN, Pi koşusu: $PI_RUN. Bkz. INDIRME-REHBERI.md ve release-manifest.json." \
+            --notes "PC ISO (amd64/i386) ve Raspberry Pi (armhf/arm64) imajları aynı kaynaktan ($SOURCE_SHA) derlendi ve SHA-256 ile doğrulandı. PC koşusu: $PC_RUN, Pi koşusu: $PI_RUN. Bkz. INDIRME-REHBERI.md ve release-manifest.json." \
             OguzDows-amd64.iso OguzDows-amd64.iso.sha256 \
             OguzDows-i386.iso OguzDows-i386.iso.sha256 \
             OguzDows-rpi-arm64.img.xz OguzDows-rpi-arm64.img.xz.sha256 OguzDows-rpi-arm64.packages.txt \
