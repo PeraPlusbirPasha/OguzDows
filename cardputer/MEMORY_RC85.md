@@ -10,7 +10,12 @@ ve kod denetiminden alınmıştır. Tahmini aralıklar "≈" ile işaretlidir.
 | Flash | 8 MiB | 3× 2 MiB uygulama slotu (factory + ota_0 + ota_1) |
 | App imajı (rc84) | 1.696.432 / 2.097.152 bayt | %81 dolu, ~400 KB boş |
 | DRAM (S3 iç SRAM) | ~320 KiB | PSRAM yok; tüm heap bu havuzdan |
-| **Statik DIRAM kalanı** | **79.145 bayt** | Boot sonrası heap tavanı (CI kapısı ≥ 60.000) |
+| **Statik DIRAM kalanı** | **79.145 bayt** (rc84) → **79.169** (rc85) | Boot sonrası heap tavanı (CI kapısı ≥ 60.000) |
+
+Not: rc85 kesintileri statik BSS'i değil **çalışma zamanı tepelerini** vurur
+(64 KB'lık indirme işi, TLS'siz HTTP akışları, senkron stop). Statik kalanın
+neredeyse aynı kalması beklenen bir sonuçtur; sorun zaten statik değil,
+eşzamanlı tahsis tepeleri ve geç boşalan oturumlardı.
 
 ## Zorunlu tüketim (dokunulmadılar)
 
