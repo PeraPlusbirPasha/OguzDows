@@ -4883,8 +4883,9 @@ static void rebuild_screen(void) {
             refresh_sd_lists();
             if (oguz_storage_is_mounted()) show_toast("SD kart algılandı");
         }
-        if (v == OGUZ_VIEW_ROOT && s_app.shell.page == OGUZ_SHELL_RADIO && !s_app.radio_count) {
+        if (v == OGUZ_VIEW_ROOT && s_app.shell.page == OGUZ_SHELL_RADIO && (!s_app.radio_count || !s_app.radio_from_m3u)) { /* rc86 */
             s_app.radio_count = (uint8_t)(oguz_radio_total_count() + s_app.radio_custom_count);
+            s_app.radio_from_m3u = true;
         }
     }
     s_built_view = s_app.shell.view;
@@ -5525,6 +5526,7 @@ static void start_recording(void) {
 
 /* rc41 · tek-görev oturum kapatma geri çağrıları */
 static void stop_radio_session(void) { oguz_net_stop_radio(); oguz_audio_stop(); }
+static void stop_news_session(void) { oguz_net_abort_news(); } /* rc86: cekme zinciri yarim birakilir */
 static void stop_media_session(void) { oguz_audio_stop(); }
 static void stop_record_session(void) { oguz_audio_record_stop(); }
 static void stop_kopru_session(void) { oguz_kopru_stop(); }
@@ -5533,17 +5535,34 @@ static void stop_game_session(void) {
     /* rc51: arcade[3] running bayraklari kaldirildi; games_v3 oturumlari
      * kendi durumlarini reset ile kapatir. */
 }
+/* rc86: SD mount kalintisi (~37 KiB heap + DMA) acildigi gorunumden sonra
+ * kalici duruyor; radyo/haber oturumlari SD'siz calisir. Kapi acilirken SD
+ * birakilir — medya sesi henuz kapaniyorsa (acik dosya olabilir) bu turda
+ * atlanir, sonraki deneme turunde tekrar bakilir. */
+static void gate_release_sd(oguz_session_kind_t kind) {
+    if (kind != OGUZ_SESSION_RADIO && kind != OGUZ_SESSION_NEWS) return;
+    if (!oguz_storage_is_mounted()) return;
+    oguz_audio_status_t au;
+    oguz_audio_get_status(&au);
+    if (au.mode != OGUZ_AUDIO_IDLE) return;
+    oguz_storage_unmount();
+    s_app.shell.sd_mounted = false;
+    heap_settle_probe();
+}
+
 static bool session_gate(oguz_session_kind_t kind) {
     if (oguz_session_begin(kind)) {
         s_session_since_ms = now_ms();
+        gate_release_sd(kind); /* rc86 */
         return true;
     }
     /* rc55: bellek tazele (diger oturumlar kapanir, buyuk tamponlar ayrilir),
      * kisa beklemeyle bir kez daha dene — heap parcaliyken ilk deneme sanala baglanabilir. */
     oguz_session_reclaim(kind);
-    for (int attempt = 0; attempt < 4; ++attempt) { /* rc85: senkron stop sonrasi settle ile 4 deneme */
+    for (int attempt = 0; attempt < 10; ++attempt) { /* rc86: 4x80ms -> 10x150ms (senkron stop + SD birakma + settle penceresi) */
+        gate_release_sd(kind);
         heap_settle_probe();
-        vTaskDelay(pdMS_TO_TICKS(80));
+        vTaskDelay(pdMS_TO_TICKS(150));
         if (oguz_session_begin(kind)) {
             s_session_since_ms = now_ms();
             ESP_LOGI(TAG, "session_gate: reclaim sonrasi acildi (free=%u largest=%u)",
@@ -5569,14 +5588,18 @@ static bool session_gate(oguz_session_kind_t kind) {
 static bool session_gate_soft(oguz_session_kind_t kind) {
     if (oguz_session_begin(kind)) {
         s_session_since_ms = now_ms();
+        gate_release_sd(kind); /* rc86 */
         return true;
     }
     oguz_session_reclaim(kind);
-    heap_settle_probe();
-    vTaskDelay(pdMS_TO_TICKS(80));
-    if (oguz_session_begin(kind)) {
-        s_session_since_ms = now_ms();
-        return true;
+    for (int attempt = 0; attempt < 4; ++attempt) { /* rc86: tek deneme -> kisa pencere */
+        gate_release_sd(kind);
+        heap_settle_probe();
+        vTaskDelay(pdMS_TO_TICKS(150));
+        if (oguz_session_begin(kind)) {
+            s_session_since_ms = now_ms();
+            return true;
+        }
     }
     return false;
 }
@@ -7006,7 +7029,13 @@ static void process_event(const ui_event_t *ev) {
                 xSemaphoreGive(s_news_mutex);
                 show_toast("Haber başlıkları güncellendi");
                 s_app.news_from_cache = false;
-                (void)oguz_storage_news_cache_save(&s_app.news, s_app.prefs.last_news_feed);
+                {   /* rc86: kapi SD'yi birakti; onbellek kaydi icin gecici tak, is bitince birak */
+                    bool remounted = false;
+                    if (!oguz_storage_is_mounted()) remounted = oguz_storage_mount() == ESP_OK;
+                    (void)oguz_storage_news_cache_save(&s_app.news, s_app.prefs.last_news_feed);
+                    if (remounted) { oguz_storage_unmount(); heap_settle_probe(); }
+                    s_app.shell.sd_mounted = oguz_storage_is_mounted();
+                }
             } else {
                 char failure[128];
                 oguz_net_status_t nst; oguz_net_get_status(&nst);
@@ -7014,7 +7043,8 @@ static void process_event(const ui_event_t *ev) {
                     snprintf(failure,sizeof(failure),"RSS alinamadi: %s", nst.message);
                 else
                     snprintf(failure,sizeof(failure),"RSS alınamadı: %s",esp_err_to_name(ev->result));
-                show_toast(failure);
+                /* rc86: baska oturuma gecince iptal edilen cekmenin hatasi sayfada degilken gosterilmez */
+                if (!(ev->result == ESP_ERR_INVALID_STATE && s_app.shell.page != OGUZ_SHELL_NEWS)) show_toast(failure);
             }
             oguz_session_end(OGUZ_SESSION_NEWS);
             sync_list_count();
@@ -7413,6 +7443,11 @@ esp_err_t oguz_lvgl_init(const oguz_preferences_t *preferences) {
     if (preferences) s_app.prefs = *preferences;
     if (s_app.prefs.last_news_feed >= OGUZ_NEWS_SOURCES) s_app.prefs.last_news_feed=0;
     oguz_shell_init(&s_app.shell, s_app.prefs.theme);
+    /* rc86: flash katalog SD'siz de hazir. Onceden radio_from_m3u yalnizca
+     * refresh_sd_lists'te (SD'li gorunumlerde) true oluyordu; boot'tan dogrudan
+     * Radyo'ya giren kullanici bos liste + "once istasyon secin" goruyordu. */
+    s_app.radio_count = (uint8_t)oguz_radio_total_count();
+    s_app.radio_from_m3u = true;
     s_app.map_lon = 28; s_app.map_lat = 34; /* rc56: kure Turkiye merkezli acilsin */
     s_app.tr_src_idx = tr_lang_index("tr"); /* rc63: ceviri varsayilanlari */
     s_app.tr_dst_idx = tr_lang_index("en");
@@ -7423,6 +7458,7 @@ esp_err_t oguz_lvgl_init(const oguz_preferences_t *preferences) {
     snprintf(s_app.files_dir, sizeof(s_app.files_dir), "%s", OGUZ_SD_MOUNT_POINT);
     oguz_session_register_stop(OGUZ_SESSION_MEDIA, stop_media_session);
     oguz_session_register_stop(OGUZ_SESSION_RADIO, stop_radio_session);
+    oguz_session_register_stop(OGUZ_SESSION_NEWS, stop_news_session); /* rc86 */
     oguz_session_register_stop(OGUZ_SESSION_RECORDER, stop_record_session);
     oguz_session_register_stop(OGUZ_SESSION_KOPRU, stop_kopru_session);
     oguz_session_register_stop(OGUZ_SESSION_GAME, stop_game_session);

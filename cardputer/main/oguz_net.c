@@ -81,6 +81,7 @@ static void *s_cb_ctx;
 static bool s_sntp_started;
 static bool s_sntp_pending;
 static atomic_bool s_radio_abort;
+static atomic_bool s_news_abort; /* rc86: haber oturumu stop'u (RADYO'ya geciste cekme yarim birakilir) */
 /* Shared read buffer. Keeping 2 KiB off the 12 KiB net-task stack leaves room
  * for the mbedTLS handshake on the no-PSRAM board; also holds HLS manifests. */
 static uint8_t s_io_buf[4096];
@@ -719,7 +720,7 @@ static esp_err_t read_one_feed(const char *url, oguz_rss_parser_t *parser, int *
     const size_t chunk_size = sizeof(s_io_buf);
     size_t total = 0;
     int64_t last_data = esp_timer_get_time();
-    while (total < RSS_MAX_WIRE_BYTES && !(parser->count >= OGUZ_RSS_MAX_ITEMS && !parser->_in_item)) {
+    while (!s_news_abort && total < RSS_MAX_WIRE_BYTES && !(parser->count >= OGUZ_RSS_MAX_ITEMS && !parser->_in_item)) { /* rc86: abort kontrolu */
         const int got = esp_http_client_read(client, chunk, (int)chunk_size);
         if (got < 0) {
             if (http_read_retryable(got) && esp_timer_get_time() - last_data < 8000000) {
@@ -739,6 +740,7 @@ static esp_err_t read_one_feed(const char *url, oguz_rss_parser_t *parser, int *
     if (parser->_in_item && parser->count) { --parser->count; parser->_in_item = false; parser->truncated = true; }
     oguz_rss_finish(parser);
     esp_http_client_cleanup(client);
+    if (s_news_abort) return ESP_ERR_INVALID_STATE; /* rc86: kullanici baska oturuma gecti; yarim feed cop */
     /* rc63: akis yarim kalsa (zaman asimi/kopma) bile tamamlanmis haberler
      * cop atilmaz — ayrıştırıcı kanitli saglam; daha once yarim akis
      * "kaynak bos" gorunuyordu. */
@@ -751,6 +753,7 @@ static esp_err_t read_one_feed(const char *url, oguz_rss_parser_t *parser, int *
 }
 
 static void run_news_job(uint8_t source) {
+    s_news_abort = false; /* rc86: onceki oturumun iptali bu cekmeyi dusurmesin */
     set_job(OGUZ_NET_JOB_NEWS, "RSS INDIRILIYOR");
     notify_user("Haber RSS indiriliyor...");
     taskENTER_CRITICAL(&s_lock);
@@ -788,11 +791,13 @@ static void run_news_job(uint8_t source) {
     oguz_rss_parser_t *parser = &s_rss_parser;
     esp_err_t err = ESP_FAIL;
     int status = 0;
-    for (unsigned round = 0u; round < 2u && !(err == ESP_OK && parser->count); ++round) {
+    for (unsigned round = 0u; round < 2u && !s_news_abort && !(err == ESP_OK && parser->count); ++round) { /* rc86 */
         for (unsigned attempt = 0u; attempt < 6u; ++attempt) {
+            if (s_news_abort) break; /* rc86 */
             net_heap_settle();
             status = 0;
             err = read_one_feed(urls[attempt], parser, &status);
+            if (s_news_abort) break; /* rc86 */
             if (err == ESP_OK && parser->count) break;
             ESP_LOGW(TAG, "RSS url %u round %u fail (%s HTTP %d TLS 0x%x)",
                      attempt, round, esp_err_to_name(err), status, s_http_meta.tls_code);
@@ -805,6 +810,11 @@ static void run_news_job(uint8_t source) {
         }
     }
 
+    if (s_news_abort) { /* rc86: oturum degisti; sessizce bitir, zincirin geri kalanini kosma */
+        set_job(OGUZ_NET_JOB_NONE, "HABER IPTAL");
+        if (s_news_cb) s_news_cb(NULL, ESP_ERR_INVALID_STATE, s_cb_ctx);
+        return;
+    }
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "RSS HTTPS open failed: %s (HTTP %d, TLS 0x%x, heap %u)", esp_err_to_name(err),
                  status, s_http_meta.tls_code, (unsigned)esp_get_free_heap_size());
@@ -1841,7 +1851,7 @@ static esp_err_t run_hls(esp_http_client_handle_t initial, const char *initial_u
             s_ts.used=0; s_ts.last_cc=-1; s_ts.pes_ready=false; s_ts.pes_len=0;
             s_ts.pat_len=s_ts.pmt_len=0;
             uint8_t *buf=s_io_buf; size_t total=0; bool first=true, transport_stream=false;
-            (void)esp_http_client_set_timeout_ms(segment, 3000);
+            (void)esp_http_client_set_timeout_ms(segment, 2000); /* rc86: Stop gecikmesi kisalir */
             int64_t seg_last=esp_timer_get_time();
             while (!s_radio_abort && !session->abort && !session->consumer_done) {
                 int n=esp_http_client_read(segment,(char *)buf,(int)sizeof(s_io_buf));
@@ -1986,15 +1996,12 @@ static void run_radio_job(const net_request_t *req) {
     s_radio_session = session;
     taskEXIT_CRITICAL(&s_lock);
 
-    net_heap_settle(); /* rc71: hazirlik tahsisleri oncesi heap toparla */
-    bool aac_ready = false;
-    if (req->codec == OGUZ_RADIO_CODEC_AAC || strstr(req->url, ".m3u8")) { /* rc82: preset codec esastir; rc56 URL-string yolu "aac" gecmeyen AAC kanallarini (BBC Radio 1/2, PowerTurk/Power FM...) kaciriyordu */
-        aac_ready = oguz_audio_prepare_aac() == ESP_OK;
-        if (!aac_ready) ESP_LOGW(TAG, "AAC arenasi ayrilamadi");
-    } else if (oguz_audio_prepare_mp3() != ESP_OK) {
-        /* rc71: MP3 scratch TLS oncesi ayrilamazsa ilk karede tekrar denenir */
-        ESP_LOGW(TAG, "MP3 scratch on hazirlik basarisiz; gec tahsis denenecek");
-    }
+    /* rc86: codec calisma alanlari TLS ACILDIKTAN sonra hazirlanir. rc71
+     * deseni (arena/scratch once) 21K/15K bitisik blogu TLS'in 16K record
+     * tamponundan once kapiyor; parcali heap'te el sikisma ALLOC_FAILED ile
+     * dusuyordu. Sira TLS->arena olunca blok yetmezse asagidaki yol baglantiyi
+     * kapatip settle ile acilisi bir kez daha dener. */
+    bool aac_ready = false; /* preset codec asagida is_aac hesabina katilir (rc82 koruma) */
 
     char radio_url[OGUZ_HLS_URL];
     snprintf(radio_url, sizeof(radio_url), "%s", req->url);
@@ -2105,21 +2112,31 @@ static void run_radio_job(const net_request_t *req) {
         const char *ctype = s_http_meta.content_type;
         const bool hls = force_hls || strstr(final_url, ".m3u8")
                          || (ctype && (strstr(ctype, "mpegurl") || strstr(ctype, "vnd.apple")));
-        const bool is_aac = hls || (ctype && strstr(ctype, "aac")) || strstr(final_url, "aac");
+        const bool is_aac = hls || req->codec == OGUZ_RADIO_CODEC_AAC /* rc82: preset esastir */ || (ctype && strstr(ctype, "aac")) || strstr(final_url, "aac"); /* rc86: +preset (erken hazirlik kalkti) */
         if (is_aac && !aac_ready) {
             aac_ready = oguz_audio_prepare_aac() == ESP_OK;
             if (!aac_ready) {
+                ESP_LOGW(TAG, "AAC arena acilis sonrasi ayrilamadi heap=%u largest=%u",
+                         (unsigned)esp_get_free_heap_size(),
+                         (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
                 esp_http_client_cleanup(client);
                 client = NULL;
                 err = ESP_ERR_NO_MEM;
-                break;
+                /* rc86: TLS blogu bosalinca arena sigabilir; acilisi bir kez daha dene */
+                if (started || attempt >= 1u) break;
+                ++attempt;
+                continue;
             }
         } else if (!is_aac && oguz_audio_prepare_mp3() != ESP_OK) {
-            /* rc71: codec belli; scratch simdi de yoksa oturumu bellek hatasiyla bitir */
+            ESP_LOGW(TAG, "MP3 scratch acilis sonrasi ayrilamadi heap=%u largest=%u",
+                     (unsigned)esp_get_free_heap_size(),
+                     (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
             esp_http_client_cleanup(client);
             client = NULL;
             err = ESP_ERR_NO_MEM;
-            break;
+            if (started || attempt >= 1u) break; /* rc86: ayni yeniden-acilis denemesi */
+            ++attempt;
+            continue;
         }
 
         if (is_aac) session->codec = 2; /* rc56: tuketici baslamadan once */
@@ -2127,7 +2144,7 @@ static void run_radio_job(const net_request_t *req) {
                  final_url, (int)session->codec, ctype ? ctype : "-",
                  (unsigned)esp_get_free_heap_size(),
                  (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
-        (void)esp_http_client_set_timeout_ms(client, 3000); /* rc64: bir kez */
+        (void)esp_http_client_set_timeout_ms(client, 1000); /* rc86: 3sn->1sn; EAGAIN 8sn toleransi korunur, Stop 1sn icinde gorulur */
         icy_reset_window(s_http_meta.icy_metaint); /* rc80: ICY StreamTitle penceresi */
         if (!started) {
             /* rc64: halka ilk baglantidan sonra kurulur (bkz. radio_ring_create). */
@@ -2228,6 +2245,7 @@ static void run_radio_job(const net_request_t *req) {
     } else if (aac_ready && session_reaped) {
         oguz_audio_release_aac();
     }
+    if (session_reaped && !started) oguz_audio_release_mp3(); /* rc86: hazirlik scratch'i sizmasin */
 
     taskENTER_CRITICAL(&s_lock);
     s_status.icytitle[0] = '\0'; /* rc80 */
@@ -2586,6 +2604,13 @@ esp_err_t oguz_net_play_radio_ex(const char *url, const char *title, uint8_t pre
     snprintf(req.url, sizeof(req.url), "%s", url);
     snprintf(req.title, sizeof(req.title), "%s", title ? title : "RADYO");
     return enqueue_exclusive(&req);
+}
+
+/* rc86: haber oturumu stop'u — net gorevi okuma dongusunde bayragi gorup
+ * cekmeyi birakir; boylece RADYO kapisi bekleyen RSS zincirine (6 URL x
+ * 2 tur, TLS zaman asimlari) takilmaz. */
+void oguz_net_abort_news(void) {
+    s_news_abort = true;
 }
 
 void oguz_net_stop_radio(void) {
