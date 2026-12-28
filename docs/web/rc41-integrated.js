@@ -2,7 +2,7 @@
 (() => {
   "use strict";
   const FW_NAME = "oguzdows-cep-cardputer-adv.bin (rc41, 0x0)";
-  const FW_SHA = "02360a9538eb17bc9ec6c74a2b0358bfefba809398b9dc24d272dfc5eb2b969e";
+  const FW_SHA = "8e8bf2c7905e773cbcca5abd78050bec9a4a5b2dd29abd536276299c71a612f4";
   const MAX_BYTES = 8 * 1024 * 1024;
   const $ = (id) => document.getElementById(id);
   const statusEl = $("status"), logEl = $("log"), prog = $("prog"), pct = $("pct");
@@ -229,7 +229,7 @@
     sha256Hex(fwBytes).then((d) => {
       if (d !== FW_SHA) throw new Error("Gömülü yazılım bütünlük hatası: " + d);
       integrityReady=true; refreshControls();
-      setStatus("Gömülü rc87 imajının SHA-256 kontrolü geçti. Silme onayını verip Cardputer’a bağlanabilirsin.");
+      setStatus("Gömülü rc88 imajının SHA-256 kontrolü geçti. Silme onayını verip Cardputer’a bağlanabilirsin.");
     }).catch((e) => { integrityReady=false; refreshControls(); setStatus(e.message,"error"); });
     refreshControls();
     if (!navigator.serial?.requestPort) {

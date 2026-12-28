@@ -373,7 +373,9 @@ static void play_wav(FILE *f, const char *name) {
         publish_mode(OGUZ_AUDIO_IDLE, 0, 0, 0, "WAV BICIMI DESTEKLENMIYOR");
         return;
     }
-    if (set_i2s_rate(info.sample_rate, true, false) != ESP_OK) return;
+    /* rc88: codec kayitlari dosyanin gercek hizinda yazilir (CMD_FILE'in
+     * 48 kHz baslangici 16 kHz kayit WAV'larinda BCLK uyumsuzlugu birakiyordu). */
+    if (codec_start(info.sample_rate) != ESP_OK) return;
     (void)fseek(f, (long)info.data_offset, SEEK_SET);
     publish_mode(OGUZ_AUDIO_PLAYING, info.sample_rate, info.channels, info.duration_ms, name);
 
@@ -744,6 +746,17 @@ static void audio_task(void *arg) {
                 if (oguz_path_has_ext(cmd.text, ".wav")) {
                     play_wav(f, base);
                 } else {
+                    /* rc88: dosya yolunda da decoder oncesi ayni settle'li
+                     * hazirlik (radyo yolu oguz_net'te hazirlar; medya yolu
+                     * hic hazirlamadan ilk karede calloc'a kaliyordu). */
+                    if (oguz_audio_prepare_mp3() != ESP_OK) {
+                        publish_mode(OGUZ_AUDIO_IDLE, 0, 0, 0, "MP3 BELLEK YETERSIZ");
+                        ESP_LOGW(TAG, "medya hazirligi basarisiz heap=%u largest=%u",
+                                 (unsigned)esp_get_free_heap_size(),
+                                 (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+                        fclose(f);
+                        break;
+                    }
                     size_t skip = 0;
                     uint8_t probe[10];
                     if (fread(probe, 1, 10, f) == 10) skip = skip_id3(probe, 10);
@@ -869,11 +882,25 @@ esp_err_t oguz_audio_init(void) {
 
 esp_err_t oguz_audio_prepare_mp3(void) {
     /* rc71: radyo baslangicinda, TLS+ring sikismasi olmadan once ayir.
-     * Birakma decoder_done'dadir (pump_mp3_decoder); burada yalniz hazirla. */
+     * Birakma decoder_done'dadir (pump_mp3_decoder); burada yalniz hazirla.
+     * rc88: SD'den calan medya yolu ayni hazirligi hic cagirmiyordu; ustelik
+     * denemeler arasi bekleme disinda parcaciklari birlestiren adim yoktu.
+     * SD takili heap'te en buyuk blok ~15 KiB scratch'in altina duser ve dosya
+     * oynatma sessizce biterdi (radyo SD'yi birakip settle ile ayni tahsisi
+     * alabiliyordu). AAC arenasi deseni: deneme arasi en-buyuk-bloga yakin
+     * gecici tahsis/birakma ile komsu bosluklar birlesir, sonra tekrar denenir. */
     if (!s_mp3_workspace) {
-        for (int attempt = 0; attempt < 4 && !s_mp3_workspace; ++attempt) {
+        for (int attempt = 0; attempt < 8 && !s_mp3_workspace; ++attempt) {
             s_mp3_workspace = calloc(1, sizeof(mp3dec_scratch_t));
-            if (!s_mp3_workspace) vTaskDelay(pdMS_TO_TICKS(50));
+            if (!s_mp3_workspace) {
+                const size_t large = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
+                if (large >= 8192u) {
+                    void *probe = malloc(large - 1024u);
+                    if (probe) free(probe);
+                }
+                ESP_LOGW(TAG, "MP3 scratch deneme %d basarisiz (largest=%u)", attempt, (unsigned)large);
+                vTaskDelay(pdMS_TO_TICKS(80));
+            }
         }
     }
     return s_mp3_workspace ? ESP_OK : ESP_ERR_NO_MEM;
