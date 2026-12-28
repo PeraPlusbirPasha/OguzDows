@@ -3130,37 +3130,38 @@ static const uint8_t kWorldBorders[48][15] = {
 enum { MB_ROCKY = 0, MB_VENUS, MB_MARS, MB_GAS, MB_SATURN, MB_URANUS, MB_NEPTUNE, MB_MOON };
 typedef struct {
     const char *name;
-    const char *sub;
+    const char *sub; /* rc88: Gunes'e uzaklik satiri */
     uint8_t kind;
     uint8_t radius;
-    const char *info_a, *info_b; /* rc87: kisa yazi bilgisi (sayisal s1..s4 kalkti) */
+    /* rc88: yalnizca teknik ozellikler — yas / cap / yil (kisa metin kalkti) */
+    const char *info_a, *info_b, *info_c;
     const char *speak;
 } map_body_t;
 
 static const map_body_t kMapBodies[] = {
-    {"MERKUR", "Gunes'e en yakin", MB_ROCKY, 16,
-     "Cok sicak, cok soguk", "Kucuk kayalik dunya",
+    {"MERKUR", "Gunes'e 58 mn km", MB_ROCKY, 16,
+     "Yas: 4,58 milyar yil", "Cap: 4.879 km", "Yil: 88 gun",
      "Merkür. Güneşe en yakın ve en küçük gezegen. Bir yılı 88 günde biter. Gündüzü çok sıcak, gecesi dondurucudur."},
-    {"VENUS", "En sicak gezegen", MB_VENUS, 27,
-     "Cehennem sicagi var", "Ters yonde doner",
+    {"VENUS", "Gunes'e 108 mn km", MB_VENUS, 27,
+     "Yas: 4,54 milyar yil", "Cap: 12.104 km", "Yil: 225 gun",
      "Venüs. En sıcak gezegen; kalın atmosferi cehennem sıcağı yapar. Ters yönde döner, bir günü bir yılından uzundur."},
-    {"MARS", "Kizil gezegen", MB_MARS, 20,
-     "Kizil toz gezegeni", "Kutuplarda buz var",
+    {"MARS", "Gunes'e 228 mn km", MB_MARS, 20,
+     "Yas: 4,6 milyar yil", "Cap: 6.779 km", "Yil: 687 gun",
      "Mars. Kızıl gezegen. Güneş sisteminin en büyük yanardağı Olympus buradadır. Kutuplarında buz bulunur."},
-    {"JUPITER", "En buyuk gezegen", MB_GAS, 34,
-     "En buyuk gaz devi", "Dev firtina lekesi",
+    {"JUPITER", "Gunes'e 779 mn km", MB_GAS, 34,
+     "Yas: 4,6 milyar yil", "Cap: 139.820 km", "Yil: 12 Dunya yili",
      "Jüpiter. En büyük gezegen. Büyük Kırmızı Leke dev bir fırtınadır. Katı yüzeyi yoktur, çoğunlukla gazlardan oluşur."},
-    {"SATURN", "Halkali gaz devi", MB_SATURN, 25,
-     "Buz halkalari vardir", "Cok hafif gaz devi",
+    {"SATURN", "Gunes'e 1,43 mlr km", MB_SATURN, 25,
+     "Yas: 4,5 milyar yil", "Cap: 116.460 km", "Yil: 29 Dunya yili",
      "Satürn. Buz ve taş parçalarından halkalarıyla ünlü gaz devi. Yoğunluğu sudan düşüktür; yeterince büyük denizde yüzerdi."},
-    {"URANUS", "Yan yatmis buz devi", MB_URANUS, 24,
-     "Turkuaz buz devi", "Yan yatmis doner",
+    {"URANUS", "Gunes'e 2,87 mlr km", MB_URANUS, 24,
+     "Yas: 4,5 milyar yil", "Cap: 50.724 km", "Yil: 84 Dunya yili",
      "Uranüs. Eksenine yatmış gibi dönen buz devi. Metan atmosferi ona turkuaz rengini verir."},
-    {"NEPTUN", "En uzak, en ruzgarli", MB_NEPTUNE, 23,
-     "Uzak mavi gezegen", "En hizli ruzgarlar",
+    {"NEPTUN", "Gunes'e 4,50 mlr km", MB_NEPTUNE, 23,
+     "Yas: 4,5 milyar yil", "Cap: 49.244 km", "Yil: 165 Dunya yili",
      "Neptün. En uzak gezegen. Rüzgarları saatte iki bin kilometreye ulaşır. Derin mavi rengiyle bilinir."},
-    {"AY", "Dunya'nin uydusu", MB_MOON, 15,
-     "Dunyanin tek uydusu", "Gelgitleri yapar",
+    {"AY", "Dunya'ya 384 bin km", MB_MOON, 15,
+     "Yas: 4,51 milyar yil", "Cap: 3.475 km", "Donus: 27,3 gun",
      "Ay. Dünyanın tek uydusu. Gelgitler Ay'ın çekimiyle oluşur. Her yıl Dünya'dan birkaç santimetre uzaklaşıyor."},
 };
 #define OGUZ_MAP_FOCUS_COUNT (1u + (sizeof(kMapBodies) / sizeof(kMapBodies[0])))
@@ -3212,13 +3213,12 @@ static const map_region_t kMapRegions[] = {
 };
 
 /* rc87: navigasyon (Ctrl imlec / '/' arama / s+l kayitli yerler) kaldirildi;
- * geriye yalnizca merkez dondurme + FN bilgi paneli kaldi. */
-static uint8_t s_map_category; /* rc87: 0 yok, 1 gelisme, 2 nufus, 3 yeryuzu, 4 kita, 5 iklim */
-static uint8_t s_map_prev_mods;
+ * geriye yalnizca merkez dondurme + FN bilgi paneli kaldi.
+ * rc88: harita sadelesti — Aa kategori renklendirmesi kalkti; ulke adlari
+ * yalnizca Ctrl basili tutulurken gorunur. */
+static bool s_map_labels_on;
 static bool s_map_info_on;
 static int64_t s_map_info_until;
-
-static const char *const kMapCatNames[6] = {"", "GELISME", "NUFUS", "YERYUZU", "KITA", "IKLIM"};
 
 static int map_region_at(int lon, int lat) {
     for (size_t i = 0; i < sizeof(kMapRegions) / sizeof(kMapRegions[0]); ++i) {
@@ -3226,38 +3226,6 @@ static int map_region_at(int lon, int lat) {
         if (lon >= r->lon1 && lon <= r->lon2 && lat >= r->lat1 && lat <= r->lat2) return (int)i;
     }
     return -1;
-}
-
-static uint32_t map_category_color(int tx, int ty, uint8_t cat, uint32_t fallback) {
-    static const uint32_t kDev[3] = {0x46C26A, 0xE8B33C, 0xC05746};
-    static const uint32_t kNuf[3] = {0x3FA7DC, 0xE8B33C, 0xE5484D};
-    static const uint32_t kAra[4] = {0x7FB069, 0x8A8F98, 0xD9A441, 0x2E7D52};
-    static const uint32_t kKit[6] = {0x3FA7DC, 0x46C26A, 0x9B7EDE, 0xE8B33C, 0xE07A5F, 0x2EC4B6};
-    const int lon = tx * 3 - 180;
-    const int lat = 90 - (ty * 15) / 4;
-    if (cat == 5u) { /* rc87 IKLIM: enleme gore kusaklar (bolge verisi gerekmez) */
-        const int alat = lat < 0 ? -lat : lat;
-        if (alat <= 23) return 0xE8B33Cu;
-        if (alat <= 45) return 0x46C26Au;
-        if (alat <= 66) return 0x3FA7DCu;
-        return 0xEAF6FFu;
-    }
-    const int idx = map_region_at(lon, lat);
-    if (idx < 0) return fallback;
-    const map_region_t *r = &kMapRegions[idx];
-    if (cat == 1u) return kDev[r->dev < 3u ? r->dev : 1u];
-    if (cat == 2u) return kNuf[r->nufus < 3u ? r->nufus : 1u];
-    if (cat == 4u) { /* rc87 KITA: bolge kita alani */
-        const char *k = r->kita;
-        if (!strcmp(k, "Kuzey Amerika") || !strcmp(k, "Amerika")) return kKit[0];
-        if (!strcmp(k, "Guney Amerika")) return kKit[1];
-        if (!strcmp(k, "Avrupa")) return kKit[2];
-        if (!strcmp(k, "Afrika")) return kKit[3];
-        if (!strcmp(k, "Asya/Avrupa")) return 0xC77DBBu;
-        if (!strcmp(k, "Okyanusya")) return kKit[5];
-        return kKit[4]; /* Asya */
-    }
-    return kAra[r->arazi < 4u ? r->arazi : 0u];
 }
 
 /* rc61: FN bilgi paneli — Dunya bolgesi ya da gezegen bilgisi ekrandan. */
@@ -3429,6 +3397,7 @@ static void draw_map_planet(lv_layer_t *layer, const lv_area_t *o, const map_bod
     px_str_c(layer, o->x1 + 168, o->y1 + 13, b->sub, c->muted);
     px_str(layer, o->x1 + 112, o->y1 + 27, b->info_a, c->text);
     px_str(layer, o->x1 + 112, o->y1 + 38, b->info_b, c->text);
+    px_str(layer, o->x1 + 112, o->y1 + 49, b->info_c, c->text); /* rc88 */
     px_str_c(layer, o->x1 + 168, o->y2 - 16, "TAB: diger FN: bilgi", c->muted);
     /* odak gostergesi noktalari */
     const int total = (int)OGUZ_MAP_FOCUS_COUNT;
@@ -3438,9 +3407,9 @@ static void draw_map_planet(lv_layer_t *layer, const lv_area_t *o, const map_bod
         const uint32_t col = ((unsigned)i == s_app.map_focus) ? c->accent : c->border;
         fill_rect(layer, px2 - 1, o->y2 - 4, px2 + 1, o->y2 - 2, col, 1);
     }
-    if (s_map_info_on) { /* rc61: FN bilgi paneli */
-        const char *const plines[3] = {b->sub, b->info_a, b->info_b};
-        draw_map_info_panel(layer, o, b->name, plines, 3u);
+    if (s_map_info_on) { /* rc61: FN bilgi paneli; rc88: teknik ozellikler */
+        const char *const plines[4] = {b->sub, b->info_a, b->info_b, b->info_c};
+        draw_map_info_panel(layer, o, b->name, plines, 4u);
     }
 }
 
@@ -3502,17 +3471,15 @@ static bool map_zoom_tick(void) {
 /* rc61: harita bastan tasarlandi — bkz. draw_map_globe govdesi.
  * Gezegen odaklari draw_map_planet'te; FN paneli ikisinde de ortak. */
 static void draw_map_globe(lv_layer_t *layer, const lv_area_t *o) {
-/* rc87: ortografik kure; 2x2 kiyi karisimi, gercek sinir cizgisi,
-     * Aa ile 5 siniflandirma (gelisme/nufus/yeryuzu/kita/iklim), FN bilgi. */
+/* rc87: ortografik kure; 2x2 kiyi karisimi, gercek sinir cizgisi, FN bilgi.
+     * rc88: ulke adlari yalnizca Ctrl basiliyken. */
     const palette_t *c = pal();
     fill_rect(layer, o->x1, o->y1, o->x2, o->y2, 0x0B1026, 2);
     const int cw = o->x2 - o->x1 + 1, ch = o->y2 - o->y1 + 1;
     const int cx = o->x1 + cw / 2, cy = o->y1 + ch / 2;
-    const uint8_t cat = s_map_category;
     /* rc84: ORTOGRAFIK KURE geri dondu (rc59 draw_map_globe): yildiz alani,
-     * golgeli kara/okyanus, 30 derece izgara, atmosfer halesi, zoomda ulke
-     * etiketleri. rc61 duz ekurekto + rc80 SD tile yolu kalkti. Kategori
-     * rengi (Aa) kara piksellerine uygulanir; Ctrl imleci asagida izdusurulur. */
+     * golgeli kara/okyanus, 30 derece izgara, atmosfer halesi. rc61 duz
+     * ekurekto + rc80 SD tile yolu kalkti. rc88: ulke etiketleri yalniz Ctrl. */
     for (int i = 0; i < 46; ++i) {
         const int sx = o->x1 + ((i * 97 + 29) % (cw > 0 ? cw : 1));
         const int sy = o->y1 + ((i * 57 + 7) % (ch > 0 ? ch : 1));
@@ -3585,8 +3552,7 @@ static void draw_map_globe(lv_layer_t *layer, const lv_area_t *o) {
                 if (li > 1.0f) li = 1.0f;
                 const int shade = 38 + (int)(li * 8.0f) * 8;
                 uint32_t base;
-                if (cat && cov >= 2) base = map_category_color(tx_, ty_, cat, c->ok);
-                else if (bord && cov > 0) base = 0x243512u;
+                if (bord && cov > 0) base = 0x243512u;
                 else if (cov == 2) base = 0x46755Au; /* kiyi karisimi */
                 else if (land) base = c->ok;
                 else if (cov == 1) base = 0x2A6B84u; /* sig su */
@@ -3602,9 +3568,10 @@ static void draw_map_globe(lv_layer_t *layer, const lv_area_t *o) {
         }
         if (prev != 0xFFFFFFFFu) fill_rect(layer, run, yrow, cx + dx1, yrow, prev, 0);
     }
-    /* rc59: ulke etiketleri — zoom'lu gorunumde gercek konumlara izdusurulur,
-     * gorunur yarikurede (zs>0.30) kalanlar golgeli beyaz yaziyla cizilir. */
-    if (R > 44) {
+    /* rc88: ulke etiketleri yalnizca Ctrl basili tutulurken cizilir
+     * (rc59'da zoom>R44 ile kendiliginden geliyordu); gorunur yarikurede
+     * (zs>0.30) kalanlar golgeli beyaz yaziyla cizilir. */
+    if (s_map_labels_on) {
         static const struct { int lon, lat; const char *name; } kLabels[] = {
             {35, 39, "TURKIYE"}, {22, 39, "YUNANISTAN"}, {13, 42, "ITALYA"},
             {2, 47, "FRANSA"}, {10, 51, "ALMANYA"}, {-4, 40, "ISPANYA"},
@@ -3635,42 +3602,16 @@ static void draw_map_globe(lv_layer_t *layer, const lv_area_t *o) {
     char zh[20];
     snprintf(zh, sizeof(zh), "x%u", 1u << s_app.map_zoom);
     px_str(layer, o->x2 - 4 - px_str_w(zh), o->y1 + 3, zh, c->accent);
-    if (cat) px_str_c(layer, cx, o->y1 + 3, kMapCatNames[cat], c->accent);
-    { /* koordinat: imlec aciksa imlecin, degilse merkez hedefinin */
+    { /* koordinat: merkez hedefinin (rc88: imlec yok) */
         const int cl_o = s_app.map_lon;
         const int cl_a = s_app.map_lat;
         snprintf(zh, sizeof(zh), "%d,%d", cl_o, cl_a);
         px_str(layer, o->x2 - 4 - px_str_w(zh), o->y1 + 12, zh, c->muted);
     }
-    if (cat) { /* rc61: kategori lejanti */
-        static const char *const kDevL[3] = {"GELISMIS", "GELISMEKTE", "AZ GELISMIS"};
-        static const uint32_t kDevC[3] = {0x46C26A, 0xE8B33C, 0xC05746};
-        static const char *const kNufL[3] = {"SEYREK", "ORTA", "COK"};
-        static const uint32_t kNufC[3] = {0x3FA7DC, 0xE8B33C, 0xE5484D};
-        static const char *const kAraL[4] = {"OVA", "DAGLIK", "COROL", "ORMAN"};
-        static const uint32_t kAraC[4] = {0x7FB069, 0x8A8F98, 0xD9A441, 0x2E7D52};
-        static const char *const kKitL[6] = {"K.AMERIKA", "G.AMERIKA", "AVRUPA", "AFRIKA", "ASYA", "OKYANUSYA"};
-        static const uint32_t kKitC[6] = {0x3FA7DC, 0x46C26A, 0x9B7EDE, 0xE8B33C, 0xE07A5F, 0x2EC4B6};
-        static const char *const kIklL[4] = {"TROPIK", "ILIMAN", "SERIN", "KUTUP"};
-        static const uint32_t kIklC[4] = {0xE8B33C, 0x46C26A, 0x3FA7DC, 0xEAF6FF};
-        const char *const *labels = (cat == 1u) ? kDevL : (cat == 2u) ? kNufL : (cat == 4u) ? kKitL : (cat == 5u) ? kIklL : kAraL;
-        const uint32_t *cols = (cat == 1u) ? kDevC : (cat == 2u) ? kNufC : (cat == 4u) ? kKitC : (cat == 5u) ? kIklC : kAraC;
-        const int n = (cat == 3u || cat == 5u) ? 4 : (cat == 4u) ? 6 : 3;
-        int lx = o->x1 + 4;
-        int ly = o->y2 - 29;
-        /* rc87: 6 etiket tasma yaparsa ikinci satira sar. */
-        for (int li = 0; li < n; ++li) {
-            const int lw = px_str_w(labels[li]);
-            if (lx + 8 + lw > o->x2 - 4 && lx > o->x1 + 4) { lx = o->x1 + 4; ly += 9; }
-            fill_rect(layer, lx, ly + 1, lx + 5, ly + 6, cols[li], 0);
-            px_str(layer, lx + 8, ly, labels[li], c->muted);
-            lx += 8 + lw + 8;
-        }
-    }
-    /* rc87: navigasyon kalkti; KITA lejanti iki satirsa ilk yardim satiri gizlenir. */
-    if (cat != 4u) px_str(layer, o->x1 + 4, o->y2 - 18, "TAB: gezegen ENTER: yakinlastir", c->muted);
-    px_str(layer, o->x1 + 4, o->y2 - 9, "AA: kategori FN: bilgi", c->muted);
-    if (s_map_info_on) { /* rc61: FN bilgi paneli (secili kategoriye gore) */
+    /* rc88: kategori lejanti kalkti; yardim satirlari Ctrl etiketiyle guncel. */
+    px_str(layer, o->x1 + 4, o->y2 - 18, "TAB: gezegen ENTER: yakinlastir", c->muted);
+    px_str(layer, o->x1 + 4, o->y2 - 9, "CTRL: ulke adlari FN: bilgi", c->muted);
+    if (s_map_info_on) { /* rc61: FN bilgi paneli; rc88: sade (bolge + baskent) */
         char il[4][48];
         const int flon = s_app.map_lon;
         const int flat = s_app.map_lat;
@@ -3678,21 +3619,7 @@ static void draw_map_globe(lv_layer_t *layer, const lv_area_t *o) {
         if (ridx >= 0) {
             const map_region_t *r = &kMapRegions[ridx];
             snprintf(il[0], sizeof(il[0]), "%s", r->name);
-            if (cat == 1u) {
-                static const char *const kDevT[3] = {"GELISMIS", "GELISMEKTE", "AZ GELISMIS"};
-                snprintf(il[1], sizeof(il[1]), "Gelismislik: %s", kDevT[r->dev < 3u ? r->dev : 1u]);
-            } else if (cat == 2u) {
-                static const char *const kNufT[3] = {"SEYREK NUFUSLU", "ORTA NUFUSLU", "COK NUFUSLU"};
-                snprintf(il[1], sizeof(il[1]), "Nufus: %s", kNufT[r->nufus < 3u ? r->nufus : 1u]);
-            } else if (cat == 3u) {
-                static const char *const kAraT[4] = {"OVA / DUZ ARAZI", "DAGLIK ARAZI", "COROL ARAZI", "ORMAN ARAZISI"};
-                snprintf(il[1], sizeof(il[1]), "Arazi: %s", kAraT[r->arazi < 4u ? r->arazi : 0u]);
-            } else if (cat == 4u) {
-                snprintf(il[1], sizeof(il[1]), "Kita: %s", r->kita);
-            } else if (cat == 5u) {
-                const int alat = flat < 0 ? -flat : flat;
-                snprintf(il[1], sizeof(il[1]), "Iklim: %s", alat <= 23 ? "Tropik kusak" : alat <= 45 ? "Iliman kusak" : alat <= 66 ? "Serin kusak" : "Kutup kusagi");
-            } else if (r->capital[0]) {
+            if (r->capital[0]) {
                 snprintf(il[1], sizeof(il[1]), "Baskent: %s", r->capital);
             } else {
                 snprintf(il[1], sizeof(il[1]), "%s", r->kita);
@@ -3702,9 +3629,9 @@ static void draw_map_globe(lv_layer_t *layer, const lv_area_t *o) {
             snprintf(il[1], sizeof(il[1]), "Buyuk su kutlesi");
         }
         snprintf(il[2], sizeof(il[2]), "Konum: %d,%d", flon, flat);
-        snprintf(il[3], sizeof(il[3]), "FN: kapat · AA: kategori");
+        snprintf(il[3], sizeof(il[3]), "FN: kapat");
         const char *const lp[4] = {il[0], il[1], il[2], il[3]};
-        draw_map_info_panel(layer, o, (cat && ridx >= 0) ? kMapCatNames[cat] : "DUNYA", lp, 4u);
+        draw_map_info_panel(layer, o, "DUNYA", lp, 4u);
     }
 
 }
@@ -4012,10 +3939,11 @@ static void build_map(void) {
     /* rc54: tam genislik canvas + zoom/pan bilgisi */
     s_app.map_r = kMapRadii[s_app.map_zoom <= 2u ? s_app.map_zoom : 0u];
     s_map_zoom_dur = 0u;
+    s_map_labels_on = (oguz_input_modifiers() & OGUZ_MOD_CTRL) != 0u; /* rc88 */
     w.canvas = box(w.body, 0, 0, 234, 86, c->panel, c->border, 1, 4);
     lv_obj_add_event_cb(w.canvas, draw_map_cb, LV_EVENT_DRAW_MAIN, NULL);
     lv_obj_invalidate(w.canvas);
-    set_footer("ENTER yakin · BS uzak · / ara · s kaydet · l yerlerim");
+    set_footer("ENTER yakin · BS uzak · CTRL: ulke adlari · FN: bilgi"); /* rc88 */
 }
 
 
@@ -6359,17 +6287,15 @@ static void process_key(const oguz_key_output_t *ev) {
         return;
     }
     if (s->view == OGUZ_VIEW_MAP) {
-        /* rc87: FN bilgi paneli (ekrandan); Aa (Shift kenari) 5 kategoriyi
-         * cevirir. TAB odak gezdirir; navigasyon kalkti.
-         * ENTER/SUBMIT yakinlasir; BACKSPACE/DELETE zoomdan cikar. */
+        /* rc87: FN bilgi paneli (ekrandan). TAB odak gezdirir; navigasyon kalkti.
+         * ENTER/SUBMIT yakinlasir; BACKSPACE/DELETE zoomdan cikar.
+         * rc88: Ctrl basili tutulurken ulke adlari gorunur (birakinca kaybolur). */
         if (ev->action == OGUZ_KEY_ACTION_MODIFIER) {
-            const uint8_t m = ev->modifiers;
-            if ((m & OGUZ_MOD_SHIFT) && !(s_map_prev_mods & OGUZ_MOD_SHIFT)) {
-                s_map_category = (uint8_t)((s_map_category + 1u) % 6u); /* rc87: 5 sinif + yok */
-                s_map_info_on = false;
+            const bool want = (ev->modifiers & OGUZ_MOD_CTRL) != 0u;
+            if (want != s_map_labels_on) {
+                s_map_labels_on = want;
+                if (w.canvas) lv_obj_invalidate(w.canvas);
             }
-            s_map_prev_mods = m;
-            if (w.canvas) lv_obj_invalidate(w.canvas);
             return;
         }
         if (ev->action == OGUZ_KEY_ACTION_FN_PRESS) {
@@ -6865,6 +6791,9 @@ static void lvgl_task(void *arg) {
             bool map_inv = map_zoom_tick();
             const int64_t mnow = now_ms();
             if (s_map_info_on && mnow >= s_map_info_until) { s_map_info_on = false; map_inv = true; }
+            /* rc88: Ctrl seviyesi — MODIFIER olayi kacsa bile etiketler senkron */
+            const bool want_labels = (oguz_input_modifiers() & OGUZ_MOD_CTRL) != 0u;
+            if (want_labels != s_map_labels_on) { s_map_labels_on = want_labels; map_inv = true; }
             if (map_inv && w.canvas) lv_obj_invalidate(w.canvas);
         }
         if (s_app.shell.view == OGUZ_VIEW_GAMES_V3 && s_v3_active_game >= 0) {
