@@ -1,37 +1,25 @@
-> **OğuzDows 2.3 “Akıncı” yayında.** PC ISO’ları, Raspberry Pi imajları, Android native launcher APK’sı (`2.3.0-akinci` / kod 23) ve **Cardputer ADV** OğuzKöprü eşi birlikte güncellendi. **[Web sitesi →](https://peraplusbirpasha.github.io/OguzDows/)** · **[Ücretsiz indir →](https://peraplusbirpasha.github.io/OguzDows/indir/)** · [2.3 sürüm notları](docs/releases/v2.3.md) · [2.3 yayın makbuzu](docs/releases/v2.3-release.json) · [2.1 tam yayın makbuzu](docs/releases/v2.1-release.json).
+# OğuzDows 3.1.3 · Devrim
 
-> **OğuzDows 3.0 “Devrim” kaynak dalı / Cardputer ADV ön sürümü: rc47.** `oguz_ai` chunked/UTF-8 Türkçe düzeltmesi, **36** kanallı radyo kataloğu (`radyo.json` desteği), 7 pixel-art oyun çekirdeği (`oguz_games_v3`), BLE/Wi-Fi hibrit bildirim-arama köprüsü (`oguz_bt_notify`), Wi-Fi acil durum dosya sunucusu (`oguz_fileserver`) ve Araçlar menüsü bağlantıları. Ayrıntılar: [CHANGELOG.md](CHANGELOG.md) · **[Tek indirme ve kurulum alanı](https://peraplusbirpasha.github.io/OguzDows/cardputer/#kurulum)**. Tam flash/NVS silinir, SD korunur. Fiziksel cihaz testi yapılmadı.
+> **OğuzDows 3.1.3 "Devrim" yayında.** PC ISO (amd64 · i386), Raspberry Pi (arm64 · armhf), Android Launcher APK ve Dexora v1.0.0 birlikte güncel. **[Web sitesi](https://peraplusbirpasha.github.io/OguzDows/)** · **[İndir](https://peraplusbirpasha.github.io/OguzDows/indir/)** · **[Release v3.1.3-devrim](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v3.1.3-devrim)** · **[CHANGELOG](CHANGELOG.md)**
 
-<p align="center">
-  <img src="docs/assets/oguzdows-banner.svg" width="100%" alt="OğuzDows 2.3 · Akıncı — PC, Raspberry Pi, native launcher ve Cardputer ADV. Cihazını seç, dosyanı gönder.">
-</p>
+[website/assets/oguzdows-31-hero.jpg]
 
-<h1 align="center">OğuzDows 2.3 · Akıncı</h1>
+**Tüm cihazların. Tek ekosistem.** Türkçe, hafif ve Debian tabanlı masaüstü (PC & Raspberry Pi), Dexora v1.0.0 masaüstü köprüsü, Android Launcher APK ve ESP32-S3 Cardputer ADV.
 
-<p align="center">
-  <b>Türkçe. Hafif. Birbirine yakın.</b><br>
-  PC ve Raspberry Pi’de Debian tabanlı Xfce; Android’de ayrı native launcher; Cardputer ADV’de ESP32-S3 cep kabuğu.<br>
-  Aynı ağda cihazını adıyla gör. Dosyanı seç. Alıcı bir kez kabul etsin.
-</p>
+| Bileşen | Sürüm / Dosya | Bağlantı |
+| --- | --- | --- |
+| PC ISO (amd64 · 1.7G / i386 · 1.4G) | v3.1.3-devrim | [İndir](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v3.1.3-devrim) |
+| Raspberry Pi (arm64 · 901M / armhf · 941M) | v3.1.3-devrim | [İndir](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v3.1.3-devrim) |
+| Android Launcher APK | v3.1.3-devrim | [İndir](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v3.1.3-devrim) |
+| Dexora (Windows x64 / Linux x64 .deb) | dexora-v1.0.0 | [İndir](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/dexora-v1.0.0) |
+| Cardputer ADV (ESP32-S3) | cardputer-v0.2.0-rc88 | [Web Kurulum](https://peraplusbirpasha.github.io/OguzDows/cardputer/#kurulum) |
 
-<p align="center">
-  <a href="https://peraplusbirpasha.github.io/OguzDows/indir/"><kbd>2.3 · Akıncı / tüm güncel paketler</kbd></a>
-  &nbsp; <kbd>PC · Pi · launcher APK · Cardputer</kbd> &nbsp; <kbd>OğuzKöprü 2</kbd> &nbsp; <kbd>Türkçe</kbd>
-</p>
-
-<p align="center">
-  <a href="https://peraplusbirpasha.github.io/OguzDows/"><b>Web sitesi ↗</b></a> &nbsp; · &nbsp;
-  <a href="#indir"><b>↓ İndir</b></a> &nbsp; · &nbsp;
-  <a href="#ozellikler">Neler var?</a> &nbsp; · &nbsp;
-  <a href="#manzaralar">Manzaralar</a> &nbsp; · &nbsp;
-  <a href="#performans">RAM ölçümleri</a> &nbsp; · &nbsp;
-  <a href="docs/AKINCI-BAGLANTI.md">Bağlantı adımları</a> &nbsp; · &nbsp;
-  <a href="https://github.com/PeraPlusbirPasha/OguzDows/issues">Sorun bildir</a>
-</p>
+[Web sitesi](https://peraplusbirpasha.github.io/OguzDows/) · [İndirme merkezi](#indir) · [Özellikler](#ozellikler) · [Manzaralar](#manzaralar) · [RAM ölçümleri](#performans) · [Sorun bildir](https://github.com/PeraPlusbirPasha/OguzDows/issues)
 
 ---
 
-## 2.3 · Akıncı — Cihazını seç, dosyanı gönder.
+## 3.1 · Devrim — Tüm cihazların, tek ekosistem.
+
 
 - **Cardputer ADV OğuzKöprü eşi ve rc45:** cihaz yerel ağda `cardputer` türüyle görünür; kabulde TLS üzerinden SD karta dosya alır (64 MiB sınırı, PSRAM yok). ES8311 ses durdurma tıkırtısı giderildi (6 ms rampa + 12 ms sessizlik), MP3 çalışma alanı yaşam boyu tutulur.
 - **Oğuz AI (yerel + web):** hesap makinesi görünümünden ayrılıp 240×135 ekrana özel kaydırılabilir arayüze taşındı; Flash `.rodata` mantık matrisi (0 ek SRAM), doğrudan hesap/birim dönüşümü ve Wi-Fi bağlıyken hafif Wikipedia TR özet desteği içerir.
