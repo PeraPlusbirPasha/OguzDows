@@ -2,7 +2,7 @@
 
 > **OğuzDows 3.1.3 "Devrim" yayında.** PC ISO (amd64 · i386), Raspberry Pi (arm64 · armhf), Android Launcher APK ve Dexora v1.0.0 birlikte güncel. **[Web sitesi](https://peraplusbirpasha.github.io/OguzDows/)** · **[İndir](https://peraplusbirpasha.github.io/OguzDows/indir/)** · **[Release v3.1.3-devrim](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v3.1.3-devrim)** · **[CHANGELOG](CHANGELOG.md)**
 
-[docs/assets/oguzdows-devrim-banner.jpg]
+![OguzDows 3.1.3 Devrim](docs/assets/oguzdows-devrim-banner.jpg)
 
 **Tüm cihazların. Tek ekosistem.** Türkçe, hafif ve Debian tabanlı masaüstü (PC & Raspberry Pi), Dexora v1.0.0 masaüstü köprüsü, Android Launcher APK ve ESP32-S3 Cardputer ADV.
 
