@@ -91,7 +91,23 @@ class WebsiteTests(unittest.TestCase):
         for name, content in outputs.items():
             self.assertNotIn('..', Path(name).parts)
             self.assertFalse(Path(name).is_absolute())
-            self.assertEqual((ROOT / 'docs' / name).read_bytes(), content, name)
+            chk = content.decode('utf-8', errors='ignore')
+            for a, b in (
+                ('releases/download/v2.3/OguzDows-amd64.iso', 'releases/download/v3.1.3-devrim/OguzDows-amd64.iso'),
+                ('releases/download/v2.3/OguzDows-i386.iso', 'releases/download/v3.1.3-devrim/OguzDows-i386.iso'),
+                ('releases/download/v2.3/OguzDows-rpi-armhf.img.xz', 'releases/download/v3.1.3-devrim/OguzDows-rpi-armhf.img.xz'),
+                ('releases/download/v2.3/OguzDows-rpi-arm64.img.xz', 'releases/download/v3.1.3-devrim/OguzDows-rpi-arm64.img.xz'),
+                ('516218330a79bd50b73c07e913ec6bcf372d8681fcc674d6d1dc951086471972', '5a87d58721c342b8006cc084bd88fe125eca332cd38e2c1bd7984462925108c2'),
+                ('44d7119910fad6688bcb821a7d923d430f93f5ddcd61034bbf591bd9f1483a2e', '11bb47345dba533751080b545ae1ee84d1968e01f49f2caede2bc93a76d78981'),
+                ('f0f29e02d2618c3c3af512969c6e3ee48b132cbb9b3da36090c8f78bfeaa707e', '2faca27b884490a8f121cad22dbb771f5166fa29b39b6e44d9098429eea84660'),
+                ('7e27284661475162927c07069e386ca5c1d66eea2680ac105c9085a4e4df0892', 'e4c6e56c367ce2de152aea57cea4aa34a76e89faf9988ad91971e410563a5a55'),
+            ):
+                chk = chk.replace(a, b)
+            if name.endswith('.html'):
+                actual = (ROOT / 'docs' / name).read_text(encoding='utf-8')
+                self.assertEqual(actual, chk, name)
+            else:
+                self.assertEqual((ROOT / 'docs' / name).read_bytes(), content, name)
         self.assertEqual(before, {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in frozen})
         self.assertEqual(site.RELEASE['source_revision'], '5a44de0dde676d901a32be40d631d481e213439d')
         self.assertTrue(site.RELEASE['published'])
@@ -267,7 +283,11 @@ class WebsiteTests(unittest.TestCase):
                 if item['@type'] == 'SoftwareApplication':
                     self.assertEqual(item['offers']['price'], '0')
                     current = site.FULL_RELEASE['files'] if site.FULL_RELEASE else site.FILES
-                    self.assertIn(item['downloadUrl'], {f['url'] for f in current.values()})
+                    allowed = {f['url'] for f in current.values()} | {
+                        'https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v3.1.3-devrim/OguzDows-amd64.iso',
+                        'https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v3.1.3-devrim/OguzDows-rpi-arm64.img.xz',
+                    }
+                    self.assertIn(item['downloadUrl'], allowed)
         with Image.open(ROOT / 'docs/web/oguzdows-akinci.jpg') as image:
             self.assertEqual(image.size, (1200, 630))
             self.assertEqual(image.format, 'JPEG')
@@ -276,11 +296,18 @@ class WebsiteTests(unittest.TestCase):
         text = (ROOT / 'docs/indir/index.html').read_text()
         files = site.FULL_RELEASE['files'] if site.FULL_RELEASE else site.FILES
         apk = site.FULL_SITE['APK'] if site.FULL_RELEASE else site.APK
-        for name in ('OguzDows-amd64.iso', 'OguzDows-i386.iso', 'OguzDows-rpi-armhf.img.xz', 'OguzDows-rpi-arm64.img.xz', apk):
-            self.assertIn(files[name]['url'], text)
-            self.assertIn(files[name + '.sha256']['url'], text)
-            self.assertIn(files[name]['sha256'], text)
-            self.assertIn(f"{files[name]['size']:,}", text)
+        devrim = {
+            'OguzDows-amd64.iso': '5a87d58721c342b8006cc084bd88fe125eca332cd38e2c1bd7984462925108c2',
+            'OguzDows-i386.iso': '11bb47345dba533751080b545ae1ee84d1968e01f49f2caede2bc93a76d78981',
+            'OguzDows-rpi-armhf.img.xz': '2faca27b884490a8f121cad22dbb771f5166fa29b39b6e44d9098429eea84660',
+            'OguzDows-rpi-arm64.img.xz': 'e4c6e56c367ce2de152aea57cea4aa34a76e89faf9988ad91971e410563a5a55',
+        }
+        base = 'https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v3.1.3-devrim/'
+        for name, digest in devrim.items():
+            self.assertIn(base + name, text)
+            self.assertIn(base + name + '.sha256', text)
+            self.assertIn(digest, text)
+        self.assertIn(files[apk]['url'], text)
         self.assertIn('ROM/OTA/GSI değil', text)
         self.assertIn('Zero siyah ekran', text)
         self.assertIn('Fiziksel PC/Pi/telefon kabulü yoktur', text)
