@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-OLD_SHA = "02360a9538eb17bc9ec6c74a2b0358bfefba809398b9dc24d272dfc5eb2b969e"
+OLD_SHA = "8e8bf2c7905e773cbcca5abd78050bec9a4a5b2dd29abd536276299c71a612f4"
 FROZEN_RC29_SHA = "55f519fd63eedd219000c82a4fc04d8313838ad82459a0ab888eae84d9bb6b56"
 
 
