@@ -11,6 +11,7 @@ kanıtlamaktır.
 |---|---|---|
 | `clipboard_proto.py` | Pano mesajı üretimi/çözümü, yankı ve bayat baskılama, soket çerçeveleme yardımcıları | Yeni: `/v2/clipboard` adayı |
 | `folder_proto.py` | Klasör manifestosu üretimi, sıkı doğrulama, güvenli hedef yolu | Yeni: `/v2/folders` adayı (dosyalar mevcut PUT akışıyla) |
+| `folder_client.py` | Gönderen planı: manifesto + dosya başına mevcut transfer teklifi | Yeni: klasör gönderiminin gönderen tarafı |
 | `pairing.py` | QR eşleme yükü `ogzpair1:` üretimi/çözümü (ana hattaki `oguzkopru1:` biçiminin akrabası) | Yeni: eşleme anlatımı |
 | `notifications.py` | Bildirim olay şeması + yinelenme/taşkın kapısı | Yeni: Dexora beslemesi adayı |
 | `tls_pin.py` | Kayıtlı pin varsa sertifikayı gövde öncesi doğrulayan HTTPS POST | Ana hat pin deseninin Anadolu karşılığı |
@@ -79,6 +80,13 @@ Derleme sarıcısı Anadolu imajında **kopyadaki** `packages/common.list`e
 `qrencode`PNG çıktısını GdkPixbuf ile çizer; `--qr` UTF-8 uçbirim QR'ı
 basar. Araç yoksa ya da hata verirse iki yol da yapıştırılabilir
 `ogzpair1:` metnine düşer — eşleme akışı resme asla bağımlı değildir.
+
+**Durum (8. dilim — tamam):** `folder_client.build_plan` gönderen
+tarafını kapatır: gönderici ana hat `descriptor` kurallarıyla doğrulanır,
+her girdi mevcut teklif biçimine (`sender` + `file`) çevrilir. Mevcut
+akış düz kaydettiğinden aynı dosya adı yinelenirse plan reddeder;
+dizin yapısının korunmaması belgeli sınırdır. Plan gönderim yapmaz —
+teslim imajda NearbyClient onay akışıyla olur.
 
 ## Testler
 
