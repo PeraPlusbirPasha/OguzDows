@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       arch:
-        description: Derlenecek mimari (Faz 1: yalnız amd64)
+        description: "Derlenecek mimari (Faz 1: yalnız amd64)"
         type: choice
         options: [amd64]
         default: amd64
