@@ -53,6 +53,14 @@ class DeviceMatrixTests(unittest.TestCase):
         errors = check.validate(data, "sayfada yok")
         self.assertTrue(any("sayfada yok" in e for e in errors))
 
+    def test_community_program_doc_covers_privacy_and_recording(self):
+        doc = (ROOT / "anadolu/community/TEST-PROGRAMI.md").read_text(encoding="utf-8")
+        for needle in ("devices.json", "check-devices.py", "ogzpair1:",
+                       "untested", "eşleme kodu"):
+            self.assertIn(needle, doc)
+        self.assertIn("Gizlilik (zorunlu)", doc)
+        self.assertIn("yapıştırma", doc)
+
     def test_cli_ok_on_real_files_and_bad_on_broken_json(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):

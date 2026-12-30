@@ -42,7 +42,7 @@ anadolu/build-anadolu.sh amd64            # -> OguzDows-Anadolu-amd64.iso + SHA2
 | 1 | İlk derlenebilir amd64 imajı: kimlik, imzalı özet denemesi, ilk açılış turu | ✅ tamam (CI artefaktı) |
 | 2 | Köprü evrimi: pano senkronu, klasör paketi, QR eşleme, bildirim yansıtma | 🔶 8. dilim: klasör gönderim planı (gönderen saf mantığı) |
 | 3 | Sistem araçları: Kurtarma Noktası, Eski Donanım Modu, Yükseltici prototipi | 🔶 3. dilim: üç araç da kanıtlı prototip (uygulama yok) |
-| 4 | Cihaz matrisi, topluluk testi, Rıfkı rutinleri | 🔶 2. dilim: Rıfkı rutinleri plan prototipi (çalıştırma yok) |
+| 4 | Cihaz matrisi, topluluk testi, Rıfkı rutinleri | 🔶 3. dilim: topluluk test programı (kayıt şablonu + gizlilik) |
 
 **Faz 2 sınırı (dürüst not):** Eşleme kodu GUI'de QR resmî (imajdaki `qrencode` ile) ve her zaman yapıştırılabilir `ogzpair1:` metni olarak gösterilir; `--qr` uçbirim QR'ı basar, araç yoksa metne düşülür. Pano dinleyicisi, kayıtta TLS `pin` varsa sertifikayı gönderim öncesi doğrular (uyuşmazlıkta hiçbir şey gitmez); pin yoksa kimlik eşleme sırrıyla sağlanır ve bağlantı doğrulanmaz — yeni eşlemelerde pin verilmesi beklenir. Bildirim ucu masaüstünde `notify-send` varsa gösterir; eşlemeler `anadolu-pair.py --list/--revoke` ile yönetilir; telefon tarafının Anadolu yükünü kullanması ayrı bir ana hat kararı ister.
 
