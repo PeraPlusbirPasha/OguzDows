@@ -158,7 +158,7 @@ class AnadoluRoutes:
             "secret": scanner.get("secret"), "fp": scanner.get("fp"),
         }
         try:
-            stored = self.store.pair(record)
+            stored = self.store.pair(record, pin=scanner.get("pin"))
         except ValueError as exc:
             raise _HttpError(400, str(exc)) from None
         return _reply({"paired": stored["name"], "id": scanner["id"]}, 201)

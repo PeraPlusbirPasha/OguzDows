@@ -13,6 +13,7 @@ kanıtlamaktır.
 | `folder_proto.py` | Klasör manifestosu üretimi, sıkı doğrulama, güvenli hedef yolu | Yeni: `/v2/folders` adayı (dosyalar mevcut PUT akışıyla) |
 | `pairing.py` | QR eşleme yükü `ogzpair1:` üretimi/çözümü (ana hattaki `oguzkopru1:` biçiminin akrabası) | Yeni: eşleme anlatımı |
 | `notifications.py` | Bildirim olay şeması + yinelenme/taşkın kapısı | Yeni: Dexora beslemesi adayı |
+| `tls_pin.py` | Kayıtlı pin varsa sertifikayı gövde öncesi doğrulayan HTTPS POST | Ana hat pin deseninin Anadolu karşılığı |
 
 ## Güven modeli kararı (önemli)
 
@@ -62,6 +63,15 @@ doğrudan Gtk çağrısı yapılmaz). `anadolu-pair.py --list` sır/özet
 göstermeden eşli cihazları listeler; `--revoke <id>` eşlemeyi kaldırır.
 Böylece pano yolu iki yönde de masaüstüne bağlanır; QR resmi ve TLS pin
 doğrulaması bilinçli olarak hâlâ sonraki dilimlerdir.
+
+**Durum (6. dilim — tamam):** `tls_pin.pinned_https_post` eklendi. Kimlik
+parmak izi (`fp`) ile TLS sertifika özeti (`pin`) ayrı tutulur; eşleme
+kaydı `pin` taşıyorsa pano gönderen, el sıkışma sonrası ve gövde
+gönderilmeden önce sertifikayı doğrular — uyuşmazlıkta istemci kapatır
+ve sunucu gövdeyi hiç görmez (yerel TLS sunucu testiyle kanıtlı). Geçersiz
+pin ne depoda ne `/v2/pair` ucunda kabul edilir. Pin yoksa eski prototip
+sınırı sürer; ana hat sertifikaları oturumluk olduğundan pin değişimi
+eşlemeyi yenilemeyi gerektirir. QR resmi hâlâ açık iş.
 
 ## Testler
 

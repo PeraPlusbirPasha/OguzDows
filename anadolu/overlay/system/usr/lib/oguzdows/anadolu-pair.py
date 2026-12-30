@@ -87,9 +87,11 @@ def format_devices(devices) -> str:
         return "Eşli cihaz yok.\n"
     lines = ["Eşli cihazlar:"]
     for device in devices:
-        lines.append(
-            f"- {device['name']} · {device['host']}:{device['port']} · "
-            f"id={device['id']} · fp={str(device.get('fp', ''))[:12]}…")
+        line = (f"- {device['name']} · {device['host']}:{device['port']} · "
+                f"id={device['id']} · fp={str(device.get('fp', ''))[:12]}…")
+        if device.get("pin"):
+            line += f" · pin={str(device['pin'])[:12]}…"
+        lines.append(line)
     return "\n".join(lines) + "\n"
 
 
