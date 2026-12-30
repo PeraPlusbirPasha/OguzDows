@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=OğuzDows Anadolu Pano Dinleyicisi
+Comment=Eşli cihazlarla pano eşitlemesi (Faz 2 prototipi; eş yoksa çıkılır)
+Exec=/usr/bin/python3 /usr/lib/oguzdows/anadolu-clipboard-watch.py
+OnlyShowIn=XFCE;
+X-GNOME-Autostart-enabled=true
+NoDisplay=true

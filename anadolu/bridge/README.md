@@ -38,9 +38,13 @@ kimliğini bozmadan üçüncü bir kol olarak yaşar — bugünkü dosya akış�
 - Bildirimler Dexora köprüsünden `notifications.validate_notification`
   şemasıyla beslenir; kapı yinelenenleri eler.
 
-**Durum (2. dilim):** `pairing_store.py` (sır özeti ile saklama, iptal,
-sabit zamanlı doğrulama) ve `channel.py` (eşli pano kanalı) yazıldı ve test
-edildi. Daemon uçları (gerçek `/v2/clipboard` rotası) sonraki dilimdir.
+**Durum (3. dilim — tamam):** `daemon_ext.py` köprü rotasına takılır:
+`POST /v2/pair` (QR yükü + tarayıcı kaydı, oran sınırlı), `POST /v2/clipboard`
+(eşli pano), `POST /v2/folders` (manifesto doğrulama + kayıt), `GET /v2/paired`.
+Overlay derlemesinde `bridge_nearby.py` kopyasına korumalı kanca eklenir;
+hata durumunda ana hat rotasına düşülür. Masaüstü pano dinleyicisi
+(`anadolu-clipboard-watch.py`) ilk dilim olarak yazıldı (pin doğrulaması
+sonraki dilimde).
 
 ## Testler
 

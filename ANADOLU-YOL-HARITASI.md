@@ -140,6 +140,8 @@ overlay + mevcut derleme hattı.
 
 **Durum (2. dilim — tamam):** Eşleme deposu (`pairing_store.py`: sır özeti ile saklama, 0600 izin, atomik yazma, iptal, sabit zamanlı doğrulama) ve eşli pano kanalı (`channel.py`: eşsiz yanlışı sır reddi, köken beyanı denetimi) yazıldı; soket çifti üstünde uçtan uca testli. Sıradaki adım daemon uçlarıdır.
 
+**Durum (3. dilim — tamam):** `daemon_ext.py` yazıldı: `/v2/pair` (oran sınırlı eşleme), `/v2/clipboard` (eşli pano), `/v2/folders` (manifesto + kayıt), `/v2/paired`. Derleme sarıcısı köprü paketini imaj ağacına kopyalar ve kopya `bridge_nearby.py`'ye korumalı kanca ekler (hata ana hat rotasına düşer). Masaüstü pano dinleyicisi prototipi overlay'e girdi; TLS pin doğrulaması ve eşleme UI'ı sonraki dilimdir.
+
 ### Faz 3 — Sistem araçları
 - Kurtarma Noktası v1, Eski Donanım Modu, Yükseltici prototipi (yalnız Anadolu içi)
 - **Kabul:** geri alma gerçekten geri alıyor (test), Eski Donanım Modu bellek ölçümüyle kanıtlı

@@ -50,6 +50,10 @@ esac
 # 2) Overlay'i kopyanın üstüne yaz (ana repo çalışma ağacı değişmez)
 cp -a "$OVERLAY/." "$DEST/"
 
+# 2b) Anadolu köprü paketi tek kaynaktan (anadolu/bridge) imaj ağacına girer
+mkdir -p "$DEST/system/usr/lib/oguzdows/anadolu_bridge"
+cp "$SCRIPT_DIR/bridge/"*.py "$DEST/system/usr/lib/oguzdows/anadolu_bridge/"
+
 # 3) Kopya içinde kimlik düzenlemeleri (yalnız kopyadaki dosyalar)
 python3 - "$DEST" <<'PY'
 import pathlib, sys
@@ -76,6 +80,30 @@ mutate(root / 'scripts' / 'render-assets.py', [
      '"wordmark": text_image("OğuzDows Anadolu", 48, BOOT_INK, True)'),
     ('.crop((80, 20, 560, 210))', '.crop((40, 20, 600, 210))'),
 ])
+# Faz 2: köprü daemon'una Anadolu uçlarını bağla (kopyada, korumalı kanca).
+# Kanca hata verirse ana hat rotasına düşülür; daemon ayakta kalır.
+mutate(root / 'system' / 'usr' / 'lib' / 'oguzdows' / 'bridge_nearby.py', [
+    ('import bridge_core as core',
+     'import bridge_core as core\n\n'
+     '_anadolu_routes_obj = None\n\n\n'
+     'def _anadolu_ext():\n'
+     '    global _anadolu_routes_obj\n'
+     '    if _anadolu_routes_obj is None:\n'
+     '        from anadolu_bridge.daemon_ext import AnadoluRoutes\n'
+     '        _anadolu_routes_obj = AnadoluRoutes()\n'
+     '    return _anadolu_routes_obj'),
+    ("""    def route(self, method, path, headers, body):
+        length = int(headers.get('content-length', '0'))""",
+     """    def route(self, method, path, headers, body):
+        try:
+            _handled = _anadolu_ext().handle(method, path, headers, body)
+        except Exception:
+            _handled = None
+        if _handled is not None:
+            return _handled
+        length = int(headers.get('content-length', '0'))"""),
+])
+assert (root / 'system/usr/lib/oguzdows/anadolu_bridge/daemon_ext.py').is_file()
 print('kopya kimliği: Anadolu')
 PY
 
