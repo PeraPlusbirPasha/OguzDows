@@ -243,7 +243,7 @@ class MobileReleaseAssetsTests(unittest.TestCase):
             self.assertEqual(len(manifest['evidence_files']), 27)
             self.assertEqual(len((root / 'output/SHA256SUMS').read_text().splitlines()), 8)
             draft = dict(id=456, draft=True, tag_name=release.CURRENT_RELEASE_TAG, target_commitish=REVISION,
-                         body=(ROOT / 'docs/releases/v3.1.4-devrim.md').read_text(),
+                         body=(ROOT / 'docs/releases/v3.1.5-devrim.md').read_text(),
                          assets=[dict(name=name, size=item['size'], digest='sha256:' + item['sha256'], state='uploaded')
                                  for name, item in expected.items()])
             def command(*args):

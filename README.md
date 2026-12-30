@@ -1,17 +1,17 @@
-# OğuzDows 3.1.4 · Devrim
+# OğuzDows 3.1.5 · Devrim
 
-> **OğuzDows 3.1.4 "Devrim" yayında.** PC ISO (amd64 · i386), Raspberry Pi (arm64 · armhf), Android Launcher APK ve Dexora v1.0.0 birlikte güncel. **[Web sitesi](https://peraplusbirpasha.github.io/OguzDows/)** · **[İndir](https://peraplusbirpasha.github.io/OguzDows/indir/)** · **[Release v3.1.4-devrim](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v3.1.4-devrim)** · **[CHANGELOG](CHANGELOG.md)**
+> **OğuzDows 3.1.5 "Devrim" yayında.** PC ISO (amd64 · i386), Raspberry Pi (arm64 · armhf), Android Launcher APK ve Dexora v1.0.0 birlikte güncel. **[Web sitesi](https://peraplusbirpasha.github.io/OguzDows/)** · **[İndir](https://peraplusbirpasha.github.io/OguzDows/indir/)** · **[Release v3.1.5-devrim](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v3.1.5-devrim)** · **[CHANGELOG](CHANGELOG.md)**
 
-![OguzDows 3.1.4 Devrim](docs/assets/oguzdows-devrim-banner.jpg)
+![OguzDows 3.1.5 Devrim](docs/assets/oguzdows-devrim-banner.jpg)
 
 **Tüm cihazların. Tek ekosistem.** Türkçe, hafif ve Debian tabanlı masaüstü (PC & Raspberry Pi), Dexora v1.0.0 masaüstü köprüsü, Android Launcher APK ve ESP32-S3 Cardputer ADV.
 
 | Bileşen | Sürüm / Dosya | Bağlantı |
 | --- | --- | --- |
-| PC ISO (amd64 · 1.7G / i386 · 1.4G) | v3.1.4-devrim | [İndir](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v3.1.4-devrim) |
-| Raspberry Pi (arm64 · 901M / armhf · 941M) | v3.1.4-devrim | [İndir](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v3.1.4-devrim) |
-| Android Launcher APK | v3.1.4-devrim | [İndir](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v3.1.4-devrim) |
-| Dexora (Windows x64 / Linux x64 .deb / evrensel .deb: amd64·i386·arm64·armhf) | dexora-v1.0.0 + v3.1.4 | [İndir](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/dexora-v1.0.0) |
+| PC ISO (amd64 · 1.7G / i386 · 1.4G) | v3.1.5-devrim | [İndir](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v3.1.5-devrim) |
+| Raspberry Pi (arm64 · 901M / armhf · 941M) | v3.1.5-devrim | [İndir](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v3.1.5-devrim) |
+| Android Launcher APK | v3.1.5-devrim | [İndir](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v3.1.5-devrim) |
+| Dexora (Windows x64 / Linux x64 .deb / evrensel .deb: amd64·i386·arm64·armhf) | dexora-v1.0.0 + v3.1.5 | [İndir](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/dexora-v1.0.0) |
 | Cardputer ADV (ESP32-S3) | cardputer-v0.2.0-rc89 | [Web Kurulum](https://peraplusbirpasha.github.io/OguzDows/cardputer/#kurulum) |
 
 [Web sitesi](https://peraplusbirpasha.github.io/OguzDows/) · [İndirme merkezi](#indir) · [Özellikler](#ozellikler) · [Manzaralar](#manzaralar) · [RAM ölçümleri](#performans) · [Sorun bildir](https://github.com/PeraPlusbirPasha/OguzDows/issues)
@@ -19,6 +19,8 @@
 ---
 
 ## 3.1 · Devrim — Tüm cihazların, tek ekosistem.
+
+- **3.1.5 düzeltmesi:** Calamares kurulumundaki disk/RAM engeli kaldırıldı — kurulum artık küçük diskte ve 1 GiB altı RAM'de de sürer (uygunluk özeti uyarı olarak gösterilir, kurulumu durdurmaz).
 
 - **3.1.4 düzeltmeleri:** imaj içi ürün kimliği her yerde **3.1 · Devrim** (önceki imajlardaki 2.3 kalıntıları giderildi); Plymouth açılış yazısı tekrar **"KÖKLERİNDEN GÜÇ ALIR."**; Dexora artık **i386 ve armhf (Pi OS) dahil her mimaride** çalışır (native yoksa evrensel Python istemcisi + adb screencap önizlemesi, `oguzdows-dexora_1.0.0_all.deb`); Cardputer ADV radyosunda halka dolması artık bağlantıyı koparmıyor (bellek düzeni aynı, rc89 — ayrıntılar `cardputer/RADYO_PAKET_KAYBI_RC89.md`).
 
@@ -172,7 +174,7 @@ Ağsız QEMU/TCG · 2 sanal CPU/std VGA · **120 saniye yerleşme + 5 saniye ara
 | :--- | :--- |
 | **İşlemci** | amd64 için 64 bit x86; i386 için i686/PAE, tarayıcı için SSE2. |
 | **Bellek** | Günlük kullanım için **en az 2 GiB önerilir**. Canlı ortam/kurucu en az 1 GiB kontrolü yapar; tarayıcı/ofis ek bellek ister. |
-| **Disk** | Kurulumda en az **12 GiB boş alan** kontrol edilir; uygulama ve dosyaların için ek yer ayır. |
+| **Disk** | Kurulum disk/RAM uygunluğunu engellemez; sistem ve uygulamaların için yeterince boş alan bırakman önerilir. |
 | **Önyükleme** | amd64 BIOS + 64 bit UEFI; i386 BIOS. **Secure Boot kapalı** olmalı. |
 | **Eski aygıtlar** | Eski görüntü/ağ firmware’leri ve lisans onaylı çevrimdışı ek sürücü akışı. Her donanım için uyumluluk garantisi yoktur. |
 

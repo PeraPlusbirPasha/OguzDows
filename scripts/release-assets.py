@@ -35,7 +35,7 @@ DESKTOP = {'xfce4-session', 'xfwm4', 'xfce4-panel', 'xfdesktop'}
 TAG = re.compile(r'v[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?')
 # The sole release identity carried by the candidate images. Historical public
 # releases remain immutable and are never re-audited against current source bytes.
-CURRENT_RELEASE_TAG = 'v3.1.4-devrim'
+CURRENT_RELEASE_TAG = 'v3.1.5-devrim'
 
 
 def product_version(tag):

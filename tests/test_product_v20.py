@@ -16,10 +16,10 @@ config = load('akinci_pc_overlay_test', 'scripts/configure.py')
 class AkinciProductTests(unittest.TestCase):
     def test_shared_actual_product_android_and_installer_identity(self):
         product = product_info.product_info()
-        self.assertEqual((product['version'], product['codename'], product['release_tag']), ('3.1', 'Devrim', 'v3.1.4-devrim'))
+        self.assertEqual((product['version'], product['codename'], product['release_tag']), ('3.1', 'Devrim', 'v3.1.5-devrim'))
         self.assertEqual((product['mobile_version_name'], product['mobile_version_code']), ('3.1.0-devrim', 31))
         self.assertEqual(product['bridge_protocol'], 2)
-        self.assertIn('/download/v3.1.4-devrim/' + product['mobile_apk'], product['apk_url'])
+        self.assertIn('/download/v3.1.5-devrim/' + product['mobile_apk'], product['apk_url'])
         installer = yaml.safe_load((ROOT / 'installer/branding/branding.desc').read_text())
         self.assertEqual(installer['strings']['version'], product['version'])
         gradle = (ROOT / 'mobile/android/app/build.gradle.kts').read_text()

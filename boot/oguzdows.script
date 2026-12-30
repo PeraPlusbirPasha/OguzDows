@@ -1,6 +1,6 @@
 # OğuzDows: küçük, sabit sayıda sprite; 3B hızlandırma gerektirmez.
-Window.SetBackgroundTopColor(0.075, 0.086, 0.125);
-Window.SetBackgroundBottomColor(0.040, 0.047, 0.070);
+Window.SetBackgroundTopColor(0.984, 0.965, 0.933);
+Window.SetBackgroundBottomColor(0.945, 0.918, 0.867);
 
 center.x = Window.GetWidth() / 2;
 center.y = Window.GetHeight() / 2;
@@ -67,7 +67,7 @@ Plymouth.SetBootProgressFunction(progress_callback);
 
 # Disk şifresi / fsck soruları gizlenmez; klavye girişi Plymouth'a bırakılır.
 fun show_prompt(text) {
-  prompt.image = Image.Text(text, 1, 0.98, 0.94);
+  prompt.image = Image.Text(text, 0.15, 0.13, 0.10);
   prompt.sprite.SetImage(prompt.image);
   prompt.sprite.SetX(Window.GetWidth() / 2 - prompt.image.GetWidth() / 2);
   prompt.sprite.SetY(center.y + 151);

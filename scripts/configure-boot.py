@@ -105,7 +105,7 @@ set gfxmode=800x600,auto
 terminal_output gfxterm
 set theme=/boot/grub/oguzdows-theme.txt
 export theme
-set menu_color_normal=light-gray/black
+set menu_color_normal=black/transparent
 set menu_color_highlight=white/red
 """
     for item in items:
@@ -127,8 +127,8 @@ terminal-font: "Unifont Regular 16"
   width = 80%
   height = 32%
   item_font = "Unifont Regular 16"
-  item_color = "#d9dce5"
-  selected_item_color = "#70d1ca"
+  item_color = "#3A342A"
+  selected_item_color = "#C8102E"
   item_height = 32
   item_padding = 4
   item_spacing = 4
@@ -141,7 +141,7 @@ terminal-font: "Unifont Regular 16"
   width = 84%
   height = 24
   text = "ENTER: başlat   ·   E: seçenekleri düzenle"
-  color = "#acb8cb"
+  color = "#6F6759"
   align = "center"
 }
 + progress_bar {
@@ -151,10 +151,10 @@ terminal-font: "Unifont Regular 16"
   width = 60%
   height = 18
   text = "OğuzDows %d saniye içinde başlatılacak"
-  text_color = "#ffffff"
-  fg_color = "#8d293d"
-  bg_color = "#252936"
-  border_color = "#252936"
+  text_color = "#262019"
+  fg_color = "#C8102E"
+  bg_color = "#FAF6EE"
+  border_color = "#E3DAC8"
 }
 """
 

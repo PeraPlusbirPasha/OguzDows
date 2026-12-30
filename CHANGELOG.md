@@ -1,5 +1,13 @@
 # Değişiklik Günlüğü (CHANGELOG)
 
+## [3.1.5 "Devrim"] - 2026-12-30
+
+### 1. Kurulum disk/RAM engeli kaldırıldı
+- Calamares `installer/modules/welcome.conf`: `required` listesinden `storage` ve `ram` çıkarıldı; kurulum artık 12 GiB altı diskte veya 1 GiB altı RAM'de de sürer. Uygunluk düzeyleri karşılama ekranında uyarı olarak görünmeye devam eder.
+
+### 2. Site güncellemesi
+- İndirme sayfalarındaki 2.3 yayın kanıtı bloğu ve 26 dosya bilgisi 3.1.5 yayınıyla güncellendi; Dexora sayfasına evrensel `.deb` (tüm mimariler) kartı eklendi.
+
 ## [3.1.4 "Devrim"] - 2026-12-30
 
 ### 1. İmaj içi sürüm kimliği düzeltmesi (2.3 → 3.1)

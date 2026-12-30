@@ -3,7 +3,7 @@ componentName: oguzdows
 welcomeStyleCalamares: false
 welcomeExpandingLogo: false
 windowExpanding: normal
-windowSize: 900px,600px
+windowSize: 960px,620px
 windowPlacement: center
 sidebar: widget
 navigation: widget
@@ -24,10 +24,10 @@ images:
   productLogo: logo.png
   productWelcome: welcome.png
 style:
-  sidebarBackground: "#0F172A"
-  sidebarText: "#CBD5E1"
-  sidebarTextSelect: "#F8FAFC"
-  sidebarTextHighlight: "#22D3EE"
+  sidebarBackground: "#FFFFFF"
+  sidebarText: "#6F6759"
+  sidebarTextSelect: "#262019"
+  sidebarTextHighlight: "#C8102E"
 slideshow: show.qml
 slideshowAPI: 2
 uploadServer:

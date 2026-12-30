@@ -3,17 +3,17 @@
  * Opaque content is the default. Only independently confirmed Picom gets alpha.
  * No per-tile shadow/blur stacks, no geometry animation, no webview.
  */
-@define-color og_accent #187e91;
+@define-color og_accent #C8102E;
 @define-color og_accent_fg #ffffff;
-@define-color og_ink #213247;
-@define-color og_muted #53677d;
-@define-color og_line rgba(56, 83, 115, 0.16);
+@define-color og_ink #262019;
+@define-color og_muted #6F6759;
+@define-color og_line rgba(120, 105, 80, 0.18);
 
-window.oguzdows-modern { background-image: none; background-color: #f4f6f9; color: @og_ink; font-family: "Inter", sans-serif; font-size: 10pt; }
-.oguzdows-modern decoration { border: 1px solid rgba(93, 115, 141, 0.25); border-radius: 10px; }
+window.oguzdows-modern { background-image: none; background-color: #FAF7F1; color: @og_ink; font-family: "Inter", sans-serif; font-size: 10pt; }
+.oguzdows-modern decoration { border: 1px solid rgba(120, 105, 80, 0.28); border-radius: 10px; }
 .oguzdows-modern.solid-csd decoration { border-radius: 0; box-shadow: none; }
-.oguzdows-modern headerbar, .oguzdows-modern headerbar:backdrop { background-image: linear-gradient(to bottom, #ffffff, #edf1f6); color: @og_ink; border: 0; border-bottom: 1px solid @og_line; box-shadow: inset 0 1px rgba(255,255,255,0.8); min-height: 42px; padding: 4px 10px; opacity: 1; }
-.oguzdows-modern headerbar label:backdrop { color: #53677d; }
+.oguzdows-modern headerbar, .oguzdows-modern headerbar:backdrop { background-image: linear-gradient(to bottom, #ffffff, #F4EFE3); color: @og_ink; border: 0; border-bottom: 1px solid @og_line; box-shadow: inset 0 1px rgba(255,255,255,0.8); min-height: 42px; padding: 4px 10px; opacity: 1; }
+.oguzdows-modern headerbar label:backdrop { color: #6F6759; }
 .oguzdows-modern .title { font-size: 22px; font-weight: 700; letter-spacing: -0.4px; }
 .oguzdows-modern headerbar .title { font-size: 13px; letter-spacing: 0; }
 .oguzdows-modern .heading { font-size: 28px; font-weight: 700; letter-spacing: -0.7px; }
@@ -26,52 +26,52 @@ window.oguzdows-modern { background-image: none; background-color: #f4f6f9; colo
 
 /* Controls share a small radius, a single hairline and an inset light edge. */
 .oguzdows-modern button { background-image: none; background-color: #ffffff; color: @og_ink; border: 1px solid @og_line; border-radius: 8px; padding: 7px 11px; box-shadow: inset 0 1px rgba(255,255,255,0.65); text-shadow: none; transition: background-color 160ms cubic-bezier(0.2,0.8,0.2,1), border-color 160ms ease-out; }
-.oguzdows-modern button:hover { background-color: #eaf2f7; border-color: alpha(@og_accent,0.55); }
-.oguzdows-modern button:active, .oguzdows-modern button:checked { background-color: #dae8f0; border-color: alpha(@og_accent,0.65); box-shadow: none; }
-.oguzdows-modern button:disabled { color: #738298; background-color: #e9edf2; box-shadow: none; }
+.oguzdows-modern button:hover { background-color: #FBEFEA; border-color: alpha(@og_accent,0.55); }
+.oguzdows-modern button:active, .oguzdows-modern button:checked { background-color: #F8E0D4; border-color: alpha(@og_accent,0.65); box-shadow: none; }
+.oguzdows-modern button:disabled { color: #A79C86; background-color: #EFE9DC; box-shadow: none; }
 .oguzdows-modern button:focus, .oguzdows-modern entry:focus { border-color: @og_accent; outline-color: @og_accent; outline-width: 2px; outline-offset: 2px; }
 .oguzdows-modern button.suggested-action { background-color: @og_accent; color: @og_accent_fg; border-color: shade(@og_accent,0.85); }
 .oguzdows-modern button.suggested-action:hover { background-color: shade(@og_accent,1.12); }
 .oguzdows-modern button.destructive-action { background-color: #fff5f5; color: #a72e42; border-color: rgba(167,46,66,0.3); }
-.oguzdows-modern headerbar button.titlebutton, .oguzdows-modern headerbar button.titlebutton:backdrop { background-color: #e4eaf0; color: #23364c; border: 1px solid rgba(50,72,100,0.24); border-radius: 7px; min-width: 22px; min-height: 22px; padding: 2px; opacity: 1; -gtk-icon-effect: none; }
-.oguzdows-modern headerbar button.titlebutton.close, .oguzdows-modern headerbar button.titlebutton.close:backdrop { color: #8d2337; background-color: #f5e3e7; border-color: rgba(141,35,55,0.25); }
-.oguzdows-modern headerbar button.titlebutton.close:hover { color: #ffffff; background-color: #b83149; }
+.oguzdows-modern headerbar button.titlebutton, .oguzdows-modern headerbar button.titlebutton:backdrop { background-color: #EFE9DC; color: #3A342A; border: 1px solid rgba(120,105,80,0.28); border-radius: 7px; min-width: 22px; min-height: 22px; padding: 2px; opacity: 1; -gtk-icon-effect: none; }
+.oguzdows-modern headerbar button.titlebutton.close, .oguzdows-modern headerbar button.titlebutton.close:backdrop { color: #A3122A; background-color: #FBEAEA; border-color: rgba(141,35,55,0.25); }
+.oguzdows-modern headerbar button.titlebutton.close:hover { color: #ffffff; background-color: #C8102E; }
 .oguzdows-modern entry { background-image: none; background-color: #ffffff; color: @og_ink; border: 1px solid @og_line; border-radius: 9px; min-height: 30px; padding: 5px 11px; box-shadow: none; }
-.oguzdows-modern popover, .oguzdows-modern menu { background-image: none; background-color: #fafcff; color: @og_ink; border: 1px solid rgba(70,96,124,0.22); border-radius: 10px; padding: 6px; }
+.oguzdows-modern popover, .oguzdows-modern menu { background-image: none; background-color: #FFFBF5; color: @og_ink; border: 1px solid rgba(120,105,80,0.22); border-radius: 10px; padding: 6px; }
 .oguzdows-modern menuitem { border-radius: 6px; padding: 6px 10px; }
-.oguzdows-modern menuitem:hover { background-color: #e2eef5; }
-.oguzdows-modern notebook > header { background-color: #edf1f6; border: 0; border-bottom: 1px solid @og_line; }
+.oguzdows-modern menuitem:hover { background-color: #FAF0E8; }
+.oguzdows-modern notebook > header { background-color: #F4EFE3; border: 0; border-bottom: 1px solid @og_line; }
 .oguzdows-modern notebook tab { padding: 10px 16px; }
-.oguzdows-modern textview, .oguzdows-modern textview text { background-color: #fbfcfe; color: @og_ink; }
+.oguzdows-modern textview, .oguzdows-modern textview text { background-color: #FFFEFA; color: @og_ink; }
 .oguzdows-modern scrolledwindow, .oguzdows-modern viewport { background-color: transparent; border: 0; }
 .oguzdows-modern selection { background-color: @og_accent; color: @og_accent_fg; }
 
 /* The page is a surface, not a deck of floating rectangles. */
-.oguzdows-modern .card, .oguzdows-modern .metric { background-image: none; background-color: rgba(255,255,255,0.48); border: 1px solid @og_line; border-radius: 10px; padding: 14px; box-shadow: none; }
-.oguzdows-modern .card:hover { background-color: #edf4f8; border-color: alpha(@og_accent,0.35); }
-.oguzdows-modern .card.primary { background-color: #e5eff4; border-color: alpha(@og_accent,0.28); }
+.oguzdows-modern .card, .oguzdows-modern .metric { background-image: none; background-color: #FFFFFF; border: 1px solid @og_line; border-radius: 10px; padding: 14px; box-shadow: none; }
+.oguzdows-modern .card:hover { background-color: #FBF1E8; border-color: alpha(@og_accent,0.35); }
+.oguzdows-modern .card.primary { background-color: #FBEAEA; border-color: alpha(@og_accent,0.28); }
 .oguzdows-modern .metric-value { font-size: 25px; font-weight: 600; }
-.oguzdows-modern .status-strip, .oguzdows-modern .scope-note { background-color: rgba(99,129,158,0.06); border: 1px solid @og_line; border-radius: 8px; padding: 10px 12px; }
-.oguzdows-modern .pill { background-color: #e3eff2; color: #24616d; border: 1px solid alpha(@og_accent,0.15); border-radius: 10px; padding: 4px 10px; font-size: 11px; }
+.oguzdows-modern .status-strip, .oguzdows-modern .scope-note { background-color: rgba(120,105,80,0.07); border: 1px solid @og_line; border-radius: 8px; padding: 10px 12px; }
+.oguzdows-modern .pill { background-color: #FBEAEA; color: #A3122A; border: 1px solid alpha(@og_accent,0.15); border-radius: 10px; padding: 4px 10px; font-size: 11px; }
 .oguzdows-modern .oguz-action { background-color: transparent; border-color: transparent; padding: 10px 8px; box-shadow: none; }
 .oguzdows-modern .oguz-action:hover { background-color: rgba(255,255,255,0.65); border-color: @og_line; }
 
 /* Shared sidebar / list rhythm. */
-.oguzdows-modern .store-sidebar, .oguzdows-modern .welcome-sidebar { background-color: rgba(98,126,157,0.065); padding: 8px 4px; border: 0; }
+.oguzdows-modern .store-sidebar, .oguzdows-modern .welcome-sidebar { background-color: rgba(120,105,80,0.07); padding: 8px 4px; border: 0; }
 .oguzdows-modern .store-sidebar row, .oguzdows-modern .welcome-sidebar row { border: 1px solid transparent; border-radius: 8px; margin: 2px 3px; padding: 0; }
-.oguzdows-modern .store-sidebar row:selected, .oguzdows-modern .welcome-sidebar row:selected { background-color: #deeaf2; border-color: rgba(67,116,143,0.17); color: @og_ink; }
+.oguzdows-modern .store-sidebar row:selected, .oguzdows-modern .welcome-sidebar row:selected { background-color: #F9E4E4; border-color: rgba(200,16,46,0.18); color: @og_ink; }
 .oguzdows-modern .store-sidebar row:selected label, .oguzdows-modern .welcome-sidebar row:selected label { color: @og_ink; }
 .oguzdows-modern .style-card { border-width: 1px; border-radius: 10px; padding: 4px; }
 .oguzdows-modern .selected-style { border-color: @og_accent; }
 
 /* Store: one editorial feature, then dense, quiet app rows. No fake ratings. */
-.oguzdows-modern .store-feature { background-image: linear-gradient(125deg, #e1edf1, #f7fafc); border: 1px solid rgba(61,112,139,0.18); border-radius: 12px; padding: 20px; box-shadow: inset 0 1px rgba(255,255,255,0.8); }
+.oguzdows-modern .store-feature { background-image: linear-gradient(125deg, #FBEFEA, #FFFBF5); border: 1px solid rgba(200,16,46,0.16); border-radius: 12px; padding: 20px; box-shadow: inset 0 1px rgba(255,255,255,0.8); }
 .oguzdows-modern .store-feature .feature-title { font-size: 23px; font-weight: 700; letter-spacing: -0.4px; }
 .oguzdows-modern flowboxchild { padding: 0; }
 .oguzdows-modern .app-card { background-image: none; background-color: transparent; border: 1px solid transparent; border-bottom-color: @og_line; border-radius: 8px; padding: 6px; box-shadow: none; }
-.oguzdows-modern .app-card:hover { background-color: rgba(255,255,255,0.74); border-color: rgba(61,112,139,0.2); }
+.oguzdows-modern .app-card:hover { background-color: rgba(255,255,255,0.74); border-color: rgba(120,105,80,0.25); }
 .oguzdows-modern .app-name { font-size: 14px; font-weight: 600; }
-.oguzdows-modern .source-chip { font-size: 11px; color: #47627c; }
+.oguzdows-modern .source-chip { font-size: 11px; color: #6F6759; }
 .oguzdows-modern.compact-store .page-title { font-size: 21px; }
 .oguzdows-modern.compact-store .store-sidebar { padding: 8px 0; }
 .oguzdows-modern.compact-store .store-sidebar row { margin: 2px 0; }
@@ -252,9 +252,9 @@ window.oguzdows-modern { background-color: #f7f9fc; }
 }
 .oguzdows-modern .workbench-sidebar row:hover, .oguzdows-modern .center-sidebar row:hover { background: #e3ebf3; }
 .oguzdows-modern .workbench-sidebar row:selected, .oguzdows-modern .center-sidebar row:selected {
-  background: #ddeaf2; color: #213247; box-shadow: inset 3px 0 @og_accent;
+  background: #F9E4E4; color: #262019; box-shadow: inset 3px 0 @og_accent;
 }
-.oguzdows-modern .workbench-sidebar row:selected label, .oguzdows-modern .center-sidebar row:selected label { color: #213247; }
+.oguzdows-modern .workbench-sidebar row:selected label, .oguzdows-modern .center-sidebar row:selected label { color: #262019; }
 .oguzdows-modern .tool-card {
   background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px; box-shadow: none;
 }
@@ -269,8 +269,8 @@ window.oguzdows-modern { background-color: #f7f9fc; }
 .oguzdows-modern .workbench-status { border-top: 1px solid @og_line; padding-top: 8px; }
 .oguzdows-modern .record-list { background: #ffffff; border: 1px solid @og_line; border-radius: 9px; }
 .oguzdows-modern .record-list row { padding: 4px; border-bottom: 1px solid @og_line; }
-.oguzdows-modern .record-list row:selected { background: #e2edf4; color: #213247; }
-.oguzdows-modern .record-list row:selected label { color: #213247; }
+.oguzdows-modern .record-list row:selected { background: #F9E4E4; color: #262019; }
+.oguzdows-modern .record-list row:selected label { color: #262019; }
 .oguzdows-modern .calculator-result { font-size: 28px; font-weight: 600; color: @og_accent; padding: 16px 0; }
 .oguzdows-modern .color-preview { padding: 22px; border: 1px solid @og_line; border-radius: 10px; font-size: 23px; font-weight: 600; }
 .oguzdows-modern .world-clocks { font-family: monospace; font-size: 14px; padding: 10px; }
@@ -294,9 +294,9 @@ window.oguzdows-modern.oguzdows-dark { background-color: #182330; }
  * refraction shader. Alpha below requires og_ui's confirmed owned Picom gate.
  * Scoped selectors leave other desktop styles and existing apps untouched. */
 window.oguzdows-modern.mac-palette {
-  background-image: linear-gradient(to bottom, #f8f9fc, #eef1f6);
-  background-color: #f4f6fa; color: #202a3b;
-  border: 1px solid rgba(72,86,107,.24); border-radius: 24px;
+  background-image: linear-gradient(to bottom, #FFFBF5, #F7F0E2);
+  background-color: #FAF7F1; color: #262019;
+  border: 1px solid rgba(120,105,80,.24); border-radius: 24px;
   box-shadow: inset 0 1px rgba(255,255,255,.9);
 }
 window.oguzdows-modern.mac-palette.oguzdows-dark {
@@ -334,10 +334,10 @@ window.oguzdows-modern.mac-palette.solid-surface { border-radius: 0; box-shadow:
 .oguzdows-modern.mac-palette .mac-result-title { font-size: 13px; font-weight: 600; }
 .oguzdows-modern.mac-palette .mac-result-kind { font-size: 10px; color: @og_muted; }
 .oguzdows-modern.mac-palette .mac-palette-title { font-size: 18px; font-weight: 700; }
-.oguzdows-modern.mac-palette .mac-hint { font-size: 10px; color: #58687d; }
+.oguzdows-modern.mac-palette .mac-hint { font-size: 10px; color: #6F6759; }
 .oguzdows-modern.mac-palette .mac-tile-title { font-size: 12px; font-weight: 600; }
 .oguzdows-modern.mac-palette button.mac-control-tile, .oguzdows-modern.mac-palette .mac-volume-card {
-  background: rgba(255,255,255,.72); border: 1px solid rgba(100,116,143,.18);
+  background: rgba(255,255,255,.85); border: 1px solid rgba(120,105,80,.18);
   border-radius: 20px; padding: 14px; box-shadow: inset 0 1px rgba(255,255,255,.7);
 }
 .oguzdows-modern.mac-palette button.mac-control-tile:hover { background: alpha(@og_accent,.10); border-color: alpha(@og_accent,.5); }
@@ -351,7 +351,7 @@ window.oguzdows-modern.mac-palette.solid-surface { border-radius: 0; box-shadow:
 .oguzdows-modern.mac-palette.oguzdows-dark .mac-result-kind { color: #b9c5d6; }
 .oguzdows-modern.mac-palette scale trough { min-height: 6px; border-radius: 8px; }
 .oguzdows-modern.mac-palette scale highlight { background: @og_accent; border-radius: 8px; }
-.oguzdows-modern.mac-palette scale slider { background: white; border: 1px solid rgba(32,42,59,.20); min-width: 16px; min-height: 16px; border-radius: 50%; }
+.oguzdows-modern.mac-palette scale slider { background: white; border: 1px solid rgba(90,78,58,.25); min-width: 16px; min-height: 16px; border-radius: 50%; }
 /* An unreadable/unavailable output must look disabled, not like a fake switch. */
-.oguzdows-modern.mac-palette scale:disabled slider { background: #a7b0bc; border-color: transparent; }
+.oguzdows-modern.mac-palette scale:disabled slider { background: #B4A98F; border-color: transparent; }
 .oguzdows-modern.mac-palette scale:disabled trough { opacity: .45; }
