@@ -156,6 +156,8 @@ overlay + mevcut derleme hattı.
 - Kurtarma Noktası v1, Eski Donanım Modu, Yükseltici prototipi (yalnız Anadolu içi)
 - **Kabul:** geri alma gerçekten geri alıyor (test), Eski Donanım Modu bellek ölçümüyle kanıtlı
 
+**Durum (Faz 3, 1. dilim — kayıt prototipi tamam):** `anadolu-recovery.py` (`--create/--list/--show/--diff`) kurulacak paket sürümleri + izlenen yapılandırma özetleriyle durumu kaydeder; kayıt adı kaçışına karşı korumalıdır. Geri yükleme bilerek YOKTUR — kök yetkisi ve güvenli yazma bütünlüğü sonraki dilimlerin kanıt işidir; sahte geri alma gösterilmez.
+
 ### Faz 4 — Kanıt ve topluluk
 - Cihaz matrisi sayfası, topluluk test programı duyurusu, Rıfkı rutinleri, Cep fikirleri
 - **Kabul:** matris sayfası canlı, ilk gönüllü cihaz kayıtları tabloda
