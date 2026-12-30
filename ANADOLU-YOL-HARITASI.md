@@ -160,6 +160,8 @@ overlay + mevcut derleme hattı.
 
 **Durum (Faz 3, 2. dilim — Eski Donanım ölçüm prototipi tamam):** `anadolu-legacy.py`, beyan yerine `/proc/meminfo` ölçümünden profil önerir (2 GiB altı ciddi, 4 GiB altı hafif) ve adım planı üretir; hiçbir sistemi değiştirmez. Eşikler sınır değerleriyle testlidir; uygulama adımları ancak geri alma yolu kanıtlanınca gelecektir.
 
+**Durum (Faz 3, 3. dilim — Yükseltici kontrol prototipi tamam):** `anadolu-updater.py` geçerli ve aday `product.json` kayıtlarını sürümce karşılaştırır (available/current/ahead); ağa çıkmaz, indirmez, uygulamaz. Gerçek yükseltme imzalı özet + kurtarma noktası + geri alma kanıtı ister; kontrol prototipi bu kapının ilk şartıdır. Faz 3’ün üç aracı da artık kanıtlı prototip hâlindedir.
+
 ### Faz 4 — Kanıt ve topluluk
 - Cihaz matrisi sayfası, topluluk test programı duyurusu, Rıfkı rutinleri, Cep fikirleri
 - **Kabul:** matris sayfası canlı, ilk gönüllü cihaz kayıtları tabloda
