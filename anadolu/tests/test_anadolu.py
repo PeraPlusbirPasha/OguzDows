@@ -80,6 +80,16 @@ class AssemblyTests(unittest.TestCase):
             after = hashlib.sha256(src_product.read_bytes()).hexdigest()
             self.assertEqual(before, after)
 
+    def test_render_assets_anadolu_wordmark(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "copy"
+            res = run("bash", str(ANADOLU / "build-anadolu.sh"), "amd64",
+                      "--assemble-only", "--dest", str(dest))
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            render = (dest / "scripts/render-assets.py").read_text(encoding="utf-8")
+            self.assertEqual(render.count('text_image("OğuzDows Anadolu"'), 2)
+            self.assertIn(".crop((40, 20, 600, 210))", render)
+
 
 @unittest.skipUnless(shutil.which("minisign"), "minisign kurulu değil")
 class SigningTests(unittest.TestCase):
