@@ -38,6 +38,10 @@ kimliğini bozmadan üçüncü bir kol olarak yaşar — bugünkü dosya akış�
 - Bildirimler Dexora köprüsünden `notifications.validate_notification`
   şemasıyla beslenir; kapı yinelenenleri eler.
 
+**Durum (2. dilim):** `pairing_store.py` (sır özeti ile saklama, iptal,
+sabit zamanlı doğrulama) ve `channel.py` (eşli pano kanalı) yazıldı ve test
+edildi. Daemon uçları (gerçek `/v2/clipboard` rotası) sonraki dilimdir.
+
 ## Testler
 
 `anadolu/tests/test_anadolu_bridge_proto.py` — soket çifti üstünden iki

@@ -138,6 +138,8 @@ overlay + mevcut derleme hattı.
 
 **Durum (1. dilim — tamam):** Protokol mantığı `anadolu/bridge/` altına yazıldı ve test edildi: pano mesajı + yankı/bayat baskılama, soket çifti üstünden iki süreçli aktarım, klasör manifestosu (yol kaçışı/yinelenen/öet toplam denetimleri), QR eşleme yük biçimi (`ogzpair1:`) ve bildirim kapısı (yinelenme bastırma + uygulama aralığı). Daemon/UI entegrasyonu (eşlenmiş cihaz kanalı) sonraki dilimdir.
 
+**Durum (2. dilim — tamam):** Eşleme deposu (`pairing_store.py`: sır özeti ile saklama, 0600 izin, atomik yazma, iptal, sabit zamanlı doğrulama) ve eşli pano kanalı (`channel.py`: eşsiz yanlışı sır reddi, köken beyanı denetimi) yazıldı; soket çifti üstünde uçtan uca testli. Sıradaki adım daemon uçlarıdır.
+
 ### Faz 3 — Sistem araçları
 - Kurtarma Noktası v1, Eski Donanım Modu, Yükseltici prototipi (yalnız Anadolu içi)
 - **Kabul:** geri alma gerçekten geri alıyor (test), Eski Donanım Modu bellek ölçümüyle kanıtlı
