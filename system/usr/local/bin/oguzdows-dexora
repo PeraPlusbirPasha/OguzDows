@@ -10,11 +10,10 @@ for candidate in /usr/bin/oguzdows-dexora /opt/oguzdows-dexora/oguzdows_dexora; 
 done
 # Evrensel Python istemcisi: yalnız python3 + adb ister; scrcpy yoksa adb
 # screencap önizlemesiyle çalışır (i386/armhf dahil tüm mimariler).
-for pyapp in /usr/share/oguzdows/dexora/dexora_app.py; do
-    if [ -f "$pyapp" ] && command -v python3 >/dev/null 2>&1; then
-        exec python3 "$pyapp" "$@"
-    fi
-done
+pyapp=/usr/share/oguzdows/dexora/dexora_app.py
+if [ -f "$pyapp" ] && command -v python3 >/dev/null 2>&1; then
+    exec python3 "$pyapp" "$@"
+fi
 machine=$(uname -m 2>/dev/null || echo "bilinmeyen mimari")
 text="Dexora bu mimaride ($machine) başlatılamadı: native istemci gömülü değil ve Python istemcisi bulunamadı. Desteklenen istemciler: amd64/arm64 masaüstü (native Dexora), her mimaride Python Dexora (/usr/share/oguzdows/dexora/), Windows ve Android Köprü."
 if command -v zenity >/dev/null 2>&1; then
