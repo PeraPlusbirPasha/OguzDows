@@ -57,3 +57,6 @@ fi
     "$ROOT/cardputer/main/oguz_preferences.c" "$ROOT/cardputer/tests/preferences_tests.c" \
     -o "$TMP/preferences_tests"
 "$TMP/preferences_tests"
+
+# rc89: exact production ring_emit (sliced sends / drop-not-disconnect) on a fake ring.
+python3 "$ROOT/cardputer/tests/radio_ring_host.py"

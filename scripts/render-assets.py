@@ -801,7 +801,7 @@ def render(root: Path) -> None:
     for name, image in {
         "emblem": emblem(128),
         "wordmark": text_image("OğuzDows", 48, PAPER, True),
-        "tagline": text_image("3.1 · Devrim", 15, "#CBD5E1"),
+        "tagline": text_image("KÖKLERİNDEN GÜÇ ALIR.", 15, "#CBD5E1"),
         "track": Image.new("RGBA", (280, 4), "#263244"),
         "fill": Image.new("RGBA", (280, 4), RED),
         "dot": Image.new("RGBA", (4, 4), TURQUOISE),

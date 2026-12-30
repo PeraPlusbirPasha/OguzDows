@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
-"""OğuzDows Dexora — Tam ekran cam masaüstü, canlı ses/görüntü, analog saat, medya ve pil widget'lı PC/Pi/Windows istemcisi."""
-import http.server, json, os, pathlib, re, shutil, subprocess, sys, threading, time, urllib.parse, webbrowser
+"""OğuzDows Dexora — Tam ekran cam masaüstü, canlı ses/görüntü, analog saat, medya ve pil widget'lı PC/Pi/Windows istemcisi.
+
+Bu Python istemcisi mimariden bağımsızdır: amd64/i386/arm64/armhf üzerinde
+yalnız python3 + adb ile çalışır. scrcpy gömülü/sistemde varsa tam hızlı
+yansıtma açılır; yoksa (ör. Debian i386/armhf depolarında scrcpy paketi
+bulunmaz) cihaz/uygulama/pil/tuş özellikleri adb ile sürer ve görüntü
+`adb exec-out screencap` önizlemesiyle gösterilir."""
+import http.server, json, os, pathlib, platform, re, shutil, subprocess, sys, threading, time, urllib.parse, webbrowser
 
 PORT = 8090
 BASE = pathlib.Path(sys.executable).parent if getattr(sys, "frozen", False) else pathlib.Path(__file__).parent
@@ -36,26 +42,75 @@ def list_apps(serial):
     pkgs = sorted([l.split(":", 1)[1].strip() for l in out.splitlines() if l.startswith("package:")])
     return [{"pkg": x, "name": x.split(".")[-1].replace("_", " ").title()} for x in pkgs[:80]]
 
+_SCRCPY_MAJOR = None  # None=henüz bakılmadı, False=bulunamadı
+
+def scrcpy_major():
+    """Kurulu scrcpy'nin ana sürümü (1.x bayrakları 2.x'ten farklıdır)."""
+    global _SCRCPY_MAJOR
+    if _SCRCPY_MAJOR is not None: return _SCRCPY_MAJOR or None
+    scr = bin_path("scrcpy")
+    _SCRCPY_MAJOR = False
+    if scr:
+        try:
+            out = subprocess.check_output([scr, "--version"], text=True, timeout=3,
+                                          stderr=subprocess.DEVNULL, creationflags=FLAGS)
+            m = re.search(r"scrcpy\s+(\d+)\.", out)
+            if m: _SCRCPY_MAJOR = int(m.group(1))
+        except Exception: pass
+    return _SCRCPY_MAJOR or None
+
+def screencap_png(serial):
+    """adb ile tek kare PNG (exec-out: ikili veri CRLF ile bozulmaz)."""
+    exe = bin_path("adb")
+    if not exe or not serial: return None
+    try:
+        data = subprocess.check_output([exe, "-s", serial, "exec-out", "screencap", "-p"],
+                                       timeout=6, stderr=subprocess.DEVNULL, creationflags=FLAGS)
+    except Exception: return None
+    return data if data[:8] == b"\x89PNG\r\n\x1a\n" else None
+
+def open_on_phone(serial, pkg):
+    return adb(["-s", serial, "shell", "monkey", "-p", pkg, "-c", "android.intent.category.LAUNCHER", "1"], 5)
+
 def launch_app_window(pkg, name):
     s = get_dev(); scr = bin_path("scrcpy")
-    if not (s and scr): return False, "USB telefon bağlı değil"
-    cmd = [scr, "-s", s, f"--window-title={name} · Dexora", "--stay-awake", "--audio-source=output", "--audio-codec=opus", f"--start-app={pkg}"]
+    if not s: return False, "USB telefon bağlı değil"
+    if not scr:
+        # i386/armhf gibi scrcpy'siz mimariler: uygulama adb ile telefonda açılır.
+        open_on_phone(s, pkg)
+        return True, f"Açılıyor: {name} (telefonda, adb ile; bu mimaride scrcpy yok)"
+    if (scrcpy_major() or 0) >= 2:
+        cmd = [scr, "-s", s, f"--window-title={name} · Dexora", "--stay-awake", "--audio-source=output", "--audio-codec=opus", f"--start-app={pkg}"]
+    else:  # scrcpy 1.x: --start-app/--audio-codec yoktur; önce telefonda aç.
+        open_on_phone(s, pkg)
+        cmd = [scr, "-s", s, f"--window-title={name} · Dexora", "--stay-awake"]
     subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=FLAGS)
     return True, f"Açılıyor: {name}"
 
 def launch_engine(mode):
+    """(ok, mesaj, adb_önizlemesi_kullanılsın_mı) döner."""
     s = get_dev()
     scr = bin_path("scrcpy")
-    if not (s and scr): return False, "USB bağlı telefon bulunamadı"
-    cmd = [scr, "-s", s, "--window-title=OğuzDows Dexora", "--stay-awake"]
-    if mode == "audio": cmd += ["--no-video"]
-    elif mode == "virtual": cmd += ["--new-display=1920x1080"]
-    elif mode == "off": cmd += ["--turn-screen-off"]
-    elif mode == "dexora":
+    if not s: return False, "USB bağlı telefon bulunamadı", False
+    if mode == "off" and not scr:  # scrcpy'sizde güç tuşu adb ile gönderilir
+        adb(["-s", s, "shell", "input", "keyevent", "26"], 3)
+        return True, "Ekran kapatma tuşu gönderildi (adb)", False
+    if mode == "dexora":  # adb am-start her mimaride çalışır
         for pkg in ("org.oguzdows.launcher.debug", "org.oguzdows.launcher"):
             adb(["-s", s, "shell", "am", "start", "-n", f"{pkg}/org.oguzdows.launcher.DesktopModeActivity"], 3)
+        if not scr: return True, "Dexora telefonda açıldı (adb); görüntü için Önizleme'ye bak", True
+    if not scr:
+        if mode in ("mirror", "preview", "dexora"):
+            return True, "Bu mimaride scrcpy yok; adb screencap önizlemesi açılıyor (düşük kare hızı)", True
+        return False, ("Bu mod scrcpy gerektirir ve bu mimaride scrcpy bulunamadı. "
+                       "Cihaz, uygulama, pil ve tuş özellikleri adb ile çalışmaya devam eder."), False
+    cmd = [scr, "-s", s, "--window-title=OğuzDows Dexora", "--stay-awake"]
+    modern = (scrcpy_major() or 0) >= 2
+    if mode == "audio": cmd += ["--no-video"] + (["--audio-source=output"] if modern else [])
+    elif mode == "virtual": cmd += ["--new-display=1920x1080"] if modern else []
+    elif mode == "off": cmd += ["--turn-screen-off"] if modern else []
     subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=FLAGS)
-    return True, f"Başlatıldı ({mode})"
+    return True, f"Başlatıldı ({mode})", False
 
 HTML = r"""<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>OğuzDows Dexora</title><style>
@@ -82,6 +137,7 @@ background:radial-gradient(700px 520px at 22% 18%,#ffffffcc,transparent 68%),rad
 .grp{display:flex;align-items:center;gap:8px}.tb{cursor:pointer;border:0;border-radius:10px;padding:7px 10px;background:rgba(255,255,255,.1);color:#fff;font-size:13px}
 .drawer{display:none;position:absolute;left:50%;bottom:72px;transform:translateX(-50%);width:min(720px,92vw);max-height:62vh;overflow:auto;padding:18px;border-radius:22px;background:rgba(12,20,58,.76);border:1px solid rgba(255,255,255,.32);backdrop-filter:blur(26px) saturate(160%);box-shadow:0 24px 60px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.35)}.drawer.open{display:block;animation:pop .18s ease}@keyframes pop{from{opacity:0;transform:translate(-50%,14px) scale(.97)}to{opacity:1;transform:translate(-50%,0) scale(1)}}.agrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px}.at{cursor:pointer;text-align:center;padding:10px 6px;border-radius:14px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);transition:.15s}.at:hover{background:rgba(0,216,255,.22);transform:translateY(-2px)}.at b{display:flex;width:40px;height:40px;margin:0 auto 6px;border-radius:12px;align-items:center;justify-content:center;background:linear-gradient(135deg,#0D6EFD,#00D8FF)}.at span{font-size:11.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .toast{position:absolute;left:50%;bottom:74px;transform:translateX(-50%);padding:9px 18px;border-radius:999px;background:rgba(10,14,38,.84);border:1px solid rgba(0,216,255,.35);font-size:12.5px;color:#00D8FF}
+.preview{display:none;position:absolute;right:22px;top:150px;width:230px;background:rgba(10,14,38,.85);border:1px solid #00d8ff55;border-radius:16px;padding:10px;backdrop-filter:blur(18px)}.preview.open{display:block}.preview img{width:100%;border-radius:10px;background:#000}.preview .ph{display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:8px}.preview button{background:0;border:0;color:#fff;cursor:pointer;font-size:13px}
 </style></head><body>
 <div class="top"><div class="brand">
 <svg width="20" height="20" viewBox="0 0 96 96"><path fill="#10124F" d="M18,0 H78 A18,18 0 0 1 96,18 V78 A18,18 0 0 1 78,96 H18 A18,18 0 0 1 0,78 V18 A18,18 0 0 1 18,0 Z"/><path fill="#00D8FF" d="M33,20 L45,32 V64 L33,76 Z M61,20 L73,34 V62 H61 Z"/></svg>
@@ -101,7 +157,8 @@ background:radial-gradient(700px 520px at 22% 18%,#ffffffcc,transparent 68%),rad
 <div class="mbtns"><button onclick="key(88)">⏮</button><button class="play" onclick="key(85)">▶</button><button onclick="key(87)">⏭</button></div></div></div>
 </div>
 <div class="drawer" id="drawer"><div style="font-weight:600;margin-bottom:10px;color:#80ebff">Telefon Uygulamaları (tıkla → ayrı pencerede aç)</div><div class="agrid" id="agrid"></div></div>
-<div class="toast" id="toast">Telefonu USB ile bağla · Ses &amp; Görüntü gömülü motorla hazır</div>
+<div class="preview" id="preview"><div class="ph"><span>Önizleme (adb screencap)</span><button onclick="previewOn=false;preview.classList.remove('open')" title="Kapat">✕</button></div><img id="shot" alt="Telefon ekranı önizlemesi"></div>
+<div class="toast" id="toast">Telefonu USB ile bağla · Dexora her mimaride çalışır (scrcpy yoksa adb önizlemesi)</div>
 <div class="bar">
 <div class="grp"><button class="tb" onclick="key(3)" title="Ana Ekran">⌂</button><button class="tb" onclick="key(4)" title="Geri">‹</button><button class="tb" onclick="key(187)" title="Son Uygulamalar">▢</button><button class="tb" onclick="go('off')" title="Ekranı Kapat">⏻</button></div>
 <button class="tb" onclick="toggleDrawer()" style="background:linear-gradient(135deg,#0D6EFD,#00D8FF);padding:8px 18px;box-shadow:inset 0 1px 0 rgba(255,255,255,.45)">⊞ Uygulamalar</button>
@@ -112,10 +169,12 @@ function hands(){const d=new Date(),s=d.getSeconds(),m=d.getMinutes()+s/60,h=(d.
 hh.style.transform=`rotate(${h*30}deg)`;mh.style.transform=`rotate(${m*6}deg)`;sh.style.transform=`rotate(${s*6}deg)`;
 clk.textContent=d.toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'});}
 hands();setInterval(hands,1000);
+let previewOn=false;
 async function tick(){const x=await (await fetch('/api/state')).json();
 bat.textContent='🔋 '+(x.battery!==null?x.battery+'%':'--%');
-devlbl.textContent=x.serial?('Bağlı: '+x.serial):'USB telefon bekleniyor…';}
-async function go(m){const r=await (await fetch('/api/start?m='+m,{method:'POST'})).json();toast.textContent=r.msg;}
+devlbl.textContent=x.serial?('Bağlı: '+x.serial):'USB telefon bekleniyor…';
+if(previewOn&&x.preview){preview.classList.add('open');shot.src='/preview.png?t='+Date.now();}}
+async function go(m){const r=await (await fetch('/api/start?m='+m,{method:'POST'})).json();toast.textContent=r.msg;if(r.preview){previewOn=true;preview.classList.add('open');}}
 async function key(k){await fetch('/api/key?k='+k,{method:'POST'});}
 async function toggleDrawer(){const d=drawer;d.classList.toggle('open');if(d.classList.contains('open')){agrid.innerHTML='Yükleniyor…';const r=await (await fetch('/api/apps')).json();agrid.innerHTML=r.apps.length?r.apps.map(a=>`<div class="at" onclick="openApp('${a.pkg}','${a.name}')"><b>${a.name[0]}</b><span>${a.name}</span></div>`).join(''):'USB bağlı telefon bulunamadı.';}}
 async function openApp(p,n){drawer.classList.remove('open');const r=await (await fetch('/api/open?p='+encodeURIComponent(p)+'&n='+encodeURIComponent(n),{method:'POST'})).json();toast.textContent=r.msg;}
@@ -131,11 +190,19 @@ class H(http.server.BaseHTTPRequestHandler):
         elif self.path=="/api/apps":
             self._j({"apps":list_apps(get_dev())})
         elif self.path=="/api/state":
-            s=get_dev();self._j({"serial":s,"battery":battery_pct(s)})
+            s=get_dev();scr=bool(bin_path("scrcpy"));adb_ok=bool(bin_path("adb"))
+            self._j({"serial":s,"battery":battery_pct(s),"scrcpy":scr,"adb":adb_ok,
+                     "arch":platform.machine(),"preview":bool(s and adb_ok and not scr)})
+        elif self.path=="/preview.png":
+            png=screencap_png(get_dev())
+            if png is None: self.send_error(404)
+            else:
+                self.send_response(200);self.send_header("Content-Type","image/png")
+                self.send_header("Cache-Control","no-store");self.send_header("Content-Length",str(len(png)));self.end_headers();self.wfile.write(png)
         else: self.send_error(404)
     def do_POST(self):
         u=urllib.parse.urlparse(self.path);q=urllib.parse.parse_qs(u.query)
-        if u.path=="/api/start": ok,msg=launch_engine(q.get("m",["mirror"])[0]);self._j({"ok":ok,"msg":msg})
+        if u.path=="/api/start": ok,msg,prev=launch_engine(q.get("m",["mirror"])[0]);self._j({"ok":ok,"msg":msg,"preview":prev})
         elif u.path=="/api/open":
             ok,msg=launch_app_window(q.get("p",[""])[0], q.get("n",["App"])[0]);self._j({"ok":ok,"msg":msg})
         elif u.path=="/api/key":
@@ -147,11 +214,14 @@ class H(http.server.BaseHTTPRequestHandler):
 
 def open_win(url):
     time.sleep(0.5)
-    for exe in (shutil.which("msedge"),r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",shutil.which("chromium"),shutil.which("google-chrome")):
+    for exe in (shutil.which("msedge"),r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",shutil.which("chromium"),shutil.which("chromium-browser"),shutil.which("google-chrome")):
         if exe and os.path.exists(exe): subprocess.Popen([exe,f"--app={url}","--window-size=1200,720"]); return
     webbrowser.open(url)
 
 if __name__=="__main__":
-    srv=http.server.ThreadingHTTPServer(("127.0.0.1",PORT),H)
+    try:
+        srv=http.server.ThreadingHTTPServer(("127.0.0.1",PORT),H)
+    except OSError:
+        print(f"Dexora zaten çalışıyor olabilir (port {PORT} dolu): http://127.0.0.1:{PORT}", file=sys.stderr); raise SystemExit(1)
     threading.Thread(target=open_win,args=(f"http://127.0.0.1:{PORT}",),daemon=True).start()
     srv.serve_forever()

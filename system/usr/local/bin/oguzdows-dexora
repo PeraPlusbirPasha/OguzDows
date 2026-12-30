@@ -1,15 +1,22 @@
 #!/bin/sh
-# Dexora başlatıcısı: gömülü native istemciyi açar, yoksa mimari notu gösterir.
-# Yanlış mimari .deb asla kurulmaz: amd64 paketi yalnız amd64'te, arm64 paketi
-# yalnız arm64'te bulunur. Diğer mimarilerde kullanıcıya desteklenen istemci
-# bilgisi verilir (bkz. docs/dexora/MIMARI-NOTU.md).
+# Dexora başlatıcısı: önce bu mimariye uygun gömülü native istemciyi açar;
+# yoksa her mimaride (amd64/i386/arm64/armhf) çalışan Python Dexora istemcisini
+# açar. Yanlış mimari .deb asla kurulmaz: amd64 paketi yalnız amd64'te, arm64
+# paketi yalnız arm64'te bulunur (bkz. docs/dexora/MIMARI-NOTU.md).
 for candidate in /usr/bin/oguzdows-dexora /opt/oguzdows-dexora/oguzdows_dexora; do
     if [ -x "$candidate" ]; then
         exec "$candidate" "$@"
     fi
 done
+# Evrensel Python istemcisi: yalnız python3 + adb ister; scrcpy yoksa adb
+# screencap önizlemesiyle çalışır (i386/armhf dahil tüm mimariler).
+for pyapp in /usr/share/oguzdows/dexora/dexora_app.py; do
+    if [ -f "$pyapp" ] && command -v python3 >/dev/null 2>&1; then
+        exec python3 "$pyapp" "$@"
+    fi
+done
 machine=$(uname -m 2>/dev/null || echo "bilinmeyen mimari")
-text="Mimari notu: Dexora native istemcisi bu mimaride ($machine) gömülü değil; yanlış mimari paket kurulmadı. Desteklenen istemciler: amd64 masaüstü (Dexora gömülü), Windows ve Android Köprü. Bu cihazda adb ve android-udev-rules kuruluysa telefon bağlantısını Köprü ile kullanabilirsin."
+text="Dexora bu mimaride ($machine) başlatılamadı: native istemci gömülü değil ve Python istemcisi bulunamadı. Desteklenen istemciler: amd64/arm64 masaüstü (native Dexora), her mimaride Python Dexora (/usr/share/oguzdows/dexora/), Windows ve Android Köprü."
 if command -v zenity >/dev/null 2>&1; then
     zenity --info --title="Dexora" --text="$text" --width=440 || true
 else

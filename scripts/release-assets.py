@@ -35,7 +35,15 @@ DESKTOP = {'xfce4-session', 'xfwm4', 'xfce4-panel', 'xfdesktop'}
 TAG = re.compile(r'v[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?')
 # The sole release identity carried by the candidate images. Historical public
 # releases remain immutable and are never re-audited against current source bytes.
-CURRENT_RELEASE_TAG = 'v2.3'
+CURRENT_RELEASE_TAG = 'v3.1.4-devrim'
+
+
+def product_version(tag):
+    """Release etiketinden (v3.1.4-devrim / v2.3) imaj içi ürün sürümüne (3.1 / 2.3)."""
+    text = tag[1:] if tag.startswith('v') else tag
+    core = text.split('-', 1)[0]
+    parts = core.split('.')
+    return '.'.join(parts[:2]) if len(parts) > 2 else core
 
 
 def sha256(path):
@@ -218,7 +226,7 @@ def inspect_pc(image, arch, revision, version, work):
         lsb = command('unsquashfs', '-cat', str(squash), 'etc/lsb-release')
         validate_identity(build, lsb, arch, revision, version)
         identity = {'scope': 'read-only-ISO-squashfs-identity-not-physical-boot', 'build': build, 'version': version}
-        if version == CURRENT_RELEASE_TAG[1:]:
+        if version == product_version(CURRENT_RELEASE_TAG):
             hashes = {}
             for relative, source in NEARBY_CONTENT.items():
                 payload = command_bytes('unsquashfs', '-cat', str(squash), relative)
@@ -302,7 +310,7 @@ def inspect_images(inputs, revision, tag, runtime):
     work = Path(tempfile.mkdtemp(prefix='read-only-image-check-', dir=inputs.parent))
     for arch in ARCHES:
         print('ISO iç kimliği salt okunur inceleniyor: ' + arch, flush=True)
-        identities[arch] = inspect_pc(inputs / arch / f'OguzDows-{arch}.iso', arch, revision, tag[1:], work)
+        identities[arch] = inspect_pc(inputs / arch / f'OguzDows-{arch}.iso', arch, revision, product_version(tag), work)
     for arch in PI_ARCHES:
         print('Pi ham imajı salt okunur inceleniyor: ' + arch, flush=True)
         expected = None
@@ -310,7 +318,7 @@ def inspect_images(inputs, revision, tag, runtime):
             with tempfile.TemporaryDirectory(prefix='source-contract-', dir=work) as temporary:
                 expected = pi_source_contract(arch, revision, Path(temporary) / 'config')
         identities['rpi-' + arch] = inspect_pi(inputs / ('rpi-' + arch) / f'OguzDows-rpi-{arch}.img.xz',
-                                              arch, revision, tag[1:], work, runtime[arch], **({'expected_contract': expected} if expected is not None else {}))
+                                              arch, revision, product_version(tag), work, runtime[arch], **({'expected_contract': expected} if expected is not None else {}))
     work.rmdir()  # Ancak bütün salt-okunur bağlar başarıyla bırakıldıktan sonra.
     for arch, identity in identities.items():
         print('::notice title=Salt okunur imaj kimliği::' + json.dumps({'arch': arch, **identity}, ensure_ascii=True), flush=True)
@@ -322,7 +330,7 @@ def reinspect_downloaded_images(downloaded, revision, tag, evidence, work):
     scratch = work / 'read-only-image-reinspection'
     scratch.mkdir()
     for arch in ARCHES:
-        identities[arch] = inspect_pc(downloaded / f'OguzDows-{arch}.iso', arch, revision, tag[1:], scratch)
+        identities[arch] = inspect_pc(downloaded / f'OguzDows-{arch}.iso', arch, revision, product_version(tag), scratch)
         target = read_json(evidence / ('target-os-result-' + arch + '.json'))
         if (target.get('build') != identities[arch]['build'] or target.get('source_revision') != revision
                 or target.get('arch') != arch or target.get('error')
@@ -336,7 +344,7 @@ def reinspect_downloaded_images(downloaded, revision, tag, evidence, work):
         with tempfile.TemporaryDirectory(prefix='source-contract-', dir=scratch) as temporary:
             expected = pi_source_contract(arch, revision, Path(temporary) / 'config')
         identities['rpi-' + arch] = inspect_pi(downloaded / f'OguzDows-rpi-{arch}.img.xz', arch, revision,
-                                              tag[1:], scratch, runtime, expected_contract=expected)
+                                              product_version(tag), scratch, runtime, expected_contract=expected)
     scratch.rmdir()  # Never recursively remove a possibly still-mounted image.
     return identities
 
@@ -367,10 +375,10 @@ MOBILE_EVIDENCE = {
 
 def mobile_product(tag):
     product = read_json(ROOT / 'system/usr/share/oguzdows/product.json')
-    if (tag != CURRENT_RELEASE_TAG or tag != product.get('release_tag') or product.get('version') != tag[1:]
-            or product.get('bridge_protocol') != 2 or product.get('codename') != 'Akıncı'
-            or product.get('mobile_version_code') != 23 or product.get('mobile_version_name') != '2.3.0-akinci'):
-        raise ValueError('Mobil yayın güncel ortak Akıncı ürün kimliğiyle eşleşmeli.')
+    if (tag != CURRENT_RELEASE_TAG or tag != product.get('release_tag') or product.get('version') != product_version(tag)
+            or product.get('bridge_protocol') != 2 or product.get('codename') != 'Devrim'
+            or product.get('mobile_version_code') != 31 or product.get('mobile_version_name') != '3.1.0-devrim'):
+        raise ValueError('Mobil yayın güncel ortak Devrim ürün kimliğiyle eşleşmeli.')
     for key in ('mobile_apk', 'mobile_tests_apk', 'web_bundle'):
         if not re.fullmatch(r'[A-Za-z0-9_.-]+', product.get(key, '')):
             raise ValueError('Sabit/güvenli mobil dosya adı gerekli.')

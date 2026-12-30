@@ -117,3 +117,30 @@ jobs:
         with:
           name: OguzDows-Dexora-Flutter-Linux-arm64
           path: dexora-native/oguzdows-dexora_1.0.0_arm64.deb
+
+  python-all:
+    # 3.1.4: Evrensel Python Dexora (her mimari: amd64/i386/arm64/armhf).
+    # Yalnız python3 + adb ister; native ikili içermez (Architecture: all).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: 'Evrensel Python Dexora paketi (Architecture: all)'
+        run: |
+          set -euo pipefail
+          python3 -m py_compile dexora/dexora_app.py
+          rm -rf pkg
+          mkdir -p pkg/DEBIAN pkg/usr/share/oguzdows/dexora pkg/usr/share/applications pkg/usr/share/pixmaps pkg/usr/bin
+          cp dexora/dexora_app.py pkg/usr/share/oguzdows/dexora/dexora_app.py
+          chmod 755 pkg/usr/share/oguzdows/dexora/dexora_app.py
+          cp dexora-native/assets/branding/app_icon.png pkg/usr/share/pixmaps/oguzdows-dexora.png
+          cp dexora/oguzdows-dexora.desktop pkg/usr/share/applications/oguzdows-dexora.desktop
+          printf '#!/bin/sh\nexec /usr/bin/python3 /usr/share/oguzdows/dexora/dexora_app.py "$@"\n' > pkg/usr/bin/oguzdows-dexora-python
+          chmod 755 pkg/usr/bin/oguzdows-dexora-python
+          printf 'Package: oguzdows-dexora-python\nVersion: 1.0.0\nArchitecture: all\nMaintainer: OguzDows\nDepends: python3, adb\nRecommends: scrcpy\nDescription: OguzDows Dexora universal Python client (all architectures; adb features everywhere, screencap preview without scrcpy)\n' > pkg/DEBIAN/control
+          dpkg-deb --build pkg oguzdows-dexora_1.0.0_all.deb
+          dpkg-deb --info oguzdows-dexora_1.0.0_all.deb | grep -E "Package:|Architecture:|Depends:"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OguzDows-Dexora-Python-All
+          path: oguzdows-dexora_1.0.0_all.deb

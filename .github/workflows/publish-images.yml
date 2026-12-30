@@ -157,8 +157,7 @@ jobs:
 
           Windows PowerShell: `Get-FileHash .\OguzDows-amd64.iso -Algorithm SHA256`
 
-          Dexora telefon istemcisi yalnız amd64 ISO'da gömülüdür; scrcpy engine'i .deb paketiyle gelir.
-          Pi ve i386 imajlarında başlatıcı desteklenen istemcileri açıklar (docs/dexora/MIMARI-NOTU.md).
+          Dexora: amd64 ISO'da native istemci gömülüdür; her mimaride (amd64/i386/arm64/armhf) evrensel Python istemcisi (/usr/share/oguzdows/dexora/) adb ile çalışır, scrcpy yoksa screencap önizlemesi açılır. Ayrıntı: docs/dexora/MIMARI-NOTU.md.
           MDEOF
           notes="PC ISO (amd64/i386) ve Raspberry Pi (armhf/arm64) imajları aynı kaynaktan ($SOURCE_SHA) derlendi ve SHA-256 ile doğrulandı. PC koşusu: $PC_RUN, Pi koşusu: $PI_RUN. Bkz. INDIRME-REHBERI.md ve release-manifest.json."
           if ! out=$(gh release create "$TAG" --title "$TITLE" --target "$SOURCE_SHA" --notes "$notes" 2>&1); then

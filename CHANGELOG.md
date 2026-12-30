@@ -1,5 +1,22 @@
 # Değişiklik Günlüğü (CHANGELOG)
 
+## [3.1.4 "Devrim"] - 2026-12-30
+
+### 1. İmaj içi sürüm kimliği düzeltmesi (2.3 → 3.1)
+- PC ISO ve Raspberry Pi imajlarında ürün kimliği artık her yerde **3.1 · Devrim**: `system/usr/share/oguzdows/product.json` (`version`, `codename`, `release_tag=v3.1.4-devrim`, mobil `3.1.0-devrim`/kod 31), `os-release` (`VERSION_ID=3.1`), PC `lsb-release`, `/etc/issue`, Calamares marka sürümü, Xfce oturumu/tema adı ve Pi ilk açılış yazısı güncellendi. OğuzKöprü artık cihazları 3.1 · Devrim olarak duyurur. Tarihî `docs/releases/v2.x` kayıtları değiştirilmedi.
+
+### 2. Açılış ekranı sloganı
+- Plymouth açılışında OğuzDows'un altındaki "3.1 · Devrim" yazısı kaldırıldı; `scripts/render-assets.py` artık tagline görseline **"KÖKLERİNDEN GÜÇ ALIR."** yazıyor. BIOS/GRUB açılış görseli (`assets/boot-background.svg`) zaten bu sloganı taşıyordu.
+
+### 3. Dexora her mimaride (i386 + armhf dahil)
+- Evrensel Python istemcisi (`dexora/dexora_app.py`) artık her iki imajda da `/usr/share/oguzdows/dexora/dexora_app.py` olarak gömülür; başlatıcı (`oguzdows-dexora`) ve karşılayıcı önce native paketi, yoksa Python istemcisini açar.
+- scrcpy sürümüne uygun bayraklar (1.x/2.x); scrcpy yoksa cihaz/uygulama/pil/tuş özellikleri adb ile sürer ve görüntü **adb screencap önizlemesi** (`/preview.png`) ile gösterilir.
+- Yeni `oguzdows-dexora_1.0.0_all.deb` (`Architecture: all`) workflow ile üretilir. Ayrıntılar: `docs/dexora/MIMARI-NOTU.md`.
+
+### 4. Cardputer ADV radyo paketi kaybı (rc89, bellek düzeni aynı)
+- `ring_emit()`: halka dolduğunda 5 sn sonunda bağlantıyı koparmak yerine 512 B dilimlerle gönderim + süre dolarsa kalan dilimi düşürüp akışı sürdürme (çözücü senkronla toparlanır). Halka/tampon/yığın boyutlarının hiçbiri değişmedi.
+- Ayrıntılı inceleme: `cardputer/RADYO_PAKET_KAYBI_RC89.md`; host testi: `cardputer/tests/radio_ring_host.py`.
+
 ## [3.0.0 "Devrim"] - 2026-12-23
 
 ### 1. Cardputer AI Modülü (Encoding & Parsing Düzeltmesi)

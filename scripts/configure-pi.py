@@ -98,6 +98,11 @@ def configure(arch: str, output: Path) -> None:
     shutil.copy2(ROOT / "docs/CIHAZLAR-VE-UYUMLULUK.md", documentation / "cihazlar-ve-uyumluluk.md")
     shutil.copy2(ROOT / "docs/YEREL-PAKET-VE-IMAJ.md", documentation / "yerel-paket-ve-imaj.md")
     shutil.copy2(ROOT / "scripts/render-assets.py", overlay / "usr/lib/oguzdows/render-assets.py")
+    # Evrensel Python Dexora (armhf dahil her Pi mimarisinde adb özellikleri).
+    dexora_dir = overlay / "usr/share/oguzdows/dexora"
+    dexora_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(ROOT / "dexora/dexora_app.py", dexora_dir / "dexora_app.py")
+    (dexora_dir / "dexora_app.py").chmod(0o755)
     shutil.copytree(ROOT / 'native', overlay / 'usr/share/oguzdows/native')
     (overlay / 'usr/share/oguzdows/scripts').mkdir(parents=True, exist_ok=True)
     shutil.copy2(ROOT / 'scripts/build-native.sh', overlay / 'usr/share/oguzdows/scripts/build-native.sh')
