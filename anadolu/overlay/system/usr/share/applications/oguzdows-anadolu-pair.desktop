@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=OğuzDows Anadolu Eşleme
+Comment=Bu cihazı telefonunla eşlemek için eşleme kodunu göster (Faz 2 prototipi)
+Exec=/usr/bin/python3 /usr/lib/oguzdows/anadolu-pair.py
+Icon=network-workgroup
+Terminal=false
+Categories=Network;Utility;
+StartupNotify=true

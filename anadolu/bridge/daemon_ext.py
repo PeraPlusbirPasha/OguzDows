@@ -6,10 +6,11 @@ Anadolu yollarını işler, diğer her isteği None ile ana hatta bırakır.
 (code, content_type, body_bytes) üçlüsü döner.
 
 Uçlar:
-- POST /v2/pair      QR yükü + tarayıcı kaydı ile eşleme kurar (oran sınırlı)
-- POST /v2/clipboard Eşli cihazdan pano mesajı (çerçeveli gövde)
-- POST /v2/folders   Klasör manifestosu doğrular, kayıt batch'i açar
-- GET  /v2/paired    Eşli cihaz listesi (kimlik doğrulamalı)
+- POST /v2/pair           QR yükü + tarayıcı kaydı ile eşleme kurar (oran sınırlı)
+- POST /v2/clipboard      Eşli cihazdan pano mesajı (çerçeveli gövde)
+- POST /v2/folders        Klasör manifestosu doğrular, kayıt batch'i açar
+- POST /v2/notifications  Eşli cihazdan bildirim olayı (şema + kapı denetimli)
+- GET  /v2/paired         Eşli cihaz listesi (kimlik doğrulamalı)
 
 Kimlik doğrulama: X-Oguz-Device / X-Oguz-Secret başlıkları; eşleme deposu
 sabit zamanlı karşılaştırma yapar. Dosyalar mevcut /v2/transfers akışıyla
@@ -25,12 +26,14 @@ from pathlib import Path
 
 from . import clipboard_proto as cp
 from . import folder_proto as fp
+from . import notifications as nt
 from . import pairing as pairing_mod
 from .channel import PairedChannel
 from .pairing_store import PairedStore
 
 PAIR_BODY_LIMIT = 8192
 FOLDER_BODY_LIMIT = 64 * 1024
+NOTIFICATION_BODY_LIMIT = 16 * 1024
 PAIR_RATE = 20
 PAIR_WINDOW = 60.0
 
@@ -56,7 +59,8 @@ def default_store_path() -> Path:
 
 
 class AnadoluRoutes:
-    def __init__(self, store_path=None, *, clipboard_apply=None, clock=time.monotonic):
+    def __init__(self, store_path=None, *, clipboard_apply=None, clock=time.monotonic,
+                 notification_apply=None, notification_gate=None):
         self.store = PairedStore(store_path or default_store_path())
         self.self_record = self.store.ensure_self()
         self.channel = PairedChannel(self.store, self.self_record["id"])
@@ -64,6 +68,10 @@ class AnadoluRoutes:
         self.clock = clock
         self._pair_attempts = deque()
         self.batches: dict[str, dict] = {}
+        self.notification_apply = notification_apply
+        self.notification_gate = (notification_gate if notification_gate is not None
+                                  else nt.NotificationGate(clock=clock))
+        self.notifications = deque(maxlen=32)
 
     # -- yardımcılar -----------------------------------------------------
     @staticmethod
@@ -93,7 +101,11 @@ class AnadoluRoutes:
 
     @staticmethod
     def _json(data: bytes) -> dict:
-        value = json.loads(data.decode("utf-8"), object_pairs_hook=pairing_mod._no_duplicates)
+        try:
+            value = json.loads(data.decode("utf-8"),
+                               object_pairs_hook=pairing_mod._no_duplicates)
+        except ValueError:
+            raise _HttpError(400, "Geçersiz JSON isteği") from None
         if not isinstance(value, dict):
             raise _HttpError(400, "İstek nesne olmalı")
         return value
@@ -109,6 +121,8 @@ class AnadoluRoutes:
                 return self._clipboard(h, body)
             if path == "/v2/folders" and method == "POST":
                 return self._folders(h, body)
+            if path == "/v2/notifications" and method == "POST":
+                return self._notifications(h, body)
             if path == "/v2/paired" and method == "GET":
                 return self._paired(h)
         except _HttpError as exc:
@@ -191,6 +205,29 @@ class AnadoluRoutes:
             "total_bytes": manifest["total_bytes"],
             "note": "Her dosya mevcut /v2/transfers akışıyla ayrıca gönderilir.",
         }, 201)
+
+    def _notifications(self, headers, body):
+        device_id = self._auth(headers)
+        if device_id is None:
+            raise _HttpError(401, "Eşli cihaz doğrulanamadı")
+        value = self._json(self._read(body, headers, NOTIFICATION_BODY_LIMIT))
+        try:
+            event = nt.validate_notification(value)
+        except ValueError as exc:
+            raise _HttpError(400, f"Bildirim geçersiz: {exc}") from None
+        fingerprint = nt.fingerprint(event)
+        if not self.notification_gate.allow(event):
+            return _reply({"shown": False, "reason": "duplicate_or_throttled",
+                           "fingerprint": fingerprint})
+        if self.notification_apply is not None:
+            try:
+                self.notification_apply(dict(event), device_id)
+            except Exception:
+                raise _HttpError(500, "Bildirim gösterilemedi") from None
+        self.notifications.append({
+            **event, "device": device_id, "received_at": int(time.time()),
+        })
+        return _reply({"shown": True, "fingerprint": fingerprint}, 201)
 
     def _paired(self, headers):
         if self._auth(headers) is None:
