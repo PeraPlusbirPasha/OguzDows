@@ -158,6 +158,8 @@ overlay + mevcut derleme hattı.
 
 **Durum (Faz 3, 1. dilim — kayıt prototipi tamam):** `anadolu-recovery.py` (`--create/--list/--show/--diff`) kurulacak paket sürümleri + izlenen yapılandırma özetleriyle durumu kaydeder; kayıt adı kaçışına karşı korumalıdır. Geri yükleme bilerek YOKTUR — kök yetkisi ve güvenli yazma bütünlüğü sonraki dilimlerin kanıt işidir; sahte geri alma gösterilmez.
 
+**Durum (Faz 3, 2. dilim — Eski Donanım ölçüm prototipi tamam):** `anadolu-legacy.py`, beyan yerine `/proc/meminfo` ölçümünden profil önerir (2 GiB altı ciddi, 4 GiB altı hafif) ve adım planı üretir; hiçbir sistemi değiştirmez. Eşikler sınır değerleriyle testlidir; uygulama adımları ancak geri alma yolu kanıtlanınca gelecektir.
+
 ### Faz 4 — Kanıt ve topluluk
 - Cihaz matrisi sayfası, topluluk test programı duyurusu, Rıfkı rutinleri, Cep fikirleri
 - **Kabul:** matris sayfası canlı, ilk gönüllü cihaz kayıtları tabloda
