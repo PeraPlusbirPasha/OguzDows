@@ -98,6 +98,12 @@ def configure(arch: str, output: Path) -> None:
     shutil.copy2(ROOT / "docs/CIHAZLAR-VE-UYUMLULUK.md", documentation / "cihazlar-ve-uyumluluk.md")
     shutil.copy2(ROOT / "docs/YEREL-PAKET-VE-IMAJ.md", documentation / "yerel-paket-ve-imaj.md")
     shutil.copy2(ROOT / "scripts/render-assets.py", overlay / "usr/lib/oguzdows/render-assets.py")
+    # Evrensel Python Dexora: native paketin olmadığı mimarilerde (i386/armhf)
+    # başlatıcı bunu açar; yanlış mimari .deb yine asla gömülmez.
+    dexora_dir = overlay / "usr/share/oguzdows/dexora"
+    dexora_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(ROOT / "dexora/dexora_app.py", dexora_dir / "dexora_app.py")
+    (dexora_dir / "dexora_app.py").chmod(0o755)
     if arch == 'amd64':
         # Trixie / 64 bit erken açılış: tüm sürücüler korunur; yalnızca geçici
         # initramfs GPU firmware kopyası kernel tarafından istenince açılır.

@@ -35,7 +35,8 @@ procps
 xdg-user-dirs
 xdg-utils
 
-# Dexora telefon istemcisi bağımlılıkları (native paket ayrıca gömülür;
+# Dexora telefon istemcisi bağımlılıkları (native paket yalnız kendi
+# mimarisinde gömülür; evrensel Python istemcisi her mimaride çalışır,
 # yanlış mimari .deb asla konmaz — bkz. docs/dexora/MIMARI-NOTU.md)
 adb
 libgtk-3-0

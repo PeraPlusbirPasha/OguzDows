@@ -25,7 +25,7 @@ class FullReleaseV22WebsiteTests(unittest.TestCase):
         self.assertIn('/releases/download/v2.3/OguzDows-rpi-arm64.img.xz', downloads)
         self.assertIn('/releases/download/v2.3/OguzDows-Mobile-2.3-Akinci-debug.apk', downloads)
         self.assertNotIn('/releases/download/v2.1/', downloads)
-        self.assertIn('versionCode 23', outputs['telefon/index.html'].decode())
+        self.assertIn('versionCode 31', outputs['telefon/index.html'].decode())
         # UI captures are historical context and must not be presented as 2.2 byte evidence.
         home = outputs['index.html'].decode()
         self.assertIn('3.1 DEVRİM', home)

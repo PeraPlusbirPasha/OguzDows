@@ -10,8 +10,8 @@ navigation: widget
 strings:
   productName: "OğuzDows"
   shortProductName: "OğuzDows"
-  version: "2.3"
-  shortVersion: "2.3"
+  version: "3.1"
+  shortVersion: "3.1"
   versionedName: "OğuzDows 3.1 · Devrim"
   shortVersionedName: "OğuzDows 3.1"
   bootloaderEntryName: "OğuzDows"

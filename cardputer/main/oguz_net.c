@@ -1869,14 +1869,58 @@ static void run_ntp_job(void) {
 }
 
 /* HLS çalışma alanı yukarıdaki union'da; görev yığınına ek yük yok. */
+/* rc89 radyo paketi kaybı incelemesi (ayrıntı: RADYO_PAKET_KAYBI_RC89.md).
+ * Bellek düzeni DEĞİŞMEDİ: halka baytları, görev yığınları ve tampon
+ * boyutları aynen korunur; değişen yalnız gönderim ayrıştırıcısıdır.
+ * Eski davranış: 1024/1536 baytlık tek parça halka doluysa 5 sn boyunca
+ * hiç sığmayıp ESP_ERR_TIMEOUT ile tüm TLS bağlantısını koparıyordu;
+ * kopma = saniyelerce sessizlik + yeniden bağlanma kaybı. Yeni davranış:
+ *  1) Parça önce bütün gönderilir (tüketici verimi rc41 deseninde kalır).
+ *  2) ~500 ms baskı sürerse gönderim 512 baytlık dilimlere bölünür;
+ *     tüketici boşalttıkça küçük dilim büyük parçadan önce sığar ve
+ *     üretici TCP/TLS penceresini kilitlemez.
+ *  3) 5 sn'lik üst sınır yine korunur ama süre dolarsa kalan dilim
+ *     düşürülür (sayaç + tek satır günlük) ve akış BAĞLANTI KOPMADAN
+ *     sürer; AAC/MP3 çözücüleri sonraki senkronda kendiliğinden toparlanır.
+ *     Durdurma/abort yolları eskisi gibi hemen ve katı bırakan davranır. */
+#define RADIO_EMIT_SLICE_BYTES 512u
+#define RADIO_EMIT_SLICE_AFTER_US 500000
+static unsigned s_radio_drop_episodes;
+static size_t s_radio_dropped_bytes;
+static bool s_radio_drop_active;
+static size_t ring_emit_slice(size_t remaining, bool pressure) {
+    return (pressure && remaining > RADIO_EMIT_SLICE_BYTES) ? RADIO_EMIT_SLICE_BYTES : remaining;
+}
 static bool ring_emit(const uint8_t *data, size_t size, void *ctx) {
     oguz_stream_session_t *session=ctx;
-    const int64_t deadline=esp_timer_get_time()+5000000;
-    while (!s_radio_abort && !session->abort && !session->consumer_done) {
-        if (xRingbufferSend(session->ring,data,size,pdMS_TO_TICKS(100))==pdTRUE) return true;
-        if (esp_timer_get_time()>deadline) return false;
+    if (!session || !session->ring) return false;
+    const int64_t started=esp_timer_get_time();
+    const int64_t deadline=started+5000000;
+    size_t sent=0;
+    bool pressure=false;
+    while (sent<size) {
+        if (s_radio_abort || session->abort || session->consumer_done) return false;
+        const size_t slice=ring_emit_slice(size-sent,pressure);
+        if (xRingbufferSend(session->ring,data+sent,slice,pdMS_TO_TICKS(100))==pdTRUE) {
+            sent+=slice;
+            s_radio_drop_active=false;
+            continue;
+        }
+        const int64_t now=esp_timer_get_time();
+        if (now>=deadline) {
+            const size_t dropped=size-sent;
+            s_radio_dropped_bytes+=dropped;
+            if (!s_radio_drop_active) {
+                s_radio_drop_active=true;
+                ++s_radio_drop_episodes;
+                ESP_LOGW(TAG, "radio ring full: dropping %u bytes (episode %u) to keep stream alive; decoder resyncs",
+                         (unsigned)dropped, s_radio_drop_episodes);
+            }
+            return true; /* bağlantı yaşar; bozuk çerçeve çözücü senkronunda düşer */
+        }
+        if (!pressure && now-started>=RADIO_EMIT_SLICE_AFTER_US) pressure=true;
     }
-    return false;
+    return true;
 }
 /* 2 KiB ortak okuma tamponu: manifest artık ayrı 6 KiB BSS tutmuyor. */
 static bool s_hls_have_body; /* rc80: playlist govdesi zaten s_io_buf'ta */
@@ -2044,6 +2088,7 @@ static void run_radio_job(const net_request_t *req) {
     /* Clear the previous Stop only once, at the start of this job. Resetting it
      * after wait_for_wifi used to swallow a Stop pressed while joining. */
     s_radio_abort = false;
+    s_radio_drop_episodes = 0; s_radio_dropped_bytes = 0; s_radio_drop_active = false; /* rc89 */
     if (!wait_for_wifi(12000) || s_radio_abort) {
         set_job(OGUZ_NET_JOB_NONE, "WIFI YOK");
         notify_user(s_radio_abort ? "Radyo durduruldu" : "Radyo için Wi-Fi gerekli");
@@ -2352,8 +2397,9 @@ static void run_radio_job(const net_request_t *req) {
             snprintf(detail, sizeof(detail), "Zaman aşımı · kanal açılamadı");
         else
             snprintf(detail, sizeof(detail), "Bağlantı hatası: %s", esp_err_to_name(err));
-        ESP_LOGW(TAG, "Radio stop: err=%s status=%d tls=0x%x heap=%u", esp_err_to_name(err),
-                 s_http_meta.http_status, s_http_meta.tls_code, (unsigned)esp_get_free_heap_size());
+        ESP_LOGW(TAG, "Radio stop: err=%s status=%d tls=0x%x heap=%u dropped=%uB/%u", esp_err_to_name(err),
+                 s_http_meta.http_status, s_http_meta.tls_code, (unsigned)esp_get_free_heap_size(),
+                 (unsigned)s_radio_dropped_bytes, s_radio_drop_episodes); /* rc89 */
         notify_user(detail);
     }
     s_radio_job_alive = false;

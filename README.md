@@ -1,24 +1,26 @@
-# OğuzDows 3.1.3 · Devrim
+# OğuzDows 3.1.4 · Devrim
 
-> **OğuzDows 3.1.3 "Devrim" yayında.** PC ISO (amd64 · i386), Raspberry Pi (arm64 · armhf), Android Launcher APK ve Dexora v1.0.0 birlikte güncel. **[Web sitesi](https://peraplusbirpasha.github.io/OguzDows/)** · **[İndir](https://peraplusbirpasha.github.io/OguzDows/indir/)** · **[Release v3.1.3-devrim](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v3.1.3-devrim)** · **[CHANGELOG](CHANGELOG.md)**
+> **OğuzDows 3.1.4 "Devrim" yayında.** PC ISO (amd64 · i386), Raspberry Pi (arm64 · armhf), Android Launcher APK ve Dexora v1.0.0 birlikte güncel. **[Web sitesi](https://peraplusbirpasha.github.io/OguzDows/)** · **[İndir](https://peraplusbirpasha.github.io/OguzDows/indir/)** · **[Release v3.1.4-devrim](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v3.1.4-devrim)** · **[CHANGELOG](CHANGELOG.md)**
 
-![OguzDows 3.1.3 Devrim](docs/assets/oguzdows-devrim-banner.jpg)
+![OguzDows 3.1.4 Devrim](docs/assets/oguzdows-devrim-banner.jpg)
 
 **Tüm cihazların. Tek ekosistem.** Türkçe, hafif ve Debian tabanlı masaüstü (PC & Raspberry Pi), Dexora v1.0.0 masaüstü köprüsü, Android Launcher APK ve ESP32-S3 Cardputer ADV.
 
 | Bileşen | Sürüm / Dosya | Bağlantı |
 | --- | --- | --- |
-| PC ISO (amd64 · 1.7G / i386 · 1.4G) | v3.1.3-devrim | [İndir](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v3.1.3-devrim) |
-| Raspberry Pi (arm64 · 901M / armhf · 941M) | v3.1.3-devrim | [İndir](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v3.1.3-devrim) |
-| Android Launcher APK | v3.1.3-devrim | [İndir](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v3.1.3-devrim) |
-| Dexora (Windows x64 / Linux x64 .deb) | dexora-v1.0.0 | [İndir](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/dexora-v1.0.0) |
-| Cardputer ADV (ESP32-S3) | cardputer-v0.2.0-rc88 | [Web Kurulum](https://peraplusbirpasha.github.io/OguzDows/cardputer/#kurulum) |
+| PC ISO (amd64 · 1.7G / i386 · 1.4G) | v3.1.4-devrim | [İndir](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v3.1.4-devrim) |
+| Raspberry Pi (arm64 · 901M / armhf · 941M) | v3.1.4-devrim | [İndir](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v3.1.4-devrim) |
+| Android Launcher APK | v3.1.4-devrim | [İndir](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v3.1.4-devrim) |
+| Dexora (Windows x64 / Linux x64 .deb / evrensel .deb: amd64·i386·arm64·armhf) | dexora-v1.0.0 + v3.1.4 | [İndir](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/dexora-v1.0.0) |
+| Cardputer ADV (ESP32-S3) | cardputer-v0.2.0-rc89 | [Web Kurulum](https://peraplusbirpasha.github.io/OguzDows/cardputer/#kurulum) |
 
 [Web sitesi](https://peraplusbirpasha.github.io/OguzDows/) · [İndirme merkezi](#indir) · [Özellikler](#ozellikler) · [Manzaralar](#manzaralar) · [RAM ölçümleri](#performans) · [Sorun bildir](https://github.com/PeraPlusbirPasha/OguzDows/issues)
 
 ---
 
 ## 3.1 · Devrim — Tüm cihazların, tek ekosistem.
+
+- **3.1.4 düzeltmeleri:** imaj içi ürün kimliği her yerde **3.1 · Devrim** (önceki imajlardaki 2.3 kalıntıları giderildi); Plymouth açılış yazısı tekrar **"KÖKLERİNDEN GÜÇ ALIR."**; Dexora artık **i386 ve armhf (Pi OS) dahil her mimaride** çalışır (native yoksa evrensel Python istemcisi + adb screencap önizlemesi, `oguzdows-dexora_1.0.0_all.deb`); Cardputer ADV radyosunda halka dolması artık bağlantıyı koparmıyor (bellek düzeni aynı, rc89 — ayrıntılar `cardputer/RADYO_PAKET_KAYBI_RC89.md`).
 
 
 - **Cardputer ADV OğuzKöprü eşi ve rc45:** cihaz yerel ağda `cardputer` türüyle görünür; kabulde TLS üzerinden SD karta dosya alır (64 MiB sınırı, PSRAM yok). ES8311 ses durdurma tıkırtısı giderildi (6 ms rampa + 12 ms sessizlik), MP3 çalışma alanı yaşam boyu tutulur.

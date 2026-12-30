@@ -1085,16 +1085,20 @@ class Welcome(Gtk.Application):
         return GLib.SOURCE_REMOVE
 
     def open_dexora(self, *_):
-        # 3.1: native Dexora yalniz gomulu mimaride acar; degilse mimari notunu goster.
+        # 3.1.4: native Dexora yalnız gömülü mimaride açılır; yoksa her
+        # mimaride (i386/armhf dahil) çalışan evrensel Python istemcisi açılır.
         for candidate in ('/usr/bin/oguzdows-dexora', '/opt/oguzdows-dexora/oguzdows_dexora'):
             if Path(candidate).is_file():
                 self.launch([candidate])
                 return
+        python_app = Path('/usr/share/oguzdows/dexora/dexora_app.py')
+        if python_app.is_file():
+            self.launch(['/usr/bin/python3', str(python_app)])
+            return
         mimari = self.device.get('arch') or 'bilinmeyen mimari'
-        self.message('Dexora bu mimaride gömülü değil',
-                     'Mimari notu: native Dexora istemcisi ' + str(mimari) + ' için hazır değil; yanlış mimari paket kurulmadı. '
-                     'Desteklenen istemciler: amd64 masaüstü (Dexora gömülü), Windows ve Android Köprü. '
-                     'Bu cihazda adb ve android-udev-rules kuruluysa telefon bağlantısını Köprü ile kullanabilirsin.')
+        self.message('Dexora bulunamadı',
+                     'Dexora ' + str(mimari) + ' için başlatılamadı; yanlış mimari paket kurulmadı. '
+                     'Desteklenen istemciler: amd64/arm64 masaüstü (native Dexora), her mimaride Python Dexora, Windows ve Android Köprü.')
 
     def launch(self, command):
         try:

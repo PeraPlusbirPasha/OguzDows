@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=OğuzDows Dexora
-Comment=Telefon istemcisi: Dexora ekosistemi (yerel mimaride gömülü değilse mimari notu gösterir)
+Comment=Telefon istemcisi: Dexora (native yoksa Python istemcisi; her mimaride çalışır)
 Exec=/usr/local/bin/oguzdows-dexora
 Icon=oguzdows-dexora
 Terminal=false

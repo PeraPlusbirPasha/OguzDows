@@ -55,6 +55,38 @@ class CardputerSourceTests(unittest.TestCase):
         self.assertIn('oguz_board_confirm_ota()', main)
         self.assertNotIn('TEMEL KABUL TAMAM', main)
 
+    def test_rc89_radio_packet_loss_fix_keeps_every_memory_size_unchanged(self):
+        # rc89: radyo paketi kaybı yalnız gönderim mantığıyla giderilir;
+        # halka baytları, tamponlar ve görev yığınları birebir korunur.
+        main = ROOT / 'cardputer/main'
+        net = (main / 'oguz_net.c').read_text()
+        audio = (main / 'oguz_audio.c').read_text()
+        for unchanged in (
+                '#define RADIO_RING_BYTES (16u * 1024u)',
+                'xRingbufferCreate(12u * 1024u, RINGBUF_TYPE_BYTEBUF)',
+                'xRingbufferCreate(8u * 1024u, RINGBUF_TYPE_BYTEBUF)',
+                'static uint8_t s_io_buf[4096];',
+                'uint8_t buf[1536];',
+                'xTaskCreatePinnedToCore(net_task, "oguz_net", 12288',
+                'deadline=started+5000000'):
+            self.assertIn(unchanged, net)
+        for unchanged in (
+                '#define MP3_BUF_BYTES 8192',
+                '#define AAC_ARENA_BYTES 21000',
+                '"oguz_audio", 12288'):
+            self.assertIn(unchanged, audio)
+        # Yeni davranış: önce bütün parça, baskıda 512 B dilim, süre dolarsa
+        # bağlantı kopmadan düşüş; durdurma yolları katı kalır.
+        for expected in (
+                '#define RADIO_EMIT_SLICE_BYTES 512u',
+                'ring_emit_slice(size-sent,pressure)',
+                's_radio_dropped_bytes+=dropped',
+                'dropping %u bytes (episode %u) to keep stream alive',
+                'if (s_radio_abort || session->abort || session->consumer_done) return false;',
+                'dropped=%uB/%u'):
+            self.assertIn(expected, net)
+        self.assertNotIn('if (esp_timer_get_time()>deadline) return false;', net)  # eski kopuş davranışı yok
+
     def test_hardware_safety_and_consent_boundaries_hold_in_source(self):
         main = ROOT / 'cardputer/main'
         net = (main / 'oguz_net.c').read_text()
