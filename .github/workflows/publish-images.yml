@@ -206,7 +206,7 @@ jobs:
           cd extra/apk
           apk=$(find . -name '*.apk' | head -n 1)
           [ -n "$apk" ]
-          mv "$apk" app-debug.apk
+          if [ "$apk" != "./app-debug.apk" ]; then mv "$apk" app-debug.apk; fi
           sha256sum app-debug.apk > app-debug.apk.sha256
           gh release upload "$TAG" app-debug.apk app-debug.apk.sha256 --clobber
           echo "APK yuklendi"
