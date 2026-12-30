@@ -245,6 +245,25 @@ class PairHelperTests(unittest.TestCase):
             self.assertIn(payload, text)
             self.assertIn("192.168.1.20:49771", text)
 
+    def test_pair_helpers_list_and_revoke_without_secret(self):
+        module = self._load_pair_script()
+        with tempfile.TemporaryDirectory() as td:
+            store = PairedStore(Path(td) / "paired.json")
+            self.assertEqual(module.format_devices(store.list_devices()),
+                             "Eşli cihaz yok.\n")
+            peer = pr.parse_payload(pr.make_payload(
+                ID_B, "Telefon B", "192.168.1.21", 49771, SEC_B, FP_B))
+            store.pair(peer)
+            listing = module.format_devices(store.list_devices())
+            self.assertIn("Telefon B", listing)
+            self.assertIn("192.168.1.21:49771", listing)
+            self.assertIn(ID_B, listing)
+            self.assertNotIn("secret_digest", listing)
+            self.assertNotIn(SEC_B, listing)
+            self.assertTrue(module.revoke_device(store, ID_B))
+            self.assertFalse(module.revoke_device(store, ID_B))
+            self.assertEqual(store.list_devices(), [])
+
 
 class WatcherAndAssemblyTests(unittest.TestCase):
     def test_watcher_compiles(self):
@@ -265,6 +284,9 @@ class WatcherAndAssemblyTests(unittest.TestCase):
             self.assertIn("_anadolu_ext().handle(method, path, headers, body)", nearby)
             self.assertIn("def _anadolu_notify(event, _device_id):", nearby)
             self.assertIn("notification_apply=_anadolu_notify", nearby)
+            self.assertIn("def _anadolu_clipboard(text, _device_id):", nearby)
+            self.assertIn("clipboard_apply=_anadolu_clipboard", nearby)
+            self.assertIn("GLib.idle_add(_apply_pano)", nearby)
             self.assertTrue((dest / "system/usr/lib/oguzdows/anadolu_bridge/daemon_ext.py").is_file())
             self.assertTrue((dest / "system/usr/lib/oguzdows/anadolu-clipboard-watch.py").is_file())
             self.assertTrue((dest / "system/etc/xdg/autostart/oguzdows-anadolu-clipboard.desktop").is_file())

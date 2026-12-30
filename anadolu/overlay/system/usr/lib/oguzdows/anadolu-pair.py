@@ -10,6 +10,8 @@ düğmesiyle) gösterir; `--text` aynı metni uçbirime basar.
 Kullanım:
   anadolu-pair.py [--host 192.168.1.20] [--port 49771] [--name "Masaüstü PC"]
   anadolu-pair.py --text
+  anadolu-pair.py --list
+  anadolu-pair.py --revoke <cihaz-kimliği>
 """
 from __future__ import annotations
 
@@ -77,6 +79,22 @@ def text_for(payload: str, host: str, port: int, name: str) -> str:
         "Bu kodu yalnızca eşlemek istediğin cihazla paylaş; parola gibi davran.\n\n"
         f"{payload}\n"
     )
+
+
+def format_devices(devices) -> str:
+    """Sır/özet içermeyen eşli cihaz listesi (yalnız kullanıcıya gösterilir)."""
+    if not devices:
+        return "Eşli cihaz yok.\n"
+    lines = ["Eşli cihazlar:"]
+    for device in devices:
+        lines.append(
+            f"- {device['name']} · {device['host']}:{device['port']} · "
+            f"id={device['id']} · fp={str(device.get('fp', ''))[:12]}…")
+    return "\n".join(lines) + "\n"
+
+
+def revoke_device(store, device_id: str) -> bool:
+    return store.revoke(device_id)
 
 
 def show_gui(payload: str, host: str, port: int, name: str) -> bool:
@@ -153,6 +171,10 @@ def main(argv=None) -> int:
     parser.add_argument("--name", help="bu cihazın görünen adı (ilk üretimde)")
     parser.add_argument("--text", action="store_true",
                         help="Gtk açmadan kodu uçbirime bas")
+    parser.add_argument("--list", action="store_true",
+                        help="eşli cihazları listele (sır göstermez)")
+    parser.add_argument("--revoke", metavar="CIHAZ_KIMLIGI",
+                        help="bu kimlikteki eşlemeyi kaldır")
     args = parser.parse_args(argv)
 
     try:
@@ -161,6 +183,16 @@ def main(argv=None) -> int:
         from anadolu_bridge.pairing_store import PairedStore
 
         store = PairedStore(STORE_PATH)
+        if args.list:
+            sys.stdout.write(format_devices(store.list_devices()))
+            return 0
+        if args.revoke:
+            if revoke_device(store, args.revoke):
+                print(f"Eşleme kaldırıldı: {args.revoke}")
+                return 0
+            print(f"anadolu-pair: eşli cihaz bulunamadı: {args.revoke}",
+                  file=sys.stderr)
+            return 2
         own = store.ensure_self(args.name)
         host = detect_local_host(args.host)
         payload = build_payload(store, host, args.port)
