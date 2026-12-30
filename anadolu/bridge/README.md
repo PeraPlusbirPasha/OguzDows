@@ -73,6 +73,13 @@ pin ne depoda ne `/v2/pair` ucunda kabul edilir. Pin yoksa eski prototip
 sınırı sürer; ana hat sertifikaları oturumluk olduğundan pin değişimi
 eşlemeyi yenilemeyi gerektirir. QR resmi hâlâ açık iş.
 
+**Durum (7. dilim — tamam):** Eşleme yardımcısı QR resmi gösterir.
+Derleme sarıcısı Anadolu imajında **kopyadaki** `packages/common.list`e
+`qrencode` ekler (kaynak liste değişmez; derleme testi doğrular). GUI,
+`qrencode`PNG çıktısını GdkPixbuf ile çizer; `--qr` UTF-8 uçbirim QR'ı
+basar. Araç yoksa ya da hata verirse iki yol da yapıştırılabilir
+`ogzpair1:` metnine düşer — eşleme akışı resme asla bağımlı değildir.
+
 ## Testler
 
 `anadolu/tests/test_anadolu_bridge_proto.py` — soket çifti üstünden iki

@@ -382,6 +382,20 @@ class PairHelperTests(unittest.TestCase):
             self.assertIn(payload, text)
             self.assertIn("192.168.1.20:49771", text)
 
+    def test_qr_helpers_fallback_or_render(self):
+        module = self._load_pair_script()
+        payload = "ogzpair1:deneme"
+        if shutil.which("qrencode") is None:
+            self.assertIsNone(module.qr_png_bytes(payload))
+            self.assertIsNone(module.qr_terminal_text(payload))
+        else:
+            png = module.qr_png_bytes(payload)
+            self.assertIsNotNone(png)
+            self.assertTrue(png.startswith(b"\x89PNG"))
+            terminal = module.qr_terminal_text(payload)
+            self.assertIsNotNone(terminal)
+            self.assertIn("█", terminal)
+
     def test_pair_helpers_list_and_revoke_without_secret(self):
         module = self._load_pair_script()
         with tempfile.TemporaryDirectory() as td:
@@ -410,6 +424,7 @@ class WatcherAndAssemblyTests(unittest.TestCase):
         compile(src, "anadolu-clipboard-watch.py", "exec")
 
     def test_assembly_hooks_daemon(self):
+        source_packages = (ROOT / "packages/common.list").read_text(encoding="utf-8")
         with tempfile.TemporaryDirectory() as td:
             dest = Path(td) / "copy"
             res = subprocess.run(
@@ -417,6 +432,9 @@ class WatcherAndAssemblyTests(unittest.TestCase):
                  "--assemble-only", "--dest", str(dest)],
                 capture_output=True, text=True)
             self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertNotIn("qrencode", source_packages.split())
+            self.assertIn("qrencode",
+                          (dest / "packages/common.list").read_text(encoding="utf-8").split())
             nearby = (dest / "system/usr/lib/oguzdows/bridge_nearby.py").read_text(encoding="utf-8")
             self.assertIn("def _anadolu_ext():", nearby)
             self.assertIn("_anadolu_ext().handle(method, path, headers, body)", nearby)

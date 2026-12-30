@@ -148,6 +148,8 @@ overlay + mevcut derleme hattı.
 
 **Durum (6. dilim — tamam):** TLS pin altyapısı geldi ve dürüst ayrımı korur: kimlik parmak izi `fp`den ayrı, isteğe bağlı `pin` alanı eşleme kaydında saklanır (geçersiz pin kayıt oluşturmaz). Pano gönderenindeki `pinned_https_post`, kayıt pin taşıyorsa sertifikayı el sıkışma sonrası ve gövde gönderilmeden önce doğrular; uyuşmazlıkta hiçbir şey gitmez (yerel TLS sunucusuyla testli). Pin yoksa eski prototip davranışı sürer — ana hat sertifikaları oturumluk olduğundan pin değişimi eşlemeyi yenilemeyi gerektirir. QR resmi hâlâ sonraki dilimdir.
 
+**Durum (7. dilim — tamam):** QR resmi geldi. Derleme sarıcısı, Anadolu imajı için **kopyadaki** `packages/common.list`e `qrencode` ekler (ana paket listesi değişmez, derleme testi kanıtlar). `anadolu-pair.py` GUI'de PNG QR'ı gösterir, `--qr` uçbirim QR'ı basar; `qrencode` yoksa her iki yol da yapıştırılabilir `ogzpair1:` metnine güvenle düşer. Böylece eşleme kodu artık taranabilir bir resim olarak da verilebilir; telefon tarafının tarayıp kullanması ayrı ana hat kararıdır.
+
 ### Faz 3 — Sistem araçları
 - Kurtarma Noktası v1, Eski Donanım Modu, Yükseltici prototipi (yalnız Anadolu içi)
 - **Kabul:** geri alma gerçekten geri alıyor (test), Eski Donanım Modu bellek ölçümüyle kanıtlı

@@ -125,6 +125,11 @@ mutate(root / 'system' / 'usr' / 'lib' / 'oguzdows' / 'bridge_nearby.py', [
             return _handled
         length = int(headers.get('content-length', '0'))"""),
 ])
+# QR resmi için qrencode yalnızca Anadolu imajına girer (ana paket listesi değişmez).
+_packages = root / 'packages' / 'common.list'
+_packages_text = _packages.read_text(encoding='utf-8')
+assert 'qrencode' not in _packages_text.split()
+_packages.write_text(_packages_text.rstrip('\n') + '\nqrencode\n', encoding='utf-8')
 assert (root / 'system/usr/lib/oguzdows/anadolu_bridge/daemon_ext.py').is_file()
 print('kopya kimliği: Anadolu')
 PY
