@@ -144,6 +144,8 @@ overlay + mevcut derleme hattı.
 
 **Durum (4. dilim — tamam):** `/v2/notifications` ucu eklendi (eşli kimlik zorunlu, sıkı bildirim şeması, yinelenme/aralık kapısı; derleme kopyasında `notify-send` geri çağrısıyla masaüstünde gösterilir). Masaüstü eşleme yardımcısı overlay'e girdi (`anadolu-pair.py` + uygulama kaydı): yerel IPv4'ü doğrular, `ogzpair1:` yükünü GUI metni/kopyalama düğmesiyle ya da `--text` ile gösterir. QR resmi üretimi ve TLS pin doğrulaması hâlâ sonraki dilimdir; pin işi, ana hattaki geçici oturum sertifikasıyla kalıcı eşleme kaydı arasındaki kimlik kararını gerektirir.
 
+**Durum (5. dilim — tamam):** Pano alıcı tarafı da masaüstüne bağlandı: derleme kopyasındaki kanca, `/v2/clipboard` kabulünde metni Gtk ana döngüsüne `GLib.idle_add` ile güvenle uygular (gönderen watcher ile çift yönlü yol tamamlanır). Eşleme yardımcısına yönetim geldi: `--list` sır göstermeden eşli cihazları listeler, `--revoke <id>` eşlemeyi kaldırır. QR resmi ve TLS pin hâlâ açık; klasör dosyalarının mevcut transfer akışıyla uçtan uca gönderimi telefon kararına bağlıdır.
+
 ### Faz 3 — Sistem araçları
 - Kurtarma Noktası v1, Eski Donanım Modu, Yükseltici prototipi (yalnız Anadolu içi)
 - **Kabul:** geri alma gerçekten geri alıyor (test), Eski Donanım Modu bellek ölçümüyle kanıtlı

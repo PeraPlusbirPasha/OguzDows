@@ -55,6 +55,14 @@ geri çağrısı olarak `notify-send` dener. Masaüstü eşleme yardımcısı
 yükünü GUI metni/kopyalama ya da `--text` ile gösterir. QR resmi ve TLS
 pin doğrulaması hâlâ açık işlerdir.
 
+**Durum (5. dilim — tamam):** Derleme kopyasındaki kanca artık pano alıcı
+geri çağrısını da bağlar: kabul edilen metin, çalışan köprü sürecinin Gtk
+ana döngüsünde `GLib.idle_add` ile panoya uygulanır (iş parçacığından
+doğrudan Gtk çağrısı yapılmaz). `anadolu-pair.py --list` sır/özet
+göstermeden eşli cihazları listeler; `--revoke <id>` eşlemeyi kaldırır.
+Böylece pano yolu iki yönde de masaüstüne bağlanır; QR resmi ve TLS pin
+doğrulaması bilinçli olarak hâlâ sonraki dilimlerdir.
+
 ## Testler
 
 `anadolu/tests/test_anadolu_bridge_proto.py` — soket çifti üstünden iki
