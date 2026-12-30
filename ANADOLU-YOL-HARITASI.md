@@ -1,6 +1,6 @@
 # OğuzDows Anadolu — Deneysel Kardeş Sürüm: Boşluk Tablosu ve Yol Haritası
 
-> **Durum:** Faz 0 tamamlandı, Faz 1 (ilk imaj) sürüyor. Kararlar: yerleşim = bu repo içinde `anadolu/` katmanı; kapsam = Faz 1. Bu belge bir ana sürüm değildir;
+> **Durum:** Faz 0–1 tamam (ilk Anadolu imajı CI artefaktı olarak derlendi), Faz 2 sürüyor (1. dilim: protokol mantığı). Kararlar: yerleşim = bu repo içinde `anadolu/` katmanı; kapsam = Faz 1. Bu belge bir ana sürüm değildir;
 > OğuzDows'un **deneysel kardeş sürümü** "Anadolu"nun rakip boşluklarına göre
 > tasarlanan yol haritasıdır.
 >
@@ -135,6 +135,10 @@ overlay + mevcut derleme hattı.
 ### Faz 2 — Köprü evrimi
 - Pano mesajı protokol denemesi → klasör paketi → QR eşleme → bildirim yansıtma prototipi
 - **Kabul:** iki gerçek süreç/host testinde uçtan uca çalışıyor, geriye uyum (eski Köprü ile) bozulmuyor
+
+**Durum (1. dilim — tamam):** Protokol mantığı `anadolu/bridge/` altına yazıldı ve test edildi: pano mesajı + yankı/bayat baskılama, soket çifti üstünden iki süreçli aktarım, klasör manifestosu (yol kaçışı/yinelenen/öet toplam denetimleri), QR eşleme yük biçimi (`ogzpair1:`) ve bildirim kapısı (yinelenme bastırma + uygulama aralığı). Daemon/UI entegrasyonu (eşlenmiş cihaz kanalı) sonraki dilimdir.
+
+**Durum (2. dilim — tamam):** Eşleme deposu (`pairing_store.py`: sır özeti ile saklama, 0600 izin, atomik yazma, iptal, sabit zamanlı doğrulama) ve eşli pano kanalı (`channel.py`: eşsiz yanlışı sır reddi, köken beyanı denetimi) yazıldı; soket çifti üstünde uçtan uca testli. Sıradaki adım daemon uçlarıdır.
 
 ### Faz 3 — Sistem araçları
 - Kurtarma Noktası v1, Eski Donanım Modu, Yükseltici prototipi (yalnız Anadolu içi)

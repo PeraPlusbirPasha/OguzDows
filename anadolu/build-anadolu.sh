@@ -50,21 +50,32 @@ esac
 # 2) Overlay'i kopyanın üstüne yaz (ana repo çalışma ağacı değişmez)
 cp -a "$OVERLAY/." "$DEST/"
 
-# 3) Kopya içinde kimlik düzenlemeleri (yalnız kopyadaki build.sh)
-python3 - "$DEST/build.sh" <<'PY'
+# 3) Kopya içinde kimlik düzenlemeleri (yalnız kopyadaki dosyalar)
+python3 - "$DEST" <<'PY'
 import pathlib, sys
-p = pathlib.Path(sys.argv[1])
-t = p.read_text(encoding='utf-8')
-subs = [
+root = pathlib.Path(sys.argv[1])
+
+def mutate(path, subs):
+    t = path.read_text(encoding='utf-8')
+    for a, b in subs:
+        assert a in t, f'beklenen kalıp yok ({path.name}): {a}'
+        t = t.replace(a, b)
+    path.write_text(t, encoding='utf-8')
+
+mutate(root / 'build.sh', [
     ('--iso-volume OGUZDOWS', '--iso-volume OGUZDOWS-ANADOLU'),
     ('--iso-application OguzDows', '--iso-application OguzDows-Anadolu'),
     ('--iso-publisher OguzDows', '--iso-publisher OguzDows-Anadolu'),
     ('OguzDows-$ARCH.iso', 'OguzDows-Anadolu-$ARCH.iso'),
-]
-for a, b in subs:
-    assert a in t, f'beklenen kalıp yok: {a}'
-    t = t.replace(a, b)
-p.write_text(t, encoding='utf-8')
+])
+# Açılış (Plymouth) ve kurulum karşılama görsellerindeki ürün yazısı:
+mutate(root / 'scripts' / 'render-assets.py', [
+    ('text_image("OğuzDows", 42, BOOT_INK, True)',
+     'text_image("OğuzDows Anadolu", 42, BOOT_INK, True)'),
+    ('"wordmark": text_image("OğuzDows", 48, BOOT_INK, True)',
+     '"wordmark": text_image("OğuzDows Anadolu", 48, BOOT_INK, True)'),
+    ('.crop((80, 20, 560, 210))', '.crop((40, 20, 600, 210))'),
+])
 print('kopya kimliği: Anadolu')
 PY
 
