@@ -166,6 +166,8 @@ overlay + mevcut derleme hattı.
 - Cihaz matrisi sayfası, topluluk test programı duyurusu, Rıfkı rutinleri, Cep fikirleri
 - **Kabul:** matris sayfası canlı, ilk gönüllü cihaz kayıtları tabloda
 
+**Durum (Faz 4, 1. dilim — matris başladı):** `anadolu/devices.json` tek kaynak oldu; sayfa tablosu bu kayıttan `check-devices.py` ile doğrulanır (test CI'da). İlk kayıtlar dürüst boşlukları gösterir: amd64 CI derlemesi pass, açılış/gerçek donanım henüz untested; Pi/i386 not-built. İlk gönüllü kaydı bu dosyaya işlenecek.
+
 Her faz sonunda: "Bu fikir ana hatta aday mı?" kararı ayrıca verilir; Anadolu'da kalmak da meşru sonuçtur.
 
 ---

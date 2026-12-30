@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "updated": "2026-12-30",
+  "devices": [
+    {
+      "id": "amd64-ci",
+      "name": "amd64 (CI derlemesi)",
+      "arch": "amd64",
+      "build": "pass",
+      "boot": "untested",
+      "notes": "Anadolu CI artefaktı derleniyor; açılış dumanı CI'da koşulmuyor"
+    },
+    {
+      "id": "amd64-real-pc",
+      "name": "Gerçek x86_64 PC",
+      "arch": "amd64",
+      "build": "n-a",
+      "boot": "untested",
+      "notes": "Gönüllü bekliyor"
+    },
+    {
+      "id": "qemu-amd64",
+      "name": "QEMU amd64",
+      "arch": "amd64",
+      "build": "n-a",
+      "boot": "planned",
+      "notes": "Faz 4 açılış dumanı hedefi"
+    },
+    {
+      "id": "pi-arm64",
+      "name": "Raspberry Pi (arm64)",
+      "arch": "arm64",
+      "build": "not-built",
+      "boot": "untested",
+      "notes": "Anadolu CI yalnızca amd64 derler"
+    },
+    {
+      "id": "pi-armhf",
+      "name": "Raspberry Pi (armhf)",
+      "arch": "armhf",
+      "build": "not-built",
+      "boot": "untested",
+      "notes": "Anadolu CI yalnızca amd64 derler"
+    },
+    {
+      "id": "i386",
+      "name": "i386",
+      "arch": "i386",
+      "build": "not-built",
+      "boot": "untested",
+      "notes": "Anadolu CI yalnızca amd64 derler"
+    }
+  ]
+}
