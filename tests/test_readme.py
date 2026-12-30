@@ -107,7 +107,7 @@ class ReadmeTests(unittest.TestCase):
         self.assertEqual(set(links), expected)
         self.assertIn('mobile/INSTALL.md', text)
         self.assertIn('docs/AKINCI-BAGLANTI.md', text)
-        self.assertIn('# OğuzDows 3.1.4 · Devrim', text)
+        self.assertIn('# OğuzDows 3.1.5 · Devrim', text)
         self.assertIn('https://peraplusbirpasha.github.io/OguzDows/', text[:2200])
         self.assertIn('https://peraplusbirpasha.github.io/OguzDows/indir/', text[:2200])
         self.assertIn('debug uygulamasıdır, ROM/OTA/GSI değildir', text)
