@@ -451,6 +451,7 @@ class WatcherAndAssemblyTests(unittest.TestCase):
             self.assertTrue((dest / "system/usr/lib/oguzdows/anadolu-recovery.py").is_file())
             self.assertTrue((dest / "system/usr/lib/oguzdows/anadolu-legacy.py").is_file())
             self.assertTrue((dest / "system/usr/lib/oguzdows/anadolu-updater.py").is_file())
+            self.assertTrue((dest / "system/usr/lib/oguzdows/anadolu-routines.py").is_file())
             self.assertTrue((dest / "system/usr/lib/oguzdows/anadolu-pair.py").is_file())
             self.assertTrue((dest / "system/usr/share/applications/oguzdows-anadolu-pair.desktop").is_file())
             compile((dest / "system/usr/lib/oguzdows/anadolu-pair.py").read_text(encoding="utf-8"),

@@ -168,6 +168,8 @@ overlay + mevcut derleme hattı.
 
 **Durum (Faz 4, 1. dilim — matris başladı):** `anadolu/devices.json` tek kaynak oldu; sayfa tablosu bu kayıttan `check-devices.py` ile doğrulanır (test CI'da). İlk kayıtlar dürüst boşlukları gösterir: amd64 CI derlemesi pass, açılış/gerçek donanım henüz untested; Pi/i386 not-built. İlk gönüllü kaydı bu dosyaya işlenecek.
 
+**Durum (Faz 4, 2. dilim — Rıfkı rutinleri prototipi tamam):** `anadolu-routines.py` sıkı şemalı rutinleri (kimlik/etiket/HH:MM/eylem kümesi) doğrular, vaktinde gelenleri ve sonraki çalışma zamanını hesaplar; hiçbir eylemi çalıştırmaz. Bozuk saat, bilinmeyen eylem ve yinelenen kimlik açıkça reddedilir. Çalıştırma, eylem başına yetki kanıtıyla sonraki dilimdir.
+
 Her faz sonunda: "Bu fikir ana hatta aday mı?" kararı ayrıca verilir; Anadolu'da kalmak da meşru sonuçtur.
 
 ---
