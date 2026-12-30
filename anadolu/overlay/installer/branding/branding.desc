@@ -1,0 +1,34 @@
+---
+componentName: oguzdows
+welcomeStyleCalamares: false
+welcomeExpandingLogo: false
+windowExpanding: normal
+windowSize: 960px,620px
+windowPlacement: center
+sidebar: widget
+navigation: widget
+strings:
+  productName: "OğuzDows Anadolu"
+  shortProductName: "OğuzDows"
+  version: "3.1"
+  shortVersion: "3.1"
+  versionedName: "OğuzDows 3.1 · Devrim"
+  shortVersionedName: "OğuzDows 3.1"
+  bootloaderEntryName: "OğuzDows"
+  productUrl: "https://github.com/PeraPlusbirPasha/OguzDows"
+  supportUrl: "https://github.com/PeraPlusbirPasha/OguzDows/issues"
+  knownIssuesUrl: "https://github.com/PeraPlusbirPasha/OguzDows/issues"
+  releaseNotesUrl: "https://github.com/PeraPlusbirPasha/OguzDows/releases"
+images:
+  productIcon: logo.png
+  productLogo: logo.png
+  productWelcome: welcome.png
+style:
+  sidebarBackground: "#FFFFFF"
+  sidebarText: "#6F6759"
+  sidebarTextSelect: "#262019"
+  sidebarTextHighlight: "#C8102E"
+slideshow: show.qml
+slideshowAPI: 2
+uploadServer:
+  type: none

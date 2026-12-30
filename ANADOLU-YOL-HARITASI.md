@@ -1,0 +1,167 @@
+# OğuzDows Anadolu — Deneysel Kardeş Sürüm: Boşluk Tablosu ve Yol Haritası
+
+> **Durum:** Faz 0 tamamlandı, Faz 1 (ilk imaj) sürüyor. Kararlar: yerleşim = bu repo içinde `anadolu/` katmanı; kapsam = Faz 1. Bu belge bir ana sürüm değildir;
+> OğuzDows'un **deneysel kardeş sürümü** "Anadolu"nun rakip boşluklarına göre
+> tasarlanan yol haritasıdır.
+>
+> **Temel kural:** Anadolu, ana proje dosyalarına **dokunmaz**. Ana hat olduğu
+> gibi kalır; Anadolu onun üstüne binen, ayrı yaşayan bir **overlay
+> (kaplama) katmanı**dır. Ana hatta girecek her şey önce Anadolu'da denenir,
+> kanıtlanırsa ayrıca kararla ana hatta taşınır.
+
+---
+
+## 1. Anadolu nedir, ne değildir?
+
+| | OğuzDows (ana hat) | OğuzDows Anadolu (deneysel) |
+|---|---|---|
+| Sürüm kimliği | 3.1.x Devrim | Anadolu 0.x (deneysel kanal) |
+| Amaç | Kararlı, herkese açık | Yeni fikirlerin kanıt alanı |
+| Dosyalar | Bu repo | Ayrı repo veya `anadolu/` katmanı (karar bekliyor) |
+| Yayın | Ana yayın akışı (v3.1.6...) | Kendi prerelease etiketi (`anadolu-0.1` gibi) |
+| Kullanıcı vaadi | "Çalışır" | "Dene, geri bildirim ver — kırılabilir" |
+| Kararlı kabul | Fiziksel cihaz kanıtı hedefi | Kanıt burada üretilir, ana hatta taşınır |
+
+Anadolu'nun adı bir söz: ana hattın kökü (Anadolu) üstünde, ana hattı
+kirletmeden filizlenen deneyler. Slogan adayı: **"Köklerinden dener."**
+
+---
+
+## 2. Rakip boşluk tablosu
+
+Her satır: bir rakibin bizde olmayan güçlü yönü → Anadolu'da kapatma hedefi.
+
+| # | Alan | Rakip referansı | Onlarda var / bizde yok | Anadolu hedefi | Faz |
+|---|---|---|---|---|---|
+| 1 | Yerinde sürüm yükseltme | LMDE (`mintupgrade`) | Sistem içinden yeni sürüme geçiş | **Anadolu Yükseltici** prototipi (önce tek yön: Anadolu → Anadolu) | 3 |
+| 2 | İmzalı indirmeler | MX Linux (imzalı ISO + Secure Boot) | İmzalı checksum zinciri | **minisign imzalı SHA256SUMS** + doğrulama sayfası | 1 |
+| 3 | Pano senkronu | KDE Connect | Telefon↔PC pano anında eşitlenir | Köprü protokolüne **pano mesajı** | 2 |
+| 4 | Klasör gönderimi | LocalSend (★107k), Syncthing (★92k) | Klasör paketi / senkron klasör | Köprü'de **klasör paketi** (önce tek seferlik gönderim) | 2 |
+| 5 | Hızlı eşleme | KDE Connect PIN'ine karşı QR modeli | QR okut → eşle (kodsuz akış korunur) | Bağlantı ekranına **QR eşleme** | 2 |
+| 6 | Bildirim köprüsü | KDE Connect | Telefon bildirimi PC'de görünür | Dexora üstünden **bildirim yansıtma** | 2–3 |
+| 7 | Sistem alet takımı | MX Tools (MX Linux) | Kurtarma/temizlik/sürücü araçları paketi | **Anadolu Araçları**: Kurtarma Noktası + Eski Donanım Modu | 3 |
+| 8 | Kurtarma/geri alma | Timeshift sınıfı (MX/Mint geleneği) | Tek tık geri dönüş noktası | **Kurtarma Noktası** (rsync tabanlı, deneysel kanalın sigortası) | 3 |
+| 9 | Cihaz matrisi + tek tık kurulum | Bruce (web flasher), DietPi (cihaz listesi) | Hangi cihazda denendi tablosu | **Anadolu Cihaz Matrisi** sayfası + topluluk test programı | 4 |
+| 10 | Hafif Pi profili | DietPi (★6.5k) | ~400 MB sınıfı ultra hafif imaj | **Anadolu Hafif**: Pi'de budanmış profil gözden geçirme | 1–2 |
+
+### Anadolu'nun koruyacağı artılar (ana hattan miras)
+
+| Artı | Kaynağı |
+|---|---|
+| Kodsuz güven akışı ("cihazı seç, gönder") | OğuzKöprü — KDE Connect PIN modeline karşı bilinçli fark |
+| Kurulum engelsiz yaklaşım (disk/RAM şartı yok) | 3.1.5 ana hat kararı |
+| i386 hâlâ yaşıyor (LMDE/MX/Pardus bıraktı) | Eski donanım hikâyesi |
+| 916 testlik aynı-kaynak yayın disiplini | Ana hat mühendisliği |
+| Cardputer "cep arkadaşı" konumlandırması | Bruce'un saldırı aracı nişine karşı günlük arkadaş |
+
+---
+
+## 3. Yepyeni özellik fikirleri (rakip boşluğunun ötesinde)
+
+### Sütun A — Cihazlar arası deneyim (Köprü evrimi)
+1. **Pano senkronu** — PC'de kopyala, telefonda yapıştır (ve tersi). Zorluk: Orta.
+2. **Klasör paketi + senkron klasör (tek yön)** — "Fotoğraflarım" klasörü PC'ye akar. Zorluk: Orta-Büyük.
+3. **QR eşleme** — bağlantı ekranında QR, karşı cihaz okutup eşleşir. Zorluk: Küçük-Orta.
+4. **Bildirim yansıtma** — telefon bildirimi PC panelinde, tıklanınca Dexora'da açılır. Zorluk: Orta.
+
+### Sütun B — Sistem olgunluğu (dağıtım dersleri)
+5. **İmzalı özetler** — minisign anahtarıyla SHA256SUMS imzası, sitede doğrulama kutusu. Zorluk: Küçük.
+6. **İlk açılış turu** — kurulu sistemde 5 adımlık kendini anlatma turu (Köprü/Dexora/Rıfkı keşfi). Zorluk: Küçük-Orta.
+7. **Anadolu Yükseltici** — deneysel kanalda, aynı kanaldan bir sonraki yapıya yerinde geçiş. Zorluk: Büyük (sonraki faza bırakılabilir).
+
+### Sütun C — Deneysel yenilikler (hiçbir rakipte yok)
+8. **Kurtarma Noktası** — tek tıkla sistem anlık görüntüsü; deneysel kanal kırılgan olduğu için
+   "dene, bozulursa dön" güvenliğini kurar. Zorluk: Orta-Büyük.
+9. **Eski Donanım Modu** — tek anahtar: animasyonlar kapanır, gereksiz servisler budanır,
+   bellek baskısı azalır. i386 ruhunun düğmesi. Zorluk: Orta.
+10. **Rıfkı rutinleri** — "gece modu", "toplantı modu" (rahatsız etme + parlaklık +
+    pano senkronunu sessize alma gibi). Tamamen yerel, bulutsuz. Zorluk: Küçük-Orta.
+11. **Cihaz matrisi + topluluk testi** — hangi donanımda denendiği açık tablo; gönüllü test
+    programının tohumu. Zorluk: Küçük (süreç), etkisi: Büyük.
+
+### Sütun D — Cep Anadolu (sonraki faz adayı)
+12. **Hava durumu + NTP saat** — Cardputer'da radyo/haber hattının yanına küçük gösteriş.
+13. **Cep ↔ Köprü köprü iyileştirmeleri** — zayıf bağlantıda dilimleme (rc89'da gelen) üzerine
+    klasör gönderimi denemesi.
+
+---
+
+## 4. Bu yaklaşımın artı/eksisi (kendisi hakkında dürüst tablo)
+
+| Artı | Eksi / risk | Önlem |
+|---|---|---|
+| Ana hat kirlenmez; deneyler ana sürümü tehlikeye atmaz | İki repo = iki bakım yükü | Faz 0'da overlay mimarisini kilitle; ana hat dosyası değiştirme yasağı testle koru |
+| Başarısız fikirler sessizce gömülebilir | Kullanıcı kafası karışabilir ("hangisi güncel?") | Web sayfasında tek cümlelik net konum: "Anadolu deneyseldir, ana sürüm 3.1.x'tir" |
+| Web sayfası ayrı kimlik taşır, ana siteyi bozmaz | Overlay zamanla ana hatla sürüklenebilir (drift) | Her Anadolu yapısı sabit bir ana-hat referansına (örn. `v3.1.5` kaynağına) pinlenir |
+| Başarılı fikirler kanıtıyla ana hatta taşınır | Küçük ekipte dikkat bölünmesi | Fazlar tek tek; her faz "kabul kriteri" olmadan sonrakine geçilmez |
+
+---
+
+## 5. Mimari: overlay nasıl çalışacak?
+
+```
+oguzdows-anadolu/                (önerilen ayrı repo)
+├── YOL-HARITASI.md              ← bu belge
+├── overlay/                     ← sisteme eklenecek/üstüne yazılacak dosyalar
+│   ├── system/                  (product.json kimliği, Anadolu uygulamaları…)
+│   └── installer/               (varsa kurulum katmanı dosyaları)
+├── hooks/                       ← derleme anında kopyalama/yerleştirme adımları
+├── build-anadolu.sh             ← OguzDows'u pinli referanstan çeker,
+│                                    overlay'i kopyalar, mevcut build.sh'i koşar
+├── docs/                        ← ayrı web sayfası (GitHub Pages)
+└── tests/                       ← overlay sağlığı testleri
+```
+
+**Kural:** Overlay, ana repo dosyalarını **kopya üstünde** ezer/değiştirir;
+ana repo çalışma ağacı asla elenmez. Anadolu yapısı = pinli ana-hat kaynağı +
+overlay + mevcut derleme hattı.
+
+---
+
+## 6. Yol haritası (fazlar ve kabul kriterleri)
+
+### Faz 0 — Temel iskeleti (ilk adım)
+- Repo yerleşimi kararı (ayrı repo / bu repo içinde katman)
+- Overlay iskeleti + `build-anadolu.sh` iskeleti (henüz imaj yok)
+- Web sayfası iskeleti (tek sayfa: kimlik, konum cümlesi, faz listesi)
+- **Kabul:** iskelet çalışıyor, ana hatta tek dosya değişikliği yok (`git diff --stat` temiz kanıtı)
+
+### Faz 1 — İlk derlenebilir Anadolu (amd64)
+- Ürün kimliği overlay'i (Anadolu adı/rozeti, `product.json` kimliği)
+- İmzalı özet denemesi + doğrulama kutusu (sayfa)
+- İlk açılış turu v1
+- **Kabul:** amd64 ISO derleniyor, otomatik testler yeşil, imza doğrulaması sayfadan çalışıyor
+
+### Faz 2 — Köprü evrimi
+- Pano mesajı protokol denemesi → klasör paketi → QR eşleme → bildirim yansıtma prototipi
+- **Kabul:** iki gerçek süreç/host testinde uçtan uca çalışıyor, geriye uyum (eski Köprü ile) bozulmuyor
+
+### Faz 3 — Sistem araçları
+- Kurtarma Noktası v1, Eski Donanım Modu, Yükseltici prototipi (yalnız Anadolu içi)
+- **Kabul:** geri alma gerçekten geri alıyor (test), Eski Donanım Modu bellek ölçümüyle kanıtlı
+
+### Faz 4 — Kanıt ve topluluk
+- Cihaz matrisi sayfası, topluluk test programı duyurusu, Rıfkı rutinleri, Cep fikirleri
+- **Kabul:** matris sayfası canlı, ilk gönüllü cihaz kayıtları tabloda
+
+Her faz sonunda: "Bu fikir ana hatta aday mı?" kararı ayrıca verilir; Anadolu'da kalmak da meşru sonuçtur.
+
+---
+
+## 7. Web sayfası planı (ayrı sayfa)
+
+- **Kimlik:** Ana siteden ayrı ama akraba — açık tema, Anadolu vurgu rengi (toprak/kil tonu adayı).
+- **Bölümler:** Hero ("OğuzDows'un deneysel kardeşi") → Neden Anadolu (boşluk tablosu özeti) →
+  Özellik sütunları → Yol haritası zaman çizelgesi → İndir/dene (prerelease uyarısıyla) →
+  Cihaz matrisi (Faz 4'te) → "Ana sürüm hangisi?" netlik kutusu.
+- **Teknik:** Statik tek sayfa + aynı repo Pages; ana site üreteciyle ilişkisiz,
+  ana hattaki köprü borcu buraya taşınmaz.
+
+---
+
+## 8. Verilen kararlar
+
+1. **Yerleşim:** bu repo içinde `anadolu/` katmanı + `docs/anadolu/` sayfası (verildi).
+2. **Kapsam:** Faz 1 — ilk derlenebilir amd64 imajı (verildi).
+3. **İsim/slogan:** "OğuzDows Anadolu", "Köklerinden dener." (uygulandı).
+4. **İlk mimari:** amd64; i386/Pi sonraki fazlara bırakıldı (uygulandı).

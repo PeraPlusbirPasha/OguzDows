@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "product": "OğuzDows Anadolu",
+  "version": "0.1",
+  "codename": "Toprak",
+  "slug": "anadolu",
+  "release_tag": "anadolu-0.1-exp",
+  "mobile_version_name": "3.1.0-devrim",
+  "mobile_version_code": 31,
+  "mobile_apk": "OguzDows-Mobile-3.1-Devrim-debug.apk",
+  "mobile_tests_apk": "OguzDows-Mobile-3.1-Devrim-tests.apk",
+  "web_bundle": "OguzDows-Web-3.1-Devrim.tar.gz",
+  "bridge_protocol": 2,
+  "release_url": "https://peraplusbirpasha.github.io/OguzDows/anadolu/",
+  "connection_guide_url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v3.1.5-devrim/BAGLANTI-REHBERI.md",
+  "apk_url": "https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v3.1.5-devrim/OguzDows-Mobile-3.1-Devrim-debug.apk"
+}
