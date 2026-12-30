@@ -13,6 +13,7 @@ import hmac
 import json
 import os
 import platform
+import re
 import secrets
 import time
 from pathlib import Path
@@ -20,6 +21,7 @@ from pathlib import Path
 from . import pairing
 
 VERSION = 1
+_HEX64 = re.compile(r"[a-f0-9]{64}")
 
 
 def _digest(device_id: str, secret: str, fingerprint: str) -> str:
@@ -85,8 +87,16 @@ class PairedStore:
         return pairing.make_payload(own["id"], own["name"], host, port,
                                     own["secret"], own["fp"])
 
-    def pair(self, payload: dict) -> dict:
-        """QR yükünden (parse_payload çıktısı) bir cihazı eşler ve saklar."""
+    def pair(self, payload: dict, pin: str | None = None) -> dict:
+        """QR yükünden (parse_payload çıktısı) bir cihazı eşler ve saklar.
+
+        `pin` verilirse karşı cihazın TLS sertifika özeti olarak ayrıca
+        saklanır (kimlik parmak izi `fp`den ayrıdır; özet hesabına girmez).
+        Geçersiz pin kaydı hiç oluşturmaz.
+        """
+        if pin is not None and (not isinstance(pin, str)
+                                or not _HEX64.fullmatch(pin)):
+            raise ValueError("Geçersiz TLS parmak izi")
         data = pairing._validate(payload)
         record = {
             "name": data["name"],
@@ -96,6 +106,8 @@ class PairedStore:
             "secret_digest": _digest(data["id"], data["secret"], data["fp"]),
             "paired_at": int(time.time()),
         }
+        if pin is not None:
+            record["pin"] = pin
         self.devices[data["id"]] = record
         self._save()
         return dict(record)
@@ -116,8 +128,12 @@ class PairedStore:
 
     def list_devices(self) -> list[dict]:
         """Özet içermeyen liste görünümü (UI için güvenli)."""
-        return [
-            {"id": device_id, "name": r["name"], "host": r["host"],
-             "port": r["port"], "fp": r["fp"], "paired_at": r["paired_at"]}
-            for device_id, r in sorted(self.devices.items())
-        ]
+        result = []
+        for device_id, record in sorted(self.devices.items()):
+            item = {"id": device_id, "name": record["name"],
+                    "host": record["host"], "port": record["port"],
+                    "fp": record["fp"], "paired_at": record["paired_at"]}
+            if record.get("pin") is not None:
+                item["pin"] = record["pin"]
+            result.append(item)
+        return result

@@ -3,9 +3,13 @@ import hashlib
 import importlib.util
 import io
 import json
+import shutil
+import socket
+import ssl
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -15,6 +19,7 @@ sys.path.insert(0, str(ROOT / "anadolu"))
 from bridge import clipboard_proto as cp        # noqa: E402
 from bridge import notifications as nt          # noqa: E402
 from bridge import pairing as pr                # noqa: E402
+from bridge import tls_pin as pinmod            # noqa: E402
 from bridge.daemon_ext import AnadoluRoutes     # noqa: E402
 from bridge.pairing_store import PairedStore    # noqa: E402
 
@@ -142,6 +147,138 @@ class FolderAndPairedRouteTests(unittest.TestCase):
             self.assertIsNone(routes.handle("POST", "/v2/transfers", {}, io.BytesIO(b"")))
 
 
+class TlsPinTests(unittest.TestCase):
+    def test_pin_helpers(self):
+        self.assertEqual(pinmod.cert_pin(b"abc"),
+                         hashlib.sha256(b"abc").hexdigest())
+        self.assertTrue(pinmod.pins_match("a" * 64, "a" * 64))
+        self.assertFalse(pinmod.pins_match("a" * 64, "b" * 64))
+        self.assertFalse(pinmod.pins_match("kısa", "a" * 64))
+        self.assertFalse(pinmod.pins_match(None, "a" * 64))
+
+    def test_store_pin_optional_and_validated(self):
+        with tempfile.TemporaryDirectory() as td:
+            store = PairedStore(Path(td) / "paired.json")
+            payload = pr.parse_payload(pr.make_payload(
+                ID_B, "Telefon B", "192.168.1.21", 49771, SEC_B, FP_B))
+            stored = store.pair(payload, pin="e" * 64)
+            self.assertEqual(stored["pin"], "e" * 64)
+            listed = store.list_devices()
+            self.assertEqual(listed[0]["pin"], "e" * 64)
+            self.assertNotIn("secret_digest", listed[0])
+            self.assertTrue(store.authenticate(ID_B, SEC_B))
+            bad = pr.parse_payload(pr.make_payload(
+                "c" * 32, "Kötü", "192.168.1.22", 49771, SEC_B, FP_B))
+            with self.assertRaises(ValueError):
+                store.pair(bad, pin="parmak-değil")
+            self.assertEqual(len(store.list_devices()), 1)
+
+    def test_pair_route_accepts_scanner_pin(self):
+        with tempfile.TemporaryDirectory() as td:
+            routes = AnadoluRoutes(Path(td) / "paired.json")
+            own = routes.store.own_pairing_payload("192.168.1.20", 49771)
+            scanner = {"id": ID_B, "name": "Telefon B", "host": "192.168.1.21",
+                       "port": 49771, "secret": SEC_B, "fp": FP_B,
+                       "pin": "e" * 64}
+            code, _ct, _b = call(routes, "POST", "/v2/pair",
+                                 {"payload": own, "scanner": scanner})
+            self.assertEqual(code, 201)
+            self.assertEqual(routes.store.list_devices()[0]["pin"], "e" * 64)
+            scanner = dict(scanner, id="c" * 32, pin="bozuk")
+            code, _ct, _b = call(routes, "POST", "/v2/pair",
+                                 {"payload": own, "scanner": scanner})
+            self.assertEqual(code, 400)
+            self.assertEqual(len(routes.store.list_devices()), 1)
+
+    def test_watcher_uses_pin_helper(self):
+        src = (ROOT / "anadolu/overlay/system/usr/lib/oguzdows/"
+               "anadolu-clipboard-watch.py").read_text(encoding="utf-8")
+        self.assertIn("pinned_https_post", src)
+        self.assertIn('device.get("pin")', src)
+        self.assertNotIn("urlopen", src)
+
+    @unittest.skipUnless(shutil.which("openssl"), "openssl kurulu değil")
+    def test_pinned_post_verifies_before_sending(self):
+        with tempfile.TemporaryDirectory() as td:
+            td = Path(td)
+            cert, key = td / "cert.pem", td / "key.pem"
+            gen = subprocess.run(
+                ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-sha256",
+                 "-nodes", "-days", "1", "-subj", "/CN=localhost",
+                 "-keyout", str(key), "-out", str(cert)],
+                capture_output=True, text=True)
+            self.assertEqual(gen.returncode, 0, gen.stderr)
+            pin = pinmod.cert_pin(ssl.PEM_cert_to_DER_cert(
+                cert.read_text(encoding="utf-8")))
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            context.load_cert_chain(str(cert), str(key))
+            raw = socket.socket()
+            raw.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            raw.bind(("127.0.0.1", 0))
+            raw.listen(4)
+            raw.settimeout(5)
+            port = raw.getsockname()[1]
+            received = []
+            stop = threading.Event()
+
+            def serve():
+                while not stop.is_set():
+                    try:
+                        conn, _addr = raw.accept()
+                    except OSError:
+                        break
+                    try:
+                        conn.settimeout(5)
+                        stream = context.wrap_socket(conn, server_side=True)
+                        data = b""
+                        while b"\r\n\r\n" not in data:
+                            chunk = stream.recv(4096)
+                            if not chunk:
+                                raise ConnectionError("kapalı")
+                            data += chunk
+                        head, rest = data.split(b"\r\n\r\n", 1)
+                        length = 0
+                        for line in head.split(b"\r\n"):
+                            if line.lower().startswith(b"content-length:"):
+                                length = int(line.split(b":", 1)[1])
+                        body = rest
+                        while len(body) < length:
+                            chunk = stream.recv(4096)
+                            if not chunk:
+                                break
+                            body += chunk
+                        received.append(body[:length])
+                        stream.sendall(
+                            b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n"
+                            b"Connection: close\r\n\r\n{}")
+                        stream.close()
+                    except (OSError, ssl.SSLError, ConnectionError, ValueError):
+                        try:
+                            conn.close()
+                        except OSError:
+                            pass
+
+            thread = threading.Thread(target=serve, daemon=True)
+            thread.start()
+            body = "gövde".encode("utf-8")
+            try:
+                status = pinmod.pinned_https_post(
+                    "127.0.0.1", port, "/v2/clipboard", body,
+                    {"Content-Type": "application/octet-stream"},
+                    expected_pin=pin, timeout=5)
+                self.assertEqual(status, 200)
+                self.assertEqual(received, [body])
+                with self.assertRaises(ssl.SSLError):
+                    pinmod.pinned_https_post(
+                        "127.0.0.1", port, "/v2/clipboard", body,
+                        {"Content-Type": "application/octet-stream"},
+                        expected_pin="0" * 64, timeout=5)
+                self.assertEqual(len(received), 1)  # gövde sunucuya gitmedi
+            finally:
+                stop.set()
+                raw.close()
+
+
 class NotificationRouteTests(unittest.TestCase):
     def test_notifications_flow_gate_and_auth(self):
         with tempfile.TemporaryDirectory() as td:
@@ -253,11 +390,12 @@ class PairHelperTests(unittest.TestCase):
                              "Eşli cihaz yok.\n")
             peer = pr.parse_payload(pr.make_payload(
                 ID_B, "Telefon B", "192.168.1.21", 49771, SEC_B, FP_B))
-            store.pair(peer)
+            store.pair(peer, pin="e" * 64)
             listing = module.format_devices(store.list_devices())
             self.assertIn("Telefon B", listing)
             self.assertIn("192.168.1.21:49771", listing)
             self.assertIn(ID_B, listing)
+            self.assertIn("pin=eeeeeeeeeeee", listing)
             self.assertNotIn("secret_digest", listing)
             self.assertNotIn(SEC_B, listing)
             self.assertTrue(module.revoke_device(store, ID_B))
@@ -288,6 +426,7 @@ class WatcherAndAssemblyTests(unittest.TestCase):
             self.assertIn("clipboard_apply=_anadolu_clipboard", nearby)
             self.assertIn("GLib.idle_add(_apply_pano)", nearby)
             self.assertTrue((dest / "system/usr/lib/oguzdows/anadolu_bridge/daemon_ext.py").is_file())
+            self.assertTrue((dest / "system/usr/lib/oguzdows/anadolu_bridge/tls_pin.py").is_file())
             self.assertTrue((dest / "system/usr/lib/oguzdows/anadolu-clipboard-watch.py").is_file())
             self.assertTrue((dest / "system/etc/xdg/autostart/oguzdows-anadolu-clipboard.desktop").is_file())
             self.assertTrue((dest / "system/usr/lib/oguzdows/anadolu-pair.py").is_file())

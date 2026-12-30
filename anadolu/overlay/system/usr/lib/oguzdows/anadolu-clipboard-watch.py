@@ -4,22 +4,20 @@
 Pano değişimini izler; eşlenmiş her cihaza çerçeveli pano mesajını gönderir.
 Eşlenmiş cihaz yoksa sessizce çıkar (otomatik başlatmada boşuna dönmez).
 
-GÜVENLİK NOTU (prototip): gönderim doğrulanmamış TLS bağlamıyla yapılır;
-kimlik doğrulama eşleme sırrıyla sağlanır ancak bağlantı parmak izi henüz
-TLS pin'ine bağlı değildir. Bu, Faz 2 dilimlerinin bilinen sınırıdır —
-gerçek dağıtımda pin doğrulaması zorunludur.
+GÜVENLİK NOTU: Eşleme kaydında TLS `pin` varsa sertifika, gövde
+gönderilmeden önce doğrulanır (uyuşmazlıkta hiçbir şey gitmez). Pin
+yoksa eski prototip davranışı sürer: kimlik eşleme sırrıyla sağlanır,
+bağlantı doğrulanmaz. Yeni eşlemelerde pin verilmesi beklenir.
 """
-import json
-import ssl
+import http.client
 import sys
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from anadolu_bridge.channel import PairedChannel        # noqa: E402
 from anadolu_bridge.pairing_store import PairedStore    # noqa: E402
+from anadolu_bridge.tls_pin import pinned_https_post    # noqa: E402
 
 STORE_PATH = Path.home() / ".config" / "oguzdows-anadolu" / "paired.json"
 
@@ -31,21 +29,19 @@ def push_to_peers(text, store, channel) -> int:
         return 0
     own = store.self_record
     sent = 0
-    context = ssl._create_unverified_context()  # prototip sınırı (bkz. üst not)
     for device in store.list_devices():
-        request = urllib.request.Request(
-            f"https://{device['host']}:{device['port']}/v2/clipboard",
-            data=framed, method="POST",
-            headers={
-                "X-Oguz-Device": own["id"],
-                "X-Oguz-Secret": own["secret"],
-                "Content-Type": "application/octet-stream",
-            })
         try:
-            with urllib.request.urlopen(request, timeout=3, context=context) as response:
-                if 200 <= response.status < 300:
-                    sent += 1
-        except (urllib.error.URLError, OSError, ValueError):
+            status = pinned_https_post(
+                device["host"], device["port"], "/v2/clipboard", framed,
+                {
+                    "X-Oguz-Device": own["id"],
+                    "X-Oguz-Secret": own["secret"],
+                    "Content-Type": "application/octet-stream",
+                },
+                expected_pin=device.get("pin"))
+            if 200 <= status < 300:
+                sent += 1
+        except (OSError, ValueError, http.client.HTTPException):
             continue
     return sent
 
