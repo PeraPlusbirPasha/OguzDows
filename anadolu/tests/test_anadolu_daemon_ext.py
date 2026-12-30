@@ -445,6 +445,7 @@ class WatcherAndAssemblyTests(unittest.TestCase):
             self.assertIn("GLib.idle_add(_apply_pano)", nearby)
             self.assertTrue((dest / "system/usr/lib/oguzdows/anadolu_bridge/daemon_ext.py").is_file())
             self.assertTrue((dest / "system/usr/lib/oguzdows/anadolu_bridge/tls_pin.py").is_file())
+            self.assertTrue((dest / "system/usr/lib/oguzdows/anadolu_bridge/folder_client.py").is_file())
             self.assertTrue((dest / "system/usr/lib/oguzdows/anadolu-clipboard-watch.py").is_file())
             self.assertTrue((dest / "system/etc/xdg/autostart/oguzdows-anadolu-clipboard.desktop").is_file())
             self.assertTrue((dest / "system/usr/lib/oguzdows/anadolu-pair.py").is_file())

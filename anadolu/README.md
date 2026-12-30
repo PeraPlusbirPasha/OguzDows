@@ -40,7 +40,7 @@ anadolu/build-anadolu.sh amd64            # -> OguzDows-Anadolu-amd64.iso + SHA2
 |---|---|---|
 | 0 | İskelet: overlay, sarıcı, web sayfası, testler | ✅ tamam |
 | 1 | İlk derlenebilir amd64 imajı: kimlik, imzalı özet denemesi, ilk açılış turu | ✅ tamam (CI artefaktı) |
-| 2 | Köprü evrimi: pano senkronu, klasör paketi, QR eşleme, bildirim yansıtma | 🔶 7. dilim: QR resmi (qrencode, kopyada paket) |
+| 2 | Köprü evrimi: pano senkronu, klasör paketi, QR eşleme, bildirim yansıtma | 🔶 8. dilim: klasör gönderim planı (gönderen saf mantığı) |
 | 3 | Sistem araçları: Kurtarma Noktası, Eski Donanım Modu, Yükseltici prototipi | ⏳ |
 | 4 | Cihaz matrisi, topluluk testi, Rıfkı rutinleri | ⏳ |
 

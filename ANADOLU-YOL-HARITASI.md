@@ -150,6 +150,8 @@ overlay + mevcut derleme hattı.
 
 **Durum (7. dilim — tamam):** QR resmi geldi. Derleme sarıcısı, Anadolu imajı için **kopyadaki** `packages/common.list`e `qrencode` ekler (ana paket listesi değişmez, derleme testi kanıtlar). `anadolu-pair.py` GUI'de PNG QR'ı gösterir, `--qr` uçbirim QR'ı basar; `qrencode` yoksa her iki yol da yapıştırılabilir `ogzpair1:` metnine güvenle düşer. Böylece eşleme kodu artık taranabilir bir resim olarak da verilebilir; telefon tarafının tarayıp kullanması ayrı ana hat kararıdır.
 
+**Durum (8. dilim — tamam):** Klasör gönderiminin gönderen saf mantığı tamamlandı: `folder_client.build_plan`, ana hat tanımlayıcı kurallarıyla doğrulanmış gönderici + manifesto + girdi başına mevcut transfer teklifi üretir. Mevcut akış düz kaydettiği için aynı dosya adı iki klasörde geçerse plan sessizce ezmek yerine reddeder (dizin yapısı sınırı belgelenir). Gerçek teslim NearbyClient onay akışıyla yapılır; karşı tarafın (telefonun) bunu kullanması ayrı karardır.
+
 ### Faz 3 — Sistem araçları
 - Kurtarma Noktası v1, Eski Donanım Modu, Yükseltici prototipi (yalnız Anadolu içi)
 - **Kabul:** geri alma gerçekten geri alıyor (test), Eski Donanım Modu bellek ölçümüyle kanıtlı
