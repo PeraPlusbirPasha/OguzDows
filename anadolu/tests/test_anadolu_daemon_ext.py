@@ -1,5 +1,6 @@
 """Anadolu Faz 2 (3. dilim) testleri: daemon uçları + toplama kancası."""
 import hashlib
+import importlib.util
 import io
 import json
 import subprocess
@@ -12,8 +13,10 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "anadolu"))
 
 from bridge import clipboard_proto as cp        # noqa: E402
+from bridge import notifications as nt          # noqa: E402
 from bridge import pairing as pr                # noqa: E402
 from bridge.daemon_ext import AnadoluRoutes     # noqa: E402
+from bridge.pairing_store import PairedStore    # noqa: E402
 
 ID_B = "b" * 32
 SEC_B = "2" * 64
@@ -139,6 +142,110 @@ class FolderAndPairedRouteTests(unittest.TestCase):
             self.assertIsNone(routes.handle("POST", "/v2/transfers", {}, io.BytesIO(b"")))
 
 
+class NotificationRouteTests(unittest.TestCase):
+    def test_notifications_flow_gate_and_auth(self):
+        with tempfile.TemporaryDirectory() as td:
+            now = [1000.0]
+            shown = []
+            routes = AnadoluRoutes(Path(td) / "paired.json",
+                                   clock=lambda: now[0],
+                                   notification_apply=lambda ev, dev: shown.append((ev, dev)))
+            self.assertEqual(pair_b(routes)[0], 201)
+            event = {"app": "Mesajlar", "title": "Selam",
+                     "body": "satır\niçerik", "ts": 123}
+            # eşsiz cihaz reddedilir, geri çağrı çalışmaz
+            code, _ct, _b = call(routes, "POST", "/v2/notifications", event,
+                                 headers=auth_headers("9" * 32, "8" * 64))
+            self.assertEqual(code, 401)
+            self.assertEqual(shown, [])
+            # geçerli bildirim: gösterilir ve kayıt listesine girer
+            code, _ct, body = call(routes, "POST", "/v2/notifications", event,
+                                   headers=auth_headers())
+            self.assertEqual(code, 201)
+            value = json.loads(body)
+            self.assertTrue(value["shown"])
+            self.assertEqual(value["fingerprint"], nt.fingerprint(event))
+            self.assertEqual(shown, [(event, ID_B)])
+            self.assertEqual(routes.notifications[-1]["device"], ID_B)
+            # aynı bildirim yinelenen sayılır
+            code, _ct, body = call(routes, "POST", "/v2/notifications", event,
+                                   headers=auth_headers())
+            self.assertEqual(code, 200)
+            value = json.loads(body)
+            self.assertFalse(value["shown"])
+            self.assertEqual(value["reason"], "duplicate_or_throttled")
+            self.assertEqual(len(shown), 1)
+            # aynı uygulamadan farklı bildirim de aralık kapısına takılır
+            other = {"app": "Mesajlar", "title": "Yeni", "body": "başka", "ts": 124}
+            code, _ct, body = call(routes, "POST", "/v2/notifications", other,
+                                   headers=auth_headers())
+            self.assertEqual(code, 200)
+            self.assertFalse(json.loads(body)["shown"])
+            now[0] += 3
+            code, _ct, body = call(routes, "POST", "/v2/notifications", other,
+                                   headers=auth_headers())
+            self.assertEqual(code, 201)
+            self.assertTrue(json.loads(body)["shown"])
+            self.assertEqual(len(shown), 2)
+            # bozuk şema ve yinelenen JSON alanı reddedilir
+            bad = dict(event, surprise=1)
+            code, _ct, _b = call(routes, "POST", "/v2/notifications", bad,
+                                 headers=auth_headers())
+            self.assertEqual(code, 400)
+            raw = b'{"app":"a","app":"b","title":"t","body":"b","ts":1}'
+            code, _ct, _b = call(routes, "POST", "/v2/notifications",
+                                 headers=auth_headers(), raw=raw)
+            self.assertEqual(code, 400)
+
+    def test_notification_apply_failure_is_500(self):
+        with tempfile.TemporaryDirectory() as td:
+            def boom(_ev, _dev):
+                raise RuntimeError("gösterilemedi")
+
+            routes = AnadoluRoutes(Path(td) / "paired.json",
+                                   notification_apply=boom)
+            self.assertEqual(pair_b(routes)[0], 201)
+            event = {"app": "Posta", "title": "Merhaba", "body": "içerik", "ts": 1}
+            code, _ct, _b = call(routes, "POST", "/v2/notifications", event,
+                                 headers=auth_headers())
+            self.assertEqual(code, 500)
+            self.assertEqual(len(routes.notifications), 0)
+
+
+class PairHelperTests(unittest.TestCase):
+    def _load_pair_script(self):
+        path = (ROOT / "anadolu/overlay/system/usr/lib/oguzdows/anadolu-pair.py")
+        spec = importlib.util.spec_from_file_location("anadolu_pair_test", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def test_pair_script_compiles_and_desktop_points_to_it(self):
+        src = (ROOT / "anadolu/overlay/system/usr/lib/oguzdows/anadolu-pair.py"
+               ).read_text(encoding="utf-8")
+        compile(src, "anadolu-pair.py", "exec")
+        desk = (ROOT / "anadolu/overlay/system/usr/share/applications/"
+                "oguzdows-anadolu-pair.desktop").read_text(encoding="utf-8")
+        self.assertIn("Exec=/usr/bin/python3 /usr/lib/oguzdows/anadolu-pair.py", desk)
+
+    def test_pair_helpers_validate_host_and_build_payload(self):
+        module = self._load_pair_script()
+        self.assertEqual(module.detect_local_host("10.0.0.5"), "10.0.0.5")
+        with self.assertRaises(ValueError):
+            module.detect_local_host("8.8.8.8")
+        with tempfile.TemporaryDirectory() as td:
+            store = PairedStore(Path(td) / "paired.json")
+            own = store.ensure_self("Masaüstü PC")
+            payload = module.build_payload(store, "192.168.1.20", 49771)
+            data = pr.parse_payload(payload)
+            self.assertEqual(data["id"], own["id"])
+            self.assertEqual(data["host"], "192.168.1.20")
+            self.assertEqual(data["name"], "Masaüstü PC")
+            text = module.text_for(payload, "192.168.1.20", 49771, own["name"])
+            self.assertIn(payload, text)
+            self.assertIn("192.168.1.20:49771", text)
+
+
 class WatcherAndAssemblyTests(unittest.TestCase):
     def test_watcher_compiles(self):
         src = (ROOT / "anadolu/overlay/system/usr/lib/oguzdows/anadolu-clipboard-watch.py"
@@ -156,9 +263,15 @@ class WatcherAndAssemblyTests(unittest.TestCase):
             nearby = (dest / "system/usr/lib/oguzdows/bridge_nearby.py").read_text(encoding="utf-8")
             self.assertIn("def _anadolu_ext():", nearby)
             self.assertIn("_anadolu_ext().handle(method, path, headers, body)", nearby)
+            self.assertIn("def _anadolu_notify(event, _device_id):", nearby)
+            self.assertIn("notification_apply=_anadolu_notify", nearby)
             self.assertTrue((dest / "system/usr/lib/oguzdows/anadolu_bridge/daemon_ext.py").is_file())
             self.assertTrue((dest / "system/usr/lib/oguzdows/anadolu-clipboard-watch.py").is_file())
             self.assertTrue((dest / "system/etc/xdg/autostart/oguzdows-anadolu-clipboard.desktop").is_file())
+            self.assertTrue((dest / "system/usr/lib/oguzdows/anadolu-pair.py").is_file())
+            self.assertTrue((dest / "system/usr/share/applications/oguzdows-anadolu-pair.desktop").is_file())
+            compile((dest / "system/usr/lib/oguzdows/anadolu-pair.py").read_text(encoding="utf-8"),
+                    "anadolu-pair.py", "exec")
 
 
 if __name__ == "__main__":

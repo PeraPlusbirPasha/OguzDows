@@ -46,6 +46,15 @@ hata durumunda ana hat rotasına düşülür. Masaüstü pano dinleyicisi
 (`anadolu-clipboard-watch.py`) ilk dilim olarak yazıldı (pin doğrulaması
 sonraki dilimde).
 
+**Durum (4. dilim — tamam):** `POST /v2/notifications` eklendi: eşli kimlik
+zorunlu, gövde `notifications.validate_notification` şemasından geçer,
+kapı yinelenenleri ve aynı uygulamanın taşkınını bastırır; kabul edilen
+olaylar sınırlı son listeye girer. Derleme kopyasındaki kanca, gösterim
+geri çağrısı olarak `notify-send` dener. Masaüstü eşleme yardımcısı
+(`anadolu-pair.py`) overlay'e girdi: yerel adresi doğrular ve `ogzpair1:`
+yükünü GUI metni/kopyalama ya da `--text` ile gösterir. QR resmi ve TLS
+pin doğrulaması hâlâ açık işlerdir.
+
 ## Testler
 
 `anadolu/tests/test_anadolu_bridge_proto.py` — soket çifti üstünden iki

@@ -86,11 +86,21 @@ mutate(root / 'system' / 'usr' / 'lib' / 'oguzdows' / 'bridge_nearby.py', [
     ('import bridge_core as core',
      'import bridge_core as core\n\n'
      '_anadolu_routes_obj = None\n\n\n'
+     'def _anadolu_notify(event, _device_id):\n'
+     '    try:\n'
+     '        if shutil.which("notify-send") is None:\n'
+     '            return\n'
+     '        _summary = event["app"] + ": " + event["title"]\n'
+     '        subprocess.run(["notify-send", "-a", "OğuzDows Anadolu", _summary, event["body"]],\n'
+     '                       timeout=3, stdout=subprocess.DEVNULL,\n'
+     '                       stderr=subprocess.DEVNULL, check=False)\n'
+     '    except Exception:\n'
+     '        return\n\n\n'
      'def _anadolu_ext():\n'
      '    global _anadolu_routes_obj\n'
      '    if _anadolu_routes_obj is None:\n'
      '        from anadolu_bridge.daemon_ext import AnadoluRoutes\n'
-     '        _anadolu_routes_obj = AnadoluRoutes()\n'
+     '        _anadolu_routes_obj = AnadoluRoutes(notification_apply=_anadolu_notify)\n'
      '    return _anadolu_routes_obj'),
     ("""    def route(self, method, path, headers, body):
         length = int(headers.get('content-length', '0'))""",

@@ -142,6 +142,8 @@ overlay + mevcut derleme hattı.
 
 **Durum (3. dilim — tamam):** `daemon_ext.py` yazıldı: `/v2/pair` (oran sınırlı eşleme), `/v2/clipboard` (eşli pano), `/v2/folders` (manifesto + kayıt), `/v2/paired`. Derleme sarıcısı köprü paketini imaj ağacına kopyalar ve kopya `bridge_nearby.py`'ye korumalı kanca ekler (hata ana hat rotasına düşer). Masaüstü pano dinleyicisi prototipi overlay'e girdi; TLS pin doğrulaması ve eşleme UI'ı sonraki dilimdir.
 
+**Durum (4. dilim — tamam):** `/v2/notifications` ucu eklendi (eşli kimlik zorunlu, sıkı bildirim şeması, yinelenme/aralık kapısı; derleme kopyasında `notify-send` geri çağrısıyla masaüstünde gösterilir). Masaüstü eşleme yardımcısı overlay'e girdi (`anadolu-pair.py` + uygulama kaydı): yerel IPv4'ü doğrular, `ogzpair1:` yükünü GUI metni/kopyalama düğmesiyle ya da `--text` ile gösterir. QR resmi üretimi ve TLS pin doğrulaması hâlâ sonraki dilimdir; pin işi, ana hattaki geçici oturum sertifikasıyla kalıcı eşleme kaydı arasındaki kimlik kararını gerektirir.
+
 ### Faz 3 — Sistem araçları
 - Kurtarma Noktası v1, Eski Donanım Modu, Yükseltici prototipi (yalnız Anadolu içi)
 - **Kabul:** geri alma gerçekten geri alıyor (test), Eski Donanım Modu bellek ölçümüyle kanıtlı

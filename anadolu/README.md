@@ -40,9 +40,11 @@ anadolu/build-anadolu.sh amd64            # -> OguzDows-Anadolu-amd64.iso + SHA2
 |---|---|---|
 | 0 | İskelet: overlay, sarıcı, web sayfası, testler | ✅ tamam |
 | 1 | İlk derlenebilir amd64 imajı: kimlik, imzalı özet denemesi, ilk açılış turu | ✅ tamam (CI artefaktı) |
-| 2 | Köprü evrimi: pano senkronu, klasör paketi, QR eşleme, bildirim yansıtma | 🔶 3. dilim: daemon uçları + pano dinleyicisi |
+| 2 | Köprü evrimi: pano senkronu, klasör paketi, QR eşleme, bildirim yansıtma | 🔶 4. dilim: bildirim ucu + masaüstü eşleme yardımcısı |
 | 3 | Sistem araçları: Kurtarma Noktası, Eski Donanım Modu, Yükseltici prototipi | ⏳ |
 | 4 | Cihaz matrisi, topluluk testi, Rıfkı rutinleri | ⏳ |
+
+**Faz 2 sınırı (dürüst not):** Eşleme kodu şimdilik yapıştırılabilir `ogzpair1:` metni olarak gösterilir (QR resmi sonraki dilim). Pano dinleyicisi gönderimde TLS pin doğrulaması yapmaz; kimlik eşleme sırrıyla sağlanır. Bildirim ucu masaüstünde `notify-send` varsa gösterir; telefon tarafının Anadolu yükünü kullanması ayrı bir ana hat kararı ister.
 
 Ayrıntı ve rakip boşluk tablosu: [`../ANADOLU-YOL-HARITASI.md`](../ANADOLU-YOL-HARITASI.md)
 
