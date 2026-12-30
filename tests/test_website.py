@@ -93,23 +93,23 @@ class WebsiteTests(unittest.TestCase):
             self.assertFalse(Path(name).is_absolute())
             chk = content.decode('utf-8', errors='ignore')
             for a, b in (
-                ('releases/download/v2.3/OguzDows-amd64.iso', 'releases/download/v3.1.4-devrim/OguzDows-amd64.iso'),
-                ('releases/download/v2.3/OguzDows-i386.iso', 'releases/download/v3.1.4-devrim/OguzDows-i386.iso'),
-                ('releases/download/v2.3/OguzDows-rpi-armhf.img.xz', 'releases/download/v3.1.4-devrim/OguzDows-rpi-armhf.img.xz'),
-                ('releases/download/v2.3/OguzDows-rpi-arm64.img.xz', 'releases/download/v3.1.4-devrim/OguzDows-rpi-arm64.img.xz'),
-                ('releases/download/v2.3/OguzDows-Mobile-2.3-Akinci-debug.apk.sha256', 'releases/download/v3.1.4-devrim/app-debug.apk.sha256'),
-                ('releases/download/v2.3/OguzDows-Mobile-2.3-Akinci-debug.apk', 'releases/download/v3.1.4-devrim/app-debug.apk'),
+                ('releases/download/v2.3/OguzDows-amd64.iso', 'releases/download/v3.1.5-devrim/OguzDows-amd64.iso'),
+                ('releases/download/v2.3/OguzDows-i386.iso', 'releases/download/v3.1.5-devrim/OguzDows-i386.iso'),
+                ('releases/download/v2.3/OguzDows-rpi-armhf.img.xz', 'releases/download/v3.1.5-devrim/OguzDows-rpi-armhf.img.xz'),
+                ('releases/download/v2.3/OguzDows-rpi-arm64.img.xz', 'releases/download/v3.1.5-devrim/OguzDows-rpi-arm64.img.xz'),
+                ('releases/download/v2.3/OguzDows-Mobile-2.3-Akinci-debug.apk.sha256', 'releases/download/v3.1.5-devrim/app-debug.apk.sha256'),
+                ('releases/download/v2.3/OguzDows-Mobile-2.3-Akinci-debug.apk', 'releases/download/v3.1.5-devrim/app-debug.apk'),
                 ('OguzDows-Mobile-2.3-Akinci-debug.apk', 'app-debug.apk'),
-                ('516218330a79bd50b73c07e913ec6bcf372d8681fcc674d6d1dc951086471972', 'f22080d54458a9115676b14e2628c0d220d2a5624f74f461777c790ca25c8853'),
-                ('44d7119910fad6688bcb821a7d923d430f93f5ddcd61034bbf591bd9f1483a2e', '6aeb25f03d4968e9baadbdacd80e63b9bd90a67e0012a84aa85b8c80353ff98d'),
-                ('f0f29e02d2618c3c3af512969c6e3ee48b132cbb9b3da36090c8f78bfeaa707e', 'cce6dbc2fda5972e9544f11d879c961b1d8762f9f0d08815b9fcb693238a83a4'),
-                ('7e27284661475162927c07069e386ca5c1d66eea2680ac105c9085a4e4df0892', '263b1c44419e88836a6028c7274f7e8746cd3f4299ec20bc7a266ea89f260fc7'),
-                ('ba01b84d8d85495389ce5a846678c29d4ef4f56a032b8a3d42b4216053233ee5', '7a71aee4725c8b2ffaa00652e4dea6cafe25360ab2c14a3866eb4988c99699d0'),
+                ('516218330a79bd50b73c07e913ec6bcf372d8681fcc674d6d1dc951086471972', '25e692d235a2fa8dbe746c595413b75ad469acefd3be86357f6d692a585dd108'),
+                ('44d7119910fad6688bcb821a7d923d430f93f5ddcd61034bbf591bd9f1483a2e', '086c8d566c115207463012e01d4921f6557c7684e73492de1a6d6c835df7d54d'),
+                ('f0f29e02d2618c3c3af512969c6e3ee48b132cbb9b3da36090c8f78bfeaa707e', '59e7402315498e06da6a22ea5fe4fec56f15ab8c4d0e759feb7fde7bb237c7e1'),
+                ('7e27284661475162927c07069e386ca5c1d66eea2680ac105c9085a4e4df0892', '9c152bff12c3431d7d7a1644f94289b82811f174fe78e72781c8ccb3933eb211'),
+                ('ba01b84d8d85495389ce5a846678c29d4ef4f56a032b8a3d42b4216053233ee5', '6c483cc4837cf79b52fb1a31bd73f06b55de44c4d7850a43fa1ea61b2a1a45b6'),
                 ('1,700.3 MiB · 1,782,890,496 bayt', '1,724.6 MiB · 1,808,400,384 bayt'),
                 ('1,390.6 MiB · 1,458,192,384 bayt', '1,392.0 MiB · 1,459,617,792 bayt'),
-                ('937.7 MiB · 983,237,948 bayt', '939.4 MiB · 985,084,012 bayt'),
-                ('899.3 MiB · 942,966,492 bayt', '901.4 MiB · 945,215,464 bayt'),
-                ('23.5 MiB · 24,598,976 bayt', '8.4 MiB · 8,758,887 bayt'),
+                ('937.7 MiB · 983,237,948 bayt', '937.2 MiB · 982,740,160 bayt'),
+                ('899.3 MiB · 942,966,492 bayt', '899.0 MiB · 942,663,912 bayt'),
+                ('23.5 MiB · 24,598,976 bayt', '8.4 MiB · 8,758,886 bayt'),
             ):
                 chk = chk.replace(a, b)
             if name.endswith('.html'):
@@ -293,9 +293,9 @@ class WebsiteTests(unittest.TestCase):
                     self.assertEqual(item['offers']['price'], '0')
                     current = site.FULL_RELEASE['files'] if site.FULL_RELEASE else site.FILES
                     allowed = {f['url'] for f in current.values()} | {
-                        'https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v3.1.4-devrim/OguzDows-amd64.iso',
-                        'https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v3.1.4-devrim/OguzDows-rpi-arm64.img.xz',
-                        'https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v3.1.4-devrim/app-debug.apk',
+                        'https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v3.1.5-devrim/OguzDows-amd64.iso',
+                        'https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v3.1.5-devrim/OguzDows-rpi-arm64.img.xz',
+                        'https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v3.1.5-devrim/app-debug.apk',
                     }
                     self.assertIn(item['downloadUrl'], allowed)
         with Image.open(ROOT / 'docs/web/oguzdows-akinci.jpg') as image:
@@ -307,19 +307,19 @@ class WebsiteTests(unittest.TestCase):
         files = site.FULL_RELEASE['files'] if site.FULL_RELEASE else site.FILES
         apk = site.FULL_SITE['APK'] if site.FULL_RELEASE else site.APK
         devrim = {
-            'OguzDows-amd64.iso': 'f22080d54458a9115676b14e2628c0d220d2a5624f74f461777c790ca25c8853',
-            'OguzDows-i386.iso': '6aeb25f03d4968e9baadbdacd80e63b9bd90a67e0012a84aa85b8c80353ff98d',
-            'OguzDows-rpi-armhf.img.xz': 'cce6dbc2fda5972e9544f11d879c961b1d8762f9f0d08815b9fcb693238a83a4',
-            'OguzDows-rpi-arm64.img.xz': '263b1c44419e88836a6028c7274f7e8746cd3f4299ec20bc7a266ea89f260fc7',
+            'OguzDows-amd64.iso': '25e692d235a2fa8dbe746c595413b75ad469acefd3be86357f6d692a585dd108',
+            'OguzDows-i386.iso': '086c8d566c115207463012e01d4921f6557c7684e73492de1a6d6c835df7d54d',
+            'OguzDows-rpi-armhf.img.xz': '59e7402315498e06da6a22ea5fe4fec56f15ab8c4d0e759feb7fde7bb237c7e1',
+            'OguzDows-rpi-arm64.img.xz': '9c152bff12c3431d7d7a1644f94289b82811f174fe78e72781c8ccb3933eb211',
         }
-        base = 'https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v3.1.4-devrim/'
+        base = 'https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v3.1.5-devrim/'
         for name, digest in devrim.items():
             self.assertIn(base + name, text)
             self.assertIn(base + name + '.sha256', text)
             self.assertIn(digest, text)
         self.assertIn(base + 'app-debug.apk', text)
         self.assertIn(base + 'app-debug.apk.sha256', text)
-        self.assertIn('7a71aee4725c8b2ffaa00652e4dea6cafe25360ab2c14a3866eb4988c99699d0', text)
+        self.assertIn('6c483cc4837cf79b52fb1a31bd73f06b55de44c4d7850a43fa1ea61b2a1a45b6', text)
         self.assertIn('ROM/OTA/GSI değil', text)
         self.assertIn('Zero siyah ekran', text)
         self.assertIn('Fiziksel PC/Pi/telefon kabulü yoktur', text)
