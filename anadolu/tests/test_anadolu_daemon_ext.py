@@ -448,6 +448,7 @@ class WatcherAndAssemblyTests(unittest.TestCase):
             self.assertTrue((dest / "system/usr/lib/oguzdows/anadolu_bridge/folder_client.py").is_file())
             self.assertTrue((dest / "system/usr/lib/oguzdows/anadolu-clipboard-watch.py").is_file())
             self.assertTrue((dest / "system/etc/xdg/autostart/oguzdows-anadolu-clipboard.desktop").is_file())
+            self.assertTrue((dest / "system/usr/lib/oguzdows/anadolu-recovery.py").is_file())
             self.assertTrue((dest / "system/usr/lib/oguzdows/anadolu-pair.py").is_file())
             self.assertTrue((dest / "system/usr/share/applications/oguzdows-anadolu-pair.desktop").is_file())
             compile((dest / "system/usr/lib/oguzdows/anadolu-pair.py").read_text(encoding="utf-8"),
