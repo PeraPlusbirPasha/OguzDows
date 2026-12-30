@@ -2,7 +2,7 @@ import QtQuick 2.5
 
 Rectangle {
     id: slide
-    color: "#0B1220"
+    color: "#FAF6EE"
     property bool active: false
     function onActivate() { active = true }
     function onLeave() { active = false }
@@ -12,8 +12,8 @@ Rectangle {
         spacing: 16
         Rectangle {
             width: 132; height: 132; radius: 14
-            color: "#111827"
-            border.color: "#263244"
+            color: "#FFFFFF"
+            border.color: "#E3DAC8"
             border.width: 1
             anchors.horizontalCenter: parent.horizontalCenter
             Image {
@@ -29,7 +29,7 @@ Rectangle {
         Text {
             width: parent.width
             text: "OğuzDows 3.1 · Devrim"
-            color: "#F8FAFC"
+            color: "#262019"
             font.pixelSize: 28
             font.bold: true
             horizontalAlignment: Text.AlignHCenter
@@ -38,7 +38,7 @@ Rectangle {
         Text {
             width: parent.width
             text: "Dexora v1.0.0 telefon istemcisi · Android ve Cardputer ekosistemi\nRaspberry Pi ve PC desteği · Rıfkı kurulumda sakin kalır"
-            color: "#CBD5E1"
+            color: "#57503F"
             font.pixelSize: 15
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
@@ -46,14 +46,14 @@ Rectangle {
         Text {
             width: parent.width
             text: "Diskini ve gücü bağlı tut. Gerçek ilerlemeyi kurucudan izle;\nkurulum bittiğinde açık bir sonuç ekranı göreceksin."
-            color: "#94A3B8"
+            color: "#8A8171"
             font.pixelSize: 13
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
         }
         Rectangle {
             width: 64; height: 3
-            color: "#22D3EE"
+            color: "#C8102E"
             anchors.horizontalCenter: parent.horizontalCenter
         }
     }

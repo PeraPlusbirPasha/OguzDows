@@ -16,6 +16,9 @@ INK = "#0B1220"
 PAPER = "#F8FAFC"
 RED = "#E11D48"
 TURQUOISE = "#22D3EE"
+CREAM = "#FAF6EE"      # açık açılış/kurulum zemini
+BOOT_INK = "#262019"  # açık zeminde metin
+TEAL_DEEP = "#0E7490" # açık zeminde turkuaz vurgu
 
 
 def font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
@@ -74,7 +77,7 @@ def kilim(draw: ImageDraw.ImageDraw, width: int, y: int, unit: int, color: str) 
     for x in range(-unit, width + unit, unit * 2):
         draw.line([(x, y), (x + unit, y - unit), (x + unit * 2, y), (x + unit, y + unit), (x, y)], fill=color, width=2)
         r = max(2, unit // 4)
-        draw.polygon([(x + unit - r, y), (x + unit, y - r), (x + unit + r, y), (x + unit, y + r)], fill=TURQUOISE)
+        draw.polygon([(x + unit - r, y), (x + unit, y - r), (x + unit + r, y), (x + unit, y + r)], fill=TEAL_DEEP)
 
 
 def render_wallpapers(root: Path) -> None:
@@ -129,17 +132,17 @@ def render_wallpapers(root: Path) -> None:
 
 def boot_background(width: int, height: int) -> Image.Image:
     # BIOS menü metnini SYSLINUX çizer; başlık/fontlar resme gömülür.
-    image = Image.new("RGBA", (640, 480), INK)
+    image = Image.new("RGBA", (640, 480), CREAM)
     draw = ImageDraw.Draw(image)
-    draw.polygon([(480, 0), (640, 0), (640, 160)], fill="#241b29")
-    image.alpha_composite(emblem(84), (278, 26))
-    title = text_image("OğuzDows", 42, PAPER, True)
+    draw.polygon([(480, 0), (640, 0), (640, 160)], fill="#F0E5CC")
+    image.alpha_composite(emblem(84, tile=True), (278, 26))
+    title = text_image("OğuzDows", 42, BOOT_INK, True)
     image.alpha_composite(title, ((640 - title.width) // 2, 117))
-    subtitle = text_image("KÖKLERİNDEN GÜÇ ALIR.", 11, TURQUOISE, True)
+    subtitle = text_image("KÖKLERİNDEN GÜÇ ALIR.", 11, TEAL_DEEP, True)
     image.alpha_composite(subtitle, ((640 - subtitle.width) // 2, 171))
     draw = ImageDraw.Draw(image)
     draw.line((280, 200, 360, 200), fill=RED, width=2)
-    kilim(draw, 640, 462, 12, "#672c3b")
+    kilim(draw, 640, 462, 12, "#B08954")
     return image.convert("RGB").resize((width, height), Image.Resampling.LANCZOS)
 
 
@@ -799,12 +802,12 @@ def render(root: Path) -> None:
         save(boot_background(*size), root, brand + name + ".png")
     plymouth = "usr/share/plymouth/themes/oguzdows/"
     for name, image in {
-        "emblem": emblem(128),
-        "wordmark": text_image("OğuzDows", 48, PAPER, True),
-        "tagline": text_image("KÖKLERİNDEN GÜÇ ALIR.", 15, "#CBD5E1"),
-        "track": Image.new("RGBA", (280, 4), "#263244"),
+        "emblem": emblem(128, tile=True),
+        "wordmark": text_image("OğuzDows", 48, BOOT_INK, True),
+        "tagline": text_image("KÖKLERİNDEN GÜÇ ALIR.", 15, TEAL_DEEP),
+        "track": Image.new("RGBA", (280, 4), "#E3D7BC"),
         "fill": Image.new("RGBA", (280, 4), RED),
-        "dot": Image.new("RGBA", (4, 4), TURQUOISE),
+        "dot": Image.new("RGBA", (4, 4), TEAL_DEEP),
     }.items():
         save(image, root, plymouth + name + ".png")
     installer = "usr/share/calamares/branding/oguzdows/"
