@@ -170,6 +170,8 @@ overlay + mevcut derleme hattı.
 
 **Durum (Faz 4, 2. dilim — Rıfkı rutinleri prototipi tamam):** `anadolu-routines.py` sıkı şemalı rutinleri (kimlik/etiket/HH:MM/eylem kümesi) doğrular, vaktinde gelenleri ve sonraki çalışma zamanını hesaplar; hiçbir eylemi çalıştırmaz. Bozuk saat, bilinmeyen eylem ve yinelenen kimlik açıkça reddedilir. Çalıştırma, eylem başına yetki kanıtıyla sonraki dilimdir.
 
+**Durum (Faz 4, 3. dilim — topluluk test programı tamam):** `anadolu/community/TEST-PROGRAMI.md` yayımlandı: adım adım deneme listesi, zorunlu gizlilik kuralı (eşleme kodu/sır asla paylaşılmaz) ve kaydın `devices.json` + sayfa tablosuna tek-gerçekle işlenme adımları. Sayfadaki matris bölümünden bağlantı verildi; denetim testi içeriği kilitler.
+
 Her faz sonunda: "Bu fikir ana hatta aday mı?" kararı ayrıca verilir; Anadolu'da kalmak da meşru sonuçtur.
 
 ---
