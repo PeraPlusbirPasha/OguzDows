@@ -24,7 +24,7 @@
       "arch": "amd64",
       "build": "n-a",
       "boot": "planned",
-      "notes": "Faz 4 açılış dumanı hedefi"
+      "notes": "Duman aracı hazır (qemu-smoke.py); koşu bekliyor"
     },
     {
       "id": "pi-arm64",

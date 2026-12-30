@@ -172,6 +172,8 @@ overlay + mevcut derleme hattı.
 
 **Durum (Faz 4, 3. dilim — topluluk test programı tamam):** `anadolu/community/TEST-PROGRAMI.md` yayımlandı: adım adım deneme listesi, zorunlu gizlilik kuralı (eşleme kodu/sır asla paylaşılmaz) ve kaydın `devices.json` + sayfa tablosuna tek-gerçekle işlenme adımları. Sayfadaki matris bölümünden bağlantı verildi; denetim testi içeriği kilitler.
 
+**Durum (Faz 4, 4. dilim — QEMU duman aracı tamam):** `anadolu/scripts/qemu-smoke.py` hazır: ISO'yu başsız QEMU ile açar, seri günlükte çekirdek açılış işareti arar; işaret yoksa "kanıt yok" diye dürüstçe başarısız raporlar (masaüstü kanıtı değildir). CI'a koşulmaz; sahte-qemu ile test edilir. Gerçek koşu, gönüllü/yerel makine bekler.
+
 Her faz sonunda: "Bu fikir ana hatta aday mı?" kararı ayrıca verilir; Anadolu'da kalmak da meşru sonuçtur.
 
 ---
