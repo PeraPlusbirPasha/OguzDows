@@ -3,13 +3,14 @@
 
 Bu cihazın `ogzpair1:` eşleme yükünü üretir ve gösterir. Yük, bu cihazla
 kalıcı eşleme kurmak için gereken sırrı taşır; parolayla aynı özenle
-yalnız eşlemek istediğin cihazla paylaşılmalıdır. QR resminin kendisi bu
-prototipte üretilmez: GUI, yapıştırılabilir yük metnini (kopyalama
-düğmesiyle) gösterir; `--text` aynı metni uçbirime basar.
+yalnız eşlemek istediğin cihazla paylaşılmalıdır. GUI, `qrencode` varsa
+QR resmini de gösterir (yoksa metne düşer); `--text` yük metnini,
+`--qr` uçbirim QR'ını basar.
 
 Kullanım:
   anadolu-pair.py [--host 192.168.1.20] [--port 49771] [--name "Masaüstü PC"]
   anadolu-pair.py --text
+  anadolu-pair.py --qr
   anadolu-pair.py --list
   anadolu-pair.py --revoke <cihaz-kimliği>
 """
@@ -17,8 +18,11 @@ from __future__ import annotations
 
 import argparse
 import ipaddress
+import shutil
 import socket
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -81,6 +85,45 @@ def text_for(payload: str, host: str, port: int, name: str) -> str:
     )
 
 
+def qr_png_bytes(payload: str) -> bytes | None:
+    """`qrencode` varsa PNG baytları; yoksa ya da hata olursa None."""
+    if shutil.which("qrencode") is None:
+        return None
+    tmp = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as fh:
+            tmp = Path(fh.name)
+        result = subprocess.run(
+            ["qrencode", "-t", "PNG", "-s", "6", "-m", "2", "-l", "M",
+             "-o", str(tmp), payload],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            timeout=5, check=False)
+        if result.returncode != 0 or not tmp.is_file():
+            return None
+        data = tmp.read_bytes()
+        return data if data.startswith(b"\x89PNG") else None
+    except (OSError, subprocess.SubprocessError):
+        return None
+    finally:
+        if tmp is not None:
+            tmp.unlink(missing_ok=True)
+
+
+def qr_terminal_text(payload: str) -> str | None:
+    """`qrencode -t UTF8` çıktısı; araç yoksa None."""
+    if shutil.which("qrencode") is None:
+        return None
+    try:
+        result = subprocess.run(
+            ["qrencode", "-t", "UTF8", "-m", "2", "-l", "M", payload],
+            capture_output=True, timeout=5, check=False)
+        if result.returncode != 0:
+            return None
+        return result.stdout.decode("utf-8", errors="replace")
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
 def format_devices(devices) -> str:
     """Sır/özet içermeyen eşli cihaz listesi (yalnız kullanıcıya gösterilir)."""
     if not devices:
@@ -111,7 +154,7 @@ def show_gui(payload: str, host: str, port: int, name: str) -> bool:
         return False
 
     win = Gtk.Window(title="OğuzDows Anadolu — cihaz eşleme")
-    win.set_default_size(620, 360)
+    win.set_default_size(640, 640)
     win.set_border_width(24)
     outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
     win.add(outer)
@@ -129,6 +172,21 @@ def show_gui(payload: str, host: str, port: int, name: str) -> bool:
     intro.set_line_wrap(True)
     intro.set_xalign(0)
     outer.pack_start(intro, False, False, 0)
+
+    png = qr_png_bytes(payload)
+    if png is not None:
+        try:
+            import io
+
+            from gi.repository import GdkPixbuf
+
+            pixbuf = GdkPixbuf.Pixbuf.new_from_stream(io.BytesIO(png), None)
+            pixbuf = pixbuf.scale_simple(264, 264, GdkPixbuf.InterpType.BILINEAR)
+            image = Gtk.Image.new_from_pixbuf(pixbuf)
+            image.set_halign(Gtk.Align.CENTER)
+            outer.pack_start(image, False, False, 0)
+        except Exception:
+            pass  # QR resmi çizilemezse metin yolu sürer
 
     view = Gtk.TextView()
     view.set_editable(False)
@@ -173,6 +231,8 @@ def main(argv=None) -> int:
     parser.add_argument("--name", help="bu cihazın görünen adı (ilk üretimde)")
     parser.add_argument("--text", action="store_true",
                         help="Gtk açmadan kodu uçbirime bas")
+    parser.add_argument("--qr", action="store_true",
+                        help="uçbirim QR'ı bas (qrencode yoksa metne düşer)")
     parser.add_argument("--list", action="store_true",
                         help="eşli cihazları listele (sır göstermez)")
     parser.add_argument("--revoke", metavar="CIHAZ_KIMLIGI",
@@ -202,6 +262,15 @@ def main(argv=None) -> int:
         print(f"anadolu-pair: {exc}", file=sys.stderr)
         return 2
 
+    if args.qr and not args.text:
+        terminal_qr = qr_terminal_text(payload)
+        if terminal_qr is not None:
+            sys.stdout.write(terminal_qr)
+            return 0
+        print("anadolu-pair: qrencode yok; kod metni gösteriliyor",
+              file=sys.stderr)
+        sys.stdout.write(text_for(payload, host, args.port, own["name"]))
+        return 0
     if args.text or not show_gui(payload, host, args.port, own["name"]):
         sys.stdout.write(text_for(payload, host, args.port, own["name"]))
     return 0
