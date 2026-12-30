@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OğuzDows Anadolu — Deneysel Kardeş Sürüm</title>
+<meta name="description" content="OğuzDows Anadolu: ana sürümden ayrı, deneysel kanal. Yeni fikirler burada denenir, kanıtlanırsa ana hatta taşınır.">
+<meta name="theme-color" content="#FBF6EC">
+<meta name="color-scheme" content="light">
+<link rel="icon" type="image/svg+xml" href="/OguzDows/web/logo.svg">
+<style>
+  :root{
+    --bg:#FBF6EC; --card:#FFFFFF; --ink:#262019; --muted:#6F6759;
+    --line:#E7DEC9; --clay:#B0552F; --clay-soft:#F7E8DC; --teal:#0E7490;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font-family:"Inter","Noto Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+       line-height:1.55;font-size:16px}
+  .wrap{max-width:1000px;margin:0 auto;padding:0 20px}
+  header.site{border-bottom:1px solid var(--line);background:#fff}
+  .header-inner{display:flex;align-items:center;gap:18px;padding:12px 0}
+  .brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);font-weight:700}
+  .brand img{width:32px;height:32px}
+  .brand small{display:block;font-weight:600;color:var(--muted);letter-spacing:.08em;font-size:11px}
+  nav.main{margin-left:auto;display:flex;gap:16px;flex-wrap:wrap}
+  nav.main a{color:var(--ink);text-decoration:none;font-size:14px;font-weight:600}
+  nav.main a:hover{color:var(--clay)}
+  .hero{padding:56px 0 8px}
+  .eyebrow{color:var(--clay);font-weight:700;letter-spacing:.12em;font-size:12px;text-transform:uppercase}
+  h1{font-size:44px;line-height:1.08;margin:8px 0 12px}
+  h1 em{font-style:normal;color:var(--clay)}
+  .lead{font-size:18px;color:#4A4234;max-width:640px}
+  .badges{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 6px}
+  .badge{background:var(--clay-soft);border:1px solid #EAD3BE;color:#7C3B1E;
+         border-radius:999px;padding:4px 12px;font-size:13px;font-weight:600}
+  .badge.alt{background:#E8F2F5;border-color:#CBDFE5;color:var(--teal)}
+  h2{font-size:28px;margin:44px 0 6px}
+  .sub{color:var(--muted);max-width:680px;margin-top:0}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin:20px 0}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}
+  .card h3{margin:0 0 8px;font-size:18px}
+  .card p{margin:0;color:#4A4234}
+  .faz{display:inline-block;background:var(--clay);color:#fff;border-radius:999px;
+       padding:2px 10px;font-size:12px;font-weight:700;margin-bottom:10px}
+  table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);
+        border-radius:16px;overflow:hidden;font-size:15px}
+  th,td{padding:12px 14px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+  th{background:#F7F0E0;font-size:13px;letter-spacing:.04em;text-transform:uppercase}
+  tr:last-child td{border-bottom:none}
+  .callout{border:1px solid #EAD3BE;background:var(--clay-soft);border-radius:16px;padding:18px 20px}
+  .callout b{color:#7C3B1E}
+  .btn{display:inline-block;background:var(--clay);color:#fff;text-decoration:none;font-weight:700;
+       border-radius:12px;padding:12px 20px;border:none;cursor:pointer;font-size:15px}
+  .btn:hover{background:#9A4826}
+  .btn.secondary{background:#fff;color:var(--ink);border:1px solid var(--line)}
+  .actions{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}
+  .verify label{display:block;font-weight:600;margin:12px 0 6px}
+  .verify input{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;
+                 font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;background:#fff}
+  #sonuc{font-weight:700;margin-top:12px;min-height:24px}
+  #sonuc.ok{color:#1E7A34} #sonuc.bad{color:#B3261E}
+  code{background:#F3ECDC;border-radius:6px;padding:2px 6px;font-size:14px}
+  pre{background:#262019;color:#F7EFDF;border-radius:14px;padding:16px;overflow-x:auto}
+  pre code{background:none;color:inherit;padding:0}
+  .timeline{border-left:3px solid var(--clay);margin:20px 0 0 8px;padding-left:22px}
+  .timeline li{margin:0 0 18px}
+  .timeline b{color:var(--clay)}
+  footer.site{border-top:1px solid var(--line);margin-top:56px;padding:28px 0 40px;color:var(--muted);font-size:14px}
+  @media (max-width:640px){ h1{font-size:32px} }
+</style>
+</head>
+<body>
+<header class="site">
+  <div class="wrap header-inner">
+    <a class="brand" href="/OguzDows/anadolu/">
+      <img src="/OguzDows/web/logo.svg" width="32" height="32" alt="">
+      <span>OğuzDows Anadolu<small>DENEYSEL KANAL</small></span>
+    </a>
+    <nav class="main" aria-label="Anadolu bölümleri">
+      <a href="/OguzDows/anadolu/#neden">Neden Anadolu?</a>
+      <a href="/OguzDows/anadolu/#ozellikler">Özellikler</a>
+      <a href="/OguzDows/anadolu/#yol-haritasi">Yol Haritası</a>
+      <a href="/OguzDows/anadolu/#indir">Dene</a>
+      <a href="/OguzDows/anadolu/#dogrula">Doğrula</a>
+      <a href="/OguzDows/">Ana site ↗</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="wrap hero">
+    <p class="eyebrow">OğuzDows'un deneysel kardeşi</p>
+    <h1>Köklerinden <em>dener.</em></h1>
+    <p class="lead">Anadolu, OğuzDows'un üzerinde filizlenen deneysel kanaldır. Yeni fikirler burada
+      denenir; kanıtlanırsa ana sürüme taşınır, tutmazsa sessizce burada kalır.
+      Ana sürüm (3.1.x Devrim) olduğu gibi yaşamaya devam eder.</p>
+    <div class="badges">
+      <span class="badge">Deneysel kanal</span>
+      <span class="badge alt">Temel: OğuzDows 3.1.5 kaynağı</span>
+      <span class="badge alt">Ana hatta dokunmaz</span>
+    </div>
+    <div class="actions">
+      <a class="btn" href="#indir">Nasıl denersin?</a>
+      <a class="btn secondary" href="/OguzDows/">Kararlı sürümü gör ↗</a>
+    </div>
+  </section>
+
+  <section class="wrap" id="neden">
+    <h2>Neden var?</h2>
+    <p class="sub">Anadolu, güçlü rakiplerde olup ana hatta eksik gördüğümüz her şeyin önce denendiği yerdir.</p>
+    <table>
+      <thead><tr><th>Alan</th><th>Rakip dersi</th><th>Anadolu hedefi</th><th>Faz</th></tr></thead>
+      <tbody>
+        <tr><td>Yerinde yükseltme</td><td>LMDE'nin <code>mintupgrade</code> aracı</td><td>Anadolu Yükseltici prototipi</td><td>3</td></tr>
+        <tr><td>İmzalı indirmeler</td><td>MX Linux'un imzalı ISO'ları</td><td>minisign imzalı özetler</td><td>1</td></tr>
+        <tr><td>Pano senkronu</td><td>KDE Connect</td><td>Köprü üstünden pano eşitlemesi</td><td>2</td></tr>
+        <tr><td>Klasör gönderimi</td><td>LocalSend / Syncthing</td><td>Köprü'de klasör paketi</td><td>2</td></tr>
+        <tr><td>Kurtarma noktası</td><td>MX/Mint geleneği</td><td>Tek tık geri dönüş sigortası</td><td>3</td></tr>
+        <tr><td>Cihaz matrisi</td><td>Bruce / DietPi</td><td>Hangi cihazda denendi tablosu</td><td>4</td></tr>
+      </tbody>
+    </table>
+    <div class="callout" style="margin-top:18px">
+      <b>Koruduğumuz artılar:</b> kodsuz güven akışı (cihazı seç, gönder), kurulum engelsiz yaklaşım,
+      i386 desteği ve aynı-kaynak yayın disiplini — bunlar ana hattan aynen miras kalır.
+    </div>
+  </section>
+
+  <section class="wrap" id="ozellikler">
+    <h2>Özellik sütunları</h2>
+    <p class="sub">Her kart bir faza bağlanır; faz bitmeden ötekisi başlamaz.</p>
+    <div class="grid">
+      <article class="card">
+        <span class="faz">FAZ 2</span>
+        <h3>Cihazlar arası deneyim</h3>
+        <p>Pano senkronu, klasör paketi, QR ile hızlı eşleme ve bildirim yansıtma — OğuzKöprü'nün evrimi.</p>
+      </article>
+      <article class="card">
+        <span class="faz">FAZ 1–3</span>
+        <h3>Sistem olgunluğu</h3>
+        <p>minisign imzalı özetler, ilk açılış turu ve deneysel kanalda yerinde yükseltici prototipi.</p>
+      </article>
+      <article class="card">
+        <span class="faz">FAZ 3</span>
+        <h3>Deneysel yenilikler</h3>
+        <p>Kurtarma Noktası, tek tuşla Eski Donanım Modu ve Rıfkı rutinleri ("gece modu", "toplantı modu").</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="wrap" id="yol-haritasi">
+    <h2>Yol haritası</h2>
+    <ul class="timeline">
+      <li><b>Faz 0 — İskelet.</b> Overlay katmanı, derleme sarıcısı, bu sayfa, testler.</li>
+      <li><b>Faz 1 — İlk imaj.</b> Anadolu kimlikli ilk amd64 yapısı, imzalı özet denemesi, ilk açılış turu.</li>
+      <li><b>Faz 2 — Köprü evrimi.</b> Pano, klasör, QR eşleme, bildirim prototipleri.</li>
+      <li><b>Faz 3 — Sistem araçları.</b> Kurtarma Noktası, Eski Donanım Modu, Yükseltici prototipi.</li>
+      <li><b>Faz 4 — Kanıt ve topluluk.</b> Cihaz matrisi sayfası ve gönüllü test programı.</li>
+    </ul>
+  </section>
+
+  <section class="wrap" id="indir">
+    <h2>Dene</h2>
+    <p class="sub">Anadolu yapıları GitHub Actions üzerinden derlenir; her yapı bir deneysel
+      artefakt olarak sunulur. Henüz kararlı bir Anadolu yayını yoktur — indirdiğin yapı
+      deneme amaçlıdır.</p>
+    <div class="actions">
+      <a class="btn" href="https://github.com/PeraPlusbirPasha/OguzDows/actions/workflows/anadolu-build.yml" target="_blank" rel="noopener">Derleme koşularını gör ↗</a>
+      <a class="btn secondary" href="https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v3.1.5-devrim" target="_blank" rel="noopener">Kararlı sürüm 3.1.5 ↗</a>
+    </div>
+    <div class="callout">
+      <b>Hangisi bana göre?</b> Günlük kullanım için ana sürüm (3.1.x Devrim) doğru seçimdir.
+      Anadolu yalnızca denemek ve geri bildirim vermek isteyenler içindir.
+    </div>
+  </section>
+
+  <section class="wrap verify" id="dogrula">
+    <h2>Doğrula</h2>
+    <p class="sub">İndirdiğin ISO'nun özetini, artefaktın yanındaki <code>SHA256SUMS</code> dosyasıyla karşılaştır.
+      İmza anahtarı tanımlandığında <code>SHA256SUMS.minisig</code> de birlikte gelir:</p>
+    <pre><code>sha256sum -c SHA256SUMS
+minisign -Vm SHA256SUMS -P &lt;genel-anahtar&gt; -x SHA256SUMS.minisig</code></pre>
+    <label for="beklenen">Beklenen özet (SHA256SUMS içindeki)</label>
+    <input id="beklenen" type="text" placeholder="örn. 25e692d2…" autocomplete="off" spellcheck="false">
+    <label for="gercek">Senin hesapladığın özet</label>
+    <input id="gercek" type="text" placeholder="sha256sum çıktısındaki 64 karakter" autocomplete="off" spellcheck="false">
+    <div class="actions"><button class="btn" id="karsilastir" type="button">Karşılaştır</button></div>
+    <p id="sonuc" role="status"></p>
+  </section>
+</main>
+
+<footer class="site">
+  <div class="wrap">
+    <p>OğuzDows Anadolu · deneysel kanal. Ana sürüm ve kararlı indirmeler için
+      <a href="/OguzDows/">ana site</a>. Biraz Anadolu. Biraz merak. Bolca emek.</p>
+  </div>
+</footer>
+
+<script>
+(function () {
+  var btn = document.getElementById('karsilastir');
+  var out = document.getElementById('sonuc');
+  function norm(s) { return (s || '').trim().toLowerCase(); }
+  btn.addEventListener('click', function () {
+    var a = norm(document.getElementById('beklenen').value);
+    var b = norm(document.getElementById('gercek').value);
+    out.className = '';
+    if (!a || !b) { out.textContent = 'İki özeti de yapıştır.'; return; }
+    if (a === b) { out.textContent = '✓ Özetler uyuşuyor — dosya doğru görünüyor.'; out.className = 'ok'; }
+    else { out.textContent = '✗ Özetler uyuşmuyor — dosyayı kullanma, yeniden indir.'; out.className = 'bad'; }
+  });
+})();
+</script>
+</body>
+</html>

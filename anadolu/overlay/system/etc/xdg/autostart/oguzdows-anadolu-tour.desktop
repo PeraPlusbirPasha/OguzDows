@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=OğuzDows Anadolu Turu
+Comment=İlk oturumda Anadolu tanıtım turu (bir kez gösterilir)
+Exec=/usr/bin/python3 /usr/lib/oguzdows/anadolu-tour.py
+OnlyShowIn=XFCE;
+X-GNOME-Autostart-enabled=true
+NoDisplay=true

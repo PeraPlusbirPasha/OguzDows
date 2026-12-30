@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# OğuzDows Anadolu — deneysel kardeş sürüm derleme sarıcısı.
+#
+# Ana repo dosyalarına DOKUNMAZ: kaynağı geçici bir kopyaya aktarır,
+# anadolu/overlay ağacını kopyanın üstüne yazar, kopya içinde küçük kimlik
+# düzenlemeleri yapar ve mevcut build.sh'i kopya içinden koşar.
+#
+# Kullanım: anadolu/build-anadolu.sh [amd64|i386] [--assemble-only] [--dest DIR]
+#   --assemble-only  yalnızca kopya + overlay kurulumu (ISO yok, root gerekmez)
+#   --dest DIR       kopyanın yazılacağı dizin (varsayılan: geçici dizin)
+set -euo pipefail
+
+ARCH=amd64
+ASSEMBLE_ONLY=false
+DEST=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    amd64|i386) ARCH="$1" ;;
+    --assemble-only) ASSEMBLE_ONLY=true ;;
+    --dest)
+      [ $# -ge 2 ] || { echo '--dest değer bekliyor' >&2; exit 2; }
+      DEST="$2"; shift ;;
+    -h|--help)
+      printf 'Kullanım: %s [amd64|i386] [--assemble-only] [--dest DIR]\n' "$0"
+      exit 0 ;;
+    *) echo "Bilinmeyen seçenek: $1" >&2; exit 2 ;;
+  esac
+  shift
+done
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+SRC_ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
+OVERLAY="$SCRIPT_DIR/overlay"
+[ -d "$OVERLAY" ] || { echo "overlay bulunamadı: $OVERLAY" >&2; exit 1; }
+
+if [ -z "$DEST" ]; then
+  DEST="$(mktemp -d "${TMPDIR:-/tmp}/oguzdows-anadolu.XXXXXX")"
+fi
+mkdir -p "$DEST"
+case "$DEST" in
+  "$SRC_ROOT"|"$SRC_ROOT"/*)
+    echo 'hata: --dest kaynak ağacın içinde olamaz' >&2; exit 1 ;;
+esac
+
+# 1) Kaynağı kopyala (git geçmişi ve eski derleme çıktıları hariç)
+(cd "$SRC_ROOT" && tar --exclude=.git --exclude='./build-*' \
+  --exclude='./*.iso' --exclude='./*.iso.sha256' --exclude='__pycache__' \
+  -cf - .) | (cd "$DEST" && tar -xf -)
+
+# 2) Overlay'i kopyanın üstüne yaz (ana repo çalışma ağacı değişmez)
+cp -a "$OVERLAY/." "$DEST/"
+
+# 3) Kopya içinde kimlik düzenlemeleri (yalnız kopyadaki build.sh)
+python3 - "$DEST/build.sh" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding='utf-8')
+subs = [
+    ('--iso-volume OGUZDOWS', '--iso-volume OGUZDOWS-ANADOLU'),
+    ('--iso-application OguzDows', '--iso-application OguzDows-Anadolu'),
+    ('--iso-publisher OguzDows', '--iso-publisher OguzDows-Anadolu'),
+    ('OguzDows-$ARCH.iso', 'OguzDows-Anadolu-$ARCH.iso'),
+]
+for a, b in subs:
+    assert a in t, f'beklenen kalıp yok: {a}'
+    t = t.replace(a, b)
+p.write_text(t, encoding='utf-8')
+print('kopya kimliği: Anadolu')
+PY
+
+printf 'Anadolu kaynağı hazır: %s (mimari: %s)\n' "$DEST" "$ARCH"
+if [ "$ASSEMBLE_ONLY" = true ]; then
+  exit 0
+fi
+
+# 4) Tam derleme (build.sh root ister; gerekirse sudo ile yeniden koş)
+if [ "$(id -u)" -ne 0 ]; then
+  exec sudo -- "$SCRIPT_DIR/build-anadolu.sh" "$ARCH" --dest "$DEST"
+fi
+cd "$DEST"
+bash ./build.sh "$ARCH"
+ISO="$DEST/OguzDows-Anadolu-$ARCH.iso"
+[ -f "$ISO" ] || { echo "ISO bulunamadı: $ISO" >&2; exit 1; }
+(cd "$DEST" && sha256sum "OguzDows-Anadolu-$ARCH.iso" > SHA256SUMS)
+bash "$SCRIPT_DIR/scripts/sign-sums.sh" "$DEST/SHA256SUMS"
+printf 'Anadolu ISO hazır: %s\n' "$ISO"

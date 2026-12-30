@@ -1,6 +1,6 @@
 # OğuzDows Anadolu — Deneysel Kardeş Sürüm: Boşluk Tablosu ve Yol Haritası
 
-> **Durum:** Plan aşaması (onay bekliyor). Bu belge bir ana sürüm değildir;
+> **Durum:** Faz 0 tamamlandı, Faz 1 (ilk imaj) sürüyor. Kararlar: yerleşim = bu repo içinde `anadolu/` katmanı; kapsam = Faz 1. Bu belge bir ana sürüm değildir;
 > OğuzDows'un **deneysel kardeş sürümü** "Anadolu"nun rakip boşluklarına göre
 > tasarlanan yol haritasıdır.
 >
@@ -159,9 +159,9 @@ Her faz sonunda: "Bu fikir ana hatta aday mı?" kararı ayrıca verilir; Anadolu
 
 ---
 
-## 8. Açık kararlar (onay bekleyenler)
+## 8. Verilen kararlar
 
-1. **Yerleşim:** Ayrı GitHub repo (`oguzdows-anadolu`) mu, bu repo içinde `anadolu/` katmanı mı?
-2. **Kapsam onayı:** Faz 0 iskeleti mi, Faz 1'e kadar ilk imaj mı hedeflensin?
-3. **İsim/slogan:** "Anadolu" adı ve slogan adayı ("Köklerinden dener.") uygun mu?
-4. **İlk mimari:** amd64 ile başlanıp i386/Pi sonraya mı bırakılsın? (öneri: evet)
+1. **Yerleşim:** bu repo içinde `anadolu/` katmanı + `docs/anadolu/` sayfası (verildi).
+2. **Kapsam:** Faz 1 — ilk derlenebilir amd64 imajı (verildi).
+3. **İsim/slogan:** "OğuzDows Anadolu", "Köklerinden dener." (uygulandı).
+4. **İlk mimari:** amd64; i386/Pi sonraki fazlara bırakıldı (uygulandı).

@@ -1,0 +1,80 @@
+name: OğuzDows Anadolu (deneysel)
+
+# Anadolu deneysel kardeş sürüm: ana hatta dokunmadan, overlay ile
+# kimliklendirilmiş amd64 ISO derler. Bu bir ana yayın DEĞİLDİR;
+# sonuçlar workflow artefaktı olarak sunulur (release oluşturulmaz).
+# Faz 1: yalnız amd64 (i386/Pi sonraki fazlar).
+
+on:
+  workflow_dispatch:
+    inputs:
+      arch:
+        description: Derlenecek mimari (Faz 1: yalnız amd64)
+        type: choice
+        options: [amd64]
+        default: amd64
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Anadolu ISO · ${{ inputs.arch }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    container:
+      image: debian:trixie
+      options: --privileged
+    steps:
+      - name: Kaynak kimliği için Git (checkout öncesi)
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Derleme araçları
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends live-build debootstrap squashfs-tools \
+            xorriso syslinux syslinux-utils isolinux grub-pc-bin grub-efi-amd64-bin \
+            mtools dosfstools python3 python3-yaml ca-certificates \
+            udev util-linux mount parted e2fsprogs initramfs-tools-core minisign
+
+      - name: Anadolu overlay testleri
+        run: python3 -m unittest discover -s anadolu/tests -v
+
+      - name: İmza anahtarını hazırla (varsa)
+        env:
+          ANADOLU_MINISIGN_SK_CONTENT: ${{ secrets.ANADOLU_MINISIGN_SK }}
+        run: |
+          if [ -n "${ANADOLU_MINISIGN_SK_CONTENT:-}" ]; then
+            printf '%s' "$ANADOLU_MINISIGN_SK_CONTENT" > "$RUNNER_TEMP/anadolu-minisign.sk"
+            chmod 600 "$RUNNER_TEMP/anadolu-minisign.sk"
+            echo "ANADOLU_MINISIGN_SK=$RUNNER_TEMP/anadolu-minisign.sk" >> "$GITHUB_ENV"
+            echo "İmza anahtarı hazır; özetler imzalanacak."
+          else
+            echo "::warning title=İmzasız yapı::ANADOLU_MINISIGN_SK secret yok; özetler imzasız bırakılacak."
+          fi
+
+      - name: Anadolu ISO derle
+        env:
+          ANADOLU_MINISIGN_PASSWORD: ${{ secrets.ANADOLU_MINISIGN_PASSWORD }}
+        run: |
+          bash anadolu/build-anadolu.sh '${{ inputs.arch }}' \
+            --dest "$RUNNER_TEMP/anadolu-src"
+          ls -la "$RUNNER_TEMP/anadolu-src" | grep -E 'Anadolu|SHA256SUMS' || true
+
+      - name: ISO ve özet dosyaları (artefakt)
+        uses: actions/upload-artifact@v4
+        with:
+          name: OguzDows-Anadolu-${{ inputs.arch }}
+          path: |
+            ${{ runner.temp }}/anadolu-src/OguzDows-Anadolu-${{ inputs.arch }}.iso
+            ${{ runner.temp }}/anadolu-src/OguzDows-Anadolu-${{ inputs.arch }}.iso.sha256
+            ${{ runner.temp }}/anadolu-src/SHA256SUMS
+            ${{ runner.temp }}/anadolu-src/SHA256SUMS.minisig
+          if-no-files-found: warn
+          retention-days: 14
