@@ -121,10 +121,6 @@ class OguzNotificationListener : NotificationListenerService() {
         if (sbn != null) NotificationCenter.upsert(this, sbn)
     }
 
-    override fun onNotificationPosted(sbn: StatusBarNotification?, ranking: Ranking?) {
-        if (sbn != null) NotificationCenter.upsert(this, sbn)
-    }
-
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         if (sbn != null) NotificationCenter.remove(sbn.key)
     }
