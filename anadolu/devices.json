@@ -23,8 +23,8 @@
       "name": "QEMU amd64",
       "arch": "amd64",
       "build": "n-a",
-      "boot": "planned",
-      "notes": "Duman aracı hazır (qemu-smoke.py); koşu bekliyor"
+      "boot": "pass",
+      "notes": "CI QEMU koşusu 52873575480 PASS: çekirdek seri işareti + GRUB ekranı OCR (2026-12-31); masaüstü kanıtı değil"
     },
     {
       "id": "pi-arm64",

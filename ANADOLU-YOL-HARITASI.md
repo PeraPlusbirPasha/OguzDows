@@ -174,6 +174,8 @@ overlay + mevcut derleme hattı.
 
 **Durum (Faz 4, 4. dilim — QEMU duman aracı tamam):** `anadolu/scripts/qemu-smoke.py` hazır: ISO'yu başsız QEMU ile açar, seri günlükte çekirdek açılış işareti arar; işaret yoksa "kanıt yok" diye dürüstçe başarısız raporlar (masaüstü kanıtı değildir). CI'a koşulmaz; sahte-qemu ile test edilir. Gerçek koşu, gönüllü/yerel makine bekler.
 
+**Durum (Faz 4, 5. dilim — QEMU koşusu tamam):** CI koşusu `52873575480` (2026-12-31) PASS: (1) ISO içinden çekirdek+initrd doğrudan seri konsolla başlatıldı, açılış işareti görüldü; (2) GRUB ekran görüntüsünün OCR’ı “OguzDows Anadolu — Köklerinden güç alır” okudu. Kanıt sınırı: masaüstü kanıtı değildir; kanıt dosyaları koşunun `anadolu-qemu-kaniti` artefaktında. Matris kaydı `qemu-amd64`: boot `pass`.
+
 Her faz sonunda: "Bu fikir ana hatta aday mı?" kararı ayrıca verilir; Anadolu'da kalmak da meşru sonuçtur.
 
 ---
