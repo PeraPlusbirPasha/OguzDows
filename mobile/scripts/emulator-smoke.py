@@ -54,6 +54,21 @@ def evidence_notice(evidence):
         summary.pop('image_fingerprint', None)
         detail = json.dumps(summary, ensure_ascii=False, separators=(',', ':'))
     if len(detail.encode('utf-8')) > 3400:
+        # Test list itself outgrew the bound: keep only name/passed per item.
+        for item in summary.get('tests', []):
+            for key in list(item.keys()):
+                if key not in ('name', 'passed'): item.pop(key, None)
+        detail = json.dumps(summary, ensure_ascii=False, separators=(',', ':'))
+    if len(detail.encode('utf-8')) > 3400:
+        # Last resort: aggregate counts only. The full evidence.json is the
+        # artifact; the notice must never turn a completed run into a failure.
+        tests = summary.get('tests', [])
+        summary = {'passed': summary.get('passed'),
+                   'tests': {'total': len(tests),
+                             'passed': sum(1 for t in tests if t.get('passed')),
+                             'failed': [t.get('name') for t in tests if not t.get('passed')]}}
+        detail = json.dumps(summary, ensure_ascii=False, separators=(',', ':'))
+    if len(detail.encode('utf-8')) > 3400:
         raise RuntimeError('Emulator summary exceeded its bounded notice; no success inferred.')
     annotation('notice', 'Mobile emulator evidence', detail)
 
