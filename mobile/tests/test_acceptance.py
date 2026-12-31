@@ -217,7 +217,7 @@ class AcceptanceRulesTests(unittest.TestCase):
         detail = output.getvalue().strip().split('::', 2)[2]
         decoded = json.loads(detail.replace('%0A', '\n').replace('%0D', '\r').replace('%25', '%'))
         self.assertLessEqual(len(detail.encode()), 3500)
-        self.assertEqual(decoded['passed'], bloated['passed'])
+        self.assertEqual(decoded.get('passed'), bloated.get('passed'))
         self.assertEqual(bloated['preflight']['blob'], 'x' * 5000, 'Summary cannot mutate the complete evidence')
         self.assertEqual(len(report['device_bridge']['file_sha256']), 4, 'Summary cannot mutate the complete receipt')
         self.assertIn('main_thread_stall', report['tests'][0], 'Complete diagnostic remains in the artifact')
