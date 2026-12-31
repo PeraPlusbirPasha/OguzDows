@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'dexora-native/**'
+      - 'dexora/**'
       - '.github/workflows/dexora-flutter.yml'
   workflow_dispatch:
 
@@ -94,9 +95,17 @@ jobs:
       - uses: actions/checkout@v4
       - name: Linux GTK bağımlılıkları
         run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libasound2-dev libmpv-dev
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
+      # subosito/flutter-action ARM runner'da SDK kurulum adımında düşüyordu
+      # (derlemeye hiç geçilemiyordu) ve arm64 tarball URL'si de sürüme göre
+      # değişiyor (404). Bunun yerine flutter/flutter reposundan sürümü sabit
+      # sığ klon: araç ilk çalışmada host mimarisine uygun Dart SDK + motoru
+      # kendi indirir (arm64 Linux destekli).
+      - name: Flutter SDK kur (arm64, git klonu)
+        run: |
+          git clone --depth 1 --branch 3.24.5 https://github.com/flutter/flutter.git "$HOME/flutter"
+          echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/flutter/bin:$PATH"
+          flutter --version
       - name: Linux arm64 release derlemesi
         run: |
           flutter create --platforms=linux --project-name oguzdows_dexora .
