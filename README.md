@@ -108,8 +108,8 @@ OğuzDows üç masaüstü sürümüyle derlenebilir; varsayılan hafif Xfce’di
 | Sürüm | Masaüstü | Not |
 | :-- | :-- | :-- |
 | `xfce` (varsayılan) | Xfce | amd64 + i386 + Pi; en hafif seçim |
-| `plasma` | KDE Plasma | yalnız amd64; derleme desteği var, yayın entegrasyonu sürüyor |
-| `gnome` | GNOME | yalnız amd64; derleme desteği var, yayın entegrasyonu sürüyor |
+| `plasma` | KDE Plasma | yalnız amd64; `edition-images` ile derlenir, `publish-images`’a `plasma_run` ile aynı kaynaktan Release’e eklenir |
+| `gnome` | GNOME | yalnız amd64; `edition-images` ile derlenir, `publish-images`’a `gnome_run` ile aynı kaynaktan Release’e eklenir |
 
 Derleme: `OGUZDESKTOP=plasma ./build.sh amd64` (Dexora her sürümde gömülüdür).
 Kurulu sistemde Plasma/GNOME, OğuzDows Güncelleyici’den isteğe bağlı oturum
