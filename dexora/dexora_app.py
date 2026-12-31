@@ -5,7 +5,9 @@ Bu Python istemcisi mimariden bağımsızdır: amd64/i386/arm64/armhf üzerinde
 yalnız python3 + adb ile çalışır. scrcpy gömülü/sistemde varsa tam hızlı
 yansıtma açılır; yoksa (ör. Debian i386/armhf depolarında scrcpy paketi
 bulunmaz) cihaz/uygulama/pil/tuş özellikleri adb ile sürer ve görüntü
-`adb exec-out screencap` önizlemesiyle gösterilir."""
+`adb exec-out screencap` önizlemesiyle gösterilir. Aynı Wi-Fi üzerinden
+mDNS keşfi, 6 haneli kodla eşleme ve USB→Wi-Fi'ya çevirme (tcpip) arayüzden
+yapılabilir; yansıtma/kontrol iki aktarımda da aynı adb yolunu kullanır."""
 import http.server, json, os, pathlib, platform, re, shutil, subprocess, sys, threading, time, urllib.parse, webbrowser
 
 PORT = 8090
@@ -24,10 +26,17 @@ def adb(args, timeout=4):
     try: return subprocess.check_output([exe] + args, text=True, timeout=timeout, stderr=subprocess.DEVNULL, creationflags=FLAGS).strip()
     except Exception: return ""
 
-def get_dev():
-    for l in adb(["devices"]).splitlines()[1:]:
+def parse_devices(text):
+    """`adb devices` çıktısından (seri, durum) çiftleri."""
+    found = []
+    for l in (text or "").splitlines()[1:]:
         p = l.split()
-        if len(p) >= 2 and p[1] == "device": return p[0]
+        if len(p) >= 2: found.append((p[0], p[1]))
+    return found
+
+def get_dev():
+    for serial, state in parse_devices(adb(["devices"])):
+        if state == "device": return serial
     return ""
 
 def battery_pct(serial):
@@ -41,6 +50,83 @@ def list_apps(serial):
     out = adb(["-s", serial, "shell", "pm", "list", "packages", "-3"], 5)
     pkgs = sorted([l.split(":", 1)[1].strip() for l in out.splitlines() if l.startswith("package:")])
     return [{"pkg": x, "name": x.split(".")[-1].replace("_", " ").title()} for x in pkgs[:80]]
+
+_IP_PORT_RE = re.compile(r"(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})")
+
+def _valid_ipv4(host):
+    parts = str(host).split(".")
+    return len(parts) == 4 and all(p.isdigit() and 0 <= int(p) <= 255 for p in parts)
+
+def parse_mdns_services(text):
+    """`adb mdns services` çıktısından geçerli ip:port hedefleri (tekilleşmiş)."""
+    out, seen = [], set()
+    for host, port in _IP_PORT_RE.findall(text or ""):
+        if not _valid_ipv4(host) or not 1 <= int(port) <= 65535: continue
+        target = f"{host}:{port}"
+        if target not in seen:
+            seen.add(target); out.append(target)
+    return out
+
+def _parse_target(target):
+    m = _IP_PORT_RE.fullmatch((target or "").strip())
+    if not m or not _valid_ipv4(m.group(1)) or not 1 <= int(m.group(2)) <= 65535:
+        return None
+    return f"{m.group(1)}:{m.group(2)}"
+
+def wifi_connect(target, timeout=10):
+    target = _parse_target(target)
+    if not target:
+        return False, "Geçerli hedef gerekli (ör. 192.168.1.20:37123)"
+    out = adb(["connect", target], timeout)
+    lowered = out.lower()
+    if "connected to" in lowered or "already connected" in lowered:
+        return True, f"Wi-Fi ile bağlandı: {target}"
+    return False, out or "Bağlantı kurulamadı (adb çıktısı boş)"
+
+def wifi_pair(target, code, timeout=20):
+    code = (code or "").strip()
+    target = _parse_target(target)
+    if not target:
+        return False, "Geçerli hedef gerekli (ör. 192.168.1.20:37123)"
+    if not re.fullmatch(r"\d{6}", code):
+        return False, "6 haneli eşleme kodu gerekli"
+    out = adb(["pair", target, code], timeout)
+    if "successfully paired" in out.lower():
+        return True, f"Eşlendi: {target} (şimdi Bağlan'a basın)"
+    return False, out or "Eşleme başarısız (adb çıktısı boş)"
+
+def wifi_scan():
+    targets = parse_mdns_services(adb(["mdns", "services"], 10))
+    connected = []
+    for target in targets:
+        ok, _ = wifi_connect(target)
+        if ok: connected.append(target)
+    if connected:
+        return True, "Ağda bulundu ve bağlanıldı: " + ", ".join(connected), connected
+    if targets:
+        return False, "Ağda aday görüldü ama bağlanılamadı: " + ", ".join(targets), targets
+    return False, "Ağda adb kablosuz hizmeti bulunamadı; telefonda Kablosuz hata ayıklamayı açın", []
+
+def _device_ipv4(serial):
+    out = adb(["-s", serial, "shell", "ip", "-4", "addr", "show", "scope", "global"], 5)
+    for host in re.findall(r"inet (\d{1,3}(?:\.\d{1,3}){3})/", out):
+        if _valid_ipv4(host) and not host.startswith("127."): return host
+    out = adb(["-s", serial, "shell", "ip", "route", "get", "1.1.1.1"], 5)
+    m = re.search(r"src (\d{1,3}(?:\.\d{1,3}){3})", out)
+    return m.group(1) if m and _valid_ipv4(m.group(1)) else ""
+
+def wifi_tcpip():
+    """USB bağlı telefonu Wi-Fi moduna (5555) çevirip aynı ağdan yeniden bağlanır."""
+    serial = get_dev()
+    if not serial: return False, "Önce telefonu USB ile bağlayın"
+    if ":" in serial: return True, f"Telefon zaten Wi-Fi ile bağlı: {serial}"
+    ip = _device_ipv4(serial)
+    if not ip: return False, "Telefonun Wi-Fi IP adresi bulunamadı"
+    out = adb(["-s", serial, "tcpip", "5555"], 10)
+    if "5555" not in out and "tcp" not in out.lower():
+        return False, out or "tcpip başlatılamadı"
+    time.sleep(1.5)
+    return wifi_connect(f"{ip}:5555")
 
 _SCRCPY_MAJOR = None  # None=henüz bakılmadı, False=bulunamadı
 
@@ -91,7 +177,7 @@ def launch_engine(mode):
     """(ok, mesaj, adb_önizlemesi_kullanılsın_mı) döner."""
     s = get_dev()
     scr = bin_path("scrcpy")
-    if not s: return False, "USB bağlı telefon bulunamadı", False
+    if not s: return False, "Telefon bulunamadı (USB veya Wi-Fi ile bağlayın)", False
     if mode == "off" and not scr:  # scrcpy'sizde güç tuşu adb ile gönderilir
         adb(["-s", s, "shell", "input", "keyevent", "26"], 3)
         return True, "Ekran kapatma tuşu gönderildi (adb)", False
@@ -138,6 +224,7 @@ background:radial-gradient(700px 520px at 22% 18%,#ffffffcc,transparent 68%),rad
 .drawer{display:none;position:absolute;left:50%;bottom:72px;transform:translateX(-50%);width:min(720px,92vw);max-height:62vh;overflow:auto;padding:18px;border-radius:22px;background:rgba(12,20,58,.76);border:1px solid rgba(255,255,255,.32);backdrop-filter:blur(26px) saturate(160%);box-shadow:0 24px 60px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.35)}.drawer.open{display:block;animation:pop .18s ease}@keyframes pop{from{opacity:0;transform:translate(-50%,14px) scale(.97)}to{opacity:1;transform:translate(-50%,0) scale(1)}}.agrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px}.at{cursor:pointer;text-align:center;padding:10px 6px;border-radius:14px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);transition:.15s}.at:hover{background:rgba(0,216,255,.22);transform:translateY(-2px)}.at b{display:flex;width:40px;height:40px;margin:0 auto 6px;border-radius:12px;align-items:center;justify-content:center;background:linear-gradient(135deg,#0D6EFD,#00D8FF)}.at span{font-size:11.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .toast{position:absolute;left:50%;bottom:74px;transform:translateX(-50%);padding:9px 18px;border-radius:999px;background:rgba(10,14,38,.84);border:1px solid rgba(0,216,255,.35);font-size:12.5px;color:#00D8FF}
 .preview{display:none;position:absolute;right:22px;top:150px;width:230px;background:rgba(10,14,38,.85);border:1px solid #00d8ff55;border-radius:16px;padding:10px;backdrop-filter:blur(18px)}.preview.open{display:block}.preview img{width:100%;border-radius:10px;background:#000}.preview .ph{display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:8px}.preview button{background:0;border:0;color:#fff;cursor:pointer;font-size:13px}
+.wifi{display:none;position:absolute;left:50%;bottom:72px;transform:translateX(-50%);width:min(560px,92vw);padding:16px 18px;border-radius:20px;background:rgba(10,18,48,.85);border:1px solid rgba(0,216,255,.4);backdrop-filter:blur(22px);box-shadow:0 24px 60px rgba(0,0,0,.45);z-index:30}.wifi.open{display:block}.wifi h3{margin:0 0 4px;font-size:14px;color:#80ebff}.wifi p{margin:0 0 10px;font-size:11.5px;color:#b8c6f2;line-height:1.5}.wifi .row{display:flex;gap:8px;flex-wrap:wrap}.wifi input{flex:1;min-width:110px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.25);border-radius:10px;color:#fff;padding:8px 10px;font-size:12.5px}.wifi input::placeholder{color:#cdd6ff}
 </style></head><body>
 <div class="top"><div class="brand">
 <svg width="20" height="20" viewBox="0 0 96 96"><path fill="#10124F" d="M18,0 H78 A18,18 0 0 1 96,18 V78 A18,18 0 0 1 78,96 H18 A18,18 0 0 1 0,78 V18 A18,18 0 0 1 18,0 Z"/><path fill="#00D8FF" d="M33,20 L45,32 V64 L33,76 Z M61,20 L73,34 V62 H61 Z"/></svg>
@@ -157,12 +244,19 @@ background:radial-gradient(700px 520px at 22% 18%,#ffffffcc,transparent 68%),rad
 <div class="mbtns"><button onclick="key(88)">⏮</button><button class="play" onclick="key(85)">▶</button><button onclick="key(87)">⏭</button></div></div></div>
 </div>
 <div class="drawer" id="drawer"><div style="font-weight:600;margin-bottom:10px;color:#80ebff">Telefon Uygulamaları (tıkla → ayrı pencerede aç)</div><div class="agrid" id="agrid"></div></div>
+<div class="wifi" id="wifipanel">
+<h3>📶 Wi-Fi ile bağlan</h3>
+<p>Telefonda <b>Geliştirici seçenekleri → Kablosuz hata ayıklama</b>'yı açın ve bilgisayarı aynı Wi-Fi ağına alın. <b>Keşfet</b> mDNS üzerinden adb hizmetini bulup bağlanır; ilk seferde telefonda beliren 6 haneli kodu girip <b>Eşle</b>'ye, ardından <b>Bağlan</b>'a basın. USB ile bağlı telefonu kabloyu çıkarmaya hazır hale getirmek için <b>USB→Wi-Fi</b> kullanın.</p>
+<div class="row"><button class="tb" onclick="wifiScan()">🔍 Keşfet ve Bağlan</button><button class="tb" onclick="wifiTcpip()">⇄ USB→Wi-Fi'ya Çevir</button></div>
+<div class="row" style="margin-top:8px"><input id="wt" placeholder="192.168.1.20:37123" autocomplete="off"><input id="wc" placeholder="6 haneli kod" inputmode="numeric" maxlength="6" style="max-width:130px" autocomplete="off"><button class="tb" onclick="wifiPair()">Eşle</button><button class="tb" onclick="wifiConnect()">Bağlan</button></div>
+<div id="wfound" style="font-size:11.5px;color:#b8c6f2;margin-top:8px"></div>
+</div>
 <div class="preview" id="preview"><div class="ph"><span>Önizleme (adb screencap)</span><button onclick="previewOn=false;preview.classList.remove('open')" title="Kapat">✕</button></div><img id="shot" alt="Telefon ekranı önizlemesi"></div>
-<div class="toast" id="toast">Telefonu USB ile bağla · Dexora her mimaride çalışır (scrcpy yoksa adb önizlemesi)</div>
+<div class="toast" id="toast">Telefonu USB veya Wi-Fi ile bağla · Dexora her mimaride çalışır</div>
 <div class="bar">
 <div class="grp"><button class="tb" onclick="key(3)" title="Ana Ekran">⌂</button><button class="tb" onclick="key(4)" title="Geri">‹</button><button class="tb" onclick="key(187)" title="Son Uygulamalar">▢</button><button class="tb" onclick="go('off')" title="Ekranı Kapat">⏻</button></div>
 <button class="tb" onclick="toggleDrawer()" style="background:linear-gradient(135deg,#0D6EFD,#00D8FF);padding:8px 18px;box-shadow:inset 0 1px 0 rgba(255,255,255,.45)">⊞ Uygulamalar</button>
-<div class="grp"><span class="tb" id="bat">🔋 --%</span><span class="tb" id="clk" style="font-size:11.5px">--:--</span><button class="tb" onclick="document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()">⛶</button></div>
+<div class="grp"><span class="tb" id="bat">🔋 --%</span><span class="tb" id="clk" style="font-size:11.5px">--:--</span><button class="tb" onclick="wifipanel.classList.toggle('open')" title="Wi-Fi ile bağlan">📶</button><button class="tb" onclick="document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()">⛶</button></div>
 </div></div>
 <script>
 function hands(){const d=new Date(),s=d.getSeconds(),m=d.getMinutes()+s/60,h=(d.getHours()%12)+m/60;
@@ -172,11 +266,16 @@ hands();setInterval(hands,1000);
 let previewOn=false;
 async function tick(){const x=await (await fetch('/api/state')).json();
 bat.textContent='🔋 '+(x.battery!==null?x.battery+'%':'--%');
-devlbl.textContent=x.serial?('Bağlı: '+x.serial):'USB telefon bekleniyor…';
+devlbl.textContent=x.serial?((x.transport==='wifi'?'Wi-Fi ile bağlı: ':'USB ile bağlı: ')+x.serial):'Telefon bekleniyor (USB veya Wi-Fi)…';
 if(previewOn&&x.preview){preview.classList.add('open');shot.src='/preview.png?t='+Date.now();}}
 async function go(m){const r=await (await fetch('/api/start?m='+m,{method:'POST'})).json();toast.textContent=r.msg;if(r.preview){previewOn=true;preview.classList.add('open');}}
 async function key(k){await fetch('/api/key?k='+k,{method:'POST'});}
-async function toggleDrawer(){const d=drawer;d.classList.toggle('open');if(d.classList.contains('open')){agrid.innerHTML='Yükleniyor…';const r=await (await fetch('/api/apps')).json();agrid.innerHTML=r.apps.length?r.apps.map(a=>`<div class="at" onclick="openApp('${a.pkg}','${a.name}')"><b>${a.name[0]}</b><span>${a.name}</span></div>`).join(''):'USB bağlı telefon bulunamadı.';}}
+async function toggleDrawer(){const d=drawer;d.classList.toggle('open');if(d.classList.contains('open')){agrid.innerHTML='Yükleniyor…';const r=await (await fetch('/api/apps')).json();agrid.innerHTML=r.apps.length?r.apps.map(a=>`<div class="at" onclick="openApp('${a.pkg}','${a.name}')"><b>${a.name[0]}</b><span>${a.name}</span></div>`).join(''):'Bağlı telefon bulunamadı (USB veya Wi-Fi).';}}
+async function wifiPost(p,extra){const r=await (await fetch(p+(extra||''),{method:'POST'})).json();toast.textContent=r.msg;return r;}
+async function wifiScan(){toast.textContent='Ağ taranıyor…';const r=await wifiPost('/api/wifi-scan');wfound.textContent=r.found&&r.found.length?('Bulunan: '+r.found.join(', ')):'';if(r.found&&r.found.length)wt.value=r.found[0];tick();}
+async function wifiConnect(){await wifiPost('/api/wifi-connect?t='+encodeURIComponent(wt.value.trim()));tick();}
+async function wifiPair(){await wifiPost('/api/wifi-pair?t='+encodeURIComponent(wt.value.trim())+'&c='+encodeURIComponent(wc.value.trim()));}
+async function wifiTcpip(){toast.textContent='Wi-Fi moduna çevriliyor…';await wifiPost('/api/wifi-tcpip');tick();}
 async function openApp(p,n){drawer.classList.remove('open');const r=await (await fetch('/api/open?p='+encodeURIComponent(p)+'&n='+encodeURIComponent(n),{method:'POST'})).json();toast.textContent=r.msg;}
 tick();setInterval(tick,3000);
 </script></body></html>"""
@@ -192,7 +291,8 @@ class H(http.server.BaseHTTPRequestHandler):
         elif self.path=="/api/state":
             s=get_dev();scr=bool(bin_path("scrcpy"));adb_ok=bool(bin_path("adb"))
             self._j({"serial":s,"battery":battery_pct(s),"scrcpy":scr,"adb":adb_ok,
-                     "arch":platform.machine(),"preview":bool(s and adb_ok and not scr)})
+                     "arch":platform.machine(),"preview":bool(s and adb_ok and not scr),
+                     "transport":("wifi" if ":" in s else ("usb" if s else "none"))})
         elif self.path=="/preview.png":
             png=screencap_png(get_dev())
             if png is None: self.send_error(404)
@@ -209,6 +309,14 @@ class H(http.server.BaseHTTPRequestHandler):
             s=get_dev()
             if s: adb(["-s",s,"shell","input","keyevent",q.get("k",["85"])[0]],2)
             self._j({"ok":bool(s)})
+        elif u.path=="/api/wifi-scan":
+            ok,msg,found=wifi_scan();self._j({"ok":ok,"msg":msg,"found":found})
+        elif u.path=="/api/wifi-connect":
+            ok,msg=wifi_connect(q.get("t",[""])[0]);self._j({"ok":ok,"msg":msg})
+        elif u.path=="/api/wifi-pair":
+            ok,msg=wifi_pair(q.get("t",[""])[0],q.get("c",[""])[0]);self._j({"ok":ok,"msg":msg})
+        elif u.path=="/api/wifi-tcpip":
+            ok,msg=wifi_tcpip();self._j({"ok":ok,"msg":msg})
         else: self.send_error(404)
     def log_message(self,*a): pass
 
