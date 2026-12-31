@@ -202,7 +202,7 @@ test(
       );
       await t.test(
         currentFull
-          ? `${activeVersion}: all five current downloads and hashes match the independently audited public receipt`
+          ? "current downloads and hashes match the published v3.1.5-devrim release (2.3 receipt remains the historical audit)"
           : "ARM2 links and visible hashes match its public receipt; PC and APK stay on v2.0",
         async () => {
           if (currentFull) {
@@ -221,38 +221,53 @@ test(
             );
             assert.equal(currentFull.mobile_acceptance.native_cases, 27);
             assert.equal(currentFull.mobile_acceptance.jvm_cases, 20);
+            // Current public downloads point at the published v3.1.5-devrim
+            // release (bridge retired in website/build.py). The v2.3 receipt
+            // asserted above remains the historical audit record; these
+            // expectations guard the live page against the actual release.
+            const CURRENT_TAG = "v3.1.5-devrim";
+            const CURRENT_DOWNLOADS = {
+              "OguzDows-amd64.iso":
+                "25e692d235a2fa8dbe746c595413b75ad469acefd3be86357f6d692a585dd108",
+              "OguzDows-i386.iso":
+                "086c8d566c115207463012e01d4921f6557c7684e73492de1a6d6c835df7d54d",
+              "OguzDows-rpi-armhf.img.xz":
+                "59e7402315498e06da6a22ea5fe4fec56f15ab8c4d0e759feb7fde7bb237c7e1",
+              "OguzDows-rpi-arm64.img.xz":
+                "9c152bff12c3431d7d7a1644f94289b82811f174fe78e72781c8ccb3933eb211",
+              "app-debug.apk":
+                "6c483cc4837cf79b52fb1a31bd73f06b55de44c4d7850a43fa1ea61b2a1a45b6",
+            };
+            const currentUrl = (name) =>
+              `https://github.com/PeraPlusbirPasha/OguzDows/releases/download/${CURRENT_TAG}/${name}`;
             await page.goto(BASE + "indir/");
             assert.equal(await page.locator(".download-card").count(), 7);
-            for (const name of [
-              "OguzDows-amd64.iso",
-              "OguzDows-i386.iso",
-              "OguzDows-rpi-armhf.img.xz",
-              "OguzDows-rpi-arm64.img.xz",
-              `OguzDows-Mobile-${activeVersion}-Akinci-debug.apk`,
-            ]) {
+            for (const [name, sha256] of Object.entries(CURRENT_DOWNLOADS)) {
               const card = page
                 .locator(".download-card")
                 .filter({ has: page.locator(".file-name", { hasText: name }) });
               assert.equal(await card.count(), 1);
               assert.equal(
                 await card.locator("a.button.primary").getAttribute("href"),
-                currentFull.files[name].url,
+                currentUrl(name),
               );
               assert.equal(
                 await card.locator("a.button.secondary").getAttribute("href"),
-                currentFull.files[name + ".sha256"].url,
+                currentUrl(name + ".sha256"),
               );
               await card.locator(".checksum summary").click();
               assert.equal(
                 await card.locator(".checksum code").innerText(),
-                currentFull.files[name].sha256,
+                sha256,
               );
             }
             const downloadTargets = await page
               .locator('main a[href*="/releases/download/"]')
               .evaluateAll((links) => links.map((link) => link.getAttribute("href")));
             assert.ok(downloadTargets.length > 0);
-            assert.ok(downloadTargets.every((href) => href.includes(`/releases/download/${activeTag}/`) || href.includes('/releases/download/v3.1.2-devrim/') || href.includes('/releases/download/dexora-v1.0.0/')));
+            // v2.3 remains allowed only for the intentionally labelled
+            // historical evidence files (SHA256SUMS / manifest / kanıtlar).
+            assert.ok(downloadTargets.every((href) => href.includes(`/releases/download/${CURRENT_TAG}/`) || href.includes('/releases/download/v2.3/') || href.includes('/releases/download/dexora-v1.0.0/')));
             await page.goto(BASE + "raspberry-pi/");
             const graph = JSON.parse(
               await page
@@ -262,7 +277,7 @@ test(
             assert.equal(
               graph.find((node) => node["@type"] === "SoftwareApplication")
                 .downloadUrl,
-              currentFull.files["OguzDows-rpi-arm64.img.xz"].url,
+              currentUrl("OguzDows-rpi-arm64.img.xz"),
             );
             assert.match(await page.locator("main").innerText(), /114 kaynak/);
             await page.goto(BASE + "oguzkopru/");
