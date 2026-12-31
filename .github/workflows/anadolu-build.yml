@@ -13,6 +13,10 @@ on:
         type: choice
         options: [amd64]
         default: amd64
+      qemu_smoke:
+        description: "Derleme sonrası QEMU açılış dumanını da koş (Faz 4)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -76,5 +80,120 @@ jobs:
             ${{ runner.temp }}/anadolu-src/OguzDows-Anadolu-${{ inputs.arch }}.iso.sha256
             ${{ runner.temp }}/anadolu-src/SHA256SUMS
             ${{ runner.temp }}/anadolu-src/SHA256SUMS.minisig
+          if-no-files-found: warn
+          retention-days: 14
+
+  # Faz 4: elle tetiklenen QEMU açılış dumanı. Normal derlemeleri
+  # etkilemez (yalnız qemu_smoke=true ile). Kanıt sınırı: çekirdek
+  # işareti = çekirdek+initrd açılışı; GRUB/masaüstü kanıtı değildir.
+  smoke:
+    name: QEMU açılış dumanı (elle)
+    needs: build
+    if: ${{ inputs.qemu_smoke == true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: QEMU araçları
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            qemu-system-x86 xorriso tesseract-ocr imagemagick
+
+      - name: Aynı koşunun artefaktını indir
+        uses: actions/download-artifact@v4
+        with:
+          name: OguzDows-Anadolu-${{ inputs.arch }}
+          path: isolar
+
+      - name: ISO yolunu bul
+        run: |
+          ls -laR isolar || true
+          ISO=$(find isolar -type f -name '*.iso' | head -n 1)
+          if [ -z "$ISO" ]; then
+            echo "::error::ISO bulunamadı; isolar içeriği: $(find isolar -type f | tr '\n' ' ')"
+            exit 1
+          fi
+          echo "ISO=$ISO" >> "$GITHUB_ENV"
+          echo "ISO=$ISO"
+
+      - name: GRUB ekran görüntüsü + OCR (kanıt eki, kapı değil)
+        continue-on-error: true
+        run: |
+          qemu-system-x86_64 -m 2048 -accel tcg -smp 2 -display none \
+            -monitor unix:/tmp/mon.sock,server,nowait -nic none \
+            -boot order=d -cdrom "$ISO" &
+          QPID=$!
+          sleep 45
+          python3 -c "
+          import socket, time
+          s = socket.socket(socket.AF_UNIX)
+          s.connect('/tmp/mon.sock')
+          s.settimeout(5)
+          try:
+              s.recv(8192)
+          except Exception:
+              pass
+          s.sendall(b'screendump /tmp/shot.ppm\n')
+          time.sleep(2)
+          "
+          kill $QPID 2>/dev/null || true
+          wait $QPID 2>/dev/null || true
+          ls -la /tmp/shot.ppm || true
+          convert /tmp/shot.ppm /tmp/shot.png 2>/dev/null || \
+            magick /tmp/shot.ppm /tmp/shot.png 2>/dev/null || true
+          { tesseract /tmp/shot.png stdout 2>/dev/null || \
+            tesseract /tmp/shot.ppm stdout 2>/dev/null || true; } \
+            | tee /tmp/ocr.txt
+          echo "::notice::OCR ilk 200 karakter: $(head -c 200 /tmp/ocr.txt 2>/dev/null | tr '\n' ' ')" || true
+
+      - name: Çekirdek ve initrd çıkar
+        run: |
+          mkdir -p /tmp/isoroot
+          xorriso -osirrox on -indev "$ISO" -extract /live /tmp/isoroot > /tmp/xorriso.log 2>&1 || true
+          KERNEL=$(find /tmp/isoroot -name 'vmlinuz*' -type f | head -n 1)
+          INITRD=$(find /tmp/isoroot -name 'initrd.img*' -type f | head -n 1)
+          if [ -z "$KERNEL" ] || [ -z "$INITRD" ]; then
+            xorriso -osirrox on -indev "$ISO" -extract /casper /tmp/isoroot >> /tmp/xorriso.log 2>&1 || true
+            KERNEL=$(find /tmp/isoroot -name 'vmlinuz*' -type f | head -n 1)
+            INITRD=$(find /tmp/isoroot -name 'initrd.img*' -type f | head -n 1)
+          fi
+          if [ -z "$KERNEL" ] || [ -z "$INITRD" ]; then
+            ROOTLIST=$(xorriso -indev "$ISO" -lsdl / 2>/dev/null | head -c 300 | tr '\n' ';')
+            echo "::error::kernel/initrd bulunamadı (kernel='$KERNEL' initrd='$INITRD'). ISO kökü: $ROOTLIST"
+            exit 1
+          fi
+          echo "KERNEL=$KERNEL" >> "$GITHUB_ENV"
+          echo "INITRD=$INITRD" >> "$GITHUB_ENV"
+          echo "kernel=$KERNEL initrd=$INITRD"
+
+      - name: Çekirdek-doğrudan açılış dumanı (seri konsol)
+        run: |
+          STATUS=0
+          python3 anadolu/scripts/qemu-smoke.py "$ISO" \
+            --kernel "$KERNEL" --initrd "$INITRD" \
+            --serial-log /tmp/serial.log --timeout 300 --accel tcg \
+            > /tmp/smoke.out 2>&1 || STATUS=$?
+          cat /tmp/smoke.out
+          SUMMARY=$(head -n 1 /tmp/smoke.out)
+          if [ "$STATUS" -ne 0 ]; then
+            echo "::error::QEMU dumanı başarısız (çıkış $STATUS): $SUMMARY"
+            exit 1
+          fi
+          echo "::notice::QEMU dumanı: $SUMMARY"
+
+      - name: Kanıt dosyaları (artefakt)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: anadolu-qemu-kaniti
+          path: |
+            /tmp/serial.log
+            /tmp/shot.ppm
+            /tmp/shot.png
+            /tmp/ocr.txt
           if-no-files-found: warn
           retention-days: 14
