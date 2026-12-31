@@ -27,6 +27,7 @@
 #include "mbedtls/x509_crt.h"
 #include "oguz_cardputer_adv.h"
 #include "oguz_kopru_cert.h"
+#include "oguz_lcd.h"
 #include "oguz_path.h"
 #include "oguz_storage.h"
 
@@ -577,6 +578,50 @@ static esp_err_t register_uri(const char *uri, httpd_method_t method, esp_err_t 
     return httpd_register_uri_handler(s_server, &entry);
 }
 
+/* ------------------------------------------------------------------------- */
+/* Frame endpoint: desktop screen mirror (raw RGB565 stripes, no consent)     */
+/* ------------------------------------------------------------------------- */
+
+#define OGUZ_MIRROR_WIDTH 240
+#define OGUZ_MIRROR_HEIGHT 135
+#define OGUZ_MIRROR_MAX_ROWS 27
+
+static uint8_t s_mirror_rows[OGUZ_MIRROR_MAX_ROWS * OGUZ_MIRROR_WIDTH * 2];
+
+static esp_err_t frame_handler(httpd_req_t *req) {
+    const int total = req->content_len;
+    if (total < 4 || total > (int)sizeof(s_mirror_rows) + 4) {
+        return reply(req, "{\"error\":30}", 11, "413 Payload Too Large");
+    }
+    uint8_t head[4];
+    if (httpd_req_recv(req, head, 4) != 4) {
+        return reply(req, "{\"error\":31}", 11, "400 Bad Request");
+    }
+    const unsigned y0 = head[0] | ((unsigned)head[1] << 8);
+    const unsigned count = head[2] | ((unsigned)head[3] << 8);
+    const size_t want = (size_t)count * OGUZ_MIRROR_WIDTH * 2;
+    if (count == 0 || count > OGUZ_MIRROR_MAX_ROWS || y0 + count > OGUZ_MIRROR_HEIGHT
+        || total != 4 + (int)want) {
+        return reply(req, "{\"error\":32}", 11, "400 Bad Request");
+    }
+    size_t used = 0;
+    while (used < want) {
+        const int got = httpd_req_recv(req, s_mirror_rows + used, (int)(want - used));
+        if (got <= 0) return reply(req, "{\"error\":33}", 11, "400 Bad Request");
+        used += (size_t)got;
+    }
+    /* The stream comes from our own pinned desktop peer over the same TLS
+       channel as file transfers; mirror stripes are drawn immediately
+       (no consent prompt) — the user asked for them explicitly. */
+    const esp_err_t err = oguz_lcd_draw(0, (int)y0,
+                                        OGUZ_MIRROR_WIDTH, (int)(y0 + count), s_mirror_rows);
+    if (err != ESP_OK) {
+        return reply(req, "{\"error\":34}", 11, "500 Internal Server Error");
+    }
+    static const char ok_body[] = "{\"status\":\"drawn\"}";
+    return reply(req, ok_body, sizeof(ok_body) - 1, "200 OK");
+}
+
 static esp_err_t start_server(void) {
     httpd_ssl_config_t config = HTTPD_SSL_CONFIG_DEFAULT();
     config.servercert = (const uint8_t *)OGUZ_KOPRU_CERT_PEM;
@@ -939,7 +984,8 @@ esp_err_t oguz_kopru_start(void) {
     if (register_uri("/v2/transfers", HTTP_POST, offer_handler) != ESP_OK
         || register_uri("/v2/transfers/*", HTTP_GET, status_handler) != ESP_OK
         || register_uri("/v2/transfers/*", HTTP_POST, status_handler) != ESP_OK
-        || register_uri("/v2/transfers/*", HTTP_PUT, upload_handler) != ESP_OK) {
+        || register_uri("/v2/transfers/*", HTTP_PUT, upload_handler) != ESP_OK
+        || register_uri("/v2/frame", HTTP_POST, frame_handler) != ESP_OK) {
         ESP_LOGE(TAG, "endpoint registration failed");
         httpd_ssl_stop(s_server);
         s_server = NULL;
