@@ -1,0 +1,86 @@
+name: OğuzDows masaüstü sürümleri (Plasma/GNOME)
+
+# Varsayılan Xfce'ye ek olarak KDE Plasma ve GNOME sürümlerini amd64 ISO
+# olarak derler (OGUZDESKTOP=plasma|gnome ./build.sh amd64). Her koşu tek
+# sürüm üretir ve OguzDows-amd64-<surum> artifact'ı yükler; publish-images
+# workflow'u bu artifact'ları pc_run ile birlikte aynı kaynak koşuluyla
+# isteğe bağlı olarak Release'e ekler (plasma_run / gnome_run girdileri).
+# Bu workflow Release oluşturmaz ve imajları yeniden adlandırmaz.
+
+on:
+  workflow_dispatch:
+    inputs:
+      edition:
+        description: Derlenecek masaüstü sürümü (yalnız amd64)
+        type: choice
+        options: [plasma, gnome]
+        required: true
+        default: plasma
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oguzdows-edition-${{ github.ref }}-${{ inputs.edition }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Masaüstü sürümü ISO · ${{ inputs.edition }} · amd64
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    container:
+      image: debian:trixie
+      options: --privileged
+    steps:
+      - name: Kaynak kimliği için Git (checkout öncesi)
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Derleme araçları
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends live-build debootstrap squashfs-tools \
+            xorriso syslinux syslinux-utils isolinux grub-pc-bin grub-efi-amd64-bin \
+            mtools dosfstools python3 python3-yaml ca-certificates \
+            qemu-system-x86 seabios ovmf udev util-linux mount parted e2fsprogs \
+            initramfs-tools-core
+
+      - name: ISO derle (${{ inputs.edition }})
+        run: |
+          set -euo pipefail
+          OGUZDESKTOP="${{ inputs.edition }}" python3 scripts/ci-run.py \
+            --title 'ISO ${{ inputs.edition }} amd64' -- bash build.sh amd64
+          ed="${{ inputs.edition }}"
+          mv OguzDows-amd64.iso "OguzDows-$ed-amd64.iso"
+          sha256sum "OguzDows-$ed-amd64.iso" > "OguzDows-$ed-amd64.iso.sha256"
+          sha256sum -c "OguzDows-$ed-amd64.iso.sha256"
+          size=$(stat -c%s "OguzDows-$ed-amd64.iso")
+          echo "OguzDows-$ed-amd64.iso bayt: $size"
+          [ "$size" -gt 536870912 ] || { echo "::error title=Boyut::Sürüm ISO'su beklenenden küçük; derleme eksik olabilir."; exit 1; }
+          ls -lh "OguzDows-$ed-amd64.iso"*
+
+      - name: ISO ve SHA-256 dosyaları
+        uses: actions/upload-artifact@v4
+        with:
+          name: OguzDows-amd64-${{ inputs.edition }}
+          path: |
+            OguzDows-${{ inputs.edition }}-amd64.iso
+            OguzDows-${{ inputs.edition }}-amd64.iso.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+      - name: Başarısız derleme günlüğü
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: OguzDows-derleme-gunlugu-${{ inputs.edition }}
+          path: build-amd64-${{ inputs.edition }}/build.log
+          if-no-files-found: ignore
+          retention-days: 7

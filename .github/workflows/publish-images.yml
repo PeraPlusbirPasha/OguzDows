@@ -28,6 +28,16 @@ on:
         type: string
         required: false
         default: ""
+      plasma_run:
+        description: İsteğe bağlı koşu kimliği (edition-images, Plasma); pc_run ile aynı kaynak şartı aranır
+        type: string
+        required: false
+        default: ""
+      gnome_run:
+        description: İsteğe bağlı koşu kimliği (edition-images, GNOME); pc_run ile aynı kaynak şartı aranır
+        type: string
+        required: false
+        default: ""
       tag:
         description: Yeni sürüm etiketi (ör. v3.1.3-devrim); mevcut olmamalı
         type: string
@@ -54,6 +64,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       PC_RUN: ${{ github.event.inputs.pc_run }}
       PI_RUN: ${{ github.event.inputs.pi_run }}
+      PLASMA_RUN: ${{ github.event.inputs.plasma_run }}
+      GNOME_RUN: ${{ github.event.inputs.gnome_run }}
       TAG: ${{ github.event.inputs.tag }}
       TITLE: ${{ github.event.inputs.title }}
     permissions:
@@ -75,6 +87,15 @@ jobs:
           echo "pi_sha=$pi_sha conclusion=$pi_conclusion"
           [ -n "$pc_sha" ] && [ "$pc_sha" = "$pi_sha" ] || { echo "PC ve Pi koşuları aynı kaynaktan değil." >&2; exit 1; }
           [ "$pi_conclusion" = "success" ] || { echo "Pi koşusu başarılı değil." >&2; exit 1; }
+          for spec in "plasma:$PLASMA_RUN" "gnome:$GNOME_RUN"; do
+            ed_run="${spec##*:}"
+            [ -n "$ed_run" ] || continue
+            ed_sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ed_run" -q .head_sha)
+            ed_conclusion=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ed_run" -q .conclusion)
+            echo "edition ${spec%%:*} sha=$ed_sha conclusion=$ed_conclusion"
+            [ "$ed_sha" = "$pc_sha" ] || { echo "Sürüm koşusu PC ile aynı kaynaktan değil." >&2; exit 1; }
+            [ "$ed_conclusion" = "success" ] || { echo "Sürüm koşusu başarılı değil." >&2; exit 1; }
+          done
           echo "SOURCE_SHA=$pc_sha" >> "$GITHUB_ENV"
 
       - name: İmaj artifact indirme
@@ -100,6 +121,15 @@ jobs:
             find "$d" -type f -exec mv {} . \;
           done
           rm -rf OguzDows-amd64 OguzDows-i386 OguzDows-rpi-arm64 OguzDows-rpi-armhf raspberrypi
+          for spec in "plasma:$PLASMA_RUN" "gnome:$GNOME_RUN"; do
+            ed="${spec%%:*}"; ed_run="${spec##*:}"
+            [ -n "$ed_run" ] || continue
+            gh run download --repo "$GITHUB_REPOSITORY" "$ed_run" --name "OguzDows-amd64-$ed" -D "edition-$ed"
+            mv "edition-$ed/OguzDows-$ed-amd64.iso" "OguzDows-$ed-amd64.iso"
+            mv "edition-$ed/OguzDows-$ed-amd64.iso.sha256" "OguzDows-$ed-amd64.iso.sha256"
+            rm -rf "edition-$ed"
+            echo "ok: OguzDows-$ed-amd64.iso"
+          done
           find . -type f -printf '%s %p\n' | sort -k2
 
       - name: SHA-256 doğrulama ve SHA256SUMS üretme
@@ -107,15 +137,16 @@ jobs:
         run: |
           set -euo pipefail
           cd dist
-          for image in OguzDows-amd64.iso OguzDows-i386.iso \
-                       OguzDows-rpi-arm64.img.xz OguzDows-rpi-armhf.img.xz; do
+          images="OguzDows-amd64.iso OguzDows-i386.iso OguzDows-rpi-arm64.img.xz OguzDows-rpi-armhf.img.xz"
+          [ -n "$PLASMA_RUN" ] && images="$images OguzDows-plasma-amd64.iso"
+          [ -n "$GNOME_RUN" ] && images="$images OguzDows-gnome-amd64.iso"
+          for image in $images; do
             expected=$(awk 'NR==1 {print $1}' "$image.sha256")
             actual=$(sha256sum "$image" | awk '{print $1}')
             echo "$image beklenen=$expected hesaplanan=$actual"
             [ "$expected" = "$actual" ] || { echo "$image SHA-256 uyuşmuyor." >&2; exit 1; }
           done
-          sha256sum OguzDows-amd64.iso OguzDows-i386.iso \
-                    OguzDows-rpi-arm64.img.xz OguzDows-rpi-armhf.img.xz > SHA256SUMS
+          sha256sum $images > SHA256SUMS
           cat SHA256SUMS
 
       - name: Release manifest üretme
@@ -129,6 +160,8 @@ jobs:
                    "OguzDows-rpi-arm64.img.xz", "OguzDows-rpi-armhf.img.xz",
                    "OguzDows-rpi-arm64.packages.txt", "OguzDows-rpi-armhf.packages.txt",
                    "pi-gen.lock.json"]
+          for extra in ("OguzDows-plasma-amd64.iso", "OguzDows-gnome-amd64.iso"):
+              if os.path.exists(extra): names.append(extra)
           files = []
           for name in names:
               digest = hashlib.sha256()
@@ -144,6 +177,10 @@ jobs:
               "pi_run": int(os.environ["PI_RUN"]),
               "files": files,
           }
+          if os.environ.get("PLASMA_RUN"):
+              manifest["plasma_run"] = int(os.environ["PLASMA_RUN"])
+          if os.environ.get("GNOME_RUN"):
+              manifest["gnome_run"] = int(os.environ["GNOME_RUN"])
           with open("release-manifest.json", "w", encoding="utf-8") as out:
               out.write(json.dumps(manifest, indent=2) + "\n")
           print("manifest yazildi:", manifest["source_revision"][:12])
@@ -176,17 +213,20 @@ jobs:
 
           Dexora: amd64 ISO'da native istemci gömülüdür; her mimaride (amd64/i386/arm64/armhf) evrensel Python istemcisi (/usr/share/oguzdows/dexora/) adb ile çalışır, scrcpy yoksa screencap önizlemesi açılır. Ayrıntı: docs/dexora/MIMARI-NOTU.md.
           MDEOF
+          if [ -n "$PLASMA_RUN" ]; then echo "- **PC Plasma (amd64):** KDE Plasma masaüstü sürümü (OguzDows-plasma-amd64.iso); varsayılan Xfce yerine ayrı kategori. Aynı kurulum rehberi geçerlidir; Dexora gömülüdür." >> INDIRME-REHBERI.md; fi
+          if [ -n "$GNOME_RUN" ]; then echo "- **PC GNOME (amd64):** GNOME masaüstü sürümü (OguzDows-gnome-amd64.iso); varsayılan Xfce yerine ayrı kategori. Aynı kurulum rehberi geçerlidir; Dexora gömülüdür." >> INDIRME-REHBERI.md; fi
           notes="PC ISO (amd64/i386) ve Raspberry Pi (armhf/arm64) imajları aynı kaynaktan ($SOURCE_SHA) derlendi ve SHA-256 ile doğrulandı. PC koşusu: $PC_RUN, Pi koşusu: $PI_RUN. Bkz. INDIRME-REHBERI.md ve release-manifest.json."
+          [ -n "$PLASMA_RUN" ] && notes="$notes Plasma sürüm koşusu: $PLASMA_RUN."
+          [ -n "$GNOME_RUN" ] && notes="$notes GNOME sürüm koşusu: $GNOME_RUN."
           if ! out=$(gh release create "$TAG" --title "$TITLE" --target "$SOURCE_SHA" --notes "$notes" 2>&1); then
             echo "::error title=Release oluşturma::$(printf '%s' "$out" | tail -c 900)"
             exit 1
           fi
           echo "release olusturuldu: $out"
-          for f in OguzDows-amd64.iso OguzDows-amd64.iso.sha256 \
-                   OguzDows-i386.iso OguzDows-i386.iso.sha256 \
-                   OguzDows-rpi-arm64.img.xz OguzDows-rpi-arm64.img.xz.sha256 OguzDows-rpi-arm64.packages.txt \
-                   OguzDows-rpi-armhf.img.xz OguzDows-rpi-armhf.img.xz.sha256 OguzDows-rpi-armhf.packages.txt \
-                   pi-gen.lock.json SHA256SUMS INDIRME-REHBERI.md release-manifest.json; do
+          files="OguzDows-amd64.iso OguzDows-amd64.iso.sha256 OguzDows-i386.iso OguzDows-i386.iso.sha256 OguzDows-rpi-arm64.img.xz OguzDows-rpi-arm64.img.xz.sha256 OguzDows-rpi-arm64.packages.txt OguzDows-rpi-armhf.img.xz OguzDows-rpi-armhf.img.xz.sha256 OguzDows-rpi-armhf.packages.txt pi-gen.lock.json SHA256SUMS INDIRME-REHBERI.md release-manifest.json"
+          [ -n "$PLASMA_RUN" ] && files="$files OguzDows-plasma-amd64.iso OguzDows-plasma-amd64.iso.sha256"
+          [ -n "$GNOME_RUN" ] && files="$files OguzDows-gnome-amd64.iso OguzDows-gnome-amd64.iso.sha256"
+          for f in $files; do
             if ! out=$(gh release upload "$TAG" "$f" 2>&1); then
               echo "::error title=Asset yükleme::$f yüklenemedi: $(printf '%s' "$out" | tail -c 700)"
               exit 1
