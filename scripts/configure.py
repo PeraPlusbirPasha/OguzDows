@@ -26,14 +26,35 @@ BOOT_ARGS = (
 )
 
 
-def packages_for(arch: str) -> list[str]:
+EDITIONS = {
+    "xfce": {"session": None},
+    "plasma": {"session": "plasma"},
+    "gnome": {"session": "gnome"},
+}
+
+# Xfce sürümüne özgü satırlar; Plasma/GNOME sürümlerinde elenir.
+# (common.list Pi derlemesiyle de paylaşıldığı için satırlar yerinde kalır.)
+_XFCE_ONLY_PACKAGES = {"thunar", "thunar-volman", "mousepad", "ristretto",
+                       "picom", "light-locker"}
+
+
+def packages_for(arch: str, edition: str = "xfce") -> list[str]:
+    if edition not in EDITIONS:
+        raise ValueError(f"Bilinen masaüstü sürümü değil: {edition}")
+    if edition != "xfce" and arch != "amd64":
+        raise ValueError("Plasma/GNOME sürümleri yalnızca amd64 (trixie) için üretilir.")
     suite = ARCHITECTURES[arch]["suite"]
     packages: list[str] = []
-    for name in ("common", "pc", str(suite), arch):
+    names = ("common", "pc", str(suite), arch) + (() if edition == "xfce" else (edition,))
+    for name in names:
         for line in (ROOT / "packages" / f"{name}.list").read_text().splitlines():
             package = line.partition("#")[0].strip()
             if package and package not in packages:
                 packages.append(package)
+    if edition != "xfce":
+        packages = [package for package in packages
+                    if not package.startswith("xfce")
+                    and package not in _XFCE_ONLY_PACKAGES]
     return packages
 
 
@@ -64,7 +85,9 @@ def install_desktop_assets(overlay, suite):
     runpy.run_path(str(ROOT / 'scripts/install-desktop-assets.py'))['install'](overlay, suite)
 
 
-def configure(arch: str, output: Path) -> None:
+def configure(arch: str, output: Path, edition: str = "xfce") -> None:
+    if edition not in EDITIONS:
+        raise ValueError(f"Bilinen masaüstü sürümü değil: {edition}")
     info = ARCHITECTURES[arch]
     overlay = output / "includes.chroot"
     output.mkdir(parents=True, exist_ok=True)
@@ -123,8 +146,12 @@ def configure(arch: str, output: Path) -> None:
     (overlay / 'usr/share/oguzdows/scripts/build-native.sh').chmod(0o755)
 
     # Paketlerin önerilen ayar paketlerinden marka/config taşınmasına izin verme.
-    write(output / "package-lists/oguzdows.list.chroot", "\n".join(packages_for(arch)) + "\n")
-    write(overlay / "usr/share/oguzdows/build-info.json", json.dumps({"arch": arch, **info, **source_identity()}, indent=2) + "\n")
+    write(output / "package-lists/oguzdows.list.chroot", "\n".join(packages_for(arch, edition)) + "\n")
+    write(overlay / "usr/share/oguzdows/build-info.json", json.dumps({"arch": arch, "edition": edition, **info, **source_identity()}, indent=2) + "\n")
+    session = EDITIONS[edition]["session"]
+    if session:
+        write(overlay / "etc/lightdm/lightdm.conf.d/60-edition.conf",
+              f"[Seat:*]\nuser-session={session}\n")
     write(overlay / "etc/locale.gen", "tr_TR.UTF-8 UTF-8\nen_US.UTF-8 UTF-8\n")
     write(overlay / "etc/default/locale", 'LANG=tr_TR.UTF-8\nLANGUAGE="tr:en"\n')
     write(overlay / "etc/timezone", "Europe/Istanbul\n")
@@ -168,13 +195,14 @@ unpack:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--arch", choices=ARCHITECTURES, default="amd64")
+    parser.add_argument("--edition", choices=EDITIONS, default="xfce")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--print-boot-args", action="store_true")
     args = parser.parse_args()
     if args.print_boot_args:
         print(BOOT_ARGS)
     elif args.output:
-        configure(args.arch, args.output.resolve())
+        configure(args.arch, args.output.resolve(), args.edition)
         print(f"OğuzDows {args.arch}: {args.output}")
     else:
         parser.error("--output veya --print-boot-args belirtin")

@@ -1,0 +1,12 @@
+# GNOME masaüstü sürümü (yalnız amd64/trixie; maintenance demetiyle aynı gövde)
+gnome-shell
+gnome-session
+gnome-control-center
+gnome-terminal
+nautilus
+gnome-tweaks
+gnome-shell-extension-manager
+gnome-system-monitor
+gnome-calculator
+gnome-calendar
+gnome-text-editor

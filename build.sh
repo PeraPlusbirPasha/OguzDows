@@ -6,6 +6,7 @@ set -euo pipefail
 
 usage() {
   printf 'Kullanım: %s [amd64|i386] [--configure-only]\n' "$0"
+  printf '  Masaüstü sürümü: OGUZDESKTOP=xfce|plasma|gnome (Plasma/GNOME yalnız amd64)\n'
 }
 
 ARCH=amd64
@@ -24,8 +25,21 @@ for arg in "$@"; do
   esac
 done
 
+OGUZDESKTOP="${OGUZDESKTOP:-xfce}"
+case "$OGUZDESKTOP" in
+  xfce|plasma|gnome) ;;
+  *) echo "Bilinmeyen masaüstü sürümü: $OGUZDESKTOP (xfce|plasma|gnome)" >&2; exit 2 ;;
+esac
+if [ "$OGUZDESKTOP" != xfce ] && [ "$ARCH" != amd64 ]; then
+  echo "Plasma/GNOME sürümleri yalnızca amd64 için üretilir." >&2
+  exit 2
+fi
+
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 WORK="$ROOT/build-$ARCH"
+if [ "$OGUZDESKTOP" != xfce ]; then
+  WORK="$ROOT/build-$ARCH-$OGUZDESKTOP"
+fi
 case "$ARCH" in
   amd64) SUITE=trixie; FLAVOUR=amd64; BOOTLOADERS=syslinux,grub-efi; UEFI_SB=enable ;;
   i386) SUITE=bookworm; FLAVOUR=686-pae; BOOTLOADERS=syslinux; UEFI_SB=disable ;;
@@ -68,7 +82,7 @@ lb config \
   --memtest none \
   --bootappend-live "$BOOTAPPEND"
 
-python3 "$ROOT/scripts/configure.py" --arch "$ARCH" --output "$WORK/config"
+python3 "$ROOT/scripts/configure.py" --arch "$ARCH" --edition "$OGUZDESKTOP" --output "$WORK/config"
 if [ "$ARCH" = "i386" ]; then
   echo "Mimari notu: native Flutter Dexora i386 için yok; evrensel Python Dexora (/usr/share/oguzdows/dexora/dexora_app.py) adb ile çalışır, scrcpy yoksa screencap önizlemesi açılır. Yanlış mimari amd64 .deb'i gömülmez." >&2
 fi

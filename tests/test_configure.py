@@ -74,6 +74,44 @@ class ConfigurationTests(unittest.TestCase):
                 self.assertIn("tr_TR.UTF-8", (overlay / "etc/default/locale").read_text())
                 self.assertIn("Europe/Istanbul", (overlay / "etc/timezone").read_text())
 
+    def test_desktop_editions_filter_and_scope(self):
+        self.assertIn("xfce4", config.packages_for("amd64"))
+        self.assertIn("xfce4", config.packages_for("i386"))
+        plasma = config.packages_for("amd64", "plasma")
+        self.assertIn("plasma-workspace", plasma)
+        self.assertIn("dolphin", plasma)
+        self.assertNotIn("xfce4", plasma)
+        self.assertNotIn("thunar", plasma)
+        self.assertNotIn("mousepad", plasma)
+        gnome = config.packages_for("amd64", "gnome")
+        self.assertIn("gnome-shell", gnome)
+        self.assertNotIn("xfce4", gnome)
+        self.assertNotIn("thunar", gnome)
+        with self.assertRaises(ValueError):
+            config.packages_for("i386", "plasma")
+        with self.assertRaises(ValueError):
+            config.packages_for("amd64", "budgie")
+
+    def test_edition_writes_session_and_build_info(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "config"
+            config.configure("amd64", output, "plasma")
+            overlay = output / "includes.chroot"
+            session = (overlay / "etc/lightdm/lightdm.conf.d/60-edition.conf").read_text()
+            self.assertIn("user-session=plasma", session)
+            info = json.loads((overlay / "usr/share/oguzdows/build-info.json").read_text())
+            self.assertEqual(info["edition"], "plasma")
+            packages = (output / "package-lists/oguzdows.list.chroot").read_text().splitlines()
+            self.assertIn("plasma-workspace", packages)
+            self.assertNotIn("xfce4", packages)
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "config"
+            config.configure("amd64", output)
+            overlay = output / "includes.chroot"
+            self.assertFalse((overlay / "etc/lightdm/lightdm.conf.d/60-edition.conf").exists())
+            info = json.loads((overlay / "usr/share/oguzdows/build-info.json").read_text())
+            self.assertEqual(info["edition"], "xfce")
+
     def test_boot_args_are_shared_with_build_script(self):
         result = subprocess.run(["python3", str(ROOT / "scripts/configure.py"), "--print-boot-args"], capture_output=True, text=True, check=True)
         self.assertEqual(result.stdout.strip(), config.BOOT_ARGS)

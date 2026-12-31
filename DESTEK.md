@@ -12,6 +12,10 @@ sayılmaz; burada yazmayan destek iddiası yoktur.
 - Her sürümün aynen ne içerdiği `CHANGELOG.md` ve sürüm notlarında
   yazılıdır; imajlar geriye dönük olarak arşivde kalır.
 
+Masaüstü sürümleri (Xfce / Plasma / GNOME) aynı destek politikasına
+tabidir; masaüstleri arası geçiş temiz kurulum + rehberli taşımayla
+yapılır (yerinde masaüstü değiştirme desteklenmez).
+
 ## Destek penceresi
 
 - Bir küçük seri, **bir sonraki küçük seri çıkana kadar aktif bakımdadır**

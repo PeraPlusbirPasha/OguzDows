@@ -101,6 +101,20 @@ küçük seri çıkana kadar aktif bakımdadır, ardından 6 ay kritik düzeltme
 penceresi uygulanır; aynı seri düzeltmeleri OğuzDows Güncelleyici ile,
 büyük sürüm geçişleri yeni imaj ve rehberli taşımayla yapılır.
 
+## Masaüstü sürümleri
+
+OğuzDows üç masaüstü sürümüyle derlenebilir; varsayılan hafif Xfce’dir:
+
+| Sürüm | Masaüstü | Not |
+| :-- | :-- | :-- |
+| `xfce` (varsayılan) | Xfce | amd64 + i386 + Pi; en hafif seçim |
+| `plasma` | KDE Plasma | yalnız amd64; derleme desteği var, yayın entegrasyonu sürüyor |
+| `gnome` | GNOME | yalnız amd64; derleme desteği var, yayın entegrasyonu sürüyor |
+
+Derleme: `OGUZDESKTOP=plasma ./build.sh amd64` (Dexora her sürümde gömülüdür).
+Kurulu sistemde Plasma/GNOME, OğuzDows Güncelleyici’den isteğe bağlı oturum
+olarak da eklenebilir.
+
 <a id="ozellikler"></a>
 
 ## Tanıdık hissettirir. Kendi karakterini taşır.
