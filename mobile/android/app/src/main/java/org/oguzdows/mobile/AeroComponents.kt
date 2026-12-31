@@ -54,6 +54,7 @@ fun ShellGlyph(name: String, modifier: Modifier = Modifier, tint: Color = Color(
             when (name) {
                 "phone" -> drawPath(Path().apply { moveTo(6f,3f); lineTo(3f,5f); cubicTo(3f,13f,11f,21f,19f,21f); lineTo(21f,18f); lineTo(16f,14f); lineTo(13f,16f); lineTo(8f,11f); lineTo(10f,8f); close() }, tint, style = stroke)
                 "message" -> { rect(3f,4f,18f,13f); line(8f,17f,5f,21f); line(5f,21f,5f,17f); line(7f,9f,17f,9f); line(7f,12f,14f,12f) }
+                "bell" -> { drawArc(tint,180f,180f,false,Offset(5f,4f),Size(14f,12f),style=stroke); line(5f,10f,5f,16f); line(19f,10f,19f,16f); line(3f,16f,21f,16f); circle(12f,19.5f,1.4f) }
                 "contacts" -> { rect(5f,3f,15f,18f); circle(12.5f,9f,2.5f); drawArc(tint,180f,180f,false,Offset(8f,14f),Size(9f,7f),style=stroke); line(3f,7f,6f,7f); line(3f,12f,6f,12f) }
                 "store" -> { rect(4f,7f,16f,14f); drawArc(tint,180f,180f,false,Offset(8f,2f),Size(8f,10f),style=stroke) }
                 "globe" -> { circle(12f,12f,9f); drawOval(tint,Offset(8f,3f),Size(8f,18f),style=stroke); line(3f,12f,21f,12f); line(5f,7f,19f,7f); line(5f,17f,19f,17f) }

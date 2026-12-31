@@ -84,6 +84,13 @@
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="desktop mode on connected HDMI, USB-C and wireless displays" />
         </service>
         <service android:name=".BridgeMirrorService" android:exported="false" android:foregroundServiceType="mediaProjection" />
+        <service android:name=".OguzNotificationListener" android:exported="true"
+            android:label="OğuzDows bildirimleri"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
         <activity android:name=".InstalledAppsActivity" android:exported="false" />
         <!-- This plain platform-view review needs no GPU effects. Avoid allocating another
              HWUI renderer during the WebView handoff; native HOME/Compose/WebView keep acceleration. -->

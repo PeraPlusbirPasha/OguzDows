@@ -45,6 +45,14 @@ class NativeSourceContracts(unittest.TestCase):
         services = {node.attrib[NS + 'name']: node for node in self.manifest.findall('application/service')}
         self.assertEqual(services['.OguzInCallService'].attrib[NS + 'permission'], 'android.permission.BIND_INCALL_SERVICE')
         self.assertEqual(services['.RespondViaMessageService'].attrib[NS + 'permission'], 'android.permission.SEND_RESPOND_VIA_MESSAGE')
+        listener = services['.OguzNotificationListener']
+        self.assertEqual(listener.attrib[NS + 'permission'], 'android.permission.BIND_NOTIFICATION_LISTENER_SERVICE')
+        self.assertEqual(listener.attrib[NS + 'exported'], 'true')
+        listener_actions = {node.attrib[NS + 'name'] for node in listener.iter('action')}
+        self.assertIn('android.service.notification.NotificationListenerService', listener_actions)
+        self.assertIn('LauncherNotificationsPanel', (JAVA / 'LauncherPanels.kt').read_text())
+        self.assertIn('launcher-notifications-open', (JAVA / 'NativeLauncherScreen.kt').read_text())
+        self.assertIn('ACTION_NOTIFICATION_LISTENER_SETTINGS', (JAVA / 'LauncherActivity.kt').read_text())
         self.assertNotIn('BOOT_COMPLETED', ET.tostring(self.manifest).decode())
         self.assertNotIn('ConnectionService', ET.tostring(self.manifest).decode())
         self.assertIn('roles.createRequestRoleIntent', self.home)

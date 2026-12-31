@@ -209,6 +209,16 @@ class AcceptanceRulesTests(unittest.TestCase):
             decoded = json.loads(detail.replace('%0A', '\n').replace('%0D', '\r').replace('%25', '%'))
             self.assertEqual(len(decoded['tests']), 18)
             self.assertLessEqual(len(detail.encode()), 3500)
+        bloated = json.loads(json.dumps(report))
+        bloated['preflight'] = {'blob': 'x' * 5000}
+        for item in bloated['tests']: item['extra_diagnostic'] = 'y' * 500
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output): harness.evidence_notice(bloated)
+        detail = output.getvalue().strip().split('::', 2)[2]
+        decoded = json.loads(detail.replace('%0A', '\n').replace('%0D', '\r').replace('%25', '%'))
+        self.assertLessEqual(len(detail.encode()), 3500)
+        self.assertEqual(decoded.get('passed'), bloated.get('passed'))
+        self.assertEqual(bloated['preflight']['blob'], 'x' * 5000, 'Summary cannot mutate the complete evidence')
         self.assertEqual(len(report['device_bridge']['file_sha256']), 4, 'Summary cannot mutate the complete receipt')
         self.assertIn('main_thread_stall', report['tests'][0], 'Complete diagnostic remains in the artifact')
 

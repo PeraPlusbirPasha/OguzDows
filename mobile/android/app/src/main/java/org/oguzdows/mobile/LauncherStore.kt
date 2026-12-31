@@ -24,8 +24,8 @@ class LauncherStore(context: Context) {
         return prefs.edit().putString("pins", JSONArray(LauncherRules.sanitizePins(pins)).toString()).commit()
     }
     fun widgetIds(): List<Int> = prefs.getString("widgets", "")!!.split(',').mapNotNull(String::toIntOrNull)
-        .filter { it > 0 }.distinct().take(2)
-    fun saveWidgets(ids: List<Int>) { prefs.edit().putString("widgets", ids.filter { it > 0 }.distinct().take(2).joinToString(",")).apply() }
+        .filter { it > 0 }.distinct().take(LauncherRules.MAX_WIDGETS)
+    fun saveWidgets(ids: List<Int>) { prefs.edit().putString("widgets", ids.filter { it > 0 }.distinct().take(LauncherRules.MAX_WIDGETS).joinToString(",")).apply() }
     fun wallpaper(): Int = prefs.getInt("wallpaper", 0).coerceIn(0, 3)
     fun wallpaper(index: Int) { prefs.edit().putInt("wallpaper", index.coerceIn(0, 3)).apply() }
     fun lightEffects(): Boolean = prefs.getBoolean("light-effects", false)
