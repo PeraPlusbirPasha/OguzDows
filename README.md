@@ -93,6 +93,14 @@ PC/Pi’de **İndirilenler/OguzKopru** veya seçilen klasör; Android’de **İn
 
 [2.1 kaynak/dosya manifesti](https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.1/release-manifest.json) · [26 JSON + gerçek paylaşım JPEG’i](https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.1/test-evidence.tar.gz) · [Önceki 2.0](docs/releases/v2.0.md) · [Önceki ARM2](docs/releases/v2.0-arm2.md) · [Önceki v1.2](docs/releases/v1.2.md) · [v1.1 yayını](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v1.1) · [Korunan v1.0.0](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v1.0.0)
 
+## Destek ve güncelleme
+
+Hangi sürümün ne kadar desteklendiği ve kurulumun nasıl güncel tutulacağı
+[**DESTEK.md**](DESTEK.md) belgesinde yazar: her küçük seri bir sonraki
+küçük seri çıkana kadar aktif bakımdadır, ardından 6 ay kritik düzeltme
+penceresi uygulanır; aynı seri düzeltmeleri OğuzDows Güncelleyici ile,
+büyük sürüm geçişleri yeni imaj ve rehberli taşımayla yapılır.
+
 <a id="ozellikler"></a>
 
 ## Tanıdık hissettirir. Kendi karakterini taşır.
