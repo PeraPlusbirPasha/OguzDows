@@ -9,6 +9,7 @@ import json
 import os
 import platform
 import re
+import urllib.request
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
@@ -63,6 +64,105 @@ def build_info(path=Path('/usr/share/oguzdows/build-info.json')):
             or (data.get('arch'), data.get('suite')) not in (('amd64', 'trixie'), ('i386', 'bookworm'))):
         raise MaintenanceError('Bu bakım sürümü yalnızca doğrulanan OğuzDows PC tabanları içindir.')
     return data
+
+
+RELEASES_LATEST_API = 'https://api.github.com/repos/PeraPlusbirPasha/OguzDows/releases/latest'
+_RELEASE_TAG_RE = re.compile(r'^v(\d+(?:\.\d+)*)(?:-.*)?$')
+_RELEASES_TAG_PREFIX = 'https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/'
+
+
+def product_info(path=Path('/usr/share/oguzdows/product.json')):
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, ValueError):
+        raise MaintenanceError('OğuzDows ürün kimliği okunamadı; sürüm denetimi yapılmadı.')
+    version = data.get('version') if isinstance(data, dict) else None
+    if (not isinstance(data, dict) or data.get('product') != 'OğuzDows'
+            or not isinstance(version, str)
+            or not re.fullmatch(r'\d+(?:\.\d+)*', version)
+            or not isinstance(data.get('release_tag'), str) or not data.get('release_tag')
+            or not isinstance(data.get('release_url'), str)
+            or (data.get('release_url') and not data['release_url'].startswith('https://'))):
+        raise MaintenanceError('OğuzDows ürün kimliği doğrulanamadı; sürüm denetimi yapılmadı.')
+    return data
+
+
+def compare_versions(left, right):
+    """Noktalı sayısal karşılaştırma; eksik parçalar 0 sayılır."""
+
+    def parts(value):
+        return [int(piece) for piece in str(value).split('.')]
+
+    first, second = parts(left), parts(right)
+    width = max(len(first), len(second))
+    first += [0] * (width - len(first))
+    second += [0] * (width - len(second))
+    return (first > second) - (first < second)
+
+
+def _release_version(tag):
+    match = _RELEASE_TAG_RE.fullmatch(tag) if isinstance(tag, str) else None
+    return match.group(1) if match else None
+
+
+def parse_latest_release(payload, current_version):
+    """GitHub /releases/latest yanıtından adayı ayıklar; ağ yok, yan etki yok."""
+    if not isinstance(payload, dict):
+        raise MaintenanceError('Sürüm yanıtı doğrulanamadı.')
+    tag = payload.get('tag_name')
+    url = payload.get('html_url')
+    candidate = _release_version(tag)
+    if candidate is None or not isinstance(url, str) \
+            or not url.startswith(_RELEASES_TAG_PREFIX):
+        raise MaintenanceError('Sürüm yanıtı doğrulanamadı.')
+    order = compare_versions(candidate, current_version)
+    state = 'available' if order > 0 else ('ahead' if order < 0 else 'current')
+    return {'state': state, 'candidate_version': candidate,
+            'candidate_tag': tag, 'url': url}
+
+
+class _HttpsOnlyRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, response, code, message, headers, new_url):
+        if not new_url.startswith('https://'):
+            raise MaintenanceError('Güvenli bağlantı gerekli; sürüm denetimi durduruldu.')
+        return super().redirect_request(request, response, code, message, headers, new_url)
+
+
+def _fetch_latest_release():
+    opener = urllib.request.build_opener(_HttpsOnlyRedirect())
+    request = urllib.request.Request(
+        RELEASES_LATEST_API,
+        headers={'Accept': 'application/vnd.github+json',
+                 'User-Agent': 'OguzDows-Updater'})
+    with opener.open(request, timeout=20) as response:
+        if not response.url.startswith('https://'):
+            raise MaintenanceError('Güvenli bağlantı gerekli; sürüm denetimi durduruldu.')
+        data = response.read(256 * 1024 + 1)
+    if len(data) > 256 * 1024:
+        raise MaintenanceError('Sürüm yanıtı beklenen sınırdan büyük.')
+    return json.loads(data.decode('utf-8'))
+
+
+def check_release(fetch=None, product_path=Path('/usr/share/oguzdows/product.json')):
+    """Yeni OğuzDows sürümü denetimi: yalnızca okur; indirmez, kurmaz, uygulamaz.
+
+    Karşılaştırma mevcut kurulumun release_tag sürümüyle yapılır (ürün
+    'version' alanı küçük seriyi, örn. 3.1, taşır). Çevrimdışı veya hatalı
+    yanıtta dürüstçe 'unknown' döner; bozuk ürün kimliği hata olarak yükselir.
+    """
+    current = product_info(product_path)
+    base_version = _release_version(current['release_tag']) or current['version']
+    result = {'state': 'unknown', 'current_version': current['version'],
+              'current_tag': current['release_tag'],
+              'candidate_version': None, 'candidate_tag': None,
+              'url': current.get('release_url') or None}
+    try:
+        parsed = parse_latest_release((fetch or _fetch_latest_release)(),
+                                      base_version)
+    except Exception:
+        return result
+    result.update(parsed)
+    return result
 
 
 def build_desktop_info(path=Path('/usr/share/oguzdows/build-info.json')):

@@ -110,6 +110,16 @@ class Updater(Gtk.Application):
         self.button(row, '2 · İşlem planını göster', lambda *_: self.preview(self.request.get_active_id()))
         self.apply_button = self.button(row, '3 · Planı onayla ve uygula…', self.apply)
         page.pack_start(row, False, False, 0)
+        row = Gtk.Box(spacing=8)
+        self.button(row, 'OğuzDows sürümünü denetle', self.check_release)
+        self.release_page_button = self.button(
+            row, 'Sürüm sayfasını aç',
+            lambda *_: self.launch(['/usr/bin/xdg-open', self.release_url])
+            if getattr(self, 'release_url', None) else None)
+        self.release_page_button.set_sensitive(False)
+        page.pack_start(row, False, False, 0)
+        self.release_label = text('Yeni OğuzDows sürümü denetimi yalnızca siz başlattığınızda yapılır; hiçbir şey indirmez veya kurmaz.')
+        page.pack_start(self.release_label, False, False, 0)
         self.detail = Gtk.TextView(editable=False, cursor_visible=False, monospace=True, wrap_mode=Gtk.WrapMode.WORD_CHAR)
         self.detail.set_left_margin(12)
         self.detail.set_top_margin(12)
@@ -151,6 +161,39 @@ class Updater(Gtk.Application):
         self.plan = None
         if hasattr(self, 'apply_button'):
             self.apply_button.set_sensitive(False)
+
+    def check_release(self, *_):
+        self.release_label.set_text('OğuzDows sürümü denetleniyor…')
+
+        def work():
+            try:
+                result = maintenance.check_release()
+            except maintenance.MaintenanceError as error:
+                result = {'state': 'unknown', 'error': str(error)}
+            GLib.idle_add(self.show_release, result)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def show_release(self, result):
+        state = result.get('state')
+        if state == 'available':
+            message = (f"Yeni OğuzDows sürümü yayımlanmış: {result['candidate_tag']} "
+                       '(sürüm sayfası düğmeyle açılır). Paket güncellemeleri buradan '
+                       'plan/onayla uygulanır; büyük sürüm geçişi yeni imaj ve rehberli '
+                       'taşımayla yapılır (DESTEK.md).')
+            self.release_url = result.get('url')
+            self.release_page_button.set_sensitive(bool(self.release_url))
+        elif state == 'current':
+            message = f"OğuzDows sürümünüz güncel ({result.get('current_tag')})."
+            self.release_page_button.set_sensitive(False)
+        elif state == 'ahead':
+            message = 'Bu kurulum, yayımlanmış en son sürümden ileride görünüyor (geliştirme kurulumu olabilir).'
+            self.release_page_button.set_sensitive(False)
+        else:
+            message = result.get('error') or 'Sürüm denetlenemedi (çevrimdışı veya ağ hatası); kurulumunuz etkilenmedi.'
+            self.release_page_button.set_sensitive(False)
+        self.release_label.set_text(message)
+        return False
 
     def preview(self, request):
         self.invalidate()

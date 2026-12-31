@@ -35,12 +35,19 @@ sayılmaz; burada yazmayan destek iddiası yoktur.
    doğrulamasıyla ilerlenir. Onaylamadan hiçbir şey uygulanmaz.
 2. **Debian güvenlik yamaları:** Güncelleyici ve `apt` üzerinden,
    Debian depoları canlı olduğu sürece.
-3. **Büyük sürüm geçişi (3.1 → 3.2 gibi):** Bu sürümlerde geçiş,
-   yeni imajla ve **rehberli taşımayla** yapılır: yedeğinizi alın, yeni
-   imajı kurun, kullanıcı dosyalarınızı geri yükleyin. Tam otomatik
-   yerinde sürüm yükseltme (Ubuntu’daki release-upgrader eşdeğeri)
-   **henüz yoktur**; geldiğinde bu belge güncellenir ve sürüm notunda
-   ayrıca duyurulur. Yanıltmamak için mevcut durumu gizlemiyoruz.
+3. **Büyük sürüm geçişi (3.1 → 3.2 gibi):** OğuzDows Güncelleyici’deki
+   **“OğuzDows sürümünü denetle”** denetimi yeni sürüm yayımlanınca
+   haber verir (denetim yalnızca okur; indirmez/kurmaz). Geçiş yine
+   yeni imajla ve **rehberli taşımayla** yapılır:
+   1. **Yedeğinizi alın** (özellikle `/home` içeriği ve tarayıcı profilleri).
+   2. Yeni imajı indirip **SHA-256 özetini doğrulayın**.
+   3. Canlı ortamda donanımı (görüntü/ağ/ses) **deneyin**.
+   4. Kurulumda diski doğru seçin; kişisel dosyalarınızı korumak için
+      **elle bölümlemede `/home` bölümünü biçimlendirmeden bağlayın**
+      (yeni kök sisteme yazılır, `/home` yerinde kalır).
+   Tam otomatik yerinde sürüm yükseltme (Ubuntu’daki release-upgrader
+   eşdeğeri) **henüz yoktur**; geldiğinde bu belge güncellenir ve sürüm
+   notunda ayrıca duyurulur. Yanıltmamak için mevcut durumu gizlemiyoruz.
 
 ## Sorun ve güvenlik bildirimi
 
