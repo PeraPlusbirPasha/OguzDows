@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'dexora-native/**'
+      - 'dexora/**'
       - '.github/workflows/dexora-flutter.yml'
   workflow_dispatch:
 
