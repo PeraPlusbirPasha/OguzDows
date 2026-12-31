@@ -594,7 +594,7 @@ static esp_err_t frame_handler(httpd_req_t *req) {
         return reply(req, "{\"error\":30}", 11, "413 Payload Too Large");
     }
     uint8_t head[4];
-    if (httpd_req_recv(req, head, 4) != 4) {
+    if (httpd_req_recv(req, (char *)head, 4) != 4) {
         return reply(req, "{\"error\":31}", 11, "400 Bad Request");
     }
     const unsigned y0 = head[0] | ((unsigned)head[1] << 8);
@@ -606,7 +606,7 @@ static esp_err_t frame_handler(httpd_req_t *req) {
     }
     size_t used = 0;
     while (used < want) {
-        const int got = httpd_req_recv(req, s_mirror_rows + used, (int)(want - used));
+        const int got = httpd_req_recv(req, (char *)(s_mirror_rows + used), (int)(want - used));
         if (got <= 0) return reply(req, "{\"error\":33}", 11, "400 Bad Request");
         used += (size_t)got;
     }
