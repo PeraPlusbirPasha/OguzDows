@@ -1,0 +1,12 @@
+# OğuzDows GNOME varsayılanları (yalnız GNOME oturumunda etkili; şema
+# gsettings-desktop-schemas her sürümde kurulu olduğu için güvenlidir).
+[org.gnome.desktop.background]
+picture-options='zoom'
+picture-uri='file:///usr/share/backgrounds/oguzdows/bogaz-sabahi.jpg'
+picture-uri-dark='file:///usr/share/backgrounds/oguzdows/bogaz-sabahi.jpg'
+
+[org.gnome.desktop.interface]
+gtk-theme='OguzDowsGnome'
+icon-theme='OguzDows'
+cursor-theme='OguzDowsTespih'
+cursor-size=32
