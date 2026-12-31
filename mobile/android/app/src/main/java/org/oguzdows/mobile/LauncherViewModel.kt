@@ -17,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -60,7 +61,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         tick.run()
         notifJob = viewModelScope.launch {
-            NotificationCenter.items.collect { found ->
+            combine(NotificationCenter.items, RemoteNotificationCenter.items) { local, remote ->
+                (local + remote).sortedByDescending { it.timeMs }.take(50)
+            }.collect { found ->
                 state.value = state.value.copy(notifications = found,
                     listenerGranted = NotificationCenter.granted(context))
             }
@@ -123,8 +126,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         refreshSystem()
     }
     fun widgets(ids: List<Int>) { store.saveWidgets(ids); state.value = state.value.copy(widgetIds = store.widgetIds()) }
-    fun openNotification(key: String): Boolean = NotificationCenter.open(key)
-    fun dismissNotification(key: String) = NotificationCenter.dismiss(key)
-    fun dismissAllNotifications() = NotificationCenter.dismissAll()
+    fun openNotification(key: String): Boolean =
+        NotificationCenter.open(key) || RemoteNotificationCenter.dismiss(key)
+    fun dismissNotification(key: String) { NotificationCenter.dismiss(key); RemoteNotificationCenter.dismiss(key) }
+    fun dismissAllNotifications() { NotificationCenter.dismissAll(); RemoteNotificationCenter.clear() }
     override fun onCleared() { stop(); repository.close(); super.onCleared() }
 }

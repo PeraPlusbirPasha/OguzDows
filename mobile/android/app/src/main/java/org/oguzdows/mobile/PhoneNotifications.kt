@@ -103,6 +103,54 @@ object NotificationCenter {
 }
 
 /**
+ * Desktop notifications mirrored over an approved OğuzKöprü subscription.
+ * In memory only, newest 50; keys look like "remote:<seq>".
+ */
+object RemoteNotificationCenter {
+    private const val MAX_ITEMS = 50
+    private val _items = MutableStateFlow<List<PhoneNotification>>(emptyList())
+    val items: StateFlow<List<PhoneNotification>> = _items.asStateFlow()
+    private val lock = Any()
+    private val bySeq = LinkedHashMap<Long, PhoneNotification>()
+
+    fun replace(events: List<BridgeNotification>) {
+        synchronized(lock) {
+            for (event in events) {
+                bySeq[event.seq] = PhoneNotification(
+                    key = "remote:" + event.seq,
+                    packageName = event.app,
+                    title = event.title,
+                    text = event.body,
+                    timeMs = event.ts * 1000,
+                    ongoing = false,
+                )
+            }
+            while (bySeq.size > MAX_ITEMS) bySeq.remove(bySeq.keys.first())
+            publishLocked()
+        }
+    }
+
+    fun dismiss(key: String): Boolean {
+        val seq = key.removePrefix("remote:").toLongOrNull() ?: return false
+        synchronized(lock) {
+            val removed = bySeq.remove(seq) != null
+            if (removed) publishLocked()
+            return removed
+        }
+    }
+
+    fun clear() {
+        synchronized(lock) {
+            if (bySeq.isNotEmpty()) { bySeq.clear(); publishLocked() }
+        }
+    }
+
+    private fun publishLocked() {
+        _items.value = bySeq.values.sortedByDescending { it.timeMs }.take(MAX_ITEMS)
+    }
+}
+
+/**
  * System-bound listener. Declared in the manifest with
  * BIND_NOTIFICATION_LISTENER_SERVICE; the system binds it only while the user
  * has granted notification access to OğuzDows.

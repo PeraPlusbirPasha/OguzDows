@@ -53,6 +53,7 @@ def application():
             self.window = None
             self.device = nearby.identity(**read_settings())
             self.session = None
+            self.monitor = None
             self.server = None
             self.discovery = None
             self.selected = None
@@ -150,6 +151,9 @@ def application():
             self.visible.connect('notify::active', self.toggle_visibility)
             visibility.pack_end(self.visible, False, False, 0)
             own.pack_start(visibility, False, False, 0)
+            self.notify = Gtk.CheckButton(label='Masaüstü bildirimlerini telefonda göster · varsayılan kapalı')
+            self.notify.connect('toggled', self.toggle_notifications)
+            own.pack_start(self.notify, False, False, 0)
             root.pack_start(own, False, False, 0)
             self.status = self.label('Yakındaki cihazlar aranıyor…')
             root.pack_start(self.status, False, False, 0)
@@ -242,6 +246,8 @@ def application():
                         self.tell(error)
                     else:
                         self.session, self.server, self.discovery = session, server, discovery
+                        if self.notify.get_active():
+                            self.start_notification_monitor()
                         self.tell('Görünürsün. Bir cihaz seçip dosya gönderebilirsin.')
                     return False
                 GLib.idle_add(done)
@@ -253,6 +259,27 @@ def application():
             else:
                 self.stop_network()
                 self.tell('Görünürlük kapalı. Keşif, alım ve bekleyen gönderimler durduruldu.')
+
+        def start_notification_monitor(self):
+            if not self.session or (self.monitor and self.monitor.running):
+                return
+            monitor = nearby.NotificationMonitor(self.session.publish_notification)
+            if monitor.start():
+                self.monitor = monitor
+                self.tell('Masaüstü bildirimleri izleniyor. Telefon aboneliğini aşağıdan onayla.')
+            else:
+                self.tell(monitor.error or 'Masaüstü bildirimleri izlenemedi.')
+
+        def stop_notification_monitor(self):
+            monitor, self.monitor = self.monitor, None
+            if monitor:
+                monitor.stop()
+
+        def toggle_notifications(self, *_args):
+            if self.notify.get_active():
+                self.start_notification_monitor()
+            else:
+                self.stop_notification_monitor()
 
         def refresh(self):
             if self.discovery:
@@ -344,6 +371,14 @@ def application():
                 self.tell(nearby.error_message(error))
             self.signature = None
 
+        def accept_subscription(self, ident, allow):
+            try:
+                self.session.approve_notification_subscription(ident, allow)
+                self.tell('Bildirim aboneliği onaylandı.' if allow else 'Bildirim aboneliği reddedildi.')
+            except Exception as error:
+                self.tell(nearby.error_message(error))
+            self.signature = None
+
         def choose_folder(self):
             dialog = Gtk.FileChooserDialog(title='Alınan dosyaların kayıt klasörü', transient_for=self.window, action=Gtk.FileChooserAction.SELECT_FOLDER)
             dialog.add_buttons('Vazgeç', Gtk.ResponseType.CANCEL, 'Bu klasörü kullan', Gtk.ResponseType.OK)
@@ -368,13 +403,14 @@ def application():
                     self.tell('Bir saatlik görünürlük doldu. Devam etmek için görünürlüğü aç.')
             devices = self.discovery.directory.snapshot() if self.discovery else []
             incoming = self.session.snapshot() if self.session else []
+            subscriptions = self.session.notification_subscriptions() if self.session else []
             try:
                 self.publish_island_status(incoming)
             except (OSError, ValueError, TypeError):
                 # The transfer UI remains authoritative if this optional,
                 # same-user visual receipt cannot be refreshed.
                 pass
-            signature = repr((devices, incoming, [{k: v for k, v in row.items() if k not in {'cancel', 'client'}} for row in self.jobs.values()], self.selected))
+            signature = repr((devices, incoming, subscriptions, [{k: v for k, v in row.items() if k not in {'cancel', 'client'}} for row in self.jobs.values()], self.selected))
             if signature == self.signature:
                 return True
             self.signature = signature
@@ -398,6 +434,22 @@ def application():
             active_ids = {row['id'] for row in devices}
             self.send_button.set_sensitive(bool(self.selected and self.selected['id'] in active_ids and self.discovery))
             self.clear(self.transfers_box)
+            for subscription in subscriptions:
+                card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin=8)
+                card.get_style_context().add_class('card')
+                card.pack_start(self.label(subscription['device']['name'] + ' · bildirim almak istiyor'), False, False, 0)
+                card.pack_start(self.label(subscription['device']['os'], 'nearby-muted'), False, False, 0)
+                labels = {'pending': 'Masaüstü bildirimlerini bu telefona gönderelim mi?',
+                          'approved': 'Bildirimler telefonda · metin yalnız bellekte tutulur',
+                          'rejected': 'Bildirim aboneliği reddedildi', 'expired': 'Bildirim aboneliğinin süresi doldu',
+                          'cancelled': 'Bildirim aboneliği kapatıldı'}
+                card.pack_start(self.label(labels.get(subscription['status'], subscription['status'])), False, False, 0)
+                if subscription['status'] == 'pending':
+                    buttons = Gtk.Box(spacing=8)
+                    buttons.pack_start(self.button('Kabul et', lambda ident=subscription['id']: self.accept_subscription(ident, True), True), True, True, 0)
+                    buttons.pack_start(self.button('Reddet', lambda ident=subscription['id']: self.accept_subscription(ident, False)), True, True, 0)
+                    card.pack_start(buttons, False, False, 0)
+                self.transfers_box.pack_start(card, False, False, 0)
             for item in incoming:
                 card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin=8)
                 card.get_style_context().add_class('card')
@@ -433,7 +485,7 @@ def application():
                     card.pack_start(bar, False, False, 0)
                     card.pack_start(self.button('İptal et', lambda row=item: self.cancel_job(row)), False, False, 0)
                 self.transfers_box.pack_start(card, False, False, 0)
-            if not incoming and not self.jobs:
+            if not incoming and not subscriptions and not self.jobs:
                 self.transfers_box.pack_start(self.label('Henüz aktarım yok.', 'nearby-muted'), False, False, 0)
             self.transfers_box.show_all()
             return True
@@ -449,6 +501,7 @@ def application():
                 row['client'].abort()
 
         def stop_network(self):
+            self.stop_notification_monitor()
             self.generation += 1
             for row in self.jobs.values():
                 self.cancel_job(row)

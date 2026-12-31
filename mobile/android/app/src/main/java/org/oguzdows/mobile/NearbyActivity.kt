@@ -106,6 +106,20 @@ class NearbyActivity : ComponentActivity() {
                                     else stopService(Intent(this@NearbyActivity, NearbyService::class.java))
                                 }, modifier = Modifier.testTag("nearby-visible"))
                             }
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Masaüstü bildirimlerini al")
+                                Switch(checked = runtime?.desktopNotificationsEnabled == true, onCheckedChange = { on ->
+                                    val service = runtime
+                                    if (service != null) service.setDesktopNotifications(on)
+                                    else if (on) {
+                                        getSharedPreferences("oguzkopru-nearby", MODE_PRIVATE).edit().putBoolean("desktop_notifications", true).apply()
+                                        try { NearbyService.start(this@NearbyActivity) } catch (_: Exception) { localMessage = "Görünürlük açılamadı." }
+                                    }
+                                    localMessage = if (on) "Masaüstü bildirimleri açılıyor; masaüstünde Köprü ekranından onayla." else "Masaüstü bildirimleri kapatıldı."
+                                }, modifier = Modifier.testTag("nearby-desktop-notifications"))
+                            }
+                            Text("Açıkken görünen ilk masaüstünden bildirim istenir; onay masaüstünde verilir. Bildirim metni telefonda yalnız bellekte tutulur.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (!runtime?.desktopNotificationsStatus.isNullOrBlank()) Text(runtime?.desktopNotificationsStatus ?: "", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
