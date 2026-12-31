@@ -401,12 +401,79 @@ def outputs():
     return result
 
 
+# Bridge retirement: committed docs were post-processed by replacing the
+# v2.3 receipt download URLs below with the published v3.1.5-devrim asset
+# URLs (17-asset release). The generator now applies that exact map itself,
+# so regenerated output must equal committed docs byte-for-byte; --check is
+# the guard. Historical "2.3 yayını" labels elsewhere are untouched.
+CURRENT_RELEASE_TAG = 'v3.1.5-devrim'
+_BRIDGE_OLD_PREFIX = REPO + '/releases/download/v2.3/'
+_BRIDGE_NEW_PREFIX = REPO + '/releases/download/' + CURRENT_RELEASE_TAG + '/'
+_BRIDGE_NAME_MAP = {
+    'OguzDows-Mobile-2.3-Akinci-debug.apk': 'app-debug.apk',
+    'OguzDows-Mobile-2.3-Akinci-debug.apk.sha256': 'app-debug.apk.sha256',
+    'OguzDows-amd64.iso': 'OguzDows-amd64.iso',
+    'OguzDows-amd64.iso.sha256': 'OguzDows-amd64.iso.sha256',
+    'OguzDows-i386.iso': 'OguzDows-i386.iso',
+    'OguzDows-i386.iso.sha256': 'OguzDows-i386.iso.sha256',
+    'OguzDows-rpi-arm64.img.xz': 'OguzDows-rpi-arm64.img.xz',
+    'OguzDows-rpi-arm64.img.xz.sha256': 'OguzDows-rpi-arm64.img.xz.sha256',
+    'OguzDows-rpi-armhf.img.xz': 'OguzDows-rpi-armhf.img.xz',
+    'OguzDows-rpi-armhf.img.xz.sha256': 'OguzDows-rpi-armhf.img.xz.sha256',
+}
+_BRIDGE_URL_PAIRS = sorted(
+    ((_BRIDGE_OLD_PREFIX + old, _BRIDGE_NEW_PREFIX + new)
+     for old, new in _BRIDGE_NAME_MAP.items()),
+    key=lambda pair: -len(pair[0]))
+
+
+# The retired bridge also replaced bare APK filename text, the displayed
+# asset sizes and the displayed SHA-256 digests with the published
+# v3.1.5-devrim values. Longest-first ordering keeps .sha256 names intact.
+_BRIDGE_TEXT_PAIRS = [
+    ('OguzDows-Mobile-2.3-Akinci-debug.apk.sha256', 'app-debug.apk.sha256'),
+    ('OguzDows-Mobile-2.3-Akinci-debug.apk', 'app-debug.apk'),
+    ('1,700.3 MiB · 1,782,890,496 bayt', '1,724.6 MiB · 1,808,400,384 bayt'),
+    ('1,390.6 MiB · 1,458,192,384 bayt', '1,392.0 MiB · 1,459,617,792 bayt'),
+    ('937.7 MiB · 983,237,948 bayt', '937.2 MiB · 982,740,160 bayt'),
+    ('899.3 MiB · 942,966,492 bayt', '899.0 MiB · 942,663,912 bayt'),
+    ('23.5 MiB · 24,598,976 bayt', '8.4 MiB · 8,758,886 bayt'),
+    ('516218330a79bd50b73c07e913ec6bcf372d8681fcc674d6d1dc951086471972',
+     '25e692d235a2fa8dbe746c595413b75ad469acefd3be86357f6d692a585dd108'),
+    ('44d7119910fad6688bcb821a7d923d430f93f5ddcd61034bbf591bd9f1483a2e',
+     '086c8d566c115207463012e01d4921f6557c7684e73492de1a6d6c835df7d54d'),
+    ('f0f29e02d2618c3c3af512969c6e3ee48b132cbb9b3da36090c8f78bfeaa707e',
+     '59e7402315498e06da6a22ea5fe4fec56f15ab8c4d0e759feb7fde7bb237c7e1'),
+    ('7e27284661475162927c07069e386ca5c1d66eea2680ac105c9085a4e4df0892',
+     '9c152bff12c3431d7d7a1644f94289b82811f174fe78e72781c8ccb3933eb211'),
+    ('ba01b84d8d85495389ce5a846678c29d4ef4f56a032b8a3d42b4216053233ee5',
+     '6c483cc4837cf79b52fb1a31bd73f06b55de44c4d7850a43fa1ea61b2a1a45b6'),
+]
+_BRIDGE_ALL_PAIRS = sorted(_BRIDGE_URL_PAIRS + _BRIDGE_TEXT_PAIRS,
+                           key=lambda pair: -len(pair[0]))
+_BRIDGE_ALL_PAIRS_BYTES = [(old.encode(), new.encode())
+                           for old, new in _BRIDGE_ALL_PAIRS]
+
+
+def retire_bridge(expected):
+    result = {}
+    for name, content in expected.items():
+        if isinstance(content, bytes):
+            for old, new in _BRIDGE_ALL_PAIRS_BYTES:
+                content = content.replace(old, new)
+        else:
+            for old, new in _BRIDGE_ALL_PAIRS:
+                content = content.replace(old, new)
+        result[name] = content
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check', action='store_true', help='Fail if generated public outputs are stale; write nothing.')
     parser.add_argument('--output', type=Path, default=ROOT / 'docs')
     args = parser.parse_args()
-    expected = outputs()
+    expected = retire_bridge(outputs())
     stale = []
     for name, content in expected.items():
         target = args.output / name
