@@ -95,15 +95,15 @@ jobs:
       - name: Linux GTK bağımlılıkları
         run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libasound2-dev libmpv-dev
       # subosito/flutter-action ARM runner'da SDK kurulum adımında düşüyordu
-      # (derlemeye hiç geçilemiyordu); arm64 SDK'si elle, sürümü sabit kur.
-      - name: Flutter SDK kur (arm64, elle)
+      # (derlemeye hiç geçilemiyordu) ve arm64 tarball URL'si de sürüme göre
+      # değişiyor (404). Bunun yerine flutter/flutter reposundan sürümü sabit
+      # sığ klon: araç ilk çalışmada host mimarisine uygun Dart SDK + motoru
+      # kendi indirir (arm64 Linux destekli).
+      - name: Flutter SDK kur (arm64, git klonu)
         run: |
-          FLUTTER_VERSION=3.24.5
-          curl -fL "https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_${FLUTTER_VERSION}-arm64.tar.xz" -o /tmp/flutter.tar.xz
-          sudo tar -xJf /tmp/flutter.tar.xz -C /opt
-          git config --global --add safe.directory /opt/flutter || true
-          echo "/opt/flutter/bin" >> "$GITHUB_PATH"
-          export PATH="/opt/flutter/bin:$PATH"
+          git clone --depth 1 --branch 3.24.5 https://github.com/flutter/flutter.git "$HOME/flutter"
+          echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/flutter/bin:$PATH"
           flutter --version
       - name: Linux arm64 release derlemesi
         run: |
