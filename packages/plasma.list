@@ -1,0 +1,17 @@
+# KDE Plasma masaüstü sürümü (yalnız amd64/trixie; maintenance demetiyle aynı gövde)
+plasma-desktop
+plasma-workspace
+kwin-wayland
+kwin-common
+breeze
+breeze-gtk
+dolphin
+konsole
+systemsettings
+kde-config-gtk-style
+kde-cli-tools
+plasma-nm
+plasma-pa
+powerdevil
+plasma-discover
+kio-extras
