@@ -219,7 +219,7 @@ fun LauncherDevicePanel(state: LauncherUiState, system: (String) -> Unit) {
         Text("Ana ekran · ${if (state.homeHeld) "OğuzDows seçili" else "ayrı sistem seçimi gerekiyor"}", modifier = Modifier.padding(top = 16.dp))
         Text("Telefon · ${if (PlatformState.role(context, RoleManager.ROLE_DIALER)) "OğuzDows seçili" else "ayrı rol gerekiyor"}")
         Text("SMS · ${if (PlatformState.role(context, RoleManager.ROLE_SMS)) "OğuzDows seçili" else "ayrı rol gerekiyor"}")
-        Text("${state.entries.size} başlatılabilir uygulama girişi · ${state.pins.size}/16 sabit kısayol · ${state.widgetIds.size}/2 widget",
+        Text("${state.entries.size} başlatılabilir uygulama girişi · ${state.pins.size}/16 sabit kısayol · ${state.widgetIds.size}/${LauncherRules.MAX_WIDGETS} widget",
             fontSize = 12.sp, modifier = Modifier.padding(vertical = 16.dp))
         OutlinedButton(onClick = { memory = android.app.ActivityManager.MemoryInfo().also(activityManager::getMemoryInfo) }, modifier = Modifier.fillMaxWidth()) { Text("Bellek anlık görüntüsünü yenile") }
         FilledTonalButton(onClick = { system("battery") }, modifier = Modifier.fillMaxWidth()) { Text("Gerçek sistem pil ayarları") }
@@ -272,7 +272,63 @@ fun ShortcutEditor(key:String,state:LauncherUiState,model:LauncherViewModel,dism
         } else FilledTonalButton(onClick={report(if(model.pin(key))"Ana ekrana eklendi."else"Önce bir kısayol kaldır veya bozuk düzeni açıkça sıfırla.");dismiss()},modifier=Modifier.fillMaxWidth()){Text("Ana ekrana ekle")}
         val entry=state.entries.find{it.key==key}
         if(entry!=null) TextButton(onClick={if(!model.repository.details(entry))report("Uygulama bilgisi açılamadı.")}){Text("Sistem uygulama bilgisi")}
-        Text("Bu işlem uygulamayı silmez. Düzen telefonda saklanır.",fontSize=12.sp,modifier=Modifier.padding(vertical=12.dp))
+        if(entry!=null) {
+            val context=LocalContext.current
+            val userApp=remember(entry.packageName) {
+                try {
+                    val info=context.packageManager.getApplicationInfo(entry.packageName,0)
+                    (info.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM)==0 && (info.flags and android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)==0
+                } catch (_: Exception) { false }
+            }
+            if(userApp) {
+                FilledTonalButton(onClick={
+                    try { context.startActivity(android.content.Intent(android.content.Intent.ACTION_DELETE, android.net.Uri.parse("package:"+entry.packageName))) }
+                    catch (_: Exception) { report("Kaldırma ekranı açılamadı.") }
+                },modifier=Modifier.fillMaxWidth()){Text("Uygulamayı kaldır")}
+                Text("Sistem kaldırma ekranı açılır; uygulama verileriyle birlikte kaldırılır. Bu işlem geri alınamaz.",fontSize=11.sp,modifier=Modifier.padding(top=6.dp))
+            }
+        }
+        Text("Kısayol düzenleme uygulamayı silmez. Düzen telefonda saklanır.",fontSize=12.sp,modifier=Modifier.padding(vertical=12.dp))
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun LauncherNotificationsPanel(state: LauncherUiState, model: LauncherViewModel, system: (String)->Unit, report:(String)->Unit) {
+    val context = LocalContext.current
+    val pm = context.packageManager
+    val timeFormat = remember { java.text.SimpleDateFormat("HH:mm", java.util.Locale.forLanguageTag("tr-TR")) }
+    Column(Modifier.fillMaxWidth().fillMaxHeight(.85f).padding(horizontal=24.dp).testTag("launcher-notifications")) {
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            Text("Bildirimler", style=MaterialTheme.typography.headlineSmall, modifier=Modifier.weight(1f))
+            if(state.notifications.isNotEmpty()) TextButton(onClick={model.dismissAllNotifications()}){Text("Tümünü temizle")}
+        }
+        if(!state.listenerGranted) {
+            Text("Telefon bildirimlerinin burada görünmesi için OğuzDows'a bildirim erişimi vermen gerekir. Erişim verilmeden hiçbir bildirimin başlığı ya da metni okunmaz.", fontSize=12.sp, lineHeight=17.sp, modifier=Modifier.padding(vertical=10.dp))
+            FilledTonalButton(onClick={system("listener")}, modifier=Modifier.fillMaxWidth()){Text("Bildirim erişimini aç")}
+            Text("Sistem listesinde OğuzDows'u bulup anahtarı aç. Sonra buraya dön; aktif bildirimler kendiliğinden listelenir.", fontSize=11.sp, lineHeight=16.sp, modifier=Modifier.padding(top=8.dp))
+        } else if(state.notifications.isEmpty()) {
+            Text("Aktif bildirim yok. Yeni bildirimler burada listelenir; dokunursan ilgili uygulama açılır.", fontSize=12.sp, lineHeight=17.sp, modifier=Modifier.padding(vertical=16.dp))
+        } else {
+            LazyColumn(Modifier.weight(1f), contentPadding=PaddingValues(vertical=8.dp)) {
+                items(state.notifications, key={it.key}) { n ->
+                    val appLabel = remember(n.packageName) { try { pm.getApplicationLabel(pm.getApplicationInfo(n.packageName,0)).toString() } catch (_: Exception) { n.packageName } }
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                        .combinedClickable(onClick={ if(!model.openNotification(n.key)) report("Bildirim açılamadı.") }, onLongClick={model.dismissNotification(n.key)})
+                        .padding(vertical=8.dp).semantics{contentDescription="Bildirim: "+(if(n.title.isNotBlank()) n.title else appLabel)}, verticalAlignment=Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(if(n.title.isNotBlank()) n.title else appLabel, fontSize=13.sp, fontWeight=FontWeight.Medium, maxLines=1, overflow=TextOverflow.Ellipsis)
+                            if(n.text.isNotBlank()) Text(n.text, fontSize=12.sp, maxLines=2, overflow=TextOverflow.Ellipsis, color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(appLabel+" · "+timeFormat.format(java.util.Date(n.timeMs)), fontSize=10.sp, color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if(!n.ongoing) IconButton(onClick={model.dismissNotification(n.key)}, modifier=Modifier.size(44.dp).semantics{contentDescription="Bildirimi kapat"}) {
+                            ShellGlyph("close", tint=MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+            Text("Dokun ilgili uygulamayı açar; uzun basmak ya da ✕ bildirimi kapatır. Süregelen (ön plan) bildirimleri yalnız ilgili uygulama kapatır.", fontSize=11.sp, lineHeight=16.sp, modifier=Modifier.padding(vertical=8.dp))
+        }
     }
 }
 

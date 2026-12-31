@@ -119,6 +119,7 @@ class LauncherActivity : ComponentActivity() {
             "display" -> Settings.ACTION_DISPLAY_SETTINGS
             "security" -> Settings.ACTION_SECURITY_SETTINGS
             "notifications" -> Settings.ACTION_APP_NOTIFICATION_SETTINGS
+            "listener" -> Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS
             "defaults" -> Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS
             "lock" -> { startActivity(Intent(this, LockActivity::class.java)); return }
             "bridge" -> { startActivity(Intent(this, NearbyActivity::class.java)); return }

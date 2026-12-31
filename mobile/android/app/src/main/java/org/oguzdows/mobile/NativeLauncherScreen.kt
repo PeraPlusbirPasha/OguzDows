@@ -134,6 +134,16 @@ fun NativeLauncherScreen(
                         Text("oğuzdows", fontSize=20.sp, letterSpacing=(-.6).sp, fontWeight=FontWeight.Bold, color=Color.White)
                         Text("C E B İ N D E K İ  M A S A Ü S T Ü", fontSize=7.sp, letterSpacing=.8.sp, color=Color.White.copy(.8f))
                     }
+                    Box(Modifier.size(40.dp)) {
+                        IconButton(onClick={panel="notifications"}, modifier=Modifier.fillMaxSize().testTag("launcher-notifications-open").semantics{contentDescription="Bildirimler"}) {
+                            ShellGlyph("bell", Modifier.size(21.dp), Color.White)
+                        }
+                        if(state.notifications.isNotEmpty()) Box(Modifier.align(Alignment.TopEnd).size(17.dp)
+                            .background(MaterialTheme.colorScheme.primary, CircleShape), contentAlignment=Alignment.Center) {
+                            Text("${state.notifications.size}", color=MaterialTheme.colorScheme.onPrimary, fontSize=9.sp, fontWeight=FontWeight.Bold)
+                        }
+                    }
+                    Spacer(Modifier.width(2.dp))
                     TextButton(onClick={panel="controls"}, modifier=Modifier.testTag("launcher-controls")) {
                         Text(state.battery?.let { "%$it${if(state.charging) " +" else ""}" } ?: "Pil —", color=Color.White, fontSize=12.sp)
                         Spacer(Modifier.width(8.dp)); ShellGlyph("controls", Modifier.size(22.dp), Color.White)
@@ -229,6 +239,7 @@ fun NativeLauncherScreen(
                         ShellSuggestion.TOOLS -> onOpen("internal:workbench")
                     }
                 }
+                panel=="notifications" -> LauncherNotificationsPanel(state, model, system, report)
                 panel=="widgets" -> WidgetPicker(widgets) { provider -> panel=null; widgets.add(provider) }
                 panel!!.startsWith("edit:") -> ShortcutEditor(panel!!.removePrefix("edit:"), state, model, {panel=null}, report)
             }

@@ -6,6 +6,7 @@ import java.util.Locale
 /** Pure, bounded launcher/character logic. No Android API, model, paid action or remote instruction. */
 object LauncherRules {
     const val MAX_PINS = 16
+    const val MAX_WIDGETS = 4
     val destinations = listOf(
         ShellDestination("phone", "Telefon", "arama numara çevir", "phone", 0xFFD9ECDD),
         ShellDestination("messages", "Mesajlar", "sms mesaj yaz", "message", 0xFFF3E4C5),

@@ -32,7 +32,7 @@ class LauncherWidgets(
         manager.installedProviders.sortedBy { LauncherRules.normalize(it.loadLabel(activity.packageManager)) }.take(200)
     } catch (_: Exception) { emptyList() }
     fun add(provider: AppWidgetProviderInfo) {
-        if (ids().size >= 2) { report("Bu alanda en çok iki widget var. Önce birini kaldır."); return }
+        if (ids().size >= LauncherRules.MAX_WIDGETS) { report("Bu alanda en çok ${LauncherRules.MAX_WIDGETS} widget var. Önce birini kaldır."); return }
         if (pending > 0) cancel()
         val id = host.allocateAppWidgetId(); pending = id
         try {
@@ -54,7 +54,7 @@ class LauncherWidgets(
     }
     private fun finish() {
         val id = pending
-        if (id <= 0 || manager.getAppWidgetInfo(id) == null || ids().size >= 2) { cancel(); return }
+        if (id <= 0 || manager.getAppWidgetInfo(id) == null || ids().size >= LauncherRules.MAX_WIDGETS) { cancel(); return }
         changed((ids() + id).distinct()); pending = -1
     }
     private fun cancel() { val id = pending; if (id > 0) host.deleteAppWidgetId(id); pending = -1 }
