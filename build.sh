@@ -27,8 +27,8 @@ done
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 WORK="$ROOT/build-$ARCH"
 case "$ARCH" in
-  amd64) SUITE=trixie; FLAVOUR=amd64; BOOTLOADERS=syslinux,grub-efi ;;
-  i386) SUITE=bookworm; FLAVOUR=686-pae; BOOTLOADERS=syslinux ;;
+  amd64) SUITE=trixie; FLAVOUR=amd64; BOOTLOADERS=syslinux,grub-efi; UEFI_SB=enable ;;
+  i386) SUITE=bookworm; FLAVOUR=686-pae; BOOTLOADERS=syslinux; UEFI_SB=disable ;;
 esac
 
 for tool in python3 lb; do
@@ -58,7 +58,7 @@ lb config \
   --bootloaders "$BOOTLOADERS" \
   --binary-images iso-hybrid \
   --debian-installer none \
-  --uefi-secure-boot disable \
+  --uefi-secure-boot "$UEFI_SB" \
   --apt-recommends false \
   --firmware-chroot true \
   --firmware-binary true \

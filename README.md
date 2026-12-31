@@ -89,7 +89,7 @@ PC/Pi’de **İndirilenler/OguzKopru** veya seçilen klasör; Android’de **İn
 3. **Pi:** `.img.xz` dosyasını Raspberry Pi Imager → **özel imaj** ile **16 GB+ SD/USB’ye** yaz; tercihen 32 GB A1/A2 kart kullan. **Imager kullanıcı/SSH özelleştirmelerini uygulama**; ilk açılışta portun kendi Türkçe kişisel hesap adımını tamamla. [Pi kurulum rehberi →](raspberrypi/README.md)
 
 > [!IMPORTANT]
-> **Önce yedek al; yazılan aygıtın içeriği silinir.** PC’de Secure Boot kapalı olmalıdır; 32 bit UEFI desteklenmez. Canlı PC hesabı `oguz` / `oguz`; parolasız yönetici yetkisi yalnız canlı ortam içindir. Kurulu PC’de kişisel hesap belirlenir ve canlı hesap temizlenir. **Pi’de ortak hesap/otomatik giriş/parolasız sudo yoktur; SSH varsayılan kapalıdır.** Yeni imaj mevcut kurulumu kendiliğinden yükseltmez.
+> **Önce yedek al; yazılan aygıtın içeriği silinir.** PC’de Secure Boot açık olabilir (Debian imzalı açılış zinciriyle gelir); 32 bit UEFI desteklenmez. Canlı PC hesabı `oguz` / `oguz`; parolasız yönetici yetkisi yalnız canlı ortam içindir. Kurulu PC’de kişisel hesap belirlenir ve canlı hesap temizlenir. **Pi’de ortak hesap/otomatik giriş/parolasız sudo yoktur; SSH varsayılan kapalıdır.** Yeni imaj mevcut kurulumu kendiliğinden yükseltmez.
 
 [2.1 kaynak/dosya manifesti](https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.1/release-manifest.json) · [26 JSON + gerçek paylaşım JPEG’i](https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v2.1/test-evidence.tar.gz) · [Önceki 2.0](docs/releases/v2.0.md) · [Önceki ARM2](docs/releases/v2.0-arm2.md) · [Önceki v1.2](docs/releases/v1.2.md) · [v1.1 yayını](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v1.1) · [Korunan v1.0.0](https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v1.0.0)
 
@@ -183,7 +183,7 @@ Ağsız QEMU/TCG · 2 sanal CPU/std VGA · **120 saniye yerleşme + 5 saniye ara
 | **İşlemci** | amd64 için 64 bit x86; i386 için i686/PAE, tarayıcı için SSE2. |
 | **Bellek** | Günlük kullanım için **en az 2 GiB önerilir**. Canlı ortam/kurucu en az 1 GiB kontrolü yapar; tarayıcı/ofis ek bellek ister. |
 | **Disk** | Kurulum disk/RAM uygunluğunu engellemez; sistem ve uygulamaların için yeterince boş alan bırakman önerilir. |
-| **Önyükleme** | amd64 BIOS + 64 bit UEFI; i386 BIOS. **Secure Boot kapalı** olmalı. |
+| **Önyükleme** | amd64 BIOS + 64 bit UEFI (Secure Boot: Debian imzalı zincir); i386 BIOS. |
 | **Eski aygıtlar** | Eski görüntü/ağ firmware’leri ve lisans onaylı çevrimdışı ek sürücü akışı. Her donanım için uyumluluk garantisi yoktur. |
 
 Siyah ekranda **güvenli görüntü**, az bellekte **düşük bellek** açılışını dene. Donanım merkeziyle sürücü durumunu incele; rastgele depolardan sistem/çekirdek paketi karıştırma. [Sürücü ve kurulum ayrıntıları →](docs/TEKNIK-REHBER.md#eski-cihazlar-ve-sürücüler)

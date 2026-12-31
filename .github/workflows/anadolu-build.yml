@@ -101,7 +101,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            qemu-system-x86 xorriso tesseract-ocr imagemagick
+            qemu-system-x86 xorriso tesseract-ocr imagemagick sbsigntool
 
       - name: Aynı koşunun artefaktını indir
         uses: actions/download-artifact@v4
@@ -169,6 +169,22 @@ jobs:
           echo "KERNEL=$KERNEL" >> "$GITHUB_ENV"
           echo "INITRD=$INITRD" >> "$GITHUB_ENV"
           echo "kernel=$KERNEL initrd=$INITRD"
+
+      - name: EFI imzası denetimi (Secure Boot zinciri)
+        run: |
+          mkdir -p /tmp/efi
+          xorriso -osirrox on -indev "$ISO" -extract /EFI /tmp/efi >> /tmp/xorriso.log 2>&1 || true
+          BOOTX64=$(find /tmp/efi -iname 'bootx64.efi' | head -n 1)
+          if [ -z "$BOOTX64" ]; then
+            echo "::error::BOOTX64.EFI ISO içinde bulunamadı (/EFI çıkarılamadı)"
+            exit 1
+          fi
+          if sbverify --list "$BOOTX64" > /tmp/sbverify.log 2>&1; then
+            echo "::notice::BOOTX64.EFI imzalı: $(tr '\n' ' ' < /tmp/sbverify.log)"
+          else
+            echo "::error::BOOTX64.EFI imzasız/geçersiz: $(tr '\n' ' ' < /tmp/sbverify.log)"
+            exit 1
+          fi
 
       - name: Çekirdek-doğrudan açılış dumanı (seri konsol)
         run: |
