@@ -50,6 +50,10 @@
   tr:last-child td{border-bottom:none}
   .callout{border:1px solid #EAD3BE;background:var(--clay-soft);border-radius:16px;padding:18px 20px}
   .callout b{color:#7C3B1E}
+  .dlgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin:18px 0}
+  .dlcard{background:var(--card,#fff);border:1px solid #E3D8C8;border-radius:16px;padding:18px 20px}
+  .dlcard h3{margin:0 0 8px;font-size:17px}
+  .dlcard p{font-size:14px;margin:0 0 14px}
   .btn{display:inline-block;background:var(--clay);color:#fff;text-decoration:none;font-weight:700;
        border-radius:12px;padding:12px 20px;border:none;cursor:pointer;font-size:15px}
   .btn:hover{background:#9A4826}
@@ -178,14 +182,38 @@
   </section>
 
   <section class="wrap" id="indir">
-    <h2>Dene</h2>
+    <h2>İndir</h2>
     <p class="sub">Anadolu yapıları GitHub Actions üzerinden derlenir; her yapı bir deneysel
       artefakt olarak sunulur. Henüz kararlı bir Anadolu yayını yoktur — indirdiğin yapı
       deneme amaçlıdır.</p>
-    <div class="actions">
-      <a class="btn" href="https://github.com/PeraPlusbirPasha/OguzDows/actions/workflows/anadolu-build.yml" target="_blank" rel="noopener">Derleme koşularını gör ↗</a>
-      <a class="btn secondary" href="https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v3.1.5-devrim" target="_blank" rel="noopener">Kararlı sürüm 3.1.5 ↗</a>
+
+    <div class="dlgrid">
+      <div class="dlcard">
+        <h3>Deneysel Anadolu İSO</h3>
+        <p>En son ana hat derlemesi (amd64). Derleme sayfasında yapının altındaki
+          artefaktı indir; özet <code>SHA256SUMS</code> aynı artefaktın içinde gelir.</p>
+        <a class="btn" href="https://github.com/PeraPlusbirPasha/OguzDows/actions/workflows/anadolu-build.yml" target="_blank" rel="noopener">Derleme koşularını gör ↗</a>
+      </div>
+      <div class="dlcard">
+        <h3>Kararlı ana sürüm</h3>
+        <p>Günlük kullanım için <b>3.1.5-devrim</b>: amd64 ve i386 İSO'ları, Raspberry Pi
+          görselleri, Dexora uygulaması ve özetleri tek yayında.</p>
+        <a class="btn secondary" href="https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v3.1.5-devrim" target="_blank" rel="noopener">Kararlı sürüm 3.1.5 ↗</a>
+      </div>
+      <div class="dlcard">
+        <h3>Sürüm çeşitleri</h3>
+        <p>Xfce'nin yanında <b>KDE Plasma</b> ve <b>GNOME</b> sürümleri de derleniyor;
+          her sürüm, yayın sayfasında kendi İSO'su ve özetiyle yer alır.</p>
+        <a class="btn secondary" href="https://github.com/PeraPlusbirPasha/OguzDows/releases" target="_blank" rel="noopener">Tüm yayınlar ↗</a>
+      </div>
+      <div class="dlcard">
+        <h3>Yerel derleme</h3>
+        <p>Kaynaktan kendin derlemek istersen: depoyu klonla, <code>./build.sh amd64</code>
+          çalıştır; Anadolu katmanı için <code>./build-anadolu.sh</code> ayrıca üretilir.</p>
+        <a class="btn secondary" href="https://github.com/PeraPlusbirPasha/OguzDows#derleme" target="_blank" rel="noopener">Derleme adımları ↗</a>
+      </div>
     </div>
+
     <div class="callout">
       <b>Hangisi bana göre?</b> Günlük kullanım için ana sürüm (3.1.x Devrim) doğru seçimdir.
       Anadolu yalnızca denemek ve geri bildirim vermek isteyenler içindir.
