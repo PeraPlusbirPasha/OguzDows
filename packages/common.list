@@ -126,3 +126,6 @@ mesa-utils
 pciutils
 usbutils
 ethtool
+# Donanım yazılımı güncellemeleri ve erken bellek koruması
+fwupd
+earlyoom
