@@ -4,7 +4,6 @@ plasma-workspace
 kwin-wayland
 kwin-common
 breeze
-breeze-gtk
 dolphin
 konsole
 systemsettings
