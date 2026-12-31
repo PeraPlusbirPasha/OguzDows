@@ -1,5 +1,6 @@
-# 64 bit ISO: BIOS + UEFI (Secure Boot kapalı)
-grub-efi-amd64-bin
+# 64 bit ISO: BIOS + UEFI (Secure Boot: Debian imzalı shim/grub zinciri)
+grub-efi-amd64-signed
+shim-signed
 efibootmgr
 # Çevrimdışı DKMS için ISO çekirdeğiyle eşleşen başlıklar.
 linux-headers-amd64

@@ -41,7 +41,8 @@ class ConfigurationTests(unittest.TestCase):
                 self.assertNotIn("plank", packages)
                 self.assertFalse(any(p.startswith("calamares-settings-") for p in packages))
                 self.assertEqual("firmware-intel-graphics" in packages, arch == "amd64")
-                self.assertEqual("grub-efi-amd64-bin" in packages, arch == "amd64")
+                self.assertEqual("grub-efi-amd64-signed" in packages, arch == "amd64")
+                self.assertEqual("shim-signed" in packages, arch == "amd64")
                 self.assertIn("firmware-libertas", packages)
                 self.assertEqual("firmware-mediatek" in packages, arch == "amd64")
                 for name in ("oguzdows-welcome.desktop", "oguzdows-install.desktop"):
@@ -107,7 +108,7 @@ class ConfigurationTests(unittest.TestCase):
                 self.assertEqual(option("--linux-flavours"), "amd64" if arch == "amd64" else "686-pae")
                 self.assertEqual(option("--bootloaders"), "syslinux,grub-efi" if arch == "amd64" else "syslinux")
                 self.assertEqual(option("--bootappend-live"), config.BOOT_ARGS)
-                self.assertEqual(option("--uefi-secure-boot"), "disable")
+                self.assertEqual(option("--uefi-secure-boot"), "enable" if arch == "amd64" else "disable")
                 sentinel = repo / f"build-{arch}/keep-me.txt"
                 sentinel.write_text("önceki derleme")
                 again = subprocess.run(cmd, capture_output=True, text=True, env=env)
