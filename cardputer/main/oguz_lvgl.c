@@ -200,9 +200,12 @@ static lv_obj_t *s_idle_overlay;
 static lv_obj_t *s_idle_clock;
 /* The completed feed is ~5 KiB. Copying it through a task-stack temporary
  * overflowed the 12 KiB UI stack on the no-PSRAM board, so one mutex-protected
- * static buffer hands it over without a stack copy. */
+ * buffer hands it over without a stack copy.
+ * rc90: bu tampon artik gecici heap'tir (bkz. pending_news_ensure,
+ * heap_settle_probe yani). 5632 baytlik kalici BSS kopya kalkti; alloc
+ * on_news_done'da, free EV_NEWS_DONE tuketiminde olur. Omur mutex altinda. */
 static SemaphoreHandle_t s_news_mutex;
-static oguz_rss_parser_t s_pending_news_storage;
+static oguz_rss_parser_t *s_pending_news;
 static bool s_pending_news_valid;
 static bool s_news_ready;
 static esp_err_t s_news_result;
@@ -4499,6 +4502,30 @@ static void heap_settle_probe(void) {
     }
 }
 
+/* rc90: bekleyen haber kopyasi gecici heap omurlu (bkz. s_pending_news
+ * bildirimi). Alloc basarisizligi haberi dusurur (NULL doner, cagiran
+ * valid=false ile isler); basari durumunda omur on_news_done ->
+ * EV_NEWS_DONE arasidir, ikisi de s_news_mutex altindadir. */
+static oguz_rss_parser_t *pending_news_ensure(void) {
+    if (!s_pending_news) {
+        for (int attempt = 0; attempt < 4 && !s_pending_news; ++attempt) {
+            s_pending_news = calloc(1, sizeof(*s_pending_news));
+            if (!s_pending_news) { heap_settle_probe(); vTaskDelay(pdMS_TO_TICKS(50)); }
+        }
+        if (!s_pending_news)
+            ESP_LOGW(TAG, "pending news alloc basarisiz (free=%u largest=%u)",
+                     (unsigned)esp_get_free_heap_size(),
+                     (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+    }
+    return s_pending_news;
+}
+
+static void pending_news_release(void) {
+    free(s_pending_news);
+    s_pending_news = NULL;
+    s_pending_news_valid = false;
+}
+
 static void app_exit_reclaim(void) {
     const oguz_shell_view_t pv = s_built_view;
     const oguz_shell_page_t pp = s_built_page;
@@ -5099,15 +5126,17 @@ static void refresh_sd_lists(void) {
          * cache_load'daki ikinci kopya, acilista mount/liste derinligiyle
          * lvgl stack'ini tasiyordu (log: "microSD mounted" sonrasi
          * stack overflow panic -> surekli reset). Gecici heap kopyasi. */
-        /* rc85: gecici heap kopyasi yerine bekleyen-haber statik alani (kullanim disi) */
+        /* rc90: onbellek yuklemesi paylasilan bekleyen-haber tamponunu
+         * kullanmaz; yerel gecici heap kopyasi dogrudan s_app.news'e tasinir.
+         * (rc85'teki statik alan kaldirildi; acilis yolu mutex'sizdi.) */
         uint8_t source = 0;
-        if (oguz_storage_news_cache_load(&s_pending_news_storage, &source) == ESP_OK && s_pending_news_storage.count) {
-            s_app.news = s_pending_news_storage;
+        oguz_rss_parser_t *tmp = calloc(1, sizeof(*tmp));
+        if (tmp && oguz_storage_news_cache_load(tmp, &source) == ESP_OK && tmp->count) {
+            s_app.news = *tmp;
             s_app.prefs.last_news_feed = source;
             s_app.news_from_cache = true;
         }
-        memset(&s_pending_news_storage, 0, sizeof(s_pending_news_storage));
-        s_pending_news_valid = false;
+        free(tmp);
     }
 
     s_app.media_index = -1;
@@ -6534,8 +6563,9 @@ static void on_news_done(const oguz_rss_parser_t *feed, esp_err_t result, void *
     if (!s_news_mutex) return;
     xSemaphoreTake(s_news_mutex, portMAX_DELAY);
     if (feed && result == ESP_OK) {
-        s_pending_news_storage = *feed;
-        s_pending_news_valid = true;
+        oguz_rss_parser_t *p = pending_news_ensure(); /* rc90: gecici heap */
+        if (p) { *p = *feed; s_pending_news_valid = true; }
+        else s_pending_news_valid = false; /* bellek yok: haber dusuruldu (helper loglar) */
     } else {
         s_pending_news_valid = false;
     }
@@ -6573,8 +6603,8 @@ static void process_event(const ui_event_t *ev) {
                 bool valid=false;
                 xSemaphoreTake(s_news_mutex, portMAX_DELAY);
                 valid=s_pending_news_valid;
-                if (valid) memcpy(&s_app.news,&s_pending_news_storage,sizeof(s_app.news));
-                s_pending_news_valid=false;
+                if (valid && s_pending_news) memcpy(&s_app.news,s_pending_news,sizeof(s_app.news));
+                pending_news_release(); /* rc90: kopya alindi; gecici heap birakilir (valid'i de sifirlar) */
                 xSemaphoreGive(s_news_mutex);
                 show_toast("Haber başlıkları güncellendi");
                 s_app.news_from_cache = false;

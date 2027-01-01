@@ -48,6 +48,7 @@ static const char *TAG="policy";
 #define ESP_LOGI(...) ((void)0)
 static const char *esp_err_to_name(int e){(void)e;return "err";}
 static bool set_build_time(void){return false;}
+static bool sync_clock_via_http_date(void){return false;} /* rc90 onarim: rc56 HTTP-date adimi mock'lanmisti */
 '''
 main=r'''
 int main(void){net_request_t r={0};
@@ -63,8 +64,8 @@ assert(oguz_net_wifi_scan()==ESP_FAIL&&!s_scan_pending);
 enqueue_error=0;s_connect_pending=true;assert(enqueue_exclusive(&r)==ESP_ERR_INVALID_STATE);assert(oguz_net_wifi_scan()==ESP_ERR_INVALID_STATE);
 assert(sync_network_clock_impl(false));assert(inits==1&&starts==1&&waits==1&&deinits==1&&!s_sntp_started&&!s_sntp_pending&&s_status.clock_synced);
 assert(sync_network_clock_impl(false));assert(inits==1&&deinits==1);
-fake_time=0;clock_result=ESP_FAIL;assert(!sync_network_clock_impl(false));assert(deinits==4&&!s_sntp_started&&!s_sntp_pending);
-clock_result=0;assert(sync_network_clock_impl(false));assert(deinits==5&&waits==5);
+fake_time=0;clock_result=ESP_FAIL;assert(!sync_network_clock_impl(false));assert(deinits==5&&waits==5&&!s_sntp_started&&!s_sntp_pending);
+clock_result=0;assert(sync_network_clock_impl(false));assert(deinits==6&&waits==6);
 puts("PASS: exact production admission: one selected job, scans/RSS/radio/NTP mutually gated, queue failure releases reservation; SNTP on demand, valid clock reused, success/timeout both deinitialize; Wi-Fi callback starts no radio/RSS/NTP");}
 '''
 with tempfile.TemporaryDirectory() as tmp:

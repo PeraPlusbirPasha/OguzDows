@@ -874,12 +874,19 @@ static void run_news_job(uint8_t source) {
     oguz_rss_parser_t *parser = &s_rss_parser;
     esp_err_t err = ESP_FAIL;
     int status = 0;
+    /* rc90: en az bir deneme HTTP yaniti aldiysa (200-bos / 4xx / 5xx) ikinci
+     * tur ayni listeyi yeniden indirir; sunucu yaniti degismedikce bu yalniz
+     * bekleme suresidir ("haber gec yukleniyor" zincirinin yarisi). Ikinci tur
+     * yalniz hic yanit alinamayan (tasima/TLS kopuklugu; rc55 parcali-heap
+     * senaryosu) zincire saklanir. */
+    bool server_answered = false;
     for (unsigned round = 0u; round < 2u && !s_news_abort && !(err == ESP_OK && parser->count); ++round) { /* rc86 */
         for (unsigned attempt = 0u; attempt < 6u; ++attempt) {
             if (s_news_abort) break; /* rc86 */
             net_heap_settle();
             status = 0;
             err = read_one_feed(urls[attempt], parser, &status);
+            if (status > 0) server_answered = true; /* rc90: sunucu cevap verdi */
             if (s_news_abort) break; /* rc86 */
             if (err == ESP_OK && parser->count) break;
             ESP_LOGW(TAG, "RSS url %u round %u fail (%s HTTP %d TLS 0x%x)",
@@ -888,6 +895,10 @@ static void run_news_job(uint8_t source) {
                 notify_user("İlk kaynak açılamadı; alternatifler deneniyor...");
         }
         if (round == 0u && !(err == ESP_OK && parser->count)) {
+            if (server_answered) {
+                ESP_LOGI(TAG, "RSS: sunucu yaniti alindi (HTTP %d); ikinci tur atlaniyor", status);
+                break;
+            }
             wait_radio_retired();
             vTaskDelay(pdMS_TO_TICKS(400));
         }
@@ -1476,7 +1487,23 @@ static void run_weather_job(const net_request_t *req) {
  * Ezber: haberin tam metni isteniyor; baglanti (URL) ekranda hic gosterilmez. */
 #define ARTICLE_TEXT_CAP 3072u
 #define ARTICLE_WIRE_CAP (120u * 1024u)
-static char s_article_buf[ARTICLE_TEXT_CAP];
+/* rc90: makale govdesi gecici heap tamponu (bkz. article_buf_ensure).
+ * 3072 baytlik kalici BSS kalkti; tampon is bitince birakilir, bos heap'te
+ * durmaz. Callback metni senkron kopyaladigi icin omur guvenlidir. */
+static char *s_article_buf;
+static char *article_buf_ensure(void) {
+    if (!s_article_buf) {
+        for (int attempt = 0; attempt < 4 && !s_article_buf; ++attempt) {
+            s_article_buf = (char *)malloc(ARTICLE_TEXT_CAP);
+            if (!s_article_buf) { net_heap_settle(); vTaskDelay(pdMS_TO_TICKS(50)); }
+        }
+        if (!s_article_buf)
+            ESP_LOGW(TAG, "article buf alloc basarisiz (free=%u largest=%u)",
+                     (unsigned)esp_get_free_heap_size(),
+                     (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+    }
+    return s_article_buf;
+}
 typedef struct {
     size_t out;
     bool in_tag, closing, in_p, skip, pending_space;
@@ -1580,10 +1607,14 @@ static void run_article_job(const net_request_t *req) {
     char final_url[OGUZ_HLS_URL];
     int status = 0;
     esp_err_t err = open_url(req->url, &client, final_url, sizeof(final_url), 0, &status, false); /* rc65: RSS ile ayni hafif TLS profili */
-    s_article_buf[0] = '\0';
     article_xt_t x;
     memset(&x, 0, sizeof(x));
     size_t wire = 0u;
+    if (err == ESP_OK && !article_buf_ensure()) { /* rc90: gecici tampon (TLS acildiktan sonra) */
+        err = ESP_ERR_NO_MEM;
+        esp_http_client_cleanup(client);
+        client = NULL;
+    }
     if (err == ESP_OK) {
         int64_t last_data = esp_timer_get_time();
         while (wire < ARTICLE_WIRE_CAP && x.out + 1u < ARTICLE_TEXT_CAP) {
@@ -1599,16 +1630,20 @@ static void run_article_job(const net_request_t *req) {
         }
         esp_http_client_cleanup(client);
     }
-    s_article_buf[x.out] = '\0';
-    while (x.out > 0u && (s_article_buf[x.out - 1u] == ' ' || s_article_buf[x.out - 1u] == '\n' || s_article_buf[x.out - 1u] == '\r')) {
+    if (s_article_buf) s_article_buf[x.out] = '\0'; /* rc90: tampon yoksa (alloc yolunda dusus) dokunma */
+    while (s_article_buf && x.out > 0u && (s_article_buf[x.out - 1u] == ' ' || s_article_buf[x.out - 1u] == '\n' || s_article_buf[x.out - 1u] == '\r')) {
         s_article_buf[--x.out] = '\0';
     }
     ESP_LOGI(TAG, "article: wire=%u text=%u err=%s HTTP %d", (unsigned)wire, (unsigned)x.out, esp_err_to_name(err), status);
     if (x.out >= 40u) { /* rc65: yeterli metin varsa kuyruktaki gecici hata onu cop etmez */
         set_job(OGUZ_NET_JOB_NONE, "HAZIR");
         if (cb) cb(s_article_buf, ESP_OK, s_cb_ctx);
+        free(s_article_buf); /* rc90: callback senkron kopyalar; tampon artik gerekli degil */
+        s_article_buf = NULL;
         return;
     }
+    free(s_article_buf); /* rc90 */
+    s_article_buf = NULL;
     set_job(OGUZ_NET_JOB_NONE, x.out > 0u ? "HABER METNI KISA" : "HABER METNI ALINAMADI");
     if (cb) cb(NULL, err != ESP_OK ? err : ESP_ERR_INVALID_RESPONSE, s_cb_ctx);
 }
@@ -1832,7 +1867,10 @@ static bool sync_network_clock_impl(bool force_ntp) {
         esp_err_t err = ESP_FAIL;
         if (esp_netif_sntp_start() == ESP_OK) {
             s_sntp_pending = true;
-            err = esp_netif_sntp_sync_wait(pdMS_TO_TICKS(7000));
+            /* rc90: 7 sn -> 4 sn. Ulasilabilir NTP saniyenin altinda yanitlar;
+             * 7 sn yalniz olu sunucuda ag gorevini (haber/radyo zinciri) kilitliyordu.
+             * Kontrat: cardputer/tests/radio_policy_host.py (ms==4000). */
+            err = esp_netif_sntp_sync_wait(pdMS_TO_TICKS(4000));
         }
         esp_netif_sntp_deinit();
         s_sntp_started = false;
@@ -1903,9 +1941,16 @@ static bool ring_emit(const uint8_t *data, size_t size, void *ctx) {
         const size_t slice=ring_emit_slice(size-sent,pressure);
         if (xRingbufferSend(session->ring,data+sent,slice,pdMS_TO_TICKS(100))==pdTRUE) {
             sent+=slice;
-            s_radio_drop_active=false;
+            /* rc90: olay bayragi yalniz parca TAMAMEN halkaya girince kapanir.
+             * rc89 her basarili dilimde sifirliyordu; uzun baski bolumunde
+             * kismi ilerleme sonrasi gelen her dusus yeni bolum + log sayiliyordu. */
+            if (sent>=size) s_radio_drop_active=false;
             continue;
         }
+        /* rc90: ilk basarisizlikta dilime gec. rc89 ~500 ms boyunca butun
+         * parcayi yeniden denerken en buyuk parca 5 ek tick kilitleniyordu;
+         * dilimleme ayni 5 sn ust sinirda ilk dilimi erken sokar. */
+        pressure=true;
         const int64_t now=esp_timer_get_time();
         if (now>=deadline) {
             const size_t dropped=size-sent;
@@ -1918,7 +1963,6 @@ static bool ring_emit(const uint8_t *data, size_t size, void *ctx) {
             }
             return true; /* bağlantı yaşar; bozuk çerçeve çözücü senkronunda düşer */
         }
-        if (!pressure && now-started>=RADIO_EMIT_SLICE_AFTER_US) pressure=true;
     }
     return true;
 }
