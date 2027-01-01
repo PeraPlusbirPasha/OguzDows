@@ -55,9 +55,11 @@ class MaintenanceTests(unittest.TestCase):
                         'driver:--allow-unauthenticated', 'upgrade\nrm -rf /'):
             with self.subTest(request=request), self.assertRaises(core.MaintenanceError):
                 core.apt_command(request, PC, suggestions=[])
-        for request in ('desktop:kde', 'desktop:gnome', 'pardus:pardus-pen'):
+        # 32 bit (i386/bookworm) artık Plasma oturumu açar; GNOME ve Pardus yoktur.
+        self.assertIn('kwin-x11', core.apt_command('desktop:kde', OLD, suggestions=[]))
+        for request in ('desktop:gnome', 'pardus:pardus-pen'):
             with self.assertRaises(core.MaintenanceError):
-                core.apt_command(request, OLD)
+                core.apt_command(request, OLD, suggestions=[])
         with self.assertRaises(core.MaintenanceError):
             core.apt_command('driver:realtek', PC, suggestions=[])
         command = core.apt_command('driver:realtek', PC, suggestions=[{'id': 'realtek', 'packages': ['firmware-realtek']}])

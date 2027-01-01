@@ -238,6 +238,9 @@ def request_packages(request, info, suggestions=None):
         except ValueError as error:
             raise MaintenanceError(str(error)) from error
     if request.startswith('desktop:') and request[8:] in DESKTOPS:
+        if request == 'desktop:gnome' and info['arch'] == 'i386':
+            # GNOME 32 bit/trixie dışı sürümde yok; Plasma (kwin-x11) desteklenir.
+            raise MaintenanceError('GNOME 32 bit sürümde yoktur; Plasma veya Xfce kullanın.')
         if info['arch'] not in ('amd64', 'i386', 'arm64', 'armhf'):
             raise MaintenanceError('KDE/GNOME için amd64, i386, arm64 veya armhf gerekir; bilinmeyen mimari desteklenmiyor.')
         packages = list(DESKTOPS[request[8:]])
