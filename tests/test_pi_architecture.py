@@ -232,7 +232,7 @@ class PiAbiAndFeatureTests(unittest.TestCase):
                 if arch == 'armhf':
                     self.assertTrue({'firefox-esr', 'firefox-esr-l10n-tr', 'scrcpy'}.isdisjoint(contract['required_packages']))
                     self.assertIn('netsurf-gtk', contract['required_packages'])
-                self.assertEqual(len(contract['asset_hashes']), 118)  # Previous 98 retained + 16 new desktop paths
+                self.assertEqual(len(contract['asset_hashes']), 114)  # Previous 98 retained + 16 new desktop paths
                 self.assertEqual(contract['mac_shell_schema'], 1)
                 mac = load('pi_mac_exact_sources', 'scripts/desktop-source-contract.py')
                 self.assertEqual(len(mac.MAC_SHELL_CONTENT), 44)

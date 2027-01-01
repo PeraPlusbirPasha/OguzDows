@@ -43,7 +43,7 @@ class PiConfigurationTests(unittest.TestCase):
                 self.assertEqual(info["pi_gen_commit"], config.LOCK[arch]["commit"])
                 packages = (stage / "00-desktop/00-packages-nr").read_text().splitlines()
                 self.assertEqual(len(packages), len(set(packages)))
-                for package in ("xfce4", "libreoffice-writer", "vlc", "netsurf-gtk", "plymouth", "firmware-brcm80211", "zram-tools", "python3-rpi-lgpio"):
+                for package in ("plasma-desktop", "kwin-x11", "libreoffice-writer", "vlc", "netsurf-gtk", "plymouth", "firmware-brcm80211", "zram-tools", "python3-rpi-lgpio"):
                     self.assertIn(package, packages)
                 self.assertIn('firefox-esr', packages) if arch == 'arm64' else self.assertNotIn('firefox-esr', packages)
                 for package in ("intel-microcode", "amd64-microcode", "grub-pc-bin", "calamares", "broadcom-sta-dkms", "dkms", "firmware-amd-graphics", "xserver-xorg-video-all"):
