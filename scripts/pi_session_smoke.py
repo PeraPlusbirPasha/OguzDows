@@ -17,7 +17,9 @@ import sys
 import time
 from pathlib import Path
 
-PROCESSES = ('xfwm4', 'xfce4-panel', 'xfdesktop')
+# Pi imajı artık KDE Plasma oturumu açar; pencere yöneticisi kwin_x11,
+# panel ve masaüstü plasmashell'dir.
+PROCESSES = ('kwin_x11', 'plasmashell')
 
 
 def private_home(home):
@@ -322,7 +324,7 @@ def session_child(output, cpu):
     home = private_home(os.environ.get('HOME', ''))
     if os.geteuid() == 0 or not os.environ.get('DBUS_SESSION_BUS_ADDRESS') or not os.environ.get('DISPLAY'):
         raise ValueError('Root olmayan kullanıcı, özel X ve D-Bus oturumu gerekli.')
-    report = {'scope': 'non-root-Xfce-on-host-Xvfb', 'uid': os.getuid(),
+    report = {'scope': 'non-root-Plasma-on-host-Xvfb', 'uid': os.getuid(),
               'lightdm_pam': False, 'physical_boot': False, 'performance_measurement': False,
               'errors': []}
     prefix = ['/tmp/oguzdows-qemu-static', '-cpu', cpu]
@@ -352,7 +354,7 @@ def session_child(output, cpu):
                 processes = owned_processes(home)
                 found = set().union(*processes.values()) if processes else set()
                 wm = GdkX11.X11Screen.get_window_manager_name(Gdk.Screen.get_default())
-                ready = all(name in found for name in PROCESSES) and wm.lower() == 'xfwm4'
+                ready = all(name in found for name in PROCESSES) and wm.lower() in ('kwin_x11', 'kwin_wayland')
                 stable = stable + 1 if ready else 0
                 if stable >= 5:
                     break

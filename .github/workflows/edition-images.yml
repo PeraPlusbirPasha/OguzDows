@@ -1,8 +1,9 @@
 name: OğuzDows masaüstü sürümleri (Plasma/GNOME)
 
-# Varsayılan Xfce'ye ek olarak KDE Plasma ve GNOME sürümlerini amd64 ISO
-# olarak derler (OGUZDESKTOP=plasma|gnome ./build.sh amd64). Her koşu tek
-# sürüm üretir ve OguzDows-amd64-<surum> artifact'ı yükler; publish-images
+# Varsayılan Xfce'ye ek olarak KDE Plasma ve GNOME sürümlerini ISO olarak
+# derler (OGUZDESKTOP=plasma|gnome ./build.sh <arch>). Plasma 32 bit
+# (i386/bookworm) de desteklenir; GNOME yalnız amd64/trixie'dir. Her koşu tek
+# sürüm üretir ve OguzDows-<arch>-<surum> artifact'ı yükler; publish-images
 # workflow'u bu artifact'ları pc_run ile birlikte aynı kaynak koşuluyla
 # isteğe bağlı olarak Release'e ekler (plasma_run / gnome_run girdileri).
 # Bu workflow Release oluşturmaz ve imajları yeniden adlandırmaz.
@@ -11,22 +12,28 @@ on:
   workflow_dispatch:
     inputs:
       edition:
-        description: Derlenecek masaüstü sürümü (yalnız amd64)
+        description: Derlenecek masaüstü sürümü
         type: choice
         options: [plasma, gnome]
         required: true
         default: plasma
+      arch:
+        description: Hedef mimari (plasma i386/bookworm de derlenir; gnome yalnız amd64)
+        type: choice
+        options: [amd64, i386]
+        required: true
+        default: amd64
 
 permissions:
   contents: read
 
 concurrency:
-  group: oguzdows-edition-${{ github.ref }}-${{ inputs.edition }}
+  group: oguzdows-edition-${{ github.ref }}-${{ inputs.edition }}-${{ inputs.arch }}
   cancel-in-progress: false
 
 jobs:
   build:
-    name: Masaüstü sürümü ISO · ${{ inputs.edition }} · amd64
+    name: Masaüstü sürümü ISO · ${{ inputs.edition }} · ${{ inputs.arch }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     container:
@@ -54,24 +61,25 @@ jobs:
       - name: ISO derle (${{ inputs.edition }})
         run: |
           set -euo pipefail
+          arch="${{ inputs.arch }}"
           OGUZDESKTOP="${{ inputs.edition }}" python3 scripts/ci-run.py \
-            --title 'ISO ${{ inputs.edition }} amd64' -- bash build.sh amd64
+            --title 'ISO ${{ inputs.edition }} $arch' -- bash build.sh "$arch"
           ed="${{ inputs.edition }}"
-          mv OguzDows-amd64.iso "OguzDows-$ed-amd64.iso"
-          sha256sum "OguzDows-$ed-amd64.iso" > "OguzDows-$ed-amd64.iso.sha256"
-          sha256sum -c "OguzDows-$ed-amd64.iso.sha256"
-          size=$(stat -c%s "OguzDows-$ed-amd64.iso")
-          echo "OguzDows-$ed-amd64.iso bayt: $size"
+          mv "OguzDows-$arch.iso" "OguzDows-$ed-$arch.iso"
+          sha256sum "OguzDows-$ed-$arch.iso" > "OguzDows-$ed-$arch.iso.sha256"
+          sha256sum -c "OguzDows-$ed-$arch.iso.sha256"
+          size=$(stat -c%s "OguzDows-$ed-$arch.iso")
+          echo "OguzDows-$ed-$arch.iso bayt: $size"
           [ "$size" -gt 536870912 ] || { echo "::error title=Boyut::Sürüm ISO'su beklenenden küçük; derleme eksik olabilir."; exit 1; }
-          ls -lh "OguzDows-$ed-amd64.iso"*
+          ls -lh "OguzDows-$ed-$arch.iso"*
 
       - name: ISO ve SHA-256 dosyaları
         uses: actions/upload-artifact@v4
         with:
-          name: OguzDows-amd64-${{ inputs.edition }}
+          name: OguzDows-${{ inputs.arch }}-${{ inputs.edition }}
           path: |
-            OguzDows-${{ inputs.edition }}-amd64.iso
-            OguzDows-${{ inputs.edition }}-amd64.iso.sha256
+            OguzDows-${{ inputs.edition }}-${{ inputs.arch }}.iso
+            OguzDows-${{ inputs.edition }}-${{ inputs.arch }}.iso.sha256
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
@@ -81,6 +89,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: OguzDows-derleme-gunlugu-${{ inputs.edition }}
-          path: build-amd64-${{ inputs.edition }}/build.log
+          path: build-${{ inputs.arch }}-${{ inputs.edition }}/build.log
           if-no-files-found: ignore
           retention-days: 7

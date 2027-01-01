@@ -36,3 +36,22 @@ initramfs-tools
 # Android telefon bağlantısı (ADB / USB izinleri / ses)
 adb
 alsa-utils
+
+# KDE Plasma masaüstü (Pi imajı da Plasma oturumu açar). Bookworm tabanı:
+# plasma-workspace + kwin-x11 X11 oturumunu sağlar; trixie'nin
+# plasma-workspace-x11 paket ayrımı bookworm'a taşınmaz.
+plasma-desktop
+plasma-workspace
+kwin-x11
+kwin-common
+breeze
+dolphin
+konsole
+systemsettings
+kde-config-gtk-style
+kde-cli-tools
+plasma-nm
+plasma-pa
+powerdevil
+plasma-discover
+kio-extras

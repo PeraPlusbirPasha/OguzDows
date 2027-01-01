@@ -262,6 +262,24 @@ class BackendPlanTests(unittest.TestCase):
         with self.assertRaises(ValueError): backend.write('arbitrary-file', 'command')
         with self.assertRaises(ValueError): backend.write('theme', 'x\ny')
 
+    def test_plasma_settings_work_without_kconfig_tools(self):
+        # Plasma 6'da kreadconfig/kwriteconfig yok; ayar yine de uygulanmalı.
+        def forbidden(argv):
+            raise AssertionError('kconfig aracı çağrılmamalı: ' + str(argv))
+        backend = plasma.PlasmaSettings(forbidden, reader='', writer='')
+        with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ, {'XDG_CONFIG_HOME': temporary}):
+            self.assertIsNone(backend.read('blur'))
+            backend.write('blur', 'true')
+            self.assertEqual(backend.read('blur'), 'true')
+            backend.write('palette:Header][Inactive:BackgroundNormal', '20,30,40')
+            self.assertEqual(backend.read('palette:Header][Inactive:BackgroundNormal'), '20,30,40')
+            text = (Path(temporary) / 'kdeglobals').read_text(encoding='utf-8')
+            self.assertIn('[Colors:Header][Inactive]', text)
+            self.assertIn('BackgroundNormal=20,30,40', text)
+            backend.write('blur', None)
+            self.assertIsNone(backend.read('blur'))
+            with self.assertRaises(ValueError): backend.write('theme', 'x\ny')
+
     def test_palette_is_from_installed_scheme_and_selection_remains_readable(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -273,8 +291,18 @@ class BackendPlanTests(unittest.TestCase):
                 self.assertEqual(result['palette:Window:BackgroundNormal'], '80,90,100')
                 self.assertEqual(result['palette:Window:DecorationFocus'], '255,255,255' if accent == '#ffffff' else '0,0,0')
                 self.assertIn('effect:Disabled:ContrastAmount', result)
-            with self.assertRaises(ValueError): plasma.palette(self.prefs(appearance='dark'), root)
-            (root / 'BreezeLight.colors').write_text('[Colors:Window]\nBackgroundNormal=999,0,0\n')
+            # OğuzDows kendi şemasını taşır: o varken Breeze'e düşülmez.
+            (root / 'OguzDows.colors').write_text(text.replace('80,90,100', '70,80,90'))
+            self.assertEqual(plasma.palette(self.prefs(), root)['palette:Window:BackgroundNormal'], '70,80,90')
+            self.assertEqual(plasma.scheme_name('light', root), 'OguzDows')
+            (root / 'OguzDowsDark.colors').write_text(text)
+            self.assertEqual(plasma.scheme_name('dark', root), 'OguzDowsDark')
+            self.assertEqual(plasma.changes(self.prefs(appearance='dark'), policy(524288))['color-scheme'], 'BreezeDark')
+            (root / 'OguzDowsDark.colors').unlink()
+            self.assertEqual(plasma.scheme_name('dark', root), 'BreezeDark')
+            with self.assertRaises(ValueError): plasma.palette(self.prefs(appearance='dark'), Path(root / 'none'))
+            self.assertEqual(plasma.palette(self.prefs(), root)['palette:Window:BackgroundNormal'], '70,80,90')
+            (root / 'OguzDows.colors').write_text('[Colors:Window]\nBackgroundNormal=999,0,0\n')
             with self.assertRaises(ValueError): plasma.palette(self.prefs(), root)
 
     def test_wallpaper_values_are_data_and_cannot_escape_fixed_plasma_script(self):

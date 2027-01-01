@@ -46,9 +46,9 @@
   "features": {
     "desktop-start-menu": {
       "packages": [
-        "xfce4",
-        "xfce4-session",
-        "xfce4-whiskermenu-plugin",
+        "plasma-desktop",
+        "plasma-workspace",
+        "kwin-x11",
         "lightdm"
       ],
       "files": [
@@ -103,7 +103,7 @@
     },
     "independent-light-dark-and-xp": {
       "packages": [
-        "xfce4-settings",
+        "systemsettings",
         "gtk2-engines-murrine"
       ],
       "files": [
@@ -261,7 +261,7 @@
     },
     "original-icons-and-budgeted-transitions": {
       "packages": [
-        "picom"
+        "kwin-x11"
       ],
       "files": [
         "usr/lib/oguzdows/effects.py",

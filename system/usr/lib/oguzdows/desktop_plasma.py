@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import configparser
 import hashlib
+import io
+import tempfile
 import json
 import os
 import re
@@ -57,10 +59,30 @@ def theme_name(preferences):
     return 'oguzdows-glass-' + key
 
 
+SCHEME_NAMES = {'light': ('OguzDows.colors', 'BreezeLight.colors'),
+                'dark': ('OguzDowsDark.colors', 'BreezeDark.colors')}
+
+
+def scheme_name(appearance, directory=Path('/usr/share/color-schemes')):
+    """OğuzDows kendi renk şemasını kullanır; dosya yoksa Breeze adına düşer."""
+    for name in SCHEME_NAMES['dark' if appearance == 'dark' else 'light']:
+        path = directory / name
+        if path.is_file() and path.stat().st_size <= 524288:
+            return path.stem
+    return 'BreezeDark' if appearance == 'dark' else 'BreezeLight'
+
+
+def scheme_path(appearance, directory=Path('/usr/share/color-schemes')):
+    """Palet için okunacak şema dosyası; yoksa hata verir."""
+    for name in SCHEME_NAMES['dark' if appearance == 'dark' else 'light']:
+        path = directory / name
+        if path.is_file() and path.stat().st_size <= 524288:
+            return path
+    raise ValueError('Yerel renk şeması kurulu değil; eksik Qt paleti uygulanmadı.')
+
+
 def palette(preferences, directory=Path('/usr/share/color-schemes')):
-    path = directory / ('BreezeDark.colors' if preferences['appearance'] == 'dark' else 'BreezeLight.colors')
-    if not path.is_file() or path.stat().st_size > 524288:
-        raise ValueError('Yerel Breeze renk şeması kurulu değil; eksik Qt paleti uygulanmadı.')
+    path = scheme_path(preferences['appearance'], directory)
     parser = configparser.ConfigParser(interpolation=None)
     parser.optionxform = str
     parser.read_string(path.read_text())
@@ -91,17 +113,81 @@ def palette(preferences, directory=Path('/usr/share/color-schemes')):
     return result
 
 
+def _ini_path(filename):
+    root = Path(os.environ.get('XDG_CONFIG_HOME', str(Path.home() / '.config')))
+    return root / filename
+
+
+def _section(group):
+    """KConfig grup adı -> INI bölüm adı. KConfig'in "][" ayırıcısı INI'de
+    aynen bölüm adı olarak durur; ek bir dönüşüm gerekmez."""
+    return group
+
+
+def _ini_read(path, group, key):
+    """KConfig dosyasını KDE araçları olmadan oku (değer yoksa None)."""
+    parser = configparser.ConfigParser(interpolation=None, strict=False)
+    parser.optionxform = str
+    try:
+        parser.read_string(path.read_text(encoding='utf-8'))
+    except (OSError, UnicodeDecodeError, configparser.Error):
+        return None
+    name = _section(group)
+    if not parser.has_section(name):
+        return None
+    return parser.get(name, key, fallback=None)
+
+
+def _ini_write(path, group, key, value):
+    """KConfig dosyasına atomik yaz; None değeri siler."""
+    parser = configparser.ConfigParser(interpolation=None, strict=False)
+    parser.optionxform = str
+    if path.exists():
+        try:
+            parser.read_string(path.read_text(encoding='utf-8'))
+        except (OSError, UnicodeDecodeError, configparser.Error):
+            raise ValueError('Plasma ayar dosyası okunamadı: ' + str(path))
+    name = _section(group)
+    if value is None:
+        if parser.has_section(name) and parser.has_option(name, key):
+            parser.remove_option(name, key)
+            if not parser.options(name):
+                parser.remove_section(name)
+        else:
+            return
+    else:
+        if not parser.has_section(name):
+            parser.add_section(name)
+        parser.set(name, key, value)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = io.StringIO()
+    parser.write(text, space_around_delimiters=False)
+    body = text.getvalue()
+    descriptor, temporary = tempfile.mkstemp(prefix='.oguzdows-', dir=str(path.parent))
+    try:
+        with os.fdopen(descriptor, 'w', encoding='utf-8') as stream:
+            stream.write(body); stream.flush(); os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+
+
 class PlasmaSettings:
     name = 'kde'
     keys = set(KEYS) | {'wallpaper'}
 
-    def __init__(self, execute=run):
+    def __init__(self, execute=run, reader=None, writer=None):
         self.execute = execute
-        self.reader = binary(('kreadconfig6', 'kreadconfig5'))
+        self.reader = reader if reader is not None else binary(('kreadconfig6', 'kreadconfig5'))
         self.major = 6 if self.reader and self.reader.endswith('6') else 5
-        self.writer = binary(('kwriteconfig' + str(self.major),))
+        self.writer = writer if writer is not None else binary(('kwriteconfig' + str(self.major),))
+        # KConfig araçları (kreadconfig/kwriteconfig) Plasma 6'da kaldırıldı.
+        # Araç yoksa aynı .config dosyaları doğrudan okunur / yazılır; ayar
+        # yine de uygulanır, kullanıcı "hiçbir şey değişmiyor" durumunda kalmaz.
         if not self.reader or not self.writer:
-            raise ValueError('Plasma KConfig araçları kurulu değil.')
+            self.direct = True
+        else:
+            self.direct = False
 
     def validate(self, token, value):
         if token == 'wallpaper':
@@ -122,6 +208,11 @@ class PlasmaSettings:
     def read(self, token):
         if token == 'wallpaper':
             return wallpaper_state()
+        if self.direct:
+            filename, group, key = KEYS[token]
+            value = _ini_read(_ini_path(filename), group, key)
+            self.validate(token, value)
+            return value
         sentinel = '__OGUZDOWS_ABSENT_15c7b4__'
         value = self.execute([self.reader, *self.arguments(token), '--default', sentinel])
         if value.returncode:
@@ -136,6 +227,10 @@ class PlasmaSettings:
         self.validate(token, value)
         if token == 'wallpaper':
             return write_wallpapers(value)
+        if self.direct:
+            filename, group, key = KEYS[token]
+            _ini_write(_ini_path(filename), group, key, value)
+            return
         command = [self.writer, *self.arguments(token)]
         command.extend(['--delete'] if value is None else [value])
         result = self.execute(command)
@@ -147,7 +242,7 @@ def changes(preferences, resources, major=6, decoration=False):
     enabled = resources['compositing'] and preferences['effects'] == 'aero'
     spring = enabled and preferences['motion'] == 'spring'
     rgb = ','.join(str(int(preferences['accent'][i:i + 2], 16)) for i in (1, 3, 5))
-    result = {'color-scheme': 'BreezeDark' if preferences['appearance'] == 'dark' else 'BreezeLight',
+    result = {'color-scheme': scheme_name(preferences['appearance']),
               'accent': rgb,
               'gtk-theme': 'OguzDows' if preferences['appearance'] == 'dark' else 'OguzDowsLight',
               'gtk-dark': str(preferences['appearance'] == 'dark').lower(),
@@ -173,11 +268,13 @@ def changes(preferences, resources, major=6, decoration=False):
 
 
 def refresh(preferences, resources):
+    # KWin reconfigure Q_NOREPLY'dır; kendi kısa yeniden yapılandırması
+    # sırasında /Effects nesnesi geçici olarak kalkabilir.
     dbus('org.kde.KWin', '/KWin', 'org.kde.KWin', 'reconfigure')
     enabled = preferences['effects'] == 'aero' and resources['compositing']
-    results = {}
-    for name, wanted in (('blur', enabled and preferences['blur']),
-                         ('oguzdows-aero', enabled and preferences['motion'] == 'spring')):
+    results = {'blur': False, 'oguzdows-aero': False}
+    for key, wanted in (('blur', enabled and preferences['blur']),
+                        ('oguzdows-aero', enabled and preferences['motion'] == 'spring')):
         # KWin reconfigure Q_NOREPLY'dır; kendi kısa yeniden yapılandırması
         # sırasında /Effects nesnesi geçici olarak kalkabilir. Yalnız bu
         # duruma en çok 2 saniye tolerans: Shell / compositor başlatma veya
@@ -185,10 +282,11 @@ def refresh(preferences, resources):
         deadline = time.monotonic() + 2
         while True:
             try:
+                name = key
                 dbus('org.kde.KWin', '/Effects', 'org.kde.kwin.Effects',
                      'loadEffect' if wanted else 'unloadEffect', '(s)', (name,))
-                results[name] = bool(dbus('org.kde.KWin', '/Effects', 'org.kde.kwin.Effects',
-                                        'isEffectLoaded', '(s)', (name,))[0])
+                results[key] = bool(dbus('org.kde.KWin', '/Effects', 'org.kde.kwin.Effects',
+                                      'isEffectLoaded', '(s)', (name,))[0])
                 break
             except RuntimeError as error:
                 if 'UnknownObject' not in str(error) or time.monotonic() >= deadline:

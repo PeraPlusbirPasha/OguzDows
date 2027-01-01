@@ -1,19 +1,19 @@
 name: OğuzDows Anadolu (deneysel)
 
 # Anadolu deneysel kardeş sürüm: ana hatta dokunmadan, overlay ile
-# kimliklendirilmiş amd64 ISO derler. Bu bir ana yayın DEĞİLDİR.
+# kimliklendirilmiş Plasma ISO'su derler. Bu bir ana yayın DEĞİLDİR.
 # Varsayılan: sonuçlar workflow artefaktı. publish=true ile aynı
 # derleme, deneysel bir GitHub ön sürümüne (prerelease) varlık olarak
 # yayımlanır; site indir kartları bu yayına bağlanır.
-# Faz 1: yalnız amd64 (i386/Pi sonraki fazlar).
+# amd64 (trixie) ve i386 (bookworm) derlenir; ikisi de KDE Plasma oturumu açar.
 
 on:
   workflow_dispatch:
     inputs:
       arch:
-        description: "Derlenecek mimari (Faz 1: yalnız amd64)"
+        description: "Derlenecek mimari (amd64/trixie veya i386/bookworm)"
         type: choice
-        options: [amd64]
+        options: [amd64, i386]
         default: amd64
       qemu_smoke:
         description: "Derleme sonrası QEMU açılış dumanını da koş (Faz 4)"

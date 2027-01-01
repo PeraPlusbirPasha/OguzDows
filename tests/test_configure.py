@@ -87,8 +87,15 @@ class ConfigurationTests(unittest.TestCase):
         self.assertIn("gnome-shell", gnome)
         self.assertNotIn("xfce4", gnome)
         self.assertNotIn("thunar", gnome)
+        # 32 bit de Plasma oturumu açar (bookworm): kwin-wayland yerine kwin-x11.
+        plasma32 = config.packages_for("i386", "plasma")
+        self.assertIn("plasma-workspace", plasma32)
+        self.assertIn("kwin-x11", plasma32)
+        self.assertNotIn("kwin-wayland", plasma32)
+        self.assertNotIn("xfce4", plasma32)
+        self.assertNotIn("picom", plasma32)
         with self.assertRaises(ValueError):
-            config.packages_for("i386", "plasma")
+            config.packages_for("i386", "gnome")
         with self.assertRaises(ValueError):
             config.packages_for("amd64", "budgie")
 

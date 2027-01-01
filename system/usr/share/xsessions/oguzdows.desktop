@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=OğuzDows
-Comment=Devrim masaüstü oturumu
+Comment=Devrim masaüstü oturumu (KDE Plasma)
 Exec=/usr/bin/python3 -I /usr/lib/oguzdows/session_start.py
-TryExec=/usr/bin/startxfce4
-DesktopNames=XFCE
+TryExec=/usr/bin/startplasma-x11
+DesktopNames=KDE

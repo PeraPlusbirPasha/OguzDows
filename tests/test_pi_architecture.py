@@ -162,8 +162,8 @@ class PiAbiAndFeatureTests(unittest.TestCase):
 
     def test_version_gate_stays_strict_and_retains_the_actual_failure_output(self):
         valid = 'OğuzDows Mağaza · GTK 3.24.0'
-        self.assertEqual(runtime.version_output('xfce4-session test\nEk bilgi', valid)['native_store_version'], valid)
-        for xfce, native in (('', valid), ('xfce4-session test', 'O?uzDows Ma?aza ? GTK'), ('xfce4-session test', '')):
+        self.assertEqual(runtime.version_output('kwin_x11 6.3.6\nEk bilgi', valid)['native_store_version'], valid)
+        for xfce, native in (('', valid), ('kwin_x11 6.3.6', 'O?uzDows Ma?aza ? GTK'), ('kwin_x11 6.3.6', '')):
             with self.subTest(xfce=xfce, native=native), self.assertRaises(ValueError) as caught:
                 runtime.version_output(xfce, native)
             self.assertIn(native, str(caught.exception))
@@ -218,7 +218,16 @@ class PiAbiAndFeatureTests(unittest.TestCase):
                 config.configure(arch, output)
                 overlay = output / 'stage-oguzdows/00-desktop/files/overlay'
                 contract = json.loads((overlay / 'usr/share/oguzdows/pi-contract.json').read_text())
-                expected = common - ({'firefox-esr', 'firefox-esr-l10n-tr', 'scrcpy'} if arch == 'armhf' else set())  # scrcpy: ARMv6'da yok (MIMARI-NOTU)
+                # Pi imajı KDE Plasma oturumu açar: Xfce oturum paketleri
+                # common.list'ten düşer, yerine plasma.list demeti gelir.
+                xfce = {'xfce4', 'xfce4-session', 'xfce4-terminal', 'xfce4-screenshooter',
+                        'xfce4-settings', 'xfce4-notifyd', 'xfce4-power-manager',
+                        'xfce4-power-manager-plugins', 'xfce4-whiskermenu-plugin',
+                        'xfce4-pulseaudio-plugin',
+                        'libxfce4ui-2-dev', 'libxfce4panel-2.0-dev',
+                        # Xfce kompozitörü / ekran kilidi yerine Plasma karşılığı.
+                        'picom', 'light-locker'}
+                expected = common - xfce - ({'firefox-esr', 'firefox-esr-l10n-tr', 'scrcpy'} if arch == 'armhf' else set())  # scrcpy: ARMv6'da yok (MIMARI-NOTU)
                 self.assertTrue(expected.issubset(contract['required_packages']))
                 if arch == 'armhf':
                     self.assertTrue({'firefox-esr', 'firefox-esr-l10n-tr', 'scrcpy'}.isdisjoint(contract['required_packages']))
@@ -240,8 +249,7 @@ class PiAbiAndFeatureTests(unittest.TestCase):
                                  'usr/lib/oguzdows/wallpapers.py', 'usr/lib/oguzdows/desktop_runtime.py',
                                  'usr/lib/oguzdows/desktop_state.py', 'usr/lib/oguzdows/profiles.py',
                                  'usr/lib/oguzdows/welcome.py', 'usr/lib/oguzdows/desktop_center.py',
-                                 'usr/share/oguzdows/ui/modern.css', 'usr/share/oguzdows/ui/window-geometry.css',
-                                 'usr/share/oguzdows/compositor/full.conf'):
+                                 'usr/share/oguzdows/ui/modern.css', 'usr/share/oguzdows/ui/window-geometry.css'):
                     self.assertEqual(contract['asset_hashes'][relative], hashlib.sha256((overlay / relative).read_bytes()).hexdigest())
                 self.assertNotIn('xvfb', contract['required_packages'])
                 self.assertNotIn('xauth', contract['required_packages'])

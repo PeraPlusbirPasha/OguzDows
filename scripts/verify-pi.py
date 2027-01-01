@@ -40,19 +40,19 @@ def validate_features(root: Path, arch: str) -> None:
             or report.get('pi_gen_commit') != contract['pi_gen_commit']
             or report.get('suite') != contract['suite']
             or report.get('gui', {}).get('gtk_window') is not True
-            or 'xfce4-session' not in report.get('gui', {}).get('xfce_version', '')
+            or 'kwin' not in report.get('gui', {}).get('xfce_version', '').lower()
             or 'OğuzDows' not in report.get('gui', {}).get('native_store_version', '')
             or 'OğuzDows Haber · GTK ' not in report.get('gui', {}).get('native_news_version', '')):
         raise ValueError('Pi hedef ABI / gerçek GTK / kaynak raporu eksik veya başarısız.')
     session = report.get('full_session', {})
     if (not isinstance(session, dict) or session.get('uid') != 65534
-            or session.get('scope') != 'non-root-Xfce-on-host-Xvfb'
-            or str(session.get('x11_window_manager', '')).lower() != 'xfwm4'
+            or session.get('scope') != 'non-root-Plasma-on-host-Xvfb'
+            or str(session.get('x11_window_manager', '')).lower() not in ('kwin_x11', 'kwin_wayland')
             or session.get('errors') != [] or type(session.get('stable_samples')) is not int
             or session['stable_samples'] < 5
-            or any(session.get(name) is not True for name in ('xfwm4', 'xfce4-panel', 'xfdesktop'))
+            or any(session.get(name) is not True for name in ('kwin_x11', 'plasmashell'))
             or any(session.get(name) is not False for name in ('lightdm_pam', 'physical_boot', 'performance_measurement'))):
-        raise ValueError('Pi root olmayan TAM Xfce oturum raporu eksik / başarısız; --version yeterli değildir.')
+        raise ValueError('Pi root olmayan TAM Plasma oturum raporu eksik / başarısız; --version yeterli değildir.')
     # Old published contracts remain readable. New ARM-refresh contracts
     # explicitly require actual target appearance operations, not file counts.
     if 'appearance_runtime_schema' in contract:

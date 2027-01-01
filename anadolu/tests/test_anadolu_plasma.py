@@ -35,11 +35,32 @@ class WrapperPlasmaTests(unittest.TestCase):
         self.assertEqual(res.returncode, 2)
         self.assertIn("yalnız KDE Plasma", res.stderr)
 
-    def test_wrapper_rejects_non_amd64(self):
-        res = run("bash", str(WRAPPER), "i386", "--assemble-only",
+    def test_wrapper_accepts_i386_and_rejects_unknown_arch(self):
+        # 32 bit de Plasma sürümüdür; bilinmeyen mimari yine reddedilir.
+        res = run("bash", str(WRAPPER), "arm64", "--assemble-only",
                   "--dest", "/nonexistent-anadolu-dest")
         self.assertEqual(res.returncode, 2)
-        self.assertIn("yalnız amd64", res.stderr)
+        self.assertTrue("Bilinmeyen seçenek" in res.stderr, res.stderr)
+
+    def test_pi_image_is_plasma_too(self):
+        # Pi imajı da Plasma oturumu açar: paket listesi, sözleşme ve giriş
+        # noktası aynı masaüstünü gösterir.
+        pi = (ROOT / "packages/raspberrypi.list").read_text(encoding="utf-8")
+        self.assertIn("plasma-workspace", pi)
+        self.assertIn("kwin-x11", pi)
+        contract = json.loads(
+            (ROOT / "raspberrypi/feature-contract.json").read_text(encoding="utf-8"))
+        desktop = contract["features"]["desktop-start-menu"]["packages"]
+        self.assertIn("plasma-desktop", desktop)
+        self.assertNotIn("xfce4", desktop)
+        entry = (ROOT / "system/usr/share/xsessions/oguzdows.desktop").read_text(
+            encoding="utf-8")
+        self.assertIn("startplasma-x11", entry)
+        self.assertIn("DesktopNames=KDE", entry)
+        start = (ROOT / "system/usr/lib/oguzdows/session_start.py").read_text(
+            encoding="utf-8")
+        self.assertIn("XDG_CURRENT_DESKTOP='KDE'", start)
+        self.assertIn("/usr/bin/startplasma-x11", start)
 
 
 class AssembledPlasmaIdentityTests(unittest.TestCase):

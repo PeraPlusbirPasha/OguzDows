@@ -43,7 +43,7 @@ class PiConfigurationTests(unittest.TestCase):
                 self.assertEqual(info["pi_gen_commit"], config.LOCK[arch]["commit"])
                 packages = (stage / "00-desktop/00-packages-nr").read_text().splitlines()
                 self.assertEqual(len(packages), len(set(packages)))
-                for package in ("xfce4", "libreoffice-writer", "vlc", "netsurf-gtk", "plymouth", "firmware-brcm80211", "zram-tools", "python3-rpi-lgpio"):
+                for package in ("plasma-desktop", "kwin-x11", "libreoffice-writer", "vlc", "netsurf-gtk", "plymouth", "firmware-brcm80211", "zram-tools", "python3-rpi-lgpio"):
                     self.assertIn(package, packages)
                 self.assertIn('firefox-esr', packages) if arch == 'arm64' else self.assertNotIn('firefox-esr', packages)
                 for package in ("intel-microcode", "amd64-microcode", "grub-pc-bin", "calamares", "broadcom-sta-dkms", "dkms", "firmware-amd-graphics", "xserver-xorg-video-all"):
@@ -119,7 +119,7 @@ class PiConfigurationTests(unittest.TestCase):
         self.assertIn('"${ROOTFS_DIR}/tmp/oguzdows-qemu-static"', smoke)
         target = (ROOT / 'scripts/pi-runtime-smoke.py').read_text()
         self.assertIn('gi.require_version', target)
-        self.assertIn("'/usr/bin/xfce4-session', '--version'", target)
+        self.assertIn("'/usr/bin/kwin_x11', '--version'", target)
         self.assertIn('xvfb-run', smoke)
         self.assertIn('pi-build-report.json', smoke)
 
@@ -419,7 +419,7 @@ class PiImageValidationTests(unittest.TestCase):
         report = {'schema': 1, 'arch': arch, 'minimum_cpu': expected['cpu'], 'errors': [],
                   'scope': 'ARM-qemu-user-with-host-Xvfb', 'source_revision': contract['source_revision'],
                   'pi_gen_commit': contract['pi_gen_commit'], 'suite': contract['suite'],
-                  'gui': {'gtk_window': True, 'xfce_version': 'xfce4-session test', 'native_store_version': 'OğuzDows test', 'native_news_version': 'OğuzDows Haber · GTK 3.24.0',
+                  'gui': {'gtk_window': True, 'xfce_version': 'kwin_x11 test', 'native_store_version': 'OğuzDows test', 'native_news_version': 'OğuzDows Haber · GTK 3.24.0',
                           'native_mac_desktop_version': 'OğuzDows Mac Masaüstü · native 2 · GTK 3.24.0', 'native_hub_version': 'OğuzDows Başlat · native test-fixture'},
                   'python_modules': contract['python_modules'],
                   'abi': {'/' + name: {'bits': 32 if arch == 'armhf' else 64,
@@ -434,8 +434,8 @@ class PiImageValidationTests(unittest.TestCase):
         write(root, 'usr/share/oguzdows/pi-build-report.json', json.dumps(report))
         write(root, 'etc/lightdm/lightdm.conf', '[Seat:*]\nuser-session=oguzdows\ngreeter-session=lightdm-gtk-greeter\n')
         report['full_session'] = {'uid': 65534, 'errors': [], 'stable_samples': 5,
-                                  'scope': 'non-root-Xfce-on-host-Xvfb', 'x11_window_manager': 'Xfwm4',
-                                  'xfwm4': True, 'xfce4-panel': True, 'xfdesktop': True,
+                                  'scope': 'non-root-Plasma-on-host-Xvfb', 'x11_window_manager': 'kwin_x11',
+                                  'kwin_x11': True, 'plasmashell': True,
                                   'lightdm_pam': False, 'physical_boot': False, 'performance_measurement': False}
         # Deliberately fabricated structural input, NEVER runtime evidence.
         report['full_session']['appearance'] = {
@@ -550,7 +550,7 @@ class PiImageValidationTests(unittest.TestCase):
                 report = json.loads(path.read_text())
                 if broken == 'missing': report.pop('full_session')
                 if broken == 'root': report['full_session']['uid'] = 0
-                if broken == 'panel': report['full_session']['xfce4-panel'] = False
+                if broken == 'panel': report['full_session']['plasmashell'] = False
                 if broken == 'version-only': report['full_session']['x11_window_manager'] = ''
                 if broken == 'samples-type': report['full_session']['stable_samples'] = '5'
                 if broken == 'browser': report['full_session'].pop('browser')

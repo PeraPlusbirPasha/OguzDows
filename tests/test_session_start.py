@@ -26,7 +26,7 @@ class StartTests(unittest.TestCase):
     def test_session_entry_has_valid_single_executable_tryexec_and_no_shell_arguments(self):
         entry = configparser.ConfigParser(interpolation=None)
         entry.read(ROOT / 'system/usr/share/xsessions/oguzdows.desktop')
-        self.assertEqual(entry['Desktop Entry']['TryExec'], '/usr/bin/startxfce4')
+        self.assertEqual(entry['Desktop Entry']['TryExec'], '/usr/bin/startplasma-x11')
         self.assertEqual(entry['Desktop Entry']['Exec'], '/usr/bin/python3 -I /usr/lib/oguzdows/session_start.py')
 
     def test_low_ram_environment_bounds_software_workers_but_preserves_user_choice(self):
@@ -62,12 +62,12 @@ class StartTests(unittest.TestCase):
                 start.log_start(resources, {}, root)
             self.assertEqual(other.read_text(), 'keep')
 
-    def test_main_execs_xfce_after_one_shot_policy_and_refuses_arguments(self):
+    def test_main_execs_plasma_after_one_shot_policy_and_refuses_arguments(self):
         with patch('sys.argv', ['session']), patch.object(start, 'current_policy', return_value=policy.policy(524288)), \
                 patch.object(start, 'log_start'), patch('profiles.session') as prepare, patch.object(os, 'execve') as execute:
             start.main()
             prepare.assert_called_once()
-            self.assertEqual(execute.call_args.args[0:2], ('/usr/bin/startxfce4', ['/usr/bin/startxfce4']))
+            self.assertEqual(execute.call_args.args[0:2], ('/usr/bin/startplasma-x11', ['/usr/bin/startplasma-x11']))
         with patch('sys.argv', ['session', 'arbitrary-command']), self.assertRaises(SystemExit):
             start.main()
 
@@ -188,9 +188,13 @@ class RealDesktopTests(unittest.TestCase):
         with self.assertRaises(maintenance.MaintenanceError):
             maintenance.desktop_resources(8388608, legacy=True)
         maintenance.desktop_resources(4 * 1048576)
+        # Pi (armhf) ve 32 bit (i386/bookworm) de Plasma oturumu açar; kwin-x11 gelir.
         for arch in ('armhf', 'i386'):
-            with self.assertRaises(maintenance.MaintenanceError):
-                maintenance.request_packages('desktop:kde', {'arch': arch, 'suite': 'bookworm'})
+            kde = maintenance.request_packages('desktop:kde', {'arch': arch, 'suite': 'bookworm'})
+            self.assertIn('kwin-x11', kde)
+            self.assertNotIn('kwin-wayland', kde)
+        with self.assertRaises(maintenance.MaintenanceError):
+            maintenance.request_packages('desktop:kde', {'arch': 'mips', 'suite': 'bookworm'})
         for arch, suite in (('amd64', 'trixie'), ('arm64', 'bookworm'), ('arm64', 'trixie')):
             info = {'arch': arch, 'suite': suite}
             gnome = maintenance.request_packages('desktop:gnome', info)
@@ -209,6 +213,8 @@ class RealDesktopTests(unittest.TestCase):
             with self.assertRaises(maintenance.MaintenanceError):
                 maintenance.build_info(file)
             file.write_text(json.dumps({'platform': 'raspberrypi', 'arch': 'armhf', 'suite': 'bookworm'}))
+            self.assertEqual(maintenance.build_desktop_info(file)['arch'], 'armhf')
+            file.write_text(json.dumps({'platform': 'pc', 'arch': 'mips', 'suite': 'bookworm'}))
             with self.assertRaises(maintenance.MaintenanceError):
                 maintenance.build_desktop_info(file)
 

@@ -37,12 +37,18 @@ EDITIONS = {
 _XFCE_ONLY_PACKAGES = {"thunar", "thunar-volman", "mousepad", "ristretto",
                        "picom", "light-locker"}
 
+# Bookworm tabanlı sürümlerde (i386) kwin-wayland yoktur; Plasma X11 oturumu
+# kwin-x11 ile açılır. Trixie'de X11 oturumu plasma-workspace'in içindedir.
+_X11_KWIN = {"i386": {"kwin-wayland": "kwin-x11"}}
+# GNOME sürümü yalnızca amd64/trixie için üretilir; Plasma 32 bitte de var.
+_ARCH_LOCKED_EDITIONS = {"gnome"}
+
 
 def packages_for(arch: str, edition: str = "xfce") -> list[str]:
     if edition not in EDITIONS:
         raise ValueError(f"Bilinen masaüstü sürümü değil: {edition}")
-    if edition != "xfce" and arch != "amd64":
-        raise ValueError("Plasma/GNOME sürümleri yalnızca amd64 (trixie) için üretilir.")
+    if edition in _ARCH_LOCKED_EDITIONS and arch != "amd64":
+        raise ValueError("GNOME sürümü yalnızca amd64 (trixie) için üretilir.")
     suite = ARCHITECTURES[arch]["suite"]
     packages: list[str] = []
     names = ("common", "pc", str(suite), arch) + (() if edition == "xfce" else (edition,))
@@ -55,6 +61,8 @@ def packages_for(arch: str, edition: str = "xfce") -> list[str]:
         packages = [package for package in packages
                     if not package.startswith("xfce")
                     and package not in _XFCE_ONLY_PACKAGES]
+        for old, new in (_X11_KWIN.get(arch, {}) or {}).items():
+            packages = [new if package == old else package for package in packages]
     return packages
 
 
