@@ -162,8 +162,8 @@ class PiAbiAndFeatureTests(unittest.TestCase):
 
     def test_version_gate_stays_strict_and_retains_the_actual_failure_output(self):
         valid = 'OğuzDows Mağaza · GTK 3.24.0'
-        self.assertEqual(runtime.version_output('xfce4-session test\nEk bilgi', valid)['native_store_version'], valid)
-        for xfce, native in (('', valid), ('xfce4-session test', 'O?uzDows Ma?aza ? GTK'), ('xfce4-session test', '')):
+        self.assertEqual(runtime.version_output('kwin_x11 6.3.6\nEk bilgi', valid)['native_store_version'], valid)
+        for xfce, native in (('', valid), ('kwin_x11 6.3.6', 'O?uzDows Ma?aza ? GTK'), ('kwin_x11 6.3.6', '')):
             with self.subTest(xfce=xfce, native=native), self.assertRaises(ValueError) as caught:
                 runtime.version_output(xfce, native)
             self.assertIn(native, str(caught.exception))
