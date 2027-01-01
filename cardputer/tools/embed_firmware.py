@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Embed a built Cardputer .bin into the website installer (rc89).
+"""Embed a built Cardputer .bin into the website installer (rc90).
 
 Replaces the fw-b64 blob + FW_SHA in website/assets/rc41-installer.html,
 the current-firmware hash/labels in tests/test_website_rc29.py (the frozen
-rc29 hash 55f519... is never touched) and rc88 labels in
-website/cardputer_install.py. Run by the cardputer-rc89-embed workflow in
+rc29 hash 55f519... is never touched) and rc89 labels in
+website/cardputer_install.py. Run by the cardputer-rc90-embed workflow in
 CI (where release assets are downloadable), or locally with a local .bin.
 """
 import base64
@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-OLD_SHA = "8e8bf2c7905e773cbcca5abd78050bec9a4a5b2dd29abd536276299c71a612f4"
+OLD_SHA = "cfed68fc78ee13385b9a49f3dd1e072682074d818100ee925408181daedb0516"
 FROZEN_RC29_SHA = "55f519fd63eedd219000c82a4fc04d8313838ad82459a0ab888eae84d9bb6b56"
 
 
@@ -48,11 +48,11 @@ def main() -> int:
         raise SystemExit("embed: fw-b64 bulunamadı")
     html = replace_required(html, f'const FW_SHA = "{OLD_SHA}"',
                             f'const FW_SHA = "{sha}"', "FW_SHA")
-    html = html.replace("cardputer-v0.2.0-rc88", "cardputer-v0.2.0-rc89")
-    html = html.replace("Gömülü rc88 imajının", "Gömülü rc89 imajının")
+    html = html.replace("cardputer-v0.2.0-rc89", "cardputer-v0.2.0-rc90")
+    html = html.replace("Gömülü rc89 imajının", "Gömülü rc90 imajının")
     installer.write_text(html, encoding="utf-8")
 
-    # rc89: test-log sayfasi da ayni imaji tasimali (blob + fwmeta metni)
+    # rc90: test-log sayfasi da ayni imaji tasimali (blob + fwmeta metni)
     testlog = ROOT / "docs/cardputer/test-log/index.html"
     tl = testlog.read_text(encoding="utf-8")
     tl, n = re.subn(
@@ -82,25 +82,25 @@ def main() -> int:
     )
     # test-log aciklayici metinlerindeki surum etiketleri de guncellenmeli
     # (rc86 dongusunde canli sayfada rc84 etiketi kalintisi goruldu; bir daha olmasin)
-    tl = tl.replace("cardputer-v0.2.0-rc88", "cardputer-v0.2.0-rc89")
-    tl = tl.replace("Gömülü rc88 imajının", "Gömülü rc89 imajının")
-    tl = tl.replace("rc88 sürekli log terminali", "rc89 sürekli log terminali")
-    tl = tl.replace("rc88 kaynak kodu", "rc89 kaynak kodu")
+    tl = tl.replace("cardputer-v0.2.0-rc89", "cardputer-v0.2.0-rc90")
+    tl = tl.replace("Gömülü rc89 imajının", "Gömülü rc90 imajının")
+    tl = tl.replace("rc89 sürekli log terminali", "rc90 sürekli log terminali")
+    tl = tl.replace("rc89 kaynak kodu", "rc90 kaynak kodu")
     testlog.write_text(tl, encoding="utf-8")
 
     test_file = ROOT / "tests/test_website_rc29.py"
     test = test_file.read_text(encoding="utf-8")
     test = replace_required(test, OLD_SHA, sha, "test guncel hash")
-    test = test.replace("rc88 yükle", "rc89 yükle")
+    test = test.replace("rc89 yükle", "rc90 yükle")
     if FROZEN_RC29_SHA not in test:
         raise SystemExit("embed: dondurulmuş rc29 hash kayboldu; geri alınıyor")
     test_file.write_text(test, encoding="utf-8")
 
     install_py = ROOT / "website/cardputer_install.py"
     py = install_py.read_text(encoding="utf-8")
-    py = py.replace("rc88 yükle", "rc89 yükle")
-    py = py.replace("rc88 deneysel ön sürüm", "rc89 deneysel ön sürüm")
-    py = py.replace("cardputer-v0.2.0-rc88", "cardputer-v0.2.0-rc89")
+    py = py.replace("rc89 yükle", "rc90 yükle")
+    py = py.replace("rc89 deneysel ön sürüm", "rc90 deneysel ön sürüm")
+    py = py.replace("cardputer-v0.2.0-rc89", "cardputer-v0.2.0-rc90")
     install_py.write_text(py, encoding="utf-8")
     print("embed tamam: installer + test_website_rc29 + cardputer_install guncellendi")
     print(f"FW_SHA={sha}")
