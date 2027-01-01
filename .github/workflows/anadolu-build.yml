@@ -6,14 +6,17 @@ name: OğuzDows Anadolu (deneysel)
 # derleme, deneysel bir GitHub ön sürümüne (prerelease) varlık olarak
 # yayımlanır; site indir kartları bu yayına bağlanır.
 # amd64 (trixie) ve i386 (bookworm) derlenir; ikisi de KDE Plasma oturumu açar.
+# arch=all: iki mimari paralel derlenir ve publish=true ile TEK deneysel
+# ön sürümde (iki ISO + birleşik SHA256SUMS) yayımlanır; site kartları
+# bu tek yayına bağlanır. amd64/i386: tek mimari koşu (eski davranış).
 
 on:
   workflow_dispatch:
     inputs:
       arch:
-        description: "Derlenecek mimari (amd64/trixie veya i386/bookworm)"
+        description: "Derlenecek mimari (amd64/trixie, i386/bookworm veya all=ikisi)"
         type: choice
-        options: [amd64, i386]
+        options: [amd64, i386, all]
         default: amd64
       qemu_smoke:
         description: "Derleme sonrası QEMU açılış dumanını da koş (Faz 4)"
@@ -89,10 +92,14 @@ jobs:
           exit "$RC"
 
   build:
-    name: Anadolu ISO · ${{ inputs.arch }}
+    name: Anadolu ISO · ${{ matrix.arch }}
     needs: aptgen
     runs-on: ubuntu-latest
     timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ inputs.arch == 'all' && fromJSON('["amd64","i386"]') || fromJSON(format('["{0}"]', inputs.arch)) }}
     container:
       image: debian:trixie
       options: --privileged
@@ -135,7 +142,7 @@ jobs:
           ANADOLU_MINISIGN_PASSWORD: ${{ secrets.ANADOLU_MINISIGN_PASSWORD }}
         run: |
           set +e
-          bash anadolu/build-anadolu.sh '${{ inputs.arch }}' \
+          bash anadolu/build-anadolu.sh '${{ matrix.arch }}' \
             --dest "$RUNNER_TEMP/anadolu-src" > "$RUNNER_TEMP/anadolu-build-out.txt" 2>&1
           RC=$?
           ls -la "$RUNNER_TEMP/anadolu-src" 2>/dev/null | grep -E 'Anadolu|SHA256SUMS' || true
@@ -158,20 +165,22 @@ jobs:
       - name: ISO ve özet dosyaları (artefakt)
         uses: actions/upload-artifact@v4
         with:
-          name: OguzDows-Anadolu-${{ inputs.arch }}
+          name: OguzDows-Anadolu-${{ matrix.arch }}
           path: |
-            ${{ runner.temp }}/anadolu-src/OguzDows-Anadolu-${{ inputs.arch }}.iso
-            ${{ runner.temp }}/anadolu-src/OguzDows-Anadolu-${{ inputs.arch }}.iso.sha256
+            ${{ runner.temp }}/anadolu-src/OguzDows-Anadolu-${{ matrix.arch }}.iso
+            ${{ runner.temp }}/anadolu-src/OguzDows-Anadolu-${{ matrix.arch }}.iso.sha256
             ${{ runner.temp }}/anadolu-src/SHA256SUMS
             ${{ runner.temp }}/anadolu-src/SHA256SUMS.minisig
           if-no-files-found: warn
           retention-days: 14
 
 
-  # publish=true: aynı koşunun artefaktını deneysel ön sürüme (release)
-  # varlık olarak yükler. Etiket çakışması varsa adım hata verip durur
-  # (sessizce üzerine yazma yok). Boyut ve SHA-256, koşu açıklamasına
-  # (annotation) yazılır; site kartları bu doğrulanmış değerleri kullanır.
+  # publish=true: aynı koşunun artefakt(lar)ını deneysel ön sürüme
+  # (release) varlık olarak yükler. arch=all koşusunda iki ISO tek
+  # yayına girer ve kökte birleşik SHA256SUMS üretilir. Etiket
+  # çakışması varsa adım hata verip durur (sessizce üzerine yazma yok).
+  # Boyut ve SHA-256, koşu açıklamasına (annotation) yazılır; site
+  # kartları bu doğrulanmış değerleri kullanır.
   publish:
     name: Anadolu ön sürümünü yayımlama
     needs: build
@@ -185,35 +194,65 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Aynı koşunun artefaktını indir
+      - name: Aynı koşunun artefaktlarını indir
         uses: actions/download-artifact@v4
         with:
-          name: OguzDows-Anadolu-${{ inputs.arch }}
+          pattern: OguzDows-Anadolu-*
           path: isolar
+          merge-multiple: false
 
       - name: Özetleri doğrula ve yayın bilgisini çıkar
         id: yayin
+        env:
+          ANADOLU_MINISIGN_SK_CONTENT: ${{ secrets.ANADOLU_MINISIGN_SK }}
+          ANADOLU_MINISIGN_PASSWORD: ${{ secrets.ANADOLU_MINISIGN_PASSWORD }}
         run: |
-          ISO=$(find isolar -type f -name '*.iso' | head -n 1)
-          if [ -z "$ISO" ]; then echo "::error::ISO bulunamadı"; exit 1; fi
-          D=$(dirname "$ISO"); NAME=$(basename "$ISO")
-          # Artefakt <iso>.sha256 taşımaz; SHA256SUMS ile doğrula, özeti
-          # burada hesapla ve yayın varlığı olarak .sha256 dosyasını üret.
-          if [ -f "$D/SHA256SUMS" ]; then (cd "$D" && sha256sum -c SHA256SUMS); fi
-          SHA=$(cd "$D" && sha256sum "$NAME" | awk '{print $1}')
-          printf '%s  %s\n' "$SHA" "$NAME" > "$ISO.sha256"
-          SIZE=$(stat -c%s "$ISO")
+          set -euo pipefail
+          if [ "${{ inputs.arch }}" = "all" ]; then ARCHES="amd64 i386"; else ARCHES="${{ inputs.arch }}"; fi
+          : > yayin.tsv
+          : > SHA256SUMS
+          ASSETS_FILE="$GITHUB_WORKSPACE/yayin-varliklari.txt"
+          : > "$ASSETS_FILE"
+          for ARCH in $ARCHES; do
+            ISO=$(find "isolar/OguzDows-Anadolu-$ARCH" -type f -name '*.iso' 2>/dev/null | head -n 1)
+            if [ -z "$ISO" ]; then ISO=$(find isolar -type f -name "OguzDows-Anadolu-$ARCH.iso" | head -n 1); fi
+            if [ -z "$ISO" ]; then echo "::error::ISO bulunamadı ($ARCH)"; exit 1; fi
+            D=$(dirname "$ISO"); NAME=$(basename "$ISO")
+            # Artefakt <iso>.sha256 taşımaz; SHA256SUMS ile doğrula, özeti
+            # burada hesapla ve yayın varlığı olarak .sha256 dosyasını üret.
+            if [ -f "$D/SHA256SUMS" ]; then (cd "$D" && sha256sum -c SHA256SUMS); fi
+            SHA=$(cd "$D" && sha256sum "$NAME" | awk '{print $1}')
+            SIZE=$(stat -c%s "$ISO")
+            printf '%s  %s\n' "$SHA" "$NAME" > "$ISO.sha256"
+            printf '%s\t%s\t%s\n' "$NAME" "$SIZE" "$SHA" >> yayin.tsv
+            printf '%s  %s\n' "$SHA" "$NAME" >> SHA256SUMS
+            printf '%s\n%s\n' "$ISO" "$ISO.sha256" >> "$ASSETS_FILE"
+            echo "::warning title=AnadoluYayin::$ARCH|$NAME|$SHA|$SIZE"
+            ls -la "$D"
+          done
           TAG="${{ inputs.tag }}"
           if [ -z "$TAG" ]; then TAG="anadolu-experimental-$(date -u +%Y%m%d-%H%M%S)"; fi
           {
-            echo "iso=$ISO"
-            echo "name=$NAME"
-            echo "sha=$SHA"
-            echo "size=$SIZE"
             echo "tag=$TAG"
+            echo "assets_file=$ASSETS_FILE"
           } >> "$GITHUB_OUTPUT"
-          echo "::warning title=AnadoluYayin::$TAG|$NAME|$SHA|$SIZE"
-          ls -la "$(dirname "$ISO")"
+          echo "::warning title=AnadoluYayinEtiket::$TAG"
+          if [ -n "${ANADOLU_MINISIGN_SK_CONTENT:-}" ]; then
+            printf '%s' "$ANADOLU_MINISIGN_SK_CONTENT" > "$RUNNER_TEMP/anadolu-minisign.sk"
+            chmod 600 "$RUNNER_TEMP/anadolu-minisign.sk"
+            if ! command -v minisign >/dev/null 2>&1; then
+              sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends minisign
+            fi
+            if [ -n "${ANADOLU_MINISIGN_PASSWORD:-}" ]; then
+              ANADOLU_MINISIGN_PASSWORD="$ANADOLU_MINISIGN_PASSWORD" minisign -Sm SHA256SUMS -s "$RUNNER_TEMP/anadolu-minisign.sk"
+            else
+              minisign -W -Sm SHA256SUMS -s "$RUNNER_TEMP/anadolu-minisign.sk"
+            fi
+            echo "Birleşik SHA256SUMS imzalandı."
+          else
+            echo "::warning title=İmzasız yapı::ANADOLU_MINISIGN_SK secret yok; birleşik SHA256SUMS imzasız bırakıldı."
+          fi
+          cat yayin.tsv
 
       - name: Anadolu .deb paketini ve düz apt deposunu derle
         id: aptdepo
@@ -236,43 +275,40 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ISO="${{ steps.yayin.outputs.iso }}"
           TAG="${{ steps.yayin.outputs.tag }}"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "::error::Etiket zaten var: $TAG (üzerine yazılmaz; yeni etiketle yeniden koş)"
             exit 1
           fi
-          printf '%s\n' \
-            "## OğuzDows Anadolu (deneysel)" \
-            "" \
-            "Ana hattan overlay ile türetilmiş deneysel kardeş sürüm. Ana yayın değildir;" \
-            "gönüllü cihaz kanıtı ve masaüstü açılış kanıtı beklemektedir." \
-            "" \
-            "| Dosya | Boyut (bayt) | SHA-256 |" \
-            "|---|---|---|" \
-            "| ${{ steps.yayin.outputs.name }} | ${{ steps.yayin.outputs.size }} | `${{ steps.yayin.outputs.sha }}` |" \
-            "" \
-            "İndirme bağlantıları ve doğrulama adımları: https://peraplusbirpasha.github.io/OguzDows/anadolu/#indir" \
-            "" \
-            "## Güncelleme (İSO yeniden kurmadan)" \
-            "" \
-            "Sistemdeki apt kaynağı GitHub düz deposundan çeker:" \
-            "" \
-            "    sudo apt update && sudo apt upgrade" \
-            "" \
-            "Depo (rolling): anadolu-apt-latest ön sürümü; paket: oguzdows-anadolu." \
-            > yayin-notlari.md
-          ASSETS=("$ISO" "$ISO.sha256" "${{ steps.aptdepo.outputs.deb }}" \
-            apt-repo/Packages apt-repo/Packages.gz)
-          D=$(dirname "$ISO")
-          [ -f "$D/SHA256SUMS" ] && ASSETS+=("$D/SHA256SUMS")
-          [ -f "$D/SHA256SUMS.minisig" ] && ASSETS+=("$D/SHA256SUMS.minisig")
+          # Sürüm notları python ile üretilir: SHA-256 çift tırnak içinde
+          # ters tık ile bash komut yerine geçip boşalıyordu (eski sürümlerde
+          # not tablosundaki SHA sütunu bu yüzden boştu).
+          python3 - <<'PY'
+          rows = [line.split("\t") for line in open("yayin.tsv", encoding="utf-8").read().splitlines() if line.strip()]
+          table = "\n".join(f"| {n} | {s} | `{h}` |" for n, s, h in rows)
+          notes = (
+              "## OğuzDows Anadolu (deneysel)\n\n"
+              "Ana hattan overlay ile türetilmiş deneysel kardeş sürüm. Ana yayın değildir;\n"
+              "gönüllü cihaz kanıtı ve masaüstü açılış kanıtı beklemektedir.\n\n"
+              "| Dosya | Boyut (bayt) | SHA-256 |\n|---|---|---|\n" + table + "\n\n"
+              "İndirme bağlantıları ve doğrulama adımları: https://peraplusbirpasha.github.io/OguzDows/anadolu/#indir\n\n"
+              "## Güncelleme (İSO yeniden kurmadan)\n\n"
+              "Sistemdeki apt kaynağı GitHub düz deposundan çeker:\n\n"
+              "    sudo apt update && sudo apt upgrade\n\n"
+              "Depo (rolling): anadolu-apt-latest ön sürümü; paket: oguzdows-anadolu.\n"
+          )
+          open("yayin-notlari.md", "w", encoding="utf-8").write(notes)
+          PY
+          mapfile -t ASSETS < "${{ steps.yayin.outputs.assets_file }}"
+          ASSETS+=("${{ steps.aptdepo.outputs.deb }}" apt-repo/Packages apt-repo/Packages.gz SHA256SUMS)
+          if [ -f SHA256SUMS.minisig ]; then ASSETS+=(SHA256SUMS.minisig); fi
           gh release create "$TAG" "${ASSETS[@]}" \
             --repo "$GITHUB_REPOSITORY" \
             --title "OğuzDows Anadolu deneysel ($TAG)" \
             --notes-file yayin-notlari.md \
             --prerelease
-          echo "Yayınlandı: $TAG (${{ steps.yayin.outputs.name }}, ${{ steps.yayin.outputs.size }} bayt)"
+          echo "Yayınlandı: $TAG"
+          cat yayin.tsv
 
       - name: Rolling apt deposu etiketini güncelle
         env:
@@ -303,13 +339,15 @@ jobs:
           fi
           echo "apt deposu güncellendi: anadolu-apt-latest ($VER)"
 
-  # Faz 4: elle tetiklenen QEMU açılış dumanı. Normal derlemeleri
+  # Faz 4: elle tetiklenen QEMU açılış dumanı (yalnız tek mimari
+  # koşuda; arch=all iki artefakt üretir, duman ayrı koşuda açılır).
+  # Normal derlemeleri
   # etkilemez (yalnız qemu_smoke=true ile). Kanıt sınırı: çekirdek
   # işareti = çekirdek+initrd açılışı; GRUB/masaüstü kanıtı değildir.
   smoke:
     name: QEMU açılış dumanı (elle)
     needs: build
-    if: ${{ inputs.qemu_smoke == true }}
+    if: ${{ inputs.qemu_smoke == true && inputs.arch != 'all' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

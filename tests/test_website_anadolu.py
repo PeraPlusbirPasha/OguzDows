@@ -34,6 +34,12 @@ class AnadoluPageTests(unittest.TestCase):
         self.assertIsNotNone(iso)
         self.assertIn('/anadolu-experimental-', iso.group(1))
         self.assertIn('OguzDows-Anadolu-amd64.iso.sha256', self.text)
+        iso32 = re.search(r'href="(https://github\.com/PeraPlusbirPasha/OguzDows/releases/download/[^"]+OguzDows-Anadolu-i386\.iso)"', self.text)
+        self.assertIsNotNone(iso32)
+        self.assertIn('/anadolu-experimental-', iso32.group(1))
+        self.assertIn('OguzDows-Anadolu-i386.iso.sha256', self.text)
+        # İki ISO da tek deneysel yayından iner (arch=all koşusu).
+        self.assertEqual(iso.group(1).split('/')[-2], iso32.group(1).split('/')[-2])
         self.assertIn('anadolu-apt-latest', self.text)
         self.assertIn('cardputer-v0.2.0-rc89', self.text)
         self.assertIn('v3.1.5-devrim', self.text)
