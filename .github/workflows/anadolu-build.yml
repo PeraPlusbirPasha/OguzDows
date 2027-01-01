@@ -77,24 +77,18 @@ jobs:
         env:
           ANADOLU_MINISIGN_PASSWORD: ${{ secrets.ANADOLU_MINISIGN_PASSWORD }}
         run: |
+          set +e
           bash anadolu/build-anadolu.sh '${{ inputs.arch }}' \
-            --dest "$RUNNER_TEMP/anadolu-src"
-          ls -la "$RUNNER_TEMP/anadolu-src" | grep -E 'Anadolu|SHA256SUMS' || true
-
-      - name: Derleme günlüğünden hata satırları (yalnız hatada)
-        if: failure()
-        run: |
-          LOG="$RUNNER_TEMP/anadolu-src/build.log"
-          if [ -f "$LOG" ]; then
-            grep -nEi "^E:|error|failed|not found|unable|conflict|broken|dpkg:" "$LOG" | tail -25 | while IFS= read -r line; do
-              echo "::error::buildlog: $line"
-            done
-            echo "::error::buildlog-son-30:"
-            tail -30 "$LOG" | while IFS= read -r line; do echo "::error::son: $line"; done
-          else
-            echo "::error::build.log bulunamadı:"
-            find "$RUNNER_TEMP/anadolu-src" -maxdepth 3 -name "*.log" 2>/dev/null | head
+            --dest "$RUNNER_TEMP/anadolu-src" > "$RUNNER_TEMP/anadolu-build-out.txt" 2>&1
+          RC=$?
+          ls -la "$RUNNER_TEMP/anadolu-src" 2>/dev/null | grep -E 'Anadolu|SHA256SUMS' || true
+          if [ "$RC" -ne 0 ]; then
+            echo "::error::derleme $RC koduyla düştü; çıktıdan hata satırları:"
+            grep -nEi "^E:|error|failed|unable|conflict|broken|dpkg:.*error|not found" "$RUNNER_TEMP/anadolu-build-out.txt" | tail -20 | cut -c1-300 | while IFS= read -r line; do echo "::error::err: $line"; done
+            echo "::error::çıkışın son 40 satırı:"
+            tail -40 "$RUNNER_TEMP/anadolu-build-out.txt" | cut -c1-300 | while IFS= read -r line; do echo "::error::out: $line"; done
           fi
+          exit "$RC"
 
       - name: ISO ve özet dosyaları (artefakt)
         uses: actions/upload-artifact@v4
