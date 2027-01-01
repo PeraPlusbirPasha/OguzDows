@@ -259,14 +259,16 @@ class AssembledPlasmaIdentityTests(unittest.TestCase):
         self.assertTrue(wallpaper.is_file(), "duvar kâğıdı dosyası ISO'da yok")
 
     def test_panel_references_real_packages(self):
-        # Bluetooth applet'i ve Kate başlatıcısı pakete bağlanır;
-        # olmayan başlatıcı ilk açılışta hata görüntüsü/verir.
+        # bluedevil/kate amd64 ISO'sunu 2 GiB parça sınırının üstüne
+        # taşıyordu; bu yüzden panel/başlatıcılar paketsiz referansları
+        # içermemeli (yoksa ilk açılışta applet hatası görünür).
         packages = (self.dest / "packages/plasma.list").read_text(encoding="utf-8").split()
-        self.assertIn("bluedevil", packages)
-        self.assertIn("kate", packages)
+        self.assertNotIn("bluedevil", packages)
+        self.assertNotIn("kate", packages)
         appletsrc = (self.dest / "system/etc/skel/.config/"
                      "plasma-org.kde.plasma.desktop-appletsrc").read_text(encoding="utf-8")
-        self.assertIn("org.kde.plasma.bluetooth", appletsrc)
+        self.assertNotIn("org.kde.plasma.bluetooth", appletsrc)
+        self.assertNotIn("org.kde.kate", appletsrc)
         self.assertNotIn("manage-inputmethod", appletsrc)
         self.assertIn("applications:firefox-esr.desktop", appletsrc)
         self.assertNotIn("applications:firefox.desktop\n", appletsrc)

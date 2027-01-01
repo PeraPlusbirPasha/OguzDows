@@ -240,14 +240,10 @@ mutate(root / 'system/etc/skel/.config/gtk-3.0/settings.ini', [
     ('gtk-application-prefer-dark-theme=0',
      'gtk-application-prefer-dark-theme=1'),
 ])
-# Paneldeki bluetooth applet'i ve görev çubuğundaki Kate başlatıcısı gerçek
-# paketlere bağlanır; paketsiz applet/başlatıcı ilk açılışta hata verir.
-_plasma_list = root / 'packages' / 'plasma.list'
-_plasma_text = _plasma_list.read_text(encoding='utf-8')
-assert 'bluedevil' not in _plasma_text.split()
-assert 'kate' not in _plasma_text.split()
-_plasma_list.write_text(_plasma_text.rstrip('\n') + '\nbluedevil\nkate\n',
-                        encoding='utf-8')
+# NOT: bluedevil/kate paketleri amd64 ISO'sunu GitHub'ın parça başına
+# 2 GiB sınırının üstüne taşırıyordu (2.157.920.256 bayt); bu yüzden
+# bluetooth/kate yerine panel ve başlatıcılar paketsiz referanslardan
+# arındırılır (bkz. skel appletsrc ve panel şablonu).
 # Xfce iskeleti Plasma kullanıcısına taşınmaz.
 _skel_xfce = root / 'system/etc/skel/.config/xfce4'
 if _skel_xfce.is_dir():

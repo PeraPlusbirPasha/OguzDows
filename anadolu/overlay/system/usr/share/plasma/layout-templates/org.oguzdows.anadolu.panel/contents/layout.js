@@ -20,8 +20,7 @@ tasks.writeConfig("launcherList", [
     "applications:systemsettings.desktop",
     "applications:org.kde.dolphin.desktop",
     "applications:org.kde.konsole.desktop",
-    "applications:firefox-esr.desktop",
-    "applications:org.kde.kate.desktop"
+    "applications:firefox-esr.desktop"
 ]);
 
 panel.addWidget("org.kde.plasma.marginsseparator");
@@ -33,6 +32,18 @@ tray.writeConfig("shownItems", [
     "org.kde.plasma.networkmanagement",
     "org.kde.plasma.battery",
     "org.kde.plasma.notifications"
+]);
+// bluedevil ve Fcitx ISO'da yokken bluetooth/klavye-yöntemi applet'leri
+// ilk açılışta hata verir; tepsi listesi kurulu paketlerle sınırlanır.
+tray.writeConfig("extraItems", [
+    "org.kde.plasma.keyboardlayout",
+    "org.kde.plasma.battery",
+    "org.kde.plasma.clipboard",
+    "org.kde.plasma.devicenotifier",
+    "org.kde.plasma.mediacontroller",
+    "org.kde.plasma.networkmanagement",
+    "org.kde.plasma.notifications",
+    "org.kde.plasma.volume"
 ]);
 
 var clock = panel.addWidget("org.kde.plasma.digitalclock");
