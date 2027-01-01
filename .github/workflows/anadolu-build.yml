@@ -83,10 +83,18 @@ jobs:
           RC=$?
           ls -la "$RUNNER_TEMP/anadolu-src" 2>/dev/null | grep -E 'Anadolu|SHA256SUMS' || true
           if [ "$RC" -ne 0 ]; then
-            echo "::error::derleme $RC koduyla düştü; çıktıdan hata satırları:"
-            grep -nEi "^E:|error|failed|unable|conflict|broken|dpkg:.*error|not found" "$RUNNER_TEMP/anadolu-build-out.txt" | tail -20 | cut -c1-300 | while IFS= read -r line; do echo "::error::err: $line"; done
-            echo "::error::çıkışın son 40 satırı:"
-            tail -40 "$RUNNER_TEMP/anadolu-build-out.txt" | cut -c1-300 | while IFS= read -r line; do echo "::error::out: $line"; done
+            OUT="$RUNNER_TEMP/anadolu-build-out.txt"
+            {
+              echo "## Derleme düştü ($RC)"
+              echo '### Hata satırları'
+              grep -nEi "^E: |error processing|Errors were encountered|dpkg: error|Failed to|unable to|conflict" "$OUT" | tail -15 | cut -c1-220
+              echo '### Son 60 satır'
+              tail -60 "$OUT" | cut -c1-220
+            } >> "$GITHUB_STEP_SUMMARY"
+            ERR=$(grep -nEi "^E: |error processing|Errors were encountered|dpkg: error|Failed to|unable to|conflict" "$OUT" | tail -12 | cut -c1-200 | sed 's/%/%25/g' | paste -sd '%0A' -)
+            echo "::error::hatalar: $ERR"
+            SON=$(tail -45 "$OUT" | cut -c1-200 | sed 's/%/%25/g' | paste -sd '%0A' -)
+            echo "::error::son-satirlar: $SON"
           fi
           exit "$RC"
 
