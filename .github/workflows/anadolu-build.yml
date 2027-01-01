@@ -34,36 +34,59 @@ permissions:
 jobs:
   # Derleme sırasındaki apt-get update, kancayla yazılan Anadolu
   # kaynağını çeker; depo etiketi yoksa 404 ile derleme düşer
-  # (koşu 53075553695). Etiket yoksa boş bir düz depoyla oluştur;
-  # gerçek paketler yayımlama işinde --clobber ile yüklenir.
+  # (koşu 53075553695). Bu iş, İSO'dan bağımsız olarak overlay'den
+  # güncel paketi derleyip anadolu-apt-latest rolling deposunu
+  # tazeler; yayımlama işi de aynı depoyu kendi sürümüyle günceller.
   aptgen:
-    name: apt deposu etiketi (yoksa oluştur)
+    name: apt deposunu tazele (rolling)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write
     steps:
-      - name: anadolu-apt-latest yoksa boş depoyla oluştur
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Paketi derle ve rolling depoyu tazele
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          if gh release view anadolu-apt-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "anadolu-apt-latest zaten var."
-            exit 0
+          set +e
+          VER="0.1.0+$(date -u +%Y%m%d%H%M)"
+          DEB="oguzdows-anadolu_${VER}_all.deb"
+          python3 anadolu/scripts/build-apt-repo.py make-deb \
+            --version "$VER" --out "$DEB"
+          python3 anadolu/scripts/build-apt-repo.py repo \
+            --out apt-repo "$DEB"
+          cp "$DEB" apt-repo/
+          if gh release view anadolu-apt-latest >/dev/null 2>&1; then
+            gh release upload anadolu-apt-latest "$DEB" \
+              apt-repo/Packages apt-repo/Packages.gz \
+              --clobber > "$RUNNER_TEMP/aptgen-out.txt" 2>&1
+          else
+            printf '%s\n' \
+              "OğuzDows Anadolu apt deposu (rolling, düz depo)." \
+              "" \
+              "Sistemdeki kaynak bu etiketten çeker:" \
+              "" \
+              "    deb [trusted=yes] https://github.com/PeraPlusbirPasha/OguzDows/releases/download/anadolu-apt-latest/ ./" \
+              "" \
+              "Güncelleme: sudo apt update && sudo apt upgrade" \
+              > notlar.md
+            gh release create anadolu-apt-latest "$DEB" \
+              apt-repo/Packages apt-repo/Packages.gz \
+              --title "OğuzDows Anadolu apt deposu (rolling)" \
+              --notes-file notlar.md \
+              --prerelease > "$RUNNER_TEMP/aptgen-out.txt" 2>&1
           fi
-          : > Packages
-          printf '' | gzip -9 > Packages.gz
-          printf '%s\n' \
-            "OğuzDows Anadolu apt deposu (rolling, düz depo)." \
-            "" \
-            "Sistemdeki kaynak bu etiketten çeker; ilk yayımlama gerçek paketi yükler." \
-            > notlar.md
-          gh release create anadolu-apt-latest Packages Packages.gz \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "OğuzDows Anadolu apt deposu (rolling)" \
-            --notes-file notlar.md \
-            --prerelease
-          echo "anadolu-apt-latest oluşturuldu (boş depo)."
+          RC=$?
+          if [ "$RC" -ne 0 ]; then
+            ERR=$(tail -12 "$RUNNER_TEMP/aptgen-out.txt" | cut -c1-200 | sed 's/%/%25/g' | paste -sd '%0A' -)
+            echo "::error::aptgen düştü ($RC): $ERR"
+          fi
+          exit "$RC"
 
   build:
     name: Anadolu ISO · ${{ inputs.arch }}
