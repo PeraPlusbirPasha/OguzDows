@@ -184,20 +184,21 @@
 
   <section class="wrap" id="indir">
     <h2>İndir</h2>
-    <p class="sub">Anadolu yapıları ana sürümdeki indirme düzenini izler: kalıcı yayın
-      bağlantısı, doğrulanmış boyut ve SHA-256 özeti. Anadolu hâlâ deneyseldir — kararlı
-      yayın yoktur; aşağıdaki paketler deneme amaçlı ön sürümlerdir.</p>
+    <p class="sub">Anadolu tamamen <b>KDE Plasma</b> sürümüdür; Xfce isteyen 3.1
+      Devrim'i indirir. Yapılar ana sürümdeki indirme düzenini izler: kalıcı yayın
+      bağlantısı, doğrulanmış boyut ve SHA-256 özeti. Anadolu hâlâ deneyseldir —
+      kararlı yayın yoktur; aşağıdaki paketler deneme amaçlı ön sürümlerdir.</p>
 
     <div class="dlgrid">
       <div class="dlcard">
         <h3>OguzDows-Anadolu-amd64.iso</h3>
-        <p>PC · 64 bit · deneysel ön sürüm (anadolu-experimental-20270101-010111). Doğrulanmış boyut: <b>1,7 GiB</b>
-          (1.826.930.688 bayt). Canlı açılır; kurarsan da geri dönüşüm/endişe kaydı için
+        <p>PC · 64 bit · KDE Plasma · deneysel ön sürüm (anadolu-experimental-20270101-032434). Doğrulanmış boyut: <b>2,0 GiB</b>
+          (2.143.289.344 bayt). Canlı açılır; kurarsan da geri dönüşüm/endişe kaydı için
           ilk gönüllü cihaz kanıtı henüz yok — deneme amaçlıdır.</p>
-        <p><a class="btn" href="https://github.com/PeraPlusbirPasha/OguzDows/releases/download/anadolu-experimental-20270101-010111/OguzDows-Anadolu-amd64.iso">Paketi indir</a>
-          <a class="btn secondary" href="https://github.com/PeraPlusbirPasha/OguzDows/releases/download/anadolu-experimental-20270101-010111/OguzDows-Anadolu-amd64.iso.sha256">SHA-256 dosyası</a></p>
+        <p><a class="btn" href="https://github.com/PeraPlusbirPasha/OguzDows/releases/download/anadolu-experimental-20270101-032434/OguzDows-Anadolu-amd64.iso">Paketi indir</a>
+          <a class="btn secondary" href="https://github.com/PeraPlusbirPasha/OguzDows/releases/download/anadolu-experimental-20270101-032434/OguzDows-Anadolu-amd64.iso.sha256">SHA-256 dosyası</a></p>
         <details><summary>SHA-256 özetini göster</summary>
-          <pre><code>31197f16a2f246b2daaf2185e1b52be53bd46d6eb4d1023d4eb5b608f02b571c  OguzDows-Anadolu-amd64.iso</code></pre></details>
+          <pre><code>ccf7768acb40767073ec7dde18ced942a0761e39174ec6952a3ac3daefc7b739  OguzDows-Anadolu-amd64.iso</code></pre></details>
       </div>
       <div class="dlcard">
         <h3>app-debug.apk</h3>
@@ -231,6 +232,14 @@
     <div class="callout">
       <b>Hangisi bana göre?</b> Günlük kullanım için ana sürüm (3.1.x Devrim) doğru seçimdir.
       Anadolu yalnızca denemek ve geri bildirim vermek isteyenler içindir.
+    </div>
+
+    <div class="callout">
+      <b>Güncelleme (İSO kurmadan).</b> Sistemdeki apt kaynağı GitHub deposundan çeker:
+      <code>sudo apt update &amp;&amp; sudo apt upgrade</code> ile
+      <code>oguzdows-anadolu</code> paketi güncellenir. Depo deneysel kanalda
+      imzasızdır (<code>trusted=yes</code>); ayrıntı:
+      <a href="https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/anadolu-apt-latest" target="_blank" rel="noopener">rolling depo ↗</a>
     </div>
   </section>
 
