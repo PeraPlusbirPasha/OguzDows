@@ -12,10 +12,12 @@ Kullanım:
   build-apt-repo.py repo --out apt-repo oguzdows-anadolu_0.1.0+20270101_all.deb
 
 ``make-deb`` veri ağacını ``anadolu/overlay/system`` ve
-``anadolu/bridge`` tek kaynaklarından kurar. ``usr/lib/os-release``
-doğrudan pakete konmaz (base-files ile çakışırdı); şablon
+``anadolu/bridge`` tek kaynaklarından kurar. ``/usr/lib/os-release``
+doğrudan pakete konmaz (base-files ile çakışırdı); overlay şablonu
+``usr/share/oguzdows/os-release`` pakette
 ``usr/share/oguzdows-anadolu/os-release`` altına taşınır ve
-``postinst`` onu uygular.
+``postinst`` onu uygular. apt kaynağı ``anadolu/apt`` şablonundandır
+(İSO'da aynı içerik geç kancayla yazılır).
 """
 import argparse
 import gzip
@@ -43,9 +45,17 @@ def make_deb(version: str, out: Path) -> Path:
                         ignore=shutil.ignore_patterns("__pycache__"))
         share = root / "usr/share/oguzdows-anadolu"
         share.mkdir(parents=True, exist_ok=True)
-        os_release = root / "usr/lib/os-release"
+        # os-release şablonu overlay'de ana ağaç yolu olan
+        # usr/share/oguzdows/os-release altındadır (0100-branding
+        # kancası kurulumda uygular); pakette postinst'in uyguladığı
+        # kopyaya taşı.
+        os_release = root / "usr/share/oguzdows/os-release"
         if os_release.is_file():
             shutil.move(str(os_release), str(share / "os-release"))
+        apt_dest = root / "etc/apt/sources.list.d"
+        apt_dest.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(APT_DIR / "oguzdows-anadolu.list",
+                     apt_dest / "oguzdows-anadolu.list")
         bridge_dest = root / "usr/lib/oguzdows/anadolu_bridge"
         bridge_dest.mkdir(parents=True, exist_ok=True)
         for py in sorted(BRIDGE.glob("*.py")):
