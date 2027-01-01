@@ -32,6 +32,7 @@ const routes = [
   "raspberry-pi/",
   "telefon/",
   "cardputer/",
+  "anadolu/",
   "oguzkopru/",
   "sss/",
 ];

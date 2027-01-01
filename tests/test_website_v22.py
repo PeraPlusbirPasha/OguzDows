@@ -19,7 +19,7 @@ class FullReleaseV22WebsiteTests(unittest.TestCase):
         self.assertEqual(site.FULL_RELEASE_PATH, ROOT / 'docs/releases/v2.3-release.json')
         renderer['validate_receipt'](RECEIPT, site.REPO, historical=site.FILES)
         outputs = self.render(RECEIPT)
-        self.assertEqual(len(outputs), 25)
+        self.assertEqual(len(outputs), 26)
         downloads = outputs['indir/index.html'].decode()
         self.assertIn('/releases/download/v2.3/OguzDows-amd64.iso', downloads)
         self.assertIn('/releases/download/v2.3/OguzDows-rpi-arm64.img.xz', downloads)
