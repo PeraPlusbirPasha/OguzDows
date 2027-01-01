@@ -23,6 +23,8 @@ object NearbyRules {
     const val VISIBLE_TTL = 60L * 60 * 1000
     const val REQUEST_TTL = 120000L
     const val TRANSFER_TTL = 30L * 60 * 1000
+    const val MAX_NOTIFICATIONS = 64
+    const val NOTIFICATION_POLL_MS = 5000L
     val terminal = setOf("completed", "rejected", "expired", "cancelled", "failed")
     fun text(value: String, max: Int = 80): String {
         require(value.isNotBlank() && value.codePointCount(0, value.length) <= max && value.codePoints().noneMatch {
@@ -112,3 +114,5 @@ data class NearbyIncoming(val id: String, val sender: NearbyIdentity, val item: 
                           var until: Long, val capabilityHash: String, var savedTo: String = "", var savedUri: String = "")
 data class NearbyOutgoing(val id: String, val name: String, val target: String, var status: String = "Dosya hazırlanıyor",
                           var current: Long = 0, var total: Long = 0, var done: Boolean = false, @Volatile var cancelled: Boolean = false)
+/** One validated desktop notification event from an approved subscription. */
+data class BridgeNotification(val seq: Long, val app: String, val title: String, val body: String, val ts: Long)

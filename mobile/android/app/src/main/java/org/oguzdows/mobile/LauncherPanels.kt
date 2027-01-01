@@ -303,7 +303,8 @@ fun LauncherNotificationsPanel(state: LauncherUiState, model: LauncherViewModel,
             Text("Bildirimler", style=MaterialTheme.typography.headlineSmall, modifier=Modifier.weight(1f))
             if(state.notifications.isNotEmpty()) TextButton(onClick={model.dismissAllNotifications()}){Text("Tümünü temizle")}
         }
-        if(!state.listenerGranted) {
+        val hasRemote = state.notifications.any { it.key.startsWith("remote:") }
+        if(!state.listenerGranted && !hasRemote) {
             Text("Telefon bildirimlerinin burada görünmesi için OğuzDows'a bildirim erişimi vermen gerekir. Erişim verilmeden hiçbir bildirimin başlığı ya da metni okunmaz.", fontSize=12.sp, lineHeight=17.sp, modifier=Modifier.padding(vertical=10.dp))
             FilledTonalButton(onClick={system("listener")}, modifier=Modifier.fillMaxWidth()){Text("Bildirim erişimini aç")}
             Text("Sistem listesinde OğuzDows'u bulup anahtarı aç. Sonra buraya dön; aktif bildirimler kendiliğinden listelenir.", fontSize=11.sp, lineHeight=16.sp, modifier=Modifier.padding(top=8.dp))
@@ -327,7 +328,7 @@ fun LauncherNotificationsPanel(state: LauncherUiState, model: LauncherViewModel,
                     }
                 }
             }
-            Text("Dokun ilgili uygulamayı açar; uzun basmak ya da ✕ bildirimi kapatır. Süregelen (ön plan) bildirimleri yalnız ilgili uygulama kapatır.", fontSize=11.sp, lineHeight=16.sp, modifier=Modifier.padding(vertical=8.dp))
+            Text("Telefon bildiriminde dokunmak ilgili uygulamayı açar; masaüstü bildirimlerinde dokunmak öğeyi kaldırır. Uzun basmak ya da ✕ bildirimi kapatır.", fontSize=11.sp, lineHeight=16.sp, modifier=Modifier.padding(vertical=8.dp))
         }
     }
 }

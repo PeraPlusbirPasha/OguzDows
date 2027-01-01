@@ -35,6 +35,13 @@ class NearbyService : Service() {
     private val jobs = linkedMapOf<String, NearbyOutgoing>()
     private val activeClients = mutableMapOf<String, NearbyClient>()
     private val activeSources = mutableMapOf<String, InputStream>()
+    @Volatile var desktopNotificationsEnabled = false; private set
+    @Volatile var desktopNotificationsStatus = ""; private set
+    private var notificationClient: NearbyClient? = null
+    private var notificationPeerKey = ""
+    private var notificationSeq = 0L
+    private var notificationSubscribed = false
+    private var notificationWorkerRunning = false
     private var selecting = false
     private val workers = Executors.newFixedThreadPool(3)
     private val handler = Handler(Looper.getMainLooper())
@@ -45,6 +52,7 @@ class NearbyService : Service() {
         manager.createNotificationChannel(NotificationChannel("oguzkopru-nearby", "OğuzKöprü dosya aktarımı", NotificationManager.IMPORTANCE_LOW))
         startForeground(709, notification("Yerel ağda görünürlük başlatılıyor"))
         handler.postDelayed(expires, NearbyRules.VISIBLE_TTL)
+        desktopNotificationsEnabled = getSharedPreferences("oguzkopru-nearby", MODE_PRIVATE).getBoolean("desktop_notifications", false)
         workers.execute {
             var opened: NearbyHost? = null; var found: NearbyDiscovery? = null
             try {
@@ -57,6 +65,7 @@ class NearbyService : Service() {
                     status = "Görünürsün. Cihazı seçip dosyanı gönder."
                 }
                 handler.post { if (!closed) getSystemService(NotificationManager::class.java).notify(709, notification("Yerel ağda görünür · aktarımlar uygulama dışında da sürer")) }
+                if (desktopNotificationsEnabled) startNotificationWorker()
             } catch (error: Exception) {
                 found?.close(); opened?.close(); status = NearbyRules.error(error)
                 handler.post { if (!closed) stopSelf() }
@@ -78,6 +87,84 @@ class NearbyService : Service() {
         if (intent?.action == STOP) stopSelf()
         return START_NOT_STICKY
     }
+    fun setDesktopNotifications(enabled: Boolean) {
+        getSharedPreferences("oguzkopru-nearby", MODE_PRIVATE).edit().putBoolean("desktop_notifications", enabled).apply()
+        desktopNotificationsEnabled = enabled
+        if (enabled) {
+            desktopNotificationsStatus = "Masaüstü bildirimleri: görünen masaüstünün onayı bekleniyor…"
+            startNotificationWorker()
+        } else {
+            desktopNotificationsStatus = ""
+            RemoteNotificationCenter.clear()
+            val client = synchronized(guard) {
+                val current = notificationClient; notificationClient = null; notificationSubscribed = false
+                notificationPeerKey = ""; notificationSeq = 0L; current
+            }
+            Thread({
+                try { client?.unsubscribeNotifications() } catch (_: Exception) { }
+                try { client?.close() } catch (_: Exception) { }
+            }, "oguzkopru-notif-off").start()
+        }
+    }
+
+    private fun startNotificationWorker() {
+        synchronized(guard) { if (notificationWorkerRunning) return; notificationWorkerRunning = true }
+        try { workers.execute { notificationLoop() } }
+        catch (_: java.util.concurrent.RejectedExecutionException) { synchronized(guard) { notificationWorkerRunning = false } }
+    }
+
+    private fun notificationLoop() {
+        try {
+            while (!closed) {
+                if (!desktopNotificationsEnabled) { Thread.sleep(250); continue }
+                try {
+                    val own = identity
+                    val peer = peers().firstOrNull { it.device.kind == "pc" || it.device.kind == "pi" }
+                    if (own == null || peer == null) {
+                        desktopNotificationsStatus = "Masaüstü bildirimleri: görünen masaüstü bekleniyor…"
+                        Thread.sleep(3000); continue
+                    }
+                    val key = "${peer.device.id}|${peer.host}|${peer.port}|${peer.pin}"
+                    val client = synchronized(guard) {
+                        if (notificationPeerKey != key) {
+                            try { notificationClient?.close() } catch (_: Exception) { }
+                            notificationClient = null; notificationSubscribed = false; notificationSeq = 0L
+                            notificationPeerKey = key
+                            RemoteNotificationCenter.clear()
+                        }
+                        notificationClient ?: NearbyClient(peer).also { notificationClient = it }
+                    }
+                    if (!notificationSubscribed) {
+                        desktopNotificationsStatus = "Masaüstü bildirimleri: ${peer.device.name} üzerinde onayla…"
+                        client.subscribeNotifications(own) { closed }
+                        synchronized(guard) { notificationSubscribed = true }
+                        desktopNotificationsStatus = "Masaüstü bildirimleri: ${peer.device.name} onaylandı, alınıyor…"
+                    }
+                    val since = synchronized(guard) { notificationSeq }
+                    val events = client.pollNotifications(since)
+                    if (events.isNotEmpty()) {
+                        synchronized(guard) { notificationSeq = maxOf(notificationSeq, events.last().seq) }
+                        RemoteNotificationCenter.replace(events)
+                        events.lastOrNull()?.let { MessageNotifications.showDesktop(this, it.app, it.title, it.body) }
+                    }
+                    Thread.sleep(NearbyRules.NOTIFICATION_POLL_MS)
+                } catch (_: InterruptedException) { break }
+                catch (error: Exception) {
+                    synchronized(guard) {
+                        try { notificationClient?.close() } catch (_: Exception) { }
+                        notificationClient = null; notificationSubscribed = false; notificationPeerKey = ""; notificationSeq = 0L
+                    }
+                    RemoteNotificationCenter.clear()
+                    if (!closed && desktopNotificationsEnabled) {
+                        desktopNotificationsStatus = "Masaüstü bildirimleri: " + NearbyRules.error(error) + " Yeniden denenecek…"
+                        try { Thread.sleep(10000) } catch (_: InterruptedException) { break }
+                    }
+                }
+            }
+        } catch (_: InterruptedException) { }
+        finally { synchronized(guard) { notificationWorkerRunning = false } }
+    }
+
     fun rename(name: String) {
         val valid = NearbyRules.text(name)
         getSharedPreferences("oguzkopru-nearby", MODE_PRIVATE).edit().putString("name", valid).apply()
@@ -178,7 +265,7 @@ class NearbyService : Service() {
     override fun onDestroy() {
         handler.removeCallbacks(expires)
         synchronized(guard) { closed = true; jobs.values.forEach { it.cancelled = true } }
-        val handles = synchronized(guard) { activeClients.values.toList() to activeSources.values.toList() }
+        val handles = synchronized(guard) { (activeClients.values + listOfNotNull(notificationClient)).toList() to activeSources.values.toList() }
         val found = discovery; val opened = host
         discovery = null; host = null
         if (current === this) current = null

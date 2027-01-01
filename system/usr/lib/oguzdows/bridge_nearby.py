@@ -42,6 +42,10 @@ MAX_ITEMS = 8
 VISIBLE_TTL = 60 * 60
 REQUEST_TTL = 120
 TRANSFER_TTL = 30 * 60
+NOTIFICATION_TTL = 60 * 60
+MAX_NOTIFICATIONS = 64
+MAX_NOTIFICATION_SUBSCRIPTIONS = 4
+NOTIFICATION_TERMINAL = {'rejected', 'expired', 'cancelled'}
 TERMINAL = {'completed', 'rejected', 'cancelled', 'expired', 'failed'}
 
 
@@ -63,6 +67,38 @@ def file_metadata(value):
     if type(size) is not int or not 0 <= size <= MAX_FILE or not re.fullmatch('[a-f0-9]{64}', str(digest)):
         raise ValueError('En çok 4 GiB dosya ve gerçek SHA-256 gerekli')
     return dict(name=name, bytes=size, sha256=digest)
+
+
+def notification_event(value):
+    if not isinstance(value, dict) or set(value) != {'app', 'title', 'body', 'ts'}:
+        raise ValueError('Bildirim alanları uygun değil')
+    if type(value['ts']) is not int or not 0 <= value['ts'] <= 9_999_999_999:
+        raise ValueError('Bildirim zaman damgası uygun değil')
+
+    def clean(field, maximum, *, allow_newline=False):
+        text_value = value[field]
+        if not isinstance(text_value, str) or len(text_value) > maximum:
+            raise ValueError('Bildirim metni uygun değil')
+        for ch in text_value:
+            if ch in ('\n', '\t') and allow_newline:
+                continue
+            if unicodedata.category(ch).startswith('C'):
+                raise ValueError('Bildirim metni uygun değil')
+        return text_value
+
+    app = clean('app', 64).strip()
+    if not app:
+        raise ValueError('Bildirim uygulama adı boş olamaz')
+    return dict(app=app, title=clean('title', 120).strip(),
+                body=clean('body', 480, allow_newline=True), ts=value['ts'])
+
+
+def notify_args_to_event(args, ts=None):
+    """Map freedesktop Notify (sssusa{sv}i) arguments to a notification event."""
+    if not isinstance(args, (tuple, list)) or len(args) < 6:
+        raise ValueError('Notify çağrısı uygun değil')
+    return notification_event(dict(app=args[0], title=args[3], body=args[4],
+                                    ts=int(time.time()) if ts is None else ts))
 
 
 def no_duplicates(pairs):
@@ -337,6 +373,12 @@ class NearbySession:
         self.closed = False
         self.transfers = {}
         self.attempts = deque()
+        self.notifications = deque(maxlen=MAX_NOTIFICATIONS)
+        self.notification_seq = 0
+        self.subscriptions = {}
+        self.sub_attempts = deque()
+        self._recent_notifications = deque()
+        self._last_notification_by_app = {}
 
     def live(self):
         if self.closed or self.clock() - self.started > VISIBLE_TTL:
@@ -418,6 +460,127 @@ class NearbySession:
             if row.get('temporary'):
                 Path(row['temporary']).unlink(missing_ok=True)
 
+    def _cleanup_notifications(self):
+        now = self.clock()
+        for row in self.subscriptions.values():
+            if row['status'] in {'pending', 'approved'} and now > row['until']:
+                row['status'] = 'expired'
+        while len(self.subscriptions) > 12:
+            oldest = next((key for key, row in self.subscriptions.items()
+                           if row['status'] in NOTIFICATION_TERMINAL), None)
+            if oldest is None:
+                break
+            del self.subscriptions[oldest]
+
+    def publish_notification(self, value):
+        """Store one validated desktop notification in memory only; True if kept."""
+        event = notification_event(value)
+        with self.lock:
+            self.live()
+            self._cleanup_notifications()
+            now = self.clock()
+            while self._recent_notifications and now - self._recent_notifications[0][0] > 60:
+                self._recent_notifications.popleft()
+            fingerprint = hashlib.sha256(
+                f"{event['app']}\x00{event['title']}\x00{event['body']}".encode('utf-8')).hexdigest()
+            if any(fingerprint == old for _t, old in self._recent_notifications):
+                return False
+            last = self._last_notification_by_app.get(event['app'])
+            if last is not None and now - last < 2:
+                return False
+            self._recent_notifications.append((now, fingerprint))
+            while len(self._recent_notifications) > 256:
+                self._recent_notifications.popleft()
+            self._last_notification_by_app[event['app']] = now
+            self.notification_seq += 1
+            self.notifications.append(dict(event, seq=self.notification_seq))
+            return True
+
+    def subscribe_notifications(self, value):
+        if not isinstance(value, dict) or set(value) != {'device'}:
+            raise ValueError('Bildirim aboneliği için cihaz bilgisi gerekli')
+        device = descriptor(value['device'])
+        with self.lock:
+            self.live()
+            self._cleanup_notifications()
+            now = self.clock()
+            while self.sub_attempts and now - self.sub_attempts[0] > 60:
+                self.sub_attempts.popleft()
+            if len(self.sub_attempts) >= 20:
+                raise core.Denied(429)
+            self.sub_attempts.append(now)
+            for key in [key for key, row in self.subscriptions.items()
+                        if row['device']['id'] == device['id']]:
+                del self.subscriptions[key]
+            active = [row for row in self.subscriptions.values()
+                      if row['status'] in {'pending', 'approved'}]
+            if len(active) >= MAX_NOTIFICATION_SUBSCRIPTIONS:
+                raise core.Denied(429)
+            ident, capability = secrets.token_hex(16), core.token()
+            self.subscriptions[ident] = dict(
+                id=ident, device=device, status='pending', until=now + REQUEST_TTL,
+                capability_hash=core.digest(capability.encode()), from_seq=self.notification_seq)
+            return dict(id=ident, token=capability, status='pending')
+
+    def approve_notification_subscription(self, ident, allow):
+        with self.lock:
+            self.live()
+            self._cleanup_notifications()
+            row = self.subscriptions.get(ident)
+            if row is None:
+                raise core.Denied(404)
+            if row['status'] == 'expired':
+                raise core.Denied(410)
+            if row['status'] != 'pending':
+                raise core.Denied(409)
+            if allow:
+                row.update(status='approved', until=self.clock() + NOTIFICATION_TTL,
+                           from_seq=self.notification_seq)
+            else:
+                row.update(status='rejected', until=self.clock() + REQUEST_TTL)
+
+    def _subscription_by_token(self, header):
+        self.live()
+        self._cleanup_notifications()
+        if not header.startswith('Bearer '):
+            raise core.Denied(403)
+        wanted = core.digest(header[7:].encode())
+        for row in self.subscriptions.values():
+            if hmac.compare_digest(row['capability_hash'], wanted):
+                return row
+        raise core.Denied(403)
+
+    def notification_status(self, header):
+        with self.lock:
+            row = self._subscription_by_token(header)
+            return dict(id=row['id'], status=row['status'])
+
+    def poll_notifications(self, header, since):
+        if type(since) is not int or since < 0:
+            raise ValueError('Bildirim sırası uygun değil')
+        with self.lock:
+            row = self._subscription_by_token(header)
+            if row['status'] == 'expired':
+                raise core.Denied(410)
+            if row['status'] != 'approved':
+                raise core.Denied(403)
+            start = max(since, row['from_seq'])
+            events = [dict(event) for event in self.notifications if event['seq'] > start]
+            return dict(notifications=events, last=self.notification_seq)
+
+    def unsubscribe_notifications(self, header):
+        with self.lock:
+            row = self._subscription_by_token(header)
+            row.update(status='cancelled', until=self.clock())
+            return dict(id=row['id'], status='cancelled')
+
+    def notification_subscriptions(self):
+        with self.lock:
+            self._cleanup_notifications()
+            return [dict(id=row['id'], device=dict(row['device']), status=row['status'])
+                    for row in sorted(self.subscriptions.values(),
+                                      key=lambda item: (item['device']['name'].casefold(), item['id']))]
+
     def route(self, method, path, headers, body):
         length = int(headers.get('content-length', '0'))
         def reply(value, code=200):
@@ -431,6 +594,32 @@ class NearbySession:
             if len(raw) != length:
                 raise ValueError('Eksik istek')
             return reply(self.offer(decode_json(raw)), 201)
+        if method == 'POST' and path == '/v2/notifications/subscribe':
+            if not 0 < length <= 8192:
+                raise core.Denied(413)
+            raw = body.read(length)
+            if len(raw) != length:
+                raise ValueError('Eksik istek')
+            return reply(self.subscribe_notifications(decode_json(raw)), 201)
+        subscription = re.fullmatch(r'/v2/notifications/subscribe/([a-f0-9]{32})', path)
+        if subscription:
+            if method != 'GET':
+                raise core.Denied(404)
+            return reply(self.notification_status(headers.get('authorization', '')))
+        if method == 'POST' and path == '/v2/notifications/poll':
+            if not 0 < length <= 8192:
+                raise core.Denied(413)
+            raw = body.read(length)
+            if len(raw) != length:
+                raise ValueError('Eksik istek')
+            value = decode_json(raw)
+            if not isinstance(value, dict) or set(value) != {'since'}:
+                raise ValueError('Bildirim sorgusu uygun değil')
+            return reply(self.poll_notifications(headers.get('authorization', ''), value['since']))
+        if method == 'POST' and path == '/v2/notifications/unsubscribe':
+            if length != 0:
+                raise core.Denied(413)
+            return reply(self.unsubscribe_notifications(headers.get('authorization', '')))
         match = re.fullmatch(r'/v2/transfers/([a-f0-9]{32})(/cancel)?', path)
         if not match:
             raise core.Denied(404)
@@ -488,6 +677,8 @@ class NearbySession:
         with self.lock:
             if self.closed:
                 return
+            for row in self.subscriptions.values():
+                row['status'] = 'cancelled'
             for ident in self.transfers:
                 self.cancel(ident)
             self.closed = True
@@ -561,6 +752,102 @@ class StagedFile:
 
     def __exit__(self, *args):
         self.close()
+
+
+class NotificationMonitor:
+    """Watch session-bus Notify calls via BecomeMonitor; text is never logged.
+
+    A dedicated connection is required: after BecomeMonitor the connection may
+    only receive messages. If the bus refuses monitoring (sandbox/Flatpak), the
+    feature is simply unavailable and `error` explains why.
+    """
+
+    MATCH = "type='method_call',interface='org.freedesktop.Notifications',member='Notify'"
+
+    def __init__(self, callback):
+        self.callback = callback
+        self.error = ''
+        self._ready = threading.Event()
+        self._thread = None
+        self._loop = None
+        self._connection = None
+
+    @property
+    def running(self):
+        return bool(self._thread and self._thread.is_alive() and self._ready.is_set())
+
+    def start(self):
+        if self.running:
+            return True
+        try:
+            import gi
+            gi.require_version('Gio', '2.0')
+            gi.require_version('GLib', '2.0')
+            from gi.repository import Gio, GLib
+        except Exception:
+            self.error = 'Python GObject (gi) bulunamadı; masaüstü bildirimleri izlenemiyor.'
+            return False
+
+        def run():
+            try:
+                address = Gio.dbus_address_get_for_bus_sync(Gio.BusType.SESSION, None)
+                connection = Gio.DBusConnection.new_for_address_sync(
+                    address,
+                    Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION,
+                    None, None)
+                self._connection = connection
+                connection.call_sync(
+                    'org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus.Monitoring',
+                    'BecomeMonitor', Gio.Variant('(as)', ([self.MATCH],)),
+                    Gio.VariantType.new('as'), Gio.DBusCallFlags.NONE, -1, None)
+
+                def on_message(bus, message, incoming):
+                    try:
+                        if (message.get_message_type() == Gio.DBusMessageType.METHOD_CALL
+                                and message.get_interface() == 'org.freedesktop.Notifications'
+                                and message.get_member() == 'Notify'
+                                and message.get_body() is not None):
+                            self.callback(notify_args_to_event(message.get_body().unpack()))
+                    except Exception:
+                        pass  # Never log notification text or malformed calls.
+                    return Gio.DBusMessageFilteringResult.PASS_THROUGH
+
+                connection.add_filter(on_message, None)
+                self._ready.set()
+                loop = GLib.MainLoop()
+                self._loop = loop
+                loop.run()
+            except Exception:
+                self.error = 'Oturum DBus izlemesi açılamadı; bildirim izleme kullanılamıyor.'
+                self._ready.set()
+            finally:
+                self._loop = None
+
+        self._thread = threading.Thread(target=run, name='oguzkopru-notify', daemon=True)
+        self._thread.start()
+        if not self._ready.wait(3):
+            self.error = 'Oturum DBus izlemesi zamanında açılamadı.'
+            self.stop()
+            return False
+        return self.running
+
+    def stop(self):
+        loop, self._loop = self._loop, None
+        if loop is not None:
+            try:
+                loop.quit()
+            except Exception:
+                pass
+        thread = self._thread
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(2)
+        self._thread = None
+        connection, self._connection = self._connection, None
+        if connection is not None:
+            try:
+                connection.close_sync(None)
+            except Exception:
+                pass
 
 
 class NearbyClient(core.Client):

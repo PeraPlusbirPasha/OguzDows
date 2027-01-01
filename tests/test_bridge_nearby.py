@@ -226,6 +226,72 @@ class NearbySessionTests(unittest.TestCase):
         with self.assertRaises(core.Denied): self.route('GET', request)
 
 
+    def route_path(self, method, path, token='', data=None, raw=b''):
+        payload = json.dumps(data).encode() if data is not None else raw
+        headers = {'content-length': str(len(payload)), 'authorization': 'Bearer ' + token}
+        code, mime, body = self.session.route(method, path, headers, io.BytesIO(payload))
+        return json.loads(body)
+
+    def test_notification_validation_gate_and_notify_args(self):
+        event = dict(app='Firefox', title='İndirme bitti', body='Dosya hazır', ts=1717000000)
+        self.assertTrue(self.session.publish_notification(event))
+        self.assertFalse(self.session.publish_notification(event))  # yinelenen bastırılır
+        self.now += 3
+        other = dict(event, title='Sayfa yüklendi')
+        self.assertTrue(self.session.publish_notification(other))
+        for bad in (dict(event, extra=1), dict(event, ts=True), dict(event, ts=-1),
+                    dict(event, app=''), dict(event, title='kötü\x01başlık'),
+                    dict(event, body='x' * 481), dict(event, app='x' * 65)):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.session.publish_notification(bad)
+        parsed = near.notify_args_to_event(('Firefox', 0, 'icon', 'Başlık', 'Gövde', [], {}, 0), ts=42)
+        self.assertEqual(parsed, dict(app='Firefox', title='Başlık', body='Gövde', ts=42))
+        with self.assertRaises(ValueError):
+            near.notify_args_to_event(('Firefox', 0))
+
+    def test_notification_subscription_needs_approval_and_only_sees_later_events(self):
+        self.assertTrue(self.session.publish_notification(
+            dict(app='Önce', title='onay öncesi kayıt', body='', ts=1)))
+        phone = device('Telefon', 'android')
+        created = self.route_path('POST', '/v2/notifications/subscribe', data=dict(device=phone))
+        self.assertEqual(created['status'], 'pending')
+        token = created['token']
+        self.assertEqual(self.route_path('GET', '/v2/notifications/subscribe/' + created['id'], token)['status'], 'pending')
+        with self.assertRaises(core.Denied):
+            self.route_path('POST', '/v2/notifications/poll', token, dict(since=0))
+        self.assertTrue(self.session.publish_notification(
+            dict(app='Arada', title='onay beklerken', body='', ts=2)))
+        self.session.approve_notification_subscription(created['id'], True)
+        self.assertTrue(self.session.publish_notification(
+            dict(app='Sonra', title='onay sonrası', body='gövde', ts=3)))
+        polled = self.route_path('POST', '/v2/notifications/poll', token, dict(since=0))
+        self.assertEqual([row['title'] for row in polled['notifications']], ['onay sonrası'])
+        seq = polled['notifications'][0]['seq']
+        self.assertEqual(self.route_path('POST', '/v2/notifications/poll', token, dict(since=seq))['notifications'], [])
+        with self.assertRaises(core.Denied):
+            self.route_path('POST', '/v2/notifications/poll', '0' * 64, dict(since=0))
+        snapshot = json.dumps(self.session.notification_subscriptions())
+        self.assertNotIn(token, snapshot)
+        self.assertNotIn('capability_hash', snapshot)
+        self.assertEqual(self.route_path('POST', '/v2/notifications/unsubscribe', token)['status'], 'cancelled')
+        with self.assertRaises(core.Denied):
+            self.route_path('POST', '/v2/notifications/poll', token, dict(since=0))
+
+    def test_notification_subscription_rejection_and_expiry(self):
+        phone = device('Telefon', 'android')
+        created = self.route_path('POST', '/v2/notifications/subscribe', data=dict(device=phone))
+        self.session.approve_notification_subscription(created['id'], False)
+        self.assertEqual(self.route_path('GET', '/v2/notifications/subscribe/' + created['id'],
+                                         created['token'])['status'], 'rejected')
+        created = self.route_path('POST', '/v2/notifications/subscribe', data=dict(device=phone))
+        self.now += near.REQUEST_TTL + 1
+        self.assertEqual(self.route_path('GET', '/v2/notifications/subscribe/' + created['id'],
+                                         created['token'])['status'], 'expired')
+        with self.assertRaises(core.Denied) as caught:
+            self.session.approve_notification_subscription(created['id'], True)
+        self.assertEqual(caught.exception.code, 410)
+
+
 @unittest.skipUnless(shutil.which('openssl'), 'OpenSSL required for real TLS')
 class NearbyTlsTests(unittest.TestCase):
     def setUp(self):
