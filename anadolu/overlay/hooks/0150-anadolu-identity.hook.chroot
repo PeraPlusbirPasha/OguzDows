@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+# Anadolu apt kaynağı geç kancada yazılır: derleme sırasındaki apt-get
+# adımları bu kaynağı görmez (depo henüz yokken 404 ile derleme
+# düşmesin). İçerik anadolu/apt/oguzdows-anadolu.list şablonuyla
+# aynıdır; birlikte güncelleyin.
+cat > /etc/apt/sources.list.d/oguzdows-anadolu.list <<'EOF'
+# OğuzDows Anadolu deneysel apt deposu (GitHub ön sürümünden düz depo).
+# İmzasızdır (trusted=yes): yalnız deneysel kanalda kabul edilir;
+# kararlı kanalda depo imzası zorunlu olacaktır. Güncelleme:
+#   sudo apt update && sudo apt upgrade
+deb [trusted=yes] https://github.com/PeraPlusbirPasha/OguzDows/releases/download/anadolu-apt-latest/ ./
+EOF

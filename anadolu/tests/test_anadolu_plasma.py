@@ -60,8 +60,12 @@ class AssembledPlasmaIdentityTests(unittest.TestCase):
         cls._tmp.cleanup()
 
     def test_os_release_is_anadolu_plasma(self):
-        text = (self.dest / "system/usr/lib/os-release").read_text(
-            encoding="utf-8")
+        # Kimlik, ana ağacın 0100-branding kancasının kurduğu şablon
+        # üstünden uygulanır; /usr/lib/os-release overlay'de taşınmaz
+        # (base-files çakışması derlemeyi düşürür).
+        self.assertFalse((self.dest / "system/usr/lib/os-release").exists())
+        text = (self.dest / "system/usr/share/oguzdows/os-release"
+                ).read_text(encoding="utf-8")
         self.assertIn('NAME="OğuzDows Anadolu"', text)
         self.assertIn("KDE Plasma", text)
         self.assertIn("ID=oguzdows-anadolu", text)
@@ -104,8 +108,12 @@ class AssembledPlasmaIdentityTests(unittest.TestCase):
         self.assertIn("anadolu-apt-latest", data["apt_repository"])
 
     def test_apt_source_in_image(self):
-        text = (self.dest / "system/etc/apt/sources.list.d/"
-                "oguzdows-anadolu.list").read_text(encoding="utf-8")
+        # Kaynak geç kancayla yazılır: derleme sırasındaki apt-get
+        # adımları henüz var olmayan depoya gitmesin.
+        self.assertFalse((self.dest / "system/etc/apt/sources.list.d/"
+                                "oguzdows-anadolu.list").exists())
+        text = (self.dest / "hooks/0150-anadolu-identity.hook.chroot"
+                ).read_text(encoding="utf-8")
         self.assertIn("releases/download/anadolu-apt-latest/", text)
         self.assertIn("trusted=yes", text)
 

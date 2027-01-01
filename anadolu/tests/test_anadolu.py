@@ -46,7 +46,7 @@ class IdentityTests(unittest.TestCase):
 
     def test_overlay_paths_are_known(self):
         # overlay yalnızca beklenen ağaçların altına dosya ekleyebilir/değiştirebilir
-        allowed = ("system/", "installer/", "boot/")
+        allowed = ("system/", "installer/", "boot/", "hooks/")
         for path in OVERLAY.rglob("*"):
             if path.is_file():
                 rel = path.relative_to(OVERLAY).as_posix()
