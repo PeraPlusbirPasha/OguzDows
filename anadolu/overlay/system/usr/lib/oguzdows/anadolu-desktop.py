@@ -144,27 +144,48 @@ def current(directory=None):
     return 'windows11'
 
 
+def _dbus_call(arguments):
+    if not arguments or not shutil.which(arguments[0]):
+        return False
+    try:
+        return subprocess.run(arguments, capture_output=True, text=True, timeout=10).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def refresh():
-    """Plasma kabuğunu ve KWin'i ayarları yeniden okumaya zorlar."""
-    commands = (['/usr/bin/qdbus', 'org.kde.KWin', '/KWin', 'org.kde.KWin.reconfigure'],
-                ['/usr/bin/qdbus', 'org.kde.plasmashell', '/PlasmaShell', 'org.kde.PlasmaShell.evaluateScript',
-                 'print("oguzdows panel reload")'])
-    results = []
-    for command in commands:
-        if not Path(command[0]).exists():
-            results.append(False)
-            continue
-        try:
-            results.append(subprocess.run(command, capture_output=True, text=True, timeout=10).returncode == 0)
-        except (OSError, subprocess.SubprocessError):
-            results.append(False)
-    return {'kwin': results[0], 'plasmashell': results[1]}
+    """Plasma kabuğunu ve KWin'i ayarları yeniden okumaya zorlar.
+
+    Plasma 6'da tekil /usr/bin/qdbus yoktur (qdbus6 vardır); qdbus6,
+    qdbus ve gdbus kanalları denenir. Hiçbiri yoksa sessizce False
+    döner; ayar dosyaları yine de geçerlidir ve sonraki açılışta okunur.
+    """
+    qdbus = shutil.which('qdbus6') or shutil.which('qdbus')
+    gdbus = shutil.which('gdbus')
+
+    def call(destination, path, method, arg=None):
+        if qdbus:
+            argv = [qdbus, destination, path, method]
+            return _dbus_call(argv + ([arg] if arg is not None else []))
+        if gdbus:
+            argv = [gdbus, 'call', '--session', '--dest', destination,
+                    '--object-path', path, '--method', method]
+            return _dbus_call(argv + ([arg] if arg is not None else []))
+        return False
+
+    kwin = call('org.kde.KWin', '/KWin', 'org.kde.KWin.reconfigure')
+    shell = call('org.kde.plasmashell', '/PlasmaShell',
+                 'org.kde.PlasmaShell.evaluateScript',
+                 'print("oguzdows panel reload")')
+    return {'kwin': kwin, 'plasmashell': shell}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--list', action='store_true')
     parser.add_argument('--apply', choices=sorted(PROFILES))
+    parser.add_argument('--once', action='store_true',
+                        help='işaret dosyası varsa uygulama (otomatik başlatma)')
     parser.add_argument('--status', action='store_true')
     parser.add_argument('--refresh', action='store_true')
     args = parser.parse_args()
@@ -176,7 +197,21 @@ def main():
         print(json.dumps({'schema': SCHEMA, 'current': current()}, ensure_ascii=False))
         return 0
     if args.apply:
+        # Otomatik başlatma yalnız ilk açılışta uygular; sonra kullanıcının
+        # Plasma ayarlarında yaptığı kişisel değişiklikler her açılışta
+        # profilin üstüne yazılmaz. Elle --apply (işaretsiz) her zaman uygular.
+        marker = config_home() / 'oguzdows-anadolu' / 'desktop-profile.done'
+        if args.once and marker.is_file():
+            print(json.dumps({'skipped': True,
+                              'reason': 'Anadolu masaüstü profili daha önce uygulandı; kişisel değişiklikler korunuyor.'},
+                             ensure_ascii=False, indent=2))
+            return 0
         result = apply_profile(args.apply)
+        try:
+            marker.parent.mkdir(parents=True, exist_ok=True)
+            marker.write_text(args.apply + '\n', encoding='utf-8')
+        except OSError:
+            pass
         if args.refresh:
             result['refresh'] = refresh()
         print(json.dumps(result, ensure_ascii=False, indent=2))

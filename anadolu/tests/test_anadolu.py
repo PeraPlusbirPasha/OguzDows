@@ -39,6 +39,9 @@ class IdentityTests(unittest.TestCase):
     def test_tour_script_compiles(self):
         src = (OVERLAY / "system/usr/lib/oguzdows/anadolu-tour.py").read_text(encoding="utf-8")
         compile(src, "anadolu-tour.py", "exec")  # sözdizimi hatası testten geçerli sayılmaz
+        # Pencere Plasma paneli altında kalmayacak biçimde ortalanır.
+        self.assertIn("Gtk.WindowPosition.CENTER", src)
+        self.assertIn("screen.get_height() - 120", src)
 
     def test_autostart_points_to_tour(self):
         desk = (OVERLAY / "system/etc/xdg/autostart/oguzdows-anadolu-tour.desktop").read_text(encoding="utf-8")

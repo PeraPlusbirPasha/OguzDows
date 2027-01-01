@@ -75,7 +75,7 @@ cp "$SCRIPT_DIR/bridge/"*.py "$DEST/system/usr/lib/oguzdows/anadolu_bridge/"
 
 # 3) Kopya içinde kimlik düzenlemeleri (yalnız kopyadaki dosyalar)
 python3 - "$DEST" <<'PY'
-import pathlib, sys
+import pathlib, shutil, sys
 root = pathlib.Path(sys.argv[1])
 
 def mutate(path, subs):
@@ -148,6 +148,55 @@ mutate(root / 'system' / 'usr' / 'lib' / 'oguzdows' / 'bridge_nearby.py', [
             return _handled
         length = int(headers.get('content-length', '0'))"""),
 ])
+# Plasma ilk açılışı: Xfce araçlarına çağrı yok. session_start.py her
+# durumda Plasma'yı exec'ler; profiles.session() (xfconf) yalnız Xfce
+# oturumunda ve xfconf-query varsa koşar. Öncesinde Plasma ISO'da
+# xfconf-query bulunamadığı için her ilk açılışta hata basılıyordu.
+mutate(root / 'system/usr/lib/oguzdows/session_start.py', [
+    ('import subprocess\nimport sys', 'import shutil\nimport subprocess\nimport sys'),
+    ('        import profiles\n        profiles.session(resources=resources)',
+     '        import profiles\n'
+     "        if os.environ.get('XDG_CURRENT_DESKTOP', '').upper() == 'XFCE' and shutil.which('xfconf-query'):\n"
+     '            profiles.session(resources=resources)'),
+])
+# Kurucu yeniden başlat düğmesi: xfce4-session-logout Plasma ISO'da yoktur.
+mutate(root / 'system/usr/lib/oguzdows/install_launcher.py', [
+    ("subprocess.Popen(['/usr/bin/xfce4-session-logout','--reboot'])",
+     "subprocess.Popen(['/usr/bin/loginctl','reboot'])"),
+])
+# Pencere boyutları: ekranın tamamı yerine Plasma panel payı bırakılır;
+# başlık/kapat düğmesi panel altında ya da ekran dışında kalmaz.
+import re as _re
+for _name in ('bridge.py', 'bridge_legacy.py', 'compatibility.py', 'desktop_center.py',
+              'devices.py', 'narration.py', 'rifki.py', 'welcome.py', 'welcome_start.py'):
+    _path = root / 'system/usr/lib/oguzdows' / _name
+    _text = _path.read_text(encoding='utf-8')
+    _changed = 0
+    for _a, _b in (('get_height() - 24', 'get_height() - 120'),
+                   ('get_height() - 48', 'get_height() - 144'),
+                   ('get_height()-24', 'get_height() - 120'),
+                   ('get_height()-80', 'get_height() - 144'),
+                   ('get_width() - 24', 'get_width() - 64'),
+                   ('get_width() - 20', 'get_width() - 56'),
+                   ('get_width()-24', 'get_width() - 64')):
+        _changed += _text.count(_a)
+        _text = _text.replace(_a, _b)
+    assert _changed, f'pencere payı kalıbı yok: {_name}'
+    _path.write_text(_text, encoding='utf-8')
+# Sabit boyutlu pencereler de çalışma alanına sığdırılır.
+for _name in ('culture.py', 'desktops.py', 'image_flasher.py', 'package_installer.py',
+              'cardputer_flasher.py', 'updater.py', 'store.py', 'install_launcher.py'):
+    _path = root / 'system/usr/lib/oguzdows' / _name
+    _text = _path.read_text(encoding='utf-8')
+    _text, _n = _re.subn(r'set_default_size\((\d+),\s*(\d+)\)',
+                         r'set_default_size(min(\1, self.window.get_screen().get_width() - 64), '
+                         r'min(\2, self.window.get_screen().get_height() - 120))', _text)
+    assert _n, f'sabit pencere boyutu yok: {_name}'
+    _path.write_text(_text, encoding='utf-8')
+# Xfce iskeleti Plasma kullanıcısına taşınmaz.
+_skel_xfce = root / 'system/etc/skel/.config/xfce4'
+if _skel_xfce.is_dir():
+    shutil.rmtree(_skel_xfce)
 # QR resmi için qrencode yalnızca Anadolu imajına girer (ana paket listesi değişmez).
 _packages = root / 'packages' / 'common.list'
 _packages_text = _packages.read_text(encoding='utf-8')
