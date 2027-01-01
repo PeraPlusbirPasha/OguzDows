@@ -410,7 +410,7 @@ class Welcome(Gtk.Application):
         self.install_status = label(setup_note, "muted", 90)
         page.pack_start(self.install_status, False, False, 0)
         page.pack_start(Gtk.Separator(), False, False, 0)
-        page.pack_start(label("Türkçe dil ve Q klavye · İstanbul saat dilimi · Hafif Xfce masaüstü", "muted", 80), False, False, 0)
+        page.pack_start(label("Türkçe dil ve Q klavye · İstanbul saat dilimi · KDE Plasma masaüstü", "muted", 80), False, False, 0)
         gallery = Gtk.Button(label='Duvar kâğıtlarını keşfet' if self.phone else 'Türkiye duvar kâğıtlarını keşfet')
         gallery.connect("clicked", lambda *_: self.stack.set_visible_child_name("wallpapers"))
         page.pack_start(gallery, False, False, 0)
@@ -529,7 +529,7 @@ class Welcome(Gtk.Application):
     def styles_page(self):
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         page.pack_start(label('Masaüstün, senin tarzın.', 'heading'), False, False, 0)
-        page.pack_start(label('Kartlar şematik önizlemedir. Bu altı kart hafif Xfce düzenidir; gerçek KDE / GNOME seçimi aşağıda ayrıdır. macOS / Windows kurulmaz. İlk ayarlar yedeklenir.', 'muted', 72), False, False, 0)
+        page.pack_start(label('Kartlar şematik önizlemedir. Bu altı kart Xfce düzeni içindir; Plasma ve GNOME kendi panelini korur. macOS / Windows kurulmaz. İlk ayarlar yedeklenir.', 'muted', 72), False, False, 0)
         grid = Gtk.FlowBox()
         grid.set_selection_mode(Gtk.SelectionMode.NONE)
         grid.set_min_children_per_line(1)
@@ -767,7 +767,7 @@ class Welcome(Gtk.Application):
 
     def change_style(self, identifier):
         if desktop_runtime.current() in ('gnome', 'kde'):
-            self.profile_status.set_text('Bu kartlar yalnız Xfce düzenidir. Etkin kabuğun kendi paneli için Masaüstü Merkezi’ni kullan; gerçek GNOME / Plasma paneli değiştirilmedi.')
+            self.profile_status.set_text('Bu kartlar Xfce düzenidir. Plasma ve GNOME kendi panelini korur; panel düzenin için Masaüstü Merkezi’ni kullan.')
             return
         if self.profile_busy or self.theme_busy or self.install_busy or self.external_installing or self.driver_busy:
             return
@@ -996,7 +996,7 @@ class Welcome(Gtk.Application):
         answer = dialog.run()
         dialog.destroy()
         if answer == Gtk.ResponseType.YES:
-            self.launch(['/usr/bin/xfce4-session-logout', '--reboot'])
+            self.launch(['/usr/bin/xfce4-session-logout', '--reboot'] if desktop_runtime.current() == 'xfce' else ['/usr/bin/systemctl', 'reboot'])
 
     def poll_installation(self):
         if not self.install_busy:

@@ -61,7 +61,7 @@ class MacDesktopPreferences(unittest.TestCase):
                 self.assertFalse(mac_desktop.wanted(prefs, directory))
 
     def test_native_lifecycle_never_spawns_as_root_or_in_other_shell(self):
-        for desktop, uid in (('XFCE', 0), ('GNOME', 1000), ('KDE', 1000)):
+        for desktop, uid in (('XFCE', 0), ('GNOME', 1000), ('KDE', 0)):
             with patch.dict(os.environ, {'XDG_CURRENT_DESKTOP': desktop, 'DISPLAY': ':97', 'XDG_SESSION_TYPE': 'x11'}), \
                     patch.object(mac_desktop.os, 'getuid', return_value=uid), patch.object(mac_desktop, 'wanted') as wanted:
                 self.assertFalse(mac_desktop.ensure(state.DEFAULTS)); wanted.assert_not_called()

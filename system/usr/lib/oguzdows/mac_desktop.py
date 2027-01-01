@@ -18,7 +18,7 @@ BINARY = Path('/usr/lib/oguzdows/oguzdows-mac-desktop-native')
 
 def wanted(preferences, directory=None):
     import profiles
-    if (runtime.current() != 'xfce' or os.environ.get('XDG_SESSION_TYPE') != 'x11'
+    if (runtime.current() not in ('xfce', 'kde') or os.environ.get('XDG_SESSION_TYPE') != 'x11'
             or not os.environ.get('DISPLAY') or profiles.selection()[0] != 'mac'):
         return False
     directory = state.state_directory() if directory is None else Path(directory)
@@ -33,7 +33,7 @@ def ensure(preferences=None):
     preferences = state.load() if preferences is None else state.validate(preferences)
     # Never touch another desktop/display or run a GUI as root. A profile
     # change within Xfce is delivered to the existing instance as --quit.
-    if (runtime.current() != 'xfce' or os.environ.get('XDG_SESSION_TYPE') != 'x11'
+    if (runtime.current() not in ('xfce', 'kde') or os.environ.get('XDG_SESSION_TYPE') != 'x11'
             or not os.environ.get('DISPLAY') or os.getuid() == 0):
         return False
     active = wanted(preferences)

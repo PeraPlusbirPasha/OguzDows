@@ -122,8 +122,8 @@ def main(argv=None):
         if args.profile or args.apply:
             result = preferences.update_and_apply(changes, profile=args.profile)
             if args.refresh_panels:
-                if runtime.current() != 'xfce':
-                    raise ValueError('Panel yenileme yalnız Xfce için geçerli.')
+                if runtime.current() not in ('xfce', 'kde'):
+                    raise ValueError('Panel yenileme yalnız Xfce ve Plasma için geçerli.')
                 import profiles
                 profiles.reload_panels()
                 result['panel_reloaded'] = True

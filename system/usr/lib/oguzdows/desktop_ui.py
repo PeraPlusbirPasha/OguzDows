@@ -42,7 +42,7 @@ class PreferencesPanel(Gtk.Box):
             value, error = state.DEFAULTS, str(failure)
         self.profile = None
         self.reload_profile = None
-        if runtime.current() == 'xfce':
+        if runtime.current() in ('xfce', 'kde'):
             import profiles
             self.profile = self.combo('Masaüstü düzeni', {key: item['name'] for key, item in profiles.PROFILES.items()}, profiles.selection()[0])
             self.reload_profile = Gtk.CheckButton(label='Düzen değişirse paneli şimdi yenile · açık uygulamalar kapanmaz')
@@ -59,7 +59,7 @@ class PreferencesPanel(Gtk.Box):
         self.snap.set_active(value['snap_animation']); self.snap.get_child().set_line_wrap(True)
         self.pack_start(self.snap, False, False, 0)
         self.mac_options = {}
-        if runtime.current() == 'xfce':
+        if runtime.current() in ('xfce', 'kde'):
             self.pack_start(note('Mac düzeni · isteğe bağlı', True), False, False, 0)
             for key, title in (
                 ('dynamic_island', 'Ortada müzik adası · gerçek MPRIS parça bilgisi ve oynatma düğmeleri'),

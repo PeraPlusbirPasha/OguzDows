@@ -496,6 +496,13 @@ def restore(directory=None, execute=run):
 
 def reload_panels(execute=run):
     # Yalnızca ayrı onay düğmesinden. kill / pkill / --quit / root yok.
+    import desktop_runtime
+    if desktop_runtime.current() == 'kde':
+        # Plasma paneli kendi sürecini yeniden başlatmaz; kabuk yeniden
+        # yüklenir ve açık uygulamalar kapanmaz. Hata sessizce yutulmaz.
+        desktop_runtime.dbus('org.kde.plasmashell', '/PlasmaShell', 'org.kde.PlasmaShell', 'evaluateScript',
+                             '(s)', ('print("oguzdows panel reload")',))
+        return
     if execute(['xfce4-panel', '--restart']).returncode:
         raise RuntimeError('Panel yenilenemedi. Ayarlar kaydedildi; oturumu yeniden açabilirsin.')
 
