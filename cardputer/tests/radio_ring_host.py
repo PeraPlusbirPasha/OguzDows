@@ -4,6 +4,11 @@ rc89 contract (no memory-size change): whole chunks first, 512-byte slices
 only under sustained pressure, and on the unchanged 5 s deadline the rest of
 the chunk is dropped (counted) instead of tearing down the TLS stream.
 Stop/abort paths stay fatal. Run: python3 cardputer/tests/radio_ring_host.py
+
+rc90 refinement (same memory sizes): pressure slicing starts on the first
+failed send (not after ~500 ms of whole-chunk retries), and a drop episode
+closes only when a chunk is fully queued — partial progress inside one
+episode no longer inflates the episode counter or repeats the log.
 """
 from pathlib import Path
 import re
@@ -55,11 +60,13 @@ static int64_t esp_timer_get_time(void) { return fake_now_us; }
 /* Fake BYTEBUF ring: a send is atomic (all-or-nothing), like FreeRTOS. */
 static size_t fake_free, fake_cap = 12288, drain_per_fail;
 static size_t fake_accepted, fake_calls, fake_max_slice;
+static int64_t fake_first_accept_us = -1; /* rc90: ilk kabulun tick zamani */
 static BaseType_t xRingbufferSend(RingbufHandle_t r, const void *d, size_t n, int ticks) {
     (void)r; (void)d; (void)ticks;
     fake_calls++;
     if (n > fake_max_slice) fake_max_slice = n;
     if (n <= fake_free) {
+        if (fake_first_accept_us < 0) fake_first_accept_us = fake_now_us;
         fake_free -= n;
         fake_accepted += n;
         return pdTRUE;
@@ -124,7 +131,24 @@ int main(void) {
     assert(ring_emit(data, 100, &session));
     assert(s_radio_drop_episodes == 2 && s_radio_dropped_bytes == 1300);
 
-    puts("PASS: ring_emit whole-then-sliced sends, 5s drop-not-disconnect, strict abort");
+    /* 6) rc90: onceki bolum ACIKken (scenario 5 sonu: ep=2, dropped=1300,
+     * active=true, log=2) kismi ilerleme bolumu BOLMEZ; dusus ayni bolumden
+     * sayilir. rc89 her basarili dilimde bayragi sifirladigindan ayni akis
+     * ep=3 + ikinci log uretirdi. (Ayirt edici: reset yok.) */
+    fake_free = 600; fake_cap = 12288; drain_per_fail = 0; fake_now_us = 0; fake_accepted = 0;
+    assert(ring_emit(data, 1024, &session));
+    assert(fake_accepted == 512);
+    assert(s_radio_dropped_bytes == 1812 && s_radio_drop_episodes == 2 && log_count == 2);
+
+    /* 7) rc90: baski ilk basarisizlikta dilimletir; ilk kabul 1 tick'te
+     * (100 ms) olur. rc89 ~500 ms butun-parca beklerdi (500000 us). */
+    s_radio_dropped_bytes = 0; s_radio_drop_episodes = 0; s_radio_drop_active = false; log_count = 0;
+    fake_free = 512; drain_per_fail = 0; fake_now_us = 0; fake_accepted = 0; fake_first_accept_us = -1;
+    assert(ring_emit(data, 1024, &session));
+    assert(fake_first_accept_us == 100000);
+    assert(fake_accepted == 512 && s_radio_dropped_bytes == 512 && s_radio_drop_episodes == 1);
+
+    puts("PASS: ring_emit whole-then-sliced sends, 5s drop-not-disconnect, strict abort, rc90 single-episode + immediate slicing");
     return 0;
 }
 '''

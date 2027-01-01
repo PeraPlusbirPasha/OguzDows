@@ -60,3 +60,7 @@ fi
 
 # rc89: exact production ring_emit (sliced sends / drop-not-disconnect) on a fake ring.
 python3 "$ROOT/cardputer/tests/radio_ring_host.py"
+
+# rc90: exact production admission gates + SNTP lifecycle (repaired dormant
+# contract: HTTP-date mock + always-deinit counts; guards the 4000 ms bound).
+python3 "$ROOT/cardputer/tests/radio_policy_host.py"
