@@ -89,7 +89,7 @@ class CardputerWebsiteReceiptTests(unittest.TestCase):
             site.FULL_RELEASE, vars(site),
         )
         page = outputs['cardputer/index.html'].decode()
-        self.assertEqual(len(outputs), 25)
+        self.assertEqual(len(outputs), 28)
         self.assertIn('"published":true', page)
         self.assertIn('/releases/download/' + TAG + '/firmware-manifest.json', page)
         self.assertIn("connect-src &#x27;self&#x27; https://github.com https://objects.githubusercontent.com https://release-assets.githubusercontent.com", page)

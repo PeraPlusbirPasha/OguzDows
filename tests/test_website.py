@@ -87,7 +87,7 @@ class WebsiteTests(unittest.TestCase):
                   ROOT / 'docs/evidence/arm-appearance.json', ROOT / 'docs/evidence/arm-xfconf-locale.json']
         before = {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in frozen}
         outputs = site.outputs()
-        self.assertEqual(len(outputs), 30 if site.FULL_RELEASE and site.CARDPUTER_RELEASE is None else 25 if site.FULL_RELEASE else 20)
+        self.assertEqual(len(outputs), 33 if site.FULL_RELEASE and site.CARDPUTER_RELEASE is None else 28 if site.FULL_RELEASE else 23)
         for name, content in outputs.items():
             self.assertNotIn('..', Path(name).parts)
             self.assertFalse(Path(name).is_absolute())
@@ -260,11 +260,11 @@ class WebsiteTests(unittest.TestCase):
                         if attr == 'src' or tag == 'link' and attrs.get('rel') in ('stylesheet', 'icon'):
                             self.assertFalse(parsed.netloc, 'Browser resources must use origin-relative URLs.')
 
-    def test_sitemap_lists_exactly_eight_canonical_urls_and_no_invented_lastmod(self):
+    def test_sitemap_lists_exactly_nine_canonical_urls_and_no_invented_lastmod(self):
         tree = ET.parse(ROOT / 'docs/sitemap.xml')
         locs = [e.text for e in tree.findall('.//{*}loc')]
-        self.assertEqual(set(locs), {site.BASE + path for path in site.PAGES})
-        self.assertEqual(len(locs), 8)
+        self.assertEqual(set(locs), {site.BASE + path for path in site.PAGES} | {site.BASE + 'anadolu/'})
+        self.assertEqual(len(locs), 9)
         self.assertFalse(tree.findall('.//{*}lastmod'))
         robots = (ROOT / 'docs/robots.txt').read_text()
         self.assertIn('Sitemap: ' + site.BASE + 'sitemap.xml', robots)

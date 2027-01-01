@@ -5,13 +5,13 @@ document.addEventListener('DOMContentLoaded', () => {
   const body = m.querySelector('[data-dx-opts]');
   const DATA = {
     pc: ['PC / Laptop — Ne indirmek istiyorsun?', [
-      ['OğuzDows 3.1.2 amd64 ISO (Dexora gömülü)', 'https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v3.1.3-devrim/OguzDows-amd64.iso'],
-      ['OğuzDows 3.1.2 i386 ISO (32 bit)', 'https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v3.1.3-devrim/OguzDows-i386.iso'],
+      ['OğuzDows 3.1.5 amd64 ISO (Dexora gömülü)', 'https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v3.1.5-devrim/OguzDows-amd64.iso'],
+      ['OğuzDows 3.1.5 i386 ISO (32 bit)', 'https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v3.1.5-devrim/OguzDows-i386.iso'],
       ['Dexora v1.0.0 — Windows x64 (.zip)', 'https://github.com/PeraPlusbirPasha/OguzDows/releases/download/dexora-v1.0.0/OguzDows-Dexora-Windows-x64.zip'],
       ['Dexora v1.0.0 — Linux x64 (.deb)', 'https://github.com/PeraPlusbirPasha/OguzDows/releases/download/dexora-v1.0.0/oguzdows-dexora_1.0.0_amd64.deb']
     ]],
     phone: ['Mobil / Android — Ne indirmek istiyorsun?', [
-      ['Native Launcher v3.1.2 (8.4 MiB · 5 izin)', 'https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v3.1.3-devrim/app-debug.apk'],
+      ['Native Launcher v3.1.5 (8.4 MiB · 5 izin)', 'https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v3.1.5-devrim/app-debug.apk'],
       ['Dexora v1.0.0 Masaüstü İstemcisi', '/OguzDows/dexora/']
     ]],
     pi: ['Raspberry Pi — Ne indirmek istiyorsun?', [
