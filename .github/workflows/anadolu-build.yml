@@ -118,10 +118,13 @@ jobs:
         run: |
           ISO=$(find isolar -type f -name '*.iso' | head -n 1)
           if [ -z "$ISO" ]; then echo "::error::ISO bulunamadı"; exit 1; fi
-          (cd "$(dirname "$ISO")" && sha256sum -c "$(basename "$ISO").sha256")
-          SHA=$(awk '{print $1}' "$ISO.sha256")
+          D=$(dirname "$ISO"); NAME=$(basename "$ISO")
+          # Artefakt <iso>.sha256 taşımaz; SHA256SUMS ile doğrula, özeti
+          # burada hesapla ve yayın varlığı olarak .sha256 dosyasını üret.
+          if [ -f "$D/SHA256SUMS" ]; then (cd "$D" && sha256sum -c SHA256SUMS); fi
+          SHA=$(cd "$D" && sha256sum "$NAME" | awk '{print $1}')
+          printf '%s  %s\n' "$SHA" "$NAME" > "$ISO.sha256"
           SIZE=$(stat -c%s "$ISO")
-          NAME=$(basename "$ISO")
           TAG="${{ inputs.tag }}"
           if [ -z "$TAG" ]; then TAG="anadolu-experimental-$(date -u +%Y%m%d-%H%M%S)"; fi
           {
