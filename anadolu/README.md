@@ -39,10 +39,26 @@ anadolu/build-anadolu.sh amd64            # -> OguzDows-Anadolu-amd64.iso + SHA2
 | Faz | İçerik | Durum |
 |---|---|---|
 | 0 | İskelet: overlay, sarıcı, web sayfası, testler | ✅ tamam |
-| 1 | İlk derlenebilir amd64 imajı: kimlik, imzalı özet denemesi, ilk açılış turu | ✅ tamam (CI artefaktı) |
+| 1 | İlk derlenebilir amd64 imajı (KDE Plasma): kimlik, imzalı özet denemesi, ilk açılış turu, GitHub ön sürümü + apt güncellemesi | ✅ tamam (deneysel ön sürüm) |
 | 2 | Köprü evrimi: pano senkronu, klasör paketi, QR eşleme, bildirim yansıtma | 🔶 8. dilim: klasör gönderim planı (gönderen saf mantığı) |
 | 3 | Sistem araçları: Kurtarma Noktası, Eski Donanım Modu, Yükseltici prototipi | 🔶 3. dilim: üç araç da kanıtlı prototip (uygulama yok) |
 | 4 | Cihaz matrisi, topluluk testi, Rıfkı rutinleri | 🔶 5. dilim: QEMU koşusu tamam (CI PASS; masaüstü kanıtı değil) |
+
+## Güncelleme (apt — GitHub deposundan)
+
+Anadolu tamamen **KDE Plasma** sürümüdür; Xfce isteyen 3.1 Devrim'i indirir.
+Plasma görünümü Breeze + OğuzDows renk düzeni üzerindedir; Aero camı, KWin'in
+kendi bulanıklık + karşıtlık etkileriyle gelir (ek yük yok).
+
+Güncellemeler İSO'yu yeniden kurmadan, sistemdeki apt kaynağından gelir:
+
+    sudo apt update && sudo apt upgrade
+
+Kaynak (`/etc/apt/sources.list.d/oguzdows-anadolu.list`), `oguzdows-anadolu`
+paketini ve düz depo dosyalarını (Packages, Packages.gz) GitHub'ın
+`anadolu-apt-latest` ön sürümünden çeker. Depo deneysel kanalda imzasızdır
+(`trusted=yes`); paket, overlay kimliğini ve Plasma varsayılanlarını taşır.
+`anadolu-updater.py --apt-plan` yükseltmeyi uygulamadan önce simüle eder.
 
 **Faz 2 sınırı (dürüst not):** Eşleme kodu GUI'de QR resmî (imajdaki `qrencode` ile) ve her zaman yapıştırılabilir `ogzpair1:` metni olarak gösterilir; `--qr` uçbirim QR'ı basar, araç yoksa metne düşülür. Pano dinleyicisi, kayıtta TLS `pin` varsa sertifikayı gönderim öncesi doğrular (uyuşmazlıkta hiçbir şey gitmez); pin yoksa kimlik eşleme sırrıyla sağlanır ve bağlantı doğrulanmaz — yeni eşlemelerde pin verilmesi beklenir. Bildirim ucu masaüstünde `notify-send` varsa gösterir; eşlemeler `anadolu-pair.py --list/--revoke` ile yönetilir; telefon tarafının Anadolu yükünü kullanması ayrı bir ana hat kararı ister.
 

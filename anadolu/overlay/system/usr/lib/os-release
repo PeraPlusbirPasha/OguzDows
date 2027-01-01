@@ -1,0 +1,9 @@
+PRETTY_NAME="OğuzDows Anadolu 0.1 (KDE Plasma)"
+NAME="OğuzDows Anadolu"
+VERSION_ID="0.1"
+VERSION="0.1 (Toprak)"
+VERSION_CODENAME=toprak
+ID=oguzdows-anadolu
+ID_LIKE=debian
+HOME_URL="https://peraplusbirpasha.github.io/OguzDows/anadolu/"
+BUG_REPORT_URL="https://github.com/PeraPlusbirPasha/OguzDows/issues"

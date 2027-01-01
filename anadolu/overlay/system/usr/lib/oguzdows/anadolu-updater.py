@@ -9,6 +9,11 @@ sonraki dilimlerin işidir. Ağ erişimi yoktur.
 Kullanım:
   anadolu-updater.py [--candidate product.json] [--current product.json]
   anadolu-updater.py --json ...
+  anadolu-updater.py --apt-plan
+
+--apt-plan, kurulu apt kaynağından (GitHub düz deposu) oguzdows-anadolu
+paketi için apt-get simülasyonu gösterir; kendisi indirmez ya da
+uygulamaz. Gerçek güncelleme: sudo apt update && sudo apt upgrade.
 """
 from __future__ import annotations
 
@@ -102,13 +107,36 @@ def _read_product(path: Path) -> dict:
     return parse_product(Path(path).read_text(encoding="utf-8"))
 
 
+def apt_plan() -> int:
+    """apt-get üzerinden oguzdows-anadolu yükseltme simülasyonu.
+
+    İndirmez ve uygulamaz; ağ işini apt yapar. apt-get yoksa 1 döner.
+    """
+    import shutil
+    import subprocess
+
+    if shutil.which("apt-get") is None:
+        print("anadolu-updater: apt-get bulunamadı", file=sys.stderr)
+        return 1
+    res = subprocess.run(["apt-get", "-s", "upgrade", "oguzdows-anadolu"],
+                         capture_output=True, text=True)
+    sys.stdout.write(res.stdout)
+    if res.stderr:
+        sys.stderr.write(res.stderr)
+    return 0 if res.returncode == 0 else 1
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         description="OğuzDows Anadolu Yükseltici kontrol prototipi")
     parser.add_argument("--current", help="geçerli product.json (varsayılan: kurulu kayıt)")
     parser.add_argument("--candidate", help="aday product.json (varsayılan: geçerli kayıt)")
     parser.add_argument("--json", action="store_true", help="JSON rapor bas")
+    parser.add_argument("--apt-plan", action="store_true",
+                         help="apt yükseltme simülasyonu göster (uygulamaz)")
     args = parser.parse_args(argv)
+    if args.apt_plan:
+        return apt_plan()
 
     try:
         current = _read_product(Path(args.current) if args.current

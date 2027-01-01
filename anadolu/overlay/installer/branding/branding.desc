@@ -9,12 +9,12 @@ sidebar: widget
 navigation: widget
 strings:
   productName: "OğuzDows Anadolu"
-  shortProductName: "OğuzDows"
-  version: "3.1"
-  shortVersion: "3.1"
-  versionedName: "OğuzDows 3.1 · Devrim"
-  shortVersionedName: "OğuzDows 3.1"
-  bootloaderEntryName: "OğuzDows"
+  shortProductName: "OğuzDows Anadolu"
+  version: "0.1"
+  shortVersion: "0.1"
+  versionedName: "OğuzDows Anadolu 0.1 (KDE Plasma)"
+  shortVersionedName: "OğuzDows Anadolu"
+  bootloaderEntryName: "OğuzDows Anadolu"
   productUrl: "https://github.com/PeraPlusbirPasha/OguzDows"
   supportUrl: "https://github.com/PeraPlusbirPasha/OguzDows/issues"
   knownIssuesUrl: "https://github.com/PeraPlusbirPasha/OguzDows/issues"

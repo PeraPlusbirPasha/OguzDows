@@ -1,0 +1,6 @@
+[General]
+ColorScheme=OguzDows
+
+[KDE]
+SingleClick=false
+widgetStyle=Breeze

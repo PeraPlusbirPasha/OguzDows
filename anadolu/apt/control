@@ -1,0 +1,13 @@
+Package: oguzdows-anadolu
+Version: __VERSION__
+Section: metapackages
+Priority: optional
+Architecture: all
+Depends: python3
+Maintainer: OğuzDows Anadolu <https://github.com/PeraPlusbirPasha/OguzDows>
+Description: OğuzDows Anadolu deneysel sistem katmanı (KDE Plasma)
+ Kimlik (os-release ve product.json), Plasma varsayilanlari (Breeze +
+ OguzDows renk duzeni, KWin bulaniklastirma/karsitlik ile Aero cami,
+ cift tiklama), ilk acilis turu, kopru prototipi ve GitHub apt deposu
+ kaynagi. Deneysel kanaldır; kararlı yayın değildir.
+ Güncelleme: sudo apt update && sudo apt upgrade

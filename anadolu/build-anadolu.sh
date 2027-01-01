@@ -5,6 +5,10 @@
 # anadolu/overlay ağacını kopyanın üstüne yazar, kopya içinde küçük kimlik
 # düzenlemeleri yapar ve mevcut build.sh'i kopya içinden koşar.
 #
+# Anadolu tamamen KDE Plasma sürümüdür (OGUZDESKTOP=plasma zorlanır);
+# Xfce isteyen 3.1 Devrim ana sürümünü indirir. Plasma yalnız amd64'te
+# üretildiği için Anadolu da yalnız amd64 derler.
+#
 # Kullanım: anadolu/build-anadolu.sh [amd64|i386] [--assemble-only] [--dest DIR]
 #   --assemble-only  yalnızca kopya + overlay kurulumu (ISO yok, root gerekmez)
 #   --dest DIR       kopyanın yazılacağı dizin (varsayılan: geçici dizin)
@@ -27,6 +31,20 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+
+# Masaüstü: Anadolu her zaman KDE Plasma. Başka değer verilirse sessizce
+# geçme; kullanıcıyı doğru ürüne (3.1 Devrim) yönlendir.
+if [ -n "${OGUZDESKTOP:-}" ] && [ "$OGUZDESKTOP" != plasma ]; then
+  echo 'hata: Anadolu yalnız KDE Plasma derler (OGUZDESKTOP=plasma).' >&2
+  echo 'Xfce sürümü için 3.1 Devrim ana sürümünü indir: https://peraplusbirpasha.github.io/OguzDows/indir/' >&2
+  exit 2
+fi
+OGUZDESKTOP=plasma
+export OGUZDESKTOP
+if [ "$ARCH" != amd64 ]; then
+  echo 'hata: Anadolu (KDE Plasma) yalnız amd64 derler.' >&2
+  exit 2
+fi
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 SRC_ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
@@ -73,6 +91,10 @@ mutate(root / 'build.sh', [
     ('OguzDows-$ARCH.iso', 'OguzDows-Anadolu-$ARCH.iso'),
 ])
 # Açılış (Plymouth) ve kurulum karşılama görsellerindeki ürün yazısı:
+mutate(root / 'scripts' / 'configure.py', [
+    ('write(overlay / "etc/hostname", "oguzdows\\n")',
+     'write(overlay / "etc/hostname", "oguzdows-anadolu\\n")'),
+])
 mutate(root / 'scripts' / 'render-assets.py', [
     ('text_image("OğuzDows", 42, BOOT_INK, True)',
      'text_image("OğuzDows Anadolu", 42, BOOT_INK, True)'),
