@@ -43,7 +43,7 @@ plugin=org.kde.plasma.icontasks
 launcherList=applications:systemsettings.desktop
 applications:org.kde.dolphin.desktop
 applications:org.kde.konsole.desktop
-applications:firefox.desktop
+applications:firefox-esr.desktop
 applications:org.kde.kate.desktop
 
 [Containments][1][Applets][4][Configuration]
@@ -61,7 +61,7 @@ plugin=org.kde.plasma.systemtray
 PreloadWeight=100
 
 [Containments][1][Applets][6][Configuration][General]
-extraItems=org.kde.plasma.manage-inputmethod,org.kde.plasma.keyboardlayout,org.kde.plasma.battery,org.kde.plasma.bluetooth,org.kde.plasma.clipboard,org.kde.plasma.devicenotifier,org.kde.plasma.mediacontroller,org.kde.plasma.notifications,org.kde.plasma.volume,org.kde.plasma.networkmanagement
+extraItems=org.kde.plasma.keyboardlayout,org.kde.plasma.battery,org.kde.plasma.bluetooth,org.kde.plasma.clipboard,org.kde.plasma.devicenotifier,org.kde.plasma.mediacontroller,org.kde.plasma.notifications,org.kde.plasma.volume,org.kde.plasma.networkmanagement
 shownItems=org.kde.plasma.volume,org.kde.plasma.networkmanagement,org.kde.plasma.battery,org.kde.plasma.notifications
 
 [Containments][1][Applets][7]
@@ -113,4 +113,5 @@ PreloadWeight=100
 popup=false
 
 [Containments][2][Wallpaper][org.kde.image][General]
-Image=file:///usr/share/wallpapers/oguzdows-anadolu/
+FillMode=2
+Image=file:///usr/share/backgrounds/oguzdows/anadolu-gecesi.jpg

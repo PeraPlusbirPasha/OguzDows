@@ -60,6 +60,8 @@ PROFILES = {
 
 PANEL_SECTION = '[Containments][1][General]'
 APPLETS = '[Containments][1][Applets]'
+COLOR_SCHEME = 'OguzDowsDark'
+WALLPAPER = 'file:///usr/share/backgrounds/oguzdows/anadolu-gecesi.jpg'
 
 
 def config_home():
@@ -122,6 +124,9 @@ def apply_profile(identifier, directory=None):
     _set(panel, 'Containments][1][General', 'alignment', 'center' if profile['panel']['alignment'] == 'center' else 'left')
     _set(panel, 'Containments][1][General', 'panelVisibility', profile['panel']['visibility'])
     _set(panel, 'Containments][1][General', 'opacityMode', profile['panel']['opacity'])
+    # Koyu kimlik: renk şeması ve gece duvar kâğıdı her düzende aynıdır.
+    _set(panel, 'Containments][2][Wallpaper][org.kde.image][General', 'Image', WALLPAPER)
+    _set(panel, 'Containments][2][Wallpaper][org.kde.image][General', 'FillMode', 2)
     _write(appletsrc, panel)
     win = _read(kwinrc)
     for key, value in profile['decoration'].items():
@@ -129,8 +134,12 @@ def apply_profile(identifier, directory=None):
     for key, value in profile['effects'].items():
         _set(win, 'Plugins', key, value)
     _write(kwinrc, win)
+    kdeglobals = _read(directory / 'kdeglobals')
+    _set(kdeglobals, 'General', 'ColorScheme', COLOR_SCHEME)
+    _write(directory / 'kdeglobals', kdeglobals)
     return {'profile': identifier, 'name': profile['name'],
-            'appletsrc': str(appletsrc), 'kwinrc': str(kwinrc)}
+            'appletsrc': str(appletsrc), 'kwinrc': str(kwinrc),
+            'kdeglobals': str(directory / 'kdeglobals')}
 
 
 def current(directory=None):
