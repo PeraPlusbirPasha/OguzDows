@@ -30,8 +30,9 @@ case "$OGUZDESKTOP" in
   xfce|plasma|gnome) ;;
   *) echo "Bilinmeyen masaüstü sürümü: $OGUZDESKTOP (xfce|plasma|gnome)" >&2; exit 2 ;;
 esac
-if [ "$OGUZDESKTOP" != xfce ] && [ "$ARCH" != amd64 ]; then
-  echo "Plasma/GNOME sürümleri yalnızca amd64 için üretilir." >&2
+# Plasma 32 bit (bookworm) ve Pi imajında da kullanılır; GNOME yalnız amd64/trixie.
+if [ "$OGUZDESKTOP" = gnome ] && [ "$ARCH" != amd64 ]; then
+  echo "GNOME sürümü yalnızca amd64 için üretilir." >&2
   exit 2
 fi
 

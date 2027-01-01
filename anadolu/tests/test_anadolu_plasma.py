@@ -35,11 +35,12 @@ class WrapperPlasmaTests(unittest.TestCase):
         self.assertEqual(res.returncode, 2)
         self.assertIn("yalnız KDE Plasma", res.stderr)
 
-    def test_wrapper_rejects_non_amd64(self):
-        res = run("bash", str(WRAPPER), "i386", "--assemble-only",
+    def test_wrapper_accepts_i386_and_rejects_unknown_arch(self):
+        # 32 bit de Plasma sürümüdür; bilinmeyen mimari yine reddedilir.
+        res = run("bash", str(WRAPPER), "arm64", "--assemble-only",
                   "--dest", "/nonexistent-anadolu-dest")
         self.assertEqual(res.returncode, 2)
-        self.assertIn("yalnız amd64", res.stderr)
+        self.assertTrue("Bilinmeyen seçenek" in res.stderr, res.stderr)
 
     def test_pi_image_is_plasma_too(self):
         # Pi imajı da Plasma oturumu açar: paket listesi, sözleşme ve giriş

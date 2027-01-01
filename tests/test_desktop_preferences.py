@@ -227,6 +227,17 @@ class SharedPreferencesTests(unittest.TestCase):
                         self.assertFalse(any(command[2:5] == ['xfwm4', '-p', '/general/use_compositing'] and '-s' in command
                                              for command in backend.calls))
 
+    def test_layout_profile_is_xfce_only_and_plasma_keeps_its_panel(self):
+        # Plasma oturumunda (Pi dahil) panel profili xfconf yazamaz; hata
+        # vermez, paneli korur ve kullanıcıyı bilgilendirir.
+        with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ, {'XDG_STATE_HOME': temporary, 'XDG_CONFIG_HOME': temporary}):
+            with patch.object(runtime, 'current', return_value='kde'), patch.object(runtime, 'normal_session'), \
+                 patch.object(preferences, 'apply_current', return_value={'desktop': 'kde', 'notes': []}), \
+                 patch.object(profiles, 'apply') as xfce:
+                result = preferences.update_and_apply({'appearance': 'dark'}, policy(8388608), profile='mac')
+                xfce.assert_not_called()
+            self.assertTrue(any('yalnız Xfce' in note for note in result['notes']), result['notes'])
+
     def test_layout_apply_can_leave_compositor_ownership_to_the_runtime(self):
         from xfconf_fixture import Xfconf
         for identifier in profiles.PROFILES:

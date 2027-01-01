@@ -32,7 +32,7 @@
       "arch": "arm64",
       "build": "not-built",
       "boot": "untested",
-      "notes": "Anadolu CI yalnızca amd64 derler"
+      "notes": "Pi imajı Plasma oturumu açar; Anadolu CI yalnızca amd64/i386 derler"
     },
     {
       "id": "pi-armhf",
@@ -40,7 +40,7 @@
       "arch": "armhf",
       "build": "not-built",
       "boot": "untested",
-      "notes": "Anadolu CI yalnızca amd64 derler"
+      "notes": "Pi imajı Plasma oturumu açar; Anadolu CI yalnızca amd64/i386 derler"
     },
     {
       "id": "i386",
@@ -48,7 +48,7 @@
       "arch": "i386",
       "build": "not-built",
       "boot": "untested",
-      "notes": "Anadolu CI yalnızca amd64 derler"
+      "notes": "i386/bookworm Plasma derlemesi anadolu-build ile üretilebilir (kwin-x11)"
     }
   ]
 }

@@ -164,12 +164,18 @@ def update_and_apply(changes, resources=None, *, observed_wallpaper=None, profil
         new_files = {receipt: {'revision': preferences['revision'], 'compositing': bool(resources['compositing'])},
                      path: preferences}
         undo = []
+        profile_skipped = False
         try:
             if profile is not None:
-                if runtime.current() != 'xfce' or os.environ.get('XDG_SESSION_TYPE') != 'x11':
-                    raise ValueError('Bu panel düzenleri yalnız Xfce içindir; diğer kabuklar korunur.')
-                import profiles
-                profiles.apply(profile, appearance=preferences['appearance'], manage_compositor=False, undo=undo)
+                # Pi de artık Plasma oturumu açar. Panel düzeni Xfce'ye özgü
+                # (xfconf) bir yazımdır; Plasma'da karşılığı yoktur, oturumun
+                # kendi panel düzeni korunur ve kullanıcı bilgilendirilir.
+                if runtime.current() != 'xfce':
+                    profile = None
+                    profile_skipped = True
+                else:
+                    import profiles
+                    profiles.apply(profile, appearance=preferences['appearance'], manage_compositor=False, undo=undo)
             result = apply_current(preferences, directory, resources, wallpaper='wallpaper' in changes, undo=undo)
             # Ortak tercih en son görünür olur. Önceki native DE değerleri
             # ortak varsayılanlarla tahmin edilmez: tam işlem kaydı geri alınır.
@@ -196,6 +202,9 @@ def update_and_apply(changes, resources=None, *, observed_wallpaper=None, profil
                                    + '; '.join(errors)) from failure
             raise
         result['revision'] = preferences['revision']
+        if profile_skipped:
+            result.setdefault('notes', []).append(
+                'Panel düzeni profili yalnız Xfce içindir; Plasma panelin korundu.')
         try:
             from mac_desktop import ensure
             ensure(preferences)

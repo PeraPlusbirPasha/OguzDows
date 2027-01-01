@@ -168,8 +168,10 @@ def check_release(fetch=None, product_path=Path('/usr/share/oguzdows/product.jso
 def build_desktop_info(path=Path('/usr/share/oguzdows/build-info.json')):
     """Sadece sabit desktop: demetleri için ayrı PC / ARM64 sözleşmesi."""
     data = build_store_info(path)
-    if data['arch'] not in ('amd64', 'arm64'):
-        raise MaintenanceError('Gerçek Plasma / GNOME amd64 veya ARM64 gerektirir; Zero / armhf için hafif Xfce düzenleri korunur.')
+    # Plasma 32 bit (i386/bookworm, kwin-x11) ve Pi (arm64/armhf) de Plasma
+    # oturumu açar; kapı yalnız bilinmeyen mimariyi reddeder.
+    if data['arch'] not in ('amd64', 'i386', 'arm64', 'armhf'):
+        raise MaintenanceError('Plasma / GNOME amd64, i386, arm64 veya armhf gerektirir; bilinmeyen mimari desteklenmiyor.')
     return data
 
 
@@ -236,8 +238,8 @@ def request_packages(request, info, suggestions=None):
         except ValueError as error:
             raise MaintenanceError(str(error)) from error
     if request.startswith('desktop:') and request[8:] in DESKTOPS:
-        if info['arch'] not in ('amd64', 'arm64'):
-            raise MaintenanceError('Gerçek KDE/GNOME için amd64 veya ARM64 gerekir; armhf / Zero için Xfce düzenleri kullanılır.')
+        if info['arch'] not in ('amd64', 'i386', 'arm64', 'armhf'):
+            raise MaintenanceError('KDE/GNOME için amd64, i386, arm64 veya armhf gerekir; bilinmeyen mimari desteklenmiyor.')
         packages = list(DESKTOPS[request[8:]])
         if info['suite'] == 'bookworm':
             # GNOME 43 X11 dosyası gnome-session içindedir; ayrı paket yeni tabandadır.

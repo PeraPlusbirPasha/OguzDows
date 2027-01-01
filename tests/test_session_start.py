@@ -188,9 +188,13 @@ class RealDesktopTests(unittest.TestCase):
         with self.assertRaises(maintenance.MaintenanceError):
             maintenance.desktop_resources(8388608, legacy=True)
         maintenance.desktop_resources(4 * 1048576)
+        # Pi (armhf) ve 32 bit (i386/bookworm) de Plasma oturumu açar; kwin-x11 gelir.
         for arch in ('armhf', 'i386'):
-            with self.assertRaises(maintenance.MaintenanceError):
-                maintenance.request_packages('desktop:kde', {'arch': arch, 'suite': 'bookworm'})
+            kde = maintenance.request_packages('desktop:kde', {'arch': arch, 'suite': 'bookworm'})
+            self.assertIn('kwin-x11', kde)
+            self.assertNotIn('kwin-wayland', kde)
+        with self.assertRaises(maintenance.MaintenanceError):
+            maintenance.request_packages('desktop:kde', {'arch': 'mips', 'suite': 'bookworm'})
         for arch, suite in (('amd64', 'trixie'), ('arm64', 'bookworm'), ('arm64', 'trixie')):
             info = {'arch': arch, 'suite': suite}
             gnome = maintenance.request_packages('desktop:gnome', info)
@@ -209,6 +213,8 @@ class RealDesktopTests(unittest.TestCase):
             with self.assertRaises(maintenance.MaintenanceError):
                 maintenance.build_info(file)
             file.write_text(json.dumps({'platform': 'raspberrypi', 'arch': 'armhf', 'suite': 'bookworm'}))
+            self.assertEqual(maintenance.build_desktop_info(file)['arch'], 'armhf')
+            file.write_text(json.dumps({'platform': 'pc', 'arch': 'mips', 'suite': 'bookworm'}))
             with self.assertRaises(maintenance.MaintenanceError):
                 maintenance.build_desktop_info(file)
 

@@ -41,10 +41,11 @@ if [ -n "${OGUZDESKTOP:-}" ] && [ "$OGUZDESKTOP" != plasma ]; then
 fi
 OGUZDESKTOP=plasma
 export OGUZDESKTOP
-if [ "$ARCH" != amd64 ]; then
-  echo 'hata: Anadolu (KDE Plasma) yalnız amd64 derler.' >&2
-  exit 2
-fi
+# Plasma 32 bit (i386/bookworm) de derlenir; kwin-x11 paketiyle X11 oturumu açılır.
+case "$ARCH" in
+  amd64|i386) ;;
+  *) echo 'hata: Anadolu (KDE Plasma) yalnız amd64 veya i386 derler.' >&2; exit 2 ;;
+esac
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 SRC_ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
