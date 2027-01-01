@@ -100,7 +100,8 @@ def child(directory, binaries, appearance, mac_only=False):
     preferences = {**state.DEFAULTS, 'appearance': 'dark', 'accent': '#74c8d5'}
     changes = {**plasma.palette(preferences), **plasma.changes(preferences, policy(524288), backend.major)}
     journal.apply(changes); plasma.notify_settings()
-    assert backend.read('color-scheme') == 'OguzDowsDark'
+    # OğuzDows renk şeması imaja kuruluysa o ad yazılır; değilse Breeze'e düşer.
+    assert backend.read('color-scheme') == plasma.scheme_name('dark'), backend.read('color-scheme')
     assert backend.read('palette:Selection:BackgroundNormal') == '116,200,213'
     assert backend.read('blur') == 'false'
     backend.write('palette:Window:BackgroundNormal', '11,22,33')
