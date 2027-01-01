@@ -26,7 +26,7 @@ class StartTests(unittest.TestCase):
     def test_session_entry_has_valid_single_executable_tryexec_and_no_shell_arguments(self):
         entry = configparser.ConfigParser(interpolation=None)
         entry.read(ROOT / 'system/usr/share/xsessions/oguzdows.desktop')
-        self.assertEqual(entry['Desktop Entry']['TryExec'], '/usr/bin/startxfce4')
+        self.assertEqual(entry['Desktop Entry']['TryExec'], '/usr/bin/startplasma-x11')
         self.assertEqual(entry['Desktop Entry']['Exec'], '/usr/bin/python3 -I /usr/lib/oguzdows/session_start.py')
 
     def test_low_ram_environment_bounds_software_workers_but_preserves_user_choice(self):
@@ -62,12 +62,12 @@ class StartTests(unittest.TestCase):
                 start.log_start(resources, {}, root)
             self.assertEqual(other.read_text(), 'keep')
 
-    def test_main_execs_xfce_after_one_shot_policy_and_refuses_arguments(self):
+    def test_main_execs_plasma_after_one_shot_policy_and_refuses_arguments(self):
         with patch('sys.argv', ['session']), patch.object(start, 'current_policy', return_value=policy.policy(524288)), \
                 patch.object(start, 'log_start'), patch('profiles.session') as prepare, patch.object(os, 'execve') as execute:
             start.main()
             prepare.assert_called_once()
-            self.assertEqual(execute.call_args.args[0:2], ('/usr/bin/startxfce4', ['/usr/bin/startxfce4']))
+            self.assertEqual(execute.call_args.args[0:2], ('/usr/bin/startplasma-x11', ['/usr/bin/startplasma-x11']))
         with patch('sys.argv', ['session', 'arbitrary-command']), self.assertRaises(SystemExit):
             start.main()
 

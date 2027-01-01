@@ -51,8 +51,8 @@ def command(argv):
 def version_output(xfce, native):
     versions = {'xfce_version': xfce.splitlines()[0][:240] if xfce else '',
                 'native_store_version': native.splitlines()[0][:240] if native else ''}
-    if 'xfce4-session' not in versions['xfce_version'] or 'OğuzDows' not in versions['native_store_version']:
-        raise ValueError('Xfce / yerel mağaza sürüm yanıtı geçersiz: ' + json.dumps(versions, ensure_ascii=False))
+    if 'kwin' not in versions['xfce_version'].lower() or 'OğuzDows' not in versions['native_store_version']:
+        raise ValueError('Plasma / yerel mağaza sürüm yanıtı geçersiz: ' + json.dumps(versions, ensure_ascii=False))
     return versions
 
 
@@ -78,7 +78,8 @@ def gui_check(prefix, native_store):
             Gtk.main_iteration_do(False)
         if not window.get_realized() or label.get_layout().get_pixel_size()[0] <= 0:
             raise ValueError('Gerçek GTK pencere / Türkçe yazı düzeni oluşmadı.')
-        xfce = command([*prefix, '/usr/bin/xfce4-session', '--version'])
+        # Pi imajı Plasma oturumu açar; pencere yöneticisi kwin_x11'dir.
+        xfce = command([*prefix, '/usr/bin/kwin_x11', '--version'])
         native = command([*prefix, str(native_store), '--version'])
         return {'gtk_window': True, 'gtk_version': [Gtk.get_major_version(), Gtk.get_minor_version(), Gtk.get_micro_version()],
                 **version_output(xfce, native)}

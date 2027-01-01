@@ -6,8 +6,8 @@
 # düzenlemeleri yapar ve mevcut build.sh'i kopya içinden koşar.
 #
 # Anadolu tamamen KDE Plasma sürümüdür (OGUZDESKTOP=plasma zorlanır);
-# Xfce isteyen 3.1 Devrim ana sürümünü indirir. Plasma yalnız amd64'te
-# üretildiği için Anadolu da yalnız amd64 derler.
+# Xfce isteyen 3.1 Devrim ana sürümünü indirir. Pi imajı da Plasma oturumu
+# açar (scripts/configure-pi.py); bu sarıcı PC/amd64 ISO'sunu derler.
 #
 # Kullanım: anadolu/build-anadolu.sh [amd64|i386] [--assemble-only] [--dest DIR]
 #   --assemble-only  yalnızca kopya + overlay kurulumu (ISO yok, root gerekmez)

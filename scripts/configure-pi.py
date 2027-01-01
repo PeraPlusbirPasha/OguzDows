@@ -46,6 +46,24 @@ def write(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8")
 
 
+# Pi imajı da KDE Plasma oturumu açar: Xfce oturum paketleri listeden
+# düşer, yerine plasma.list demeti gelir (raspberrypi.list sonuna eklenir).
+_XFCE_SESSION_PACKAGES = {
+    "xfce4", "xfce4-session", "xfce4-terminal", "xfce4-screenshooter",
+    "xfce4-settings", "xfce4-notifyd", "xfce4-power-manager",
+    "xfce4-power-manager-plugins", "xfce4-whiskermenu-plugin",
+    "xfce4-pulseaudio-plugin",
+    # Xfce oturum yardımcıları: Plasma oturumu bunları kullanmaz.
+    "libxfce4ui-2-dev", "libxfce4panel-2.0-dev",
+}
+
+# Xfce kompozitörü / ekran kilidi yerine Plasma'da kwin + kscreensaver.
+_PLASMA_REPLACES = {
+    "picom": ("kwin-x11",),
+    "light-locker": ("kscreenlocker",),
+}
+
+
 def packages_for(arch='armhf') -> list[str]:
     packages = []
     for name in ("common", "raspberrypi"):
@@ -56,6 +74,13 @@ def packages_for(arch='armhf') -> list[str]:
             if arch == 'armhf' and package in ('firefox-esr', 'firefox-esr-l10n-tr', 'scrcpy'):
                 # scrcpy common.list'te yok: .deb'ler engine'i gömer, repo paketi imajı düşürmemeli.
                 # kurulu kalır, Dexora için mimari notu gösterilir.
+                continue
+            if package in _XFCE_SESSION_PACKAGES:
+                continue
+            if package in _PLASMA_REPLACES:
+                for replacement in _PLASMA_REPLACES[package]:
+                    if replacement not in packages:
+                        packages.append(replacement)
                 continue
             if package and package not in packages:
                 packages.append(package)

@@ -16,7 +16,7 @@ from resource_policy import current_policy
 def environment(resources, original):
     env = dict(original)
     # Bu giriş yalnızca /usr/share/xsessions/oguzdows.desktop içindir.
-    env.update(XDG_SESSION_TYPE='x11', XDG_CURRENT_DESKTOP='XFCE',
+    env.update(XDG_SESSION_TYPE='x11', XDG_CURRENT_DESKTOP='KDE',
                XDG_SESSION_DESKTOP='oguzdows', DESKTOP_SESSION='oguzdows', GDK_BACKEND='x11')
     env.pop('WAYLAND_DISPLAY', None)
     if resources['profile'] in ('mini', 'light'):
@@ -72,8 +72,8 @@ def main():
         env['OGUZDOWS_SESSION_PREPARED'] = '1'
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         print('OğuzDows kaynak görünümü uygulanamadı: ' + str(error), file=sys.stderr)
-    # exec: giriş sürecinin yerine Xfce geçer; bir kabuk / Python daemon kalmaz.
-    os.execve('/usr/bin/startxfce4', ['/usr/bin/startxfce4'], env)
+    # exec: giriş sürecinin yerine Plasma geçer; bir kabuk / Python daemon kalmaz.
+    os.execve('/usr/bin/startplasma-x11', ['/usr/bin/startplasma-x11'], env)
 
 
 if __name__ == '__main__':

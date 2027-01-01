@@ -218,12 +218,21 @@ class PiAbiAndFeatureTests(unittest.TestCase):
                 config.configure(arch, output)
                 overlay = output / 'stage-oguzdows/00-desktop/files/overlay'
                 contract = json.loads((overlay / 'usr/share/oguzdows/pi-contract.json').read_text())
-                expected = common - ({'firefox-esr', 'firefox-esr-l10n-tr', 'scrcpy'} if arch == 'armhf' else set())  # scrcpy: ARMv6'da yok (MIMARI-NOTU)
+                # Pi imajı KDE Plasma oturumu açar: Xfce oturum paketleri
+                # common.list'ten düşer, yerine plasma.list demeti gelir.
+                xfce = {'xfce4', 'xfce4-session', 'xfce4-terminal', 'xfce4-screenshooter',
+                        'xfce4-settings', 'xfce4-notifyd', 'xfce4-power-manager',
+                        'xfce4-power-manager-plugins', 'xfce4-whiskermenu-plugin',
+                        'xfce4-pulseaudio-plugin',
+                        'libxfce4ui-2-dev', 'libxfce4panel-2.0-dev',
+                        # Xfce kompozitörü / ekran kilidi yerine Plasma karşılığı.
+                        'picom', 'light-locker'}
+                expected = common - xfce - ({'firefox-esr', 'firefox-esr-l10n-tr', 'scrcpy'} if arch == 'armhf' else set())  # scrcpy: ARMv6'da yok (MIMARI-NOTU)
                 self.assertTrue(expected.issubset(contract['required_packages']))
                 if arch == 'armhf':
                     self.assertTrue({'firefox-esr', 'firefox-esr-l10n-tr', 'scrcpy'}.isdisjoint(contract['required_packages']))
                     self.assertIn('netsurf-gtk', contract['required_packages'])
-                self.assertEqual(len(contract['asset_hashes']), 114)  # Previous 98 retained + 16 new desktop paths
+                self.assertEqual(len(contract['asset_hashes']), 118)  # Previous 98 retained + 16 new desktop paths
                 self.assertEqual(contract['mac_shell_schema'], 1)
                 mac = load('pi_mac_exact_sources', 'scripts/desktop-source-contract.py')
                 self.assertEqual(len(mac.MAC_SHELL_CONTENT), 44)
@@ -240,8 +249,7 @@ class PiAbiAndFeatureTests(unittest.TestCase):
                                  'usr/lib/oguzdows/wallpapers.py', 'usr/lib/oguzdows/desktop_runtime.py',
                                  'usr/lib/oguzdows/desktop_state.py', 'usr/lib/oguzdows/profiles.py',
                                  'usr/lib/oguzdows/welcome.py', 'usr/lib/oguzdows/desktop_center.py',
-                                 'usr/share/oguzdows/ui/modern.css', 'usr/share/oguzdows/ui/window-geometry.css',
-                                 'usr/share/oguzdows/compositor/full.conf'):
+                                 'usr/share/oguzdows/ui/modern.css', 'usr/share/oguzdows/ui/window-geometry.css'):
                     self.assertEqual(contract['asset_hashes'][relative], hashlib.sha256((overlay / relative).read_bytes()).hexdigest())
                 self.assertNotIn('xvfb', contract['required_packages'])
                 self.assertNotIn('xauth', contract['required_packages'])
