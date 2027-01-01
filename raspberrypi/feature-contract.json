@@ -103,7 +103,7 @@
     },
     "independent-light-dark-and-xp": {
       "packages": [
-        "xfce4-settings",
+        "systemsettings",
         "gtk2-engines-murrine"
       ],
       "files": [
