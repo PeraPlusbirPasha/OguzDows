@@ -72,6 +72,7 @@
   .timeline b{color:var(--clay)}
   footer.site{border-top:1px solid var(--line);margin-top:56px;padding:28px 0 40px;color:var(--muted);font-size:14px}
   @media (max-width:640px){ h1{font-size:32px} }
+.dlcard details{margin-top:10px;font-size:.9em}.dlcard pre{overflow-x:auto;white-space:pre-wrap;word-break:break-all}
 </style>
 </head>
 <body>
@@ -183,34 +184,47 @@
 
   <section class="wrap" id="indir">
     <h2>İndir</h2>
-    <p class="sub">Anadolu yapıları GitHub Actions üzerinden derlenir; her yapı bir deneysel
-      artefakt olarak sunulur. Henüz kararlı bir Anadolu yayını yoktur — indirdiğin yapı
-      deneme amaçlıdır.</p>
+    <p class="sub">Anadolu yapıları ana sürümdeki indirme düzenini izler: kalıcı yayın
+      bağlantısı, doğrulanmış boyut ve SHA-256 özeti. Anadolu hâlâ deneyseldir — kararlı
+      yayın yoktur; aşağıdaki paketler deneme amaçlı ön sürümlerdir.</p>
 
     <div class="dlgrid">
       <div class="dlcard">
-        <h3>Deneysel Anadolu İSO</h3>
-        <p>En son ana hat derlemesi (amd64). Derleme sayfasında yapının altındaki
-          artefaktı indir; özet <code>SHA256SUMS</code> aynı artefaktın içinde gelir.</p>
-        <a class="btn" href="https://github.com/PeraPlusbirPasha/OguzDows/actions/workflows/anadolu-build.yml" target="_blank" rel="noopener">Derleme koşularını gör ↗</a>
+        <h3>OguzDows-Anadolu-amd64.iso</h3>
+        <p>PC · 64 bit · deneysel ön sürüm (anadolu-experimental-20270101-010111). Doğrulanmış boyut: <b>1,7 GiB</b>
+          (1.826.930.688 bayt). Canlı açılır; kurarsan da geri dönüşüm/endişe kaydı için
+          ilk gönüllü cihaz kanıtı henüz yok — deneme amaçlıdır.</p>
+        <p><a class="btn" href="https://github.com/PeraPlusbirPasha/OguzDows/releases/download/anadolu-experimental-20270101-010111/OguzDows-Anadolu-amd64.iso">Paketi indir</a>
+          <a class="btn secondary" href="https://github.com/PeraPlusbirPasha/OguzDows/releases/download/anadolu-experimental-20270101-010111/OguzDows-Anadolu-amd64.iso.sha256">SHA-256 dosyası</a></p>
+        <details><summary>SHA-256 özetini göster</summary>
+          <pre><code>31197f16a2f246b2daaf2185e1b52be53bd46d6eb4d1023d4eb5b608f02b571c  OguzDows-Anadolu-amd64.iso</code></pre></details>
+      </div>
+      <div class="dlcard">
+        <h3>app-debug.apk</h3>
+        <p>Telefon · Android uygulaması (3.1.5-devrim yayını). Anadolu'ya özel ayrı
+          bir APK derlemesi yoktur; köprü/telefon paketi ana uygulamadır. Boyut:
+          <b>8,4 MiB</b> (8.758.886 bayt).</p>
+        <p><a class="btn" href="https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v3.1.5-devrim/app-debug.apk">Paketi indir</a>
+          <a class="btn secondary" href="https://github.com/PeraPlusbirPasha/OguzDows/releases/download/v3.1.5-devrim/SHA256SUMS">SHA-256 dosyası</a></p>
+        <details><summary>Özet nerede?</summary>
+          <p>Bu yayının <code>SHA256SUMS</code> dosyası <code>app-debug.apk</code> satırını
+          içerir; aşağıdaki <a href="#dogrula">Doğrula</a> bölümüne yapıştırabilirsin.</p></details>
+      </div>
+      <div class="dlcard">
+        <h3>Cardputer ADV · tek adımda kur</h3>
+        <p>Cep · ESP32-S3 (8 MiB). Anadolu'ya özel ayrı bir Cep firmware'i yoktur;
+          tek kurulum adresindeki <b>rc89</b> imajı kullanılır (1.739.200 bayt).
+          Tarayıcıdan tek tıkla kurulur; ayrı <code>.bin</code> indirmek gerekmez.</p>
+        <p><a class="btn" href="/OguzDows/cardputer/#kurulum">Tek adımda indir + kur ↓</a>
+          <a class="btn secondary" href="https://github.com/PeraPlusbirPasha/OguzDows/releases/download/cardputer-v0.2.0-rc89/SHA256SUMS">SHA-256 dosyası</a></p>
+        <details><summary>Özet nerede?</summary>
+          <p>rc89 yayınının <code>SHA256SUMS</code> dosyası firmware özetini içerir.</p></details>
       </div>
       <div class="dlcard">
         <h3>Kararlı ana sürüm</h3>
         <p>Günlük kullanım için <b>3.1.5-devrim</b>: amd64 ve i386 İSO'ları, Raspberry Pi
           görselleri, Dexora uygulaması ve özetleri tek yayında.</p>
         <a class="btn secondary" href="https://github.com/PeraPlusbirPasha/OguzDows/releases/tag/v3.1.5-devrim" target="_blank" rel="noopener">Kararlı sürüm 3.1.5 ↗</a>
-      </div>
-      <div class="dlcard">
-        <h3>Sürüm çeşitleri</h3>
-        <p>Xfce'nin yanında <b>KDE Plasma</b> ve <b>GNOME</b> sürümleri de derleniyor;
-          her sürüm, yayın sayfasında kendi İSO'su ve özetiyle yer alır.</p>
-        <a class="btn secondary" href="https://github.com/PeraPlusbirPasha/OguzDows/releases" target="_blank" rel="noopener">Tüm yayınlar ↗</a>
-      </div>
-      <div class="dlcard">
-        <h3>Yerel derleme</h3>
-        <p>Kaynaktan kendin derlemek istersen: depoyu klonla, <code>./build.sh amd64</code>
-          çalıştır; Anadolu katmanı için <code>./build-anadolu.sh</code> ayrıca üretilir.</p>
-        <a class="btn secondary" href="https://github.com/PeraPlusbirPasha/OguzDows#derleme" target="_blank" rel="noopener">Derleme adımları ↗</a>
       </div>
     </div>
 
