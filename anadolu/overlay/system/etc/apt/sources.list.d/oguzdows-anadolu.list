@@ -1,0 +1,5 @@
+# OğuzDows Anadolu deneysel apt deposu (GitHub ön sürümünden düz depo).
+# İmzasızdır (trusted=yes): yalnız deneysel kanalda kabul edilir;
+# kararlı kanalda depo imzası zorunlu olacaktır. Güncelleme:
+#   sudo apt update && sudo apt upgrade
+deb [trusted=yes] https://github.com/PeraPlusbirPasha/OguzDows/releases/download/anadolu-apt-latest/ ./

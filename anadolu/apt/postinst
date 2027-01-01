@@ -1,0 +1,12 @@
+#!/bin/sh
+set -e
+# /usr/lib/os-release base-files paketine aittir; bu paket dosyayı
+# doğrudan taşımaz (dpkg çakışması olurdu). Kimlik şablonunu buradan
+# uygula: yalnızca içerik farklıysa kopyala.
+TEMPLATE="/usr/share/oguzdows-anadolu/os-release"
+if [ -f "$TEMPLATE" ]; then
+  if ! cmp -s "$TEMPLATE" /usr/lib/os-release 2>/dev/null; then
+    cp "$TEMPLATE" /usr/lib/os-release || true
+  fi
+fi
+exit 0

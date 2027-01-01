@@ -107,6 +107,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
       - name: Aynı koşunun artefaktını indir
         uses: actions/download-artifact@v4
         with:
@@ -137,6 +141,23 @@ jobs:
           echo "::warning title=AnadoluYayin::$TAG|$NAME|$SHA|$SIZE"
           ls -la "$(dirname "$ISO")"
 
+      - name: Anadolu .deb paketini ve düz apt deposunu derle
+        id: aptdepo
+        run: |
+          VER="0.1.0+$(date -u +%Y%m%d%H%M)"
+          DEB="oguzdows-anadolu_${VER}_all.deb"
+          python3 anadolu/scripts/build-apt-repo.py make-deb \
+            --version "$VER" --out "$DEB"
+          python3 anadolu/scripts/build-apt-repo.py repo \
+            --out apt-repo "$DEB"
+          cp "$DEB" apt-repo/
+          {
+            echo "version=$VER"
+            echo "deb=$DEB"
+          } >> "$GITHUB_OUTPUT"
+          echo "::warning title=AnadoluApt::$VER|$DEB|$(sha256sum "$DEB" | awk '{print $1}')|$(stat -c%s "$DEB")"
+          ls -la apt-repo
+
       - name: Ön sürümü oluştur ve varlıkları yükle
         env:
           GH_TOKEN: ${{ github.token }}
@@ -158,8 +179,17 @@ jobs:
             "| ${{ steps.yayin.outputs.name }} | ${{ steps.yayin.outputs.size }} | `${{ steps.yayin.outputs.sha }}` |" \
             "" \
             "İndirme bağlantıları ve doğrulama adımları: https://peraplusbirpasha.github.io/OguzDows/anadolu/#indir" \
+            "" \
+            "## Güncelleme (İSO yeniden kurmadan)" \
+            "" \
+            "Sistemdeki apt kaynağı GitHub düz deposundan çeker:" \
+            "" \
+            "    sudo apt update && sudo apt upgrade" \
+            "" \
+            "Depo (rolling): anadolu-apt-latest ön sürümü; paket: oguzdows-anadolu." \
             > yayin-notlari.md
-          ASSETS=("$ISO" "$ISO.sha256")
+          ASSETS=("$ISO" "$ISO.sha256" "${{ steps.aptdepo.outputs.deb }}" \
+            apt-repo/Packages apt-repo/Packages.gz)
           D=$(dirname "$ISO")
           [ -f "$D/SHA256SUMS" ] && ASSETS+=("$D/SHA256SUMS")
           [ -f "$D/SHA256SUMS.minisig" ] && ASSETS+=("$D/SHA256SUMS.minisig")
@@ -169,6 +199,35 @@ jobs:
             --notes-file yayin-notlari.md \
             --prerelease
           echo "Yayınlandı: $TAG (${{ steps.yayin.outputs.name }}, ${{ steps.yayin.outputs.size }} bayt)"
+
+      - name: Rolling apt deposu etiketini güncelle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          DEB="${{ steps.aptdepo.outputs.deb }}"
+          VER="${{ steps.aptdepo.outputs.version }}"
+          if gh release view anadolu-apt-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload anadolu-apt-latest "$DEB" \
+              apt-repo/Packages apt-repo/Packages.gz \
+              --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            printf '%s\n' \
+              "OğuzDows Anadolu apt deposu (rolling, düz depo)." \
+              "" \
+              "Sistemdeki kaynak bu etiketten çeker:" \
+              "" \
+              "    deb [trusted=yes] https://github.com/PeraPlusbirPasha/OguzDows/releases/download/anadolu-apt-latest/ ./" \
+              "" \
+              "Güncelleme: sudo apt update && sudo apt upgrade" \
+              > apt-notlari.md
+            gh release create anadolu-apt-latest "$DEB" \
+              apt-repo/Packages apt-repo/Packages.gz \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "OğuzDows Anadolu apt deposu (rolling)" \
+              --notes-file apt-notlari.md \
+              --prerelease
+          fi
+          echo "apt deposu güncellendi: anadolu-apt-latest ($VER)"
 
   # Faz 4: elle tetiklenen QEMU açılış dumanı. Normal derlemeleri
   # etkilemez (yalnız qemu_smoke=true ile). Kanıt sınırı: çekirdek

@@ -87,5 +87,36 @@ class CheckUpdateTests(unittest.TestCase):
             self.assertEqual(code, 2)
 
 
+class AptPlanTests(unittest.TestCase):
+    """--apt-plan: kendisi indirmez; apt-get simülasyonunu çağırır."""
+
+    def test_missing_apt_get_returns_1(self):
+        import unittest.mock as mock
+        with mock.patch("shutil.which", return_value=None):
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(upd.apt_plan(), 1)
+
+    def test_simulation_invocation(self):
+        import subprocess as sp
+        import unittest.mock as mock
+
+        done = sp.CompletedProcess([], 0, stdout="sim\n", stderr="")
+        with mock.patch("shutil.which", return_value="/usr/bin/apt-get"), \
+                mock.patch("subprocess.run", return_value=done) as ask:
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(upd.apt_plan(), 0)
+            self.assertEqual(out.getvalue(), "sim\n")
+        args = ask.call_args.args[0]
+        self.assertEqual(args[:2], ["apt-get", "-s"])
+        self.assertIn("oguzdows-anadolu", args)
+
+    def test_cli_apt_plan_flag(self):
+        import unittest.mock as mock
+        with mock.patch.object(upd, "apt_plan", return_value=0) as plan:
+            self.assertEqual(upd.main(["--apt-plan"]), 0)
+            plan.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()
