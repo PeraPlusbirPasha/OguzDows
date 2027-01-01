@@ -1,8 +1,10 @@
 name: OğuzDows Anadolu (deneysel)
 
 # Anadolu deneysel kardeş sürüm: ana hatta dokunmadan, overlay ile
-# kimliklendirilmiş amd64 ISO derler. Bu bir ana yayın DEĞİLDİR;
-# sonuçlar workflow artefaktı olarak sunulur (release oluşturulmaz).
+# kimliklendirilmiş amd64 ISO derler. Bu bir ana yayın DEĞİLDİR.
+# Varsayılan: sonuçlar workflow artefaktı. publish=true ile aynı
+# derleme, deneysel bir GitHub ön sürümüne (prerelease) varlık olarak
+# yayımlanır; site indir kartları bu yayına bağlanır.
 # Faz 1: yalnız amd64 (i386/Pi sonraki fazlar).
 
 on:
@@ -17,6 +19,14 @@ on:
         description: "Derleme sonrası QEMU açılış dumanını da koş (Faz 4)"
         type: boolean
         default: false
+      publish:
+        description: "Derlemeyi deneysel GitHub ön sürümü olarak yayımlama"
+        type: boolean
+        default: false
+      tag:
+        description: "Yayın etiketi (boş = anadolu-experimental-<tarih>)"
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -82,6 +92,80 @@ jobs:
             ${{ runner.temp }}/anadolu-src/SHA256SUMS.minisig
           if-no-files-found: warn
           retention-days: 14
+
+
+  # publish=true: aynı koşunun artefaktını deneysel ön sürüme (release)
+  # varlık olarak yükler. Etiket çakışması varsa adım hata verip durur
+  # (sessizce üzerine yazma yok). Boyut ve SHA-256, koşu açıklamasına
+  # (annotation) yazılır; site kartları bu doğrulanmış değerleri kullanır.
+  publish:
+    name: Anadolu ön sürümünü yayımlama
+    needs: build
+    if: ${{ inputs.publish == true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - name: Aynı koşunun artefaktını indir
+        uses: actions/download-artifact@v4
+        with:
+          name: OguzDows-Anadolu-${{ inputs.arch }}
+          path: isolar
+
+      - name: Özetleri doğrula ve yayın bilgisini çıkar
+        id: yayin
+        run: |
+          ISO=$(find isolar -type f -name '*.iso' | head -n 1)
+          if [ -z "$ISO" ]; then echo "::error::ISO bulunamadı"; exit 1; fi
+          (cd "$(dirname "$ISO")" && sha256sum -c "$(basename "$ISO").sha256")
+          SHA=$(awk '{print $1}' "$ISO.sha256")
+          SIZE=$(stat -c%s "$ISO")
+          NAME=$(basename "$ISO")
+          TAG="${{ inputs.tag }}"
+          if [ -z "$TAG" ]; then TAG="anadolu-experimental-$(date -u +%Y%m%d-%H%M%S)"; fi
+          {
+            echo "iso=$ISO"
+            echo "name=$NAME"
+            echo "sha=$SHA"
+            echo "size=$SIZE"
+            echo "tag=$TAG"
+          } >> "$GITHUB_OUTPUT"
+          echo "::warning title=AnadoluYayin::$TAG|$NAME|$SHA|$SIZE"
+          ls -la "$(dirname "$ISO")"
+
+      - name: Ön sürümü oluştur ve varlıkları yükle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ISO="${{ steps.yayin.outputs.iso }}"
+          TAG="${{ steps.yayin.outputs.tag }}"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Etiket zaten var: $TAG (üzerine yazılmaz; yeni etiketle yeniden koş)"
+            exit 1
+          fi
+          printf '%s\n' \
+            "## OğuzDows Anadolu (deneysel)" \
+            "" \
+            "Ana hattan overlay ile türetilmiş deneysel kardeş sürüm. Ana yayın değildir;" \
+            "gönüllü cihaz kanıtı ve masaüstü açılış kanıtı beklemektedir." \
+            "" \
+            "| Dosya | Boyut (bayt) | SHA-256 |" \
+            "|---|---|---|" \
+            "| ${{ steps.yayin.outputs.name }} | ${{ steps.yayin.outputs.size }} | `${{ steps.yayin.outputs.sha }}` |" \
+            "" \
+            "İndirme bağlantıları ve doğrulama adımları: https://peraplusbirpasha.github.io/OguzDows/anadolu/#indir" \
+            > yayin-notlari.md
+          ASSETS=("$ISO" "$ISO.sha256")
+          D=$(dirname "$ISO")
+          [ -f "$D/SHA256SUMS" ] && ASSETS+=("$D/SHA256SUMS")
+          [ -f "$D/SHA256SUMS.minisig" ] && ASSETS+=("$D/SHA256SUMS.minisig")
+          gh release create "$TAG" "${ASSETS[@]}" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "OğuzDows Anadolu deneysel ($TAG)" \
+            --notes-file yayin-notlari.md \
+            --prerelease
+          echo "Yayınlandı: $TAG (${{ steps.yayin.outputs.name }}, ${{ steps.yayin.outputs.size }} bayt)"
 
   # Faz 4: elle tetiklenen QEMU açılış dumanı. Normal derlemeleri
   # etkilemez (yalnız qemu_smoke=true ile). Kanıt sınırı: çekirdek
