@@ -169,5 +169,65 @@ class AssembledPlasmaIdentityTests(unittest.TestCase):
         self.assertIn("trusted=yes", text)
 
 
+    def test_kwinrc_decoration_buttons_visible(self):
+        # Kapat düğmesi (X) sağda her zaman görünür; ilk açılışta bile.
+        kwinrc = (self.dest / "system/etc/skel/.config/kwinrc").read_text(encoding="utf-8")
+        self.assertIn("ButtonsOnLeft=M", kwinrc)
+        self.assertIn("ButtonsOnRight=IAX", kwinrc)
+        self.assertIn("borderSize=Normal", kwinrc)
+
+    def test_session_start_does_not_call_xfconf_on_plasma(self):
+        # İlk açılış hatasının kökü: Plasma oturumunda xfconf-query yokken
+        # profiles.session() koşulup hata basıyordu.
+        start = (self.dest / "system/usr/lib/oguzdows/session_start.py").read_text(encoding="utf-8")
+        self.assertIn("shutil.which('xfconf-query')", start)
+        self.assertIn("            profiles.session(resources=resources)", start)
+
+    def test_installer_reboot_uses_loginctl(self):
+        # xfce4-session-logout Plasma ISO'da kurulu değildir.
+        launcher = (self.dest / "system/usr/lib/oguzdows/install_launcher.py").read_text(encoding="utf-8")
+        self.assertIn("'/usr/bin/loginctl','reboot'", launcher)
+        self.assertNotIn("xfce4-session-logout", launcher)
+
+    def test_window_sizes_leave_plasma_panel_room(self):
+        bridge = (self.dest / "system/usr/lib/oguzdows/bridge.py").read_text(encoding="utf-8")
+        self.assertIn("get_height() - 120", bridge)
+        self.assertIn("get_width() - 64", bridge)
+        welcome = (self.dest / "system/usr/lib/oguzdows/welcome.py").read_text(encoding="utf-8")
+        self.assertIn("get_height() - 144", welcome)
+        culture = (self.dest / "system/usr/lib/oguzdows/culture.py").read_text(encoding="utf-8")
+        self.assertIn("min(560, self.window.get_screen().get_height() - 120)", culture)
+
+    def test_xfce_skel_not_shipped(self):
+        self.assertFalse((self.dest / "system/etc/skel/.config/xfce4").exists())
+
+    def test_grub_and_displaymanager_are_anadolu_plasma(self):
+        grubcfg = (self.dest / "installer/modules/grubcfg.conf").read_text(encoding="utf-8")
+        self.assertIn("OğuzDows Anadolu", grubcfg)
+        self.assertIn("GRUB_GFXMODE", grubcfg)
+        boot = (self.dest / "installer/modules/bootloader.conf").read_text(encoding="utf-8")
+        self.assertIn("efiBootloaderId: OguzDowsAnadolu", boot)
+        dm = (self.dest / "installer/modules/displaymanager.conf").read_text(encoding="utf-8")
+        self.assertIn("/usr/bin/startplasma-x11", dm)
+        self.assertNotIn("startxfce4", dm)
+
+    def test_desktop_profile_applies_once(self):
+        script = self.dest / "system/usr/lib/oguzdows/anadolu-desktop.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            import os
+            env = dict(os.environ, HOME=tmp, XDG_CONFIG_HOME=str(Path(tmp) / ".config"))
+            first = run("python3", str(script), "--apply", "anadolu", "--once", env=env)
+            self.assertEqual(first.returncode, 0, first.stderr)
+            kwinrc = Path(tmp) / ".config/kwinrc"
+            text = kwinrc.read_text(encoding="utf-8").replace("blurEnabled=true", "blurEnabled=false")
+            kwinrc.write_text(text, encoding="utf-8")
+            second = run("python3", str(script), "--apply", "anadolu", "--once", env=env)
+            self.assertEqual(second.returncode, 0, second.stderr)
+            self.assertIn('"skipped": true', second.stdout)
+            self.assertIn("blurEnabled=false", kwinrc.read_text(encoding="utf-8"))
+            forced = run("python3", str(script), "--apply", "anadolu", env=env)
+            self.assertEqual(forced.returncode, 0, forced.stderr)
+            self.assertIn("blurEnabled=true", kwinrc.read_text(encoding="utf-8"))
+
 if __name__ == "__main__":
     unittest.main()

@@ -51,7 +51,12 @@ def main() -> int:
         return 0
 
     win = Gtk.Window(title="OğuzDows Anadolu'ya hoş geldin")
-    win.set_default_size(580, 440)
+    # Plasma paneli (alt görev çubuğu) altında kalmamak için pencere
+    # çalışma alanına sığdırılır ve ortalanır; kapat düğmesi görünür kalır.
+    screen = win.get_screen()
+    win.set_default_size(min(580, screen.get_width() - 32),
+                         min(440, screen.get_height() - 120))
+    win.set_position(Gtk.WindowPosition.CENTER)
     win.set_border_width(24)
 
     outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
