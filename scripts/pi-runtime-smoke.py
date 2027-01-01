@@ -83,8 +83,10 @@ def gui_check(prefix, native_store):
         # değildir; sürüm yoklaması kurulu olan pencere yöneticisini kullanır
         # (Plasma'sa kwin_x11, yoksa xfce4-session --version yalnız host kanıtı).
         # prefix host koşucusunda boş liste ([]) gelir; yalnız hedefte yol eklenir.
-        window_manager = '/usr/bin/kwin_x11' if (Path(*prefix) / 'usr/bin/kwin_x11').exists() else '/usr/bin/xfce4-session'
-        xfce = command([*prefix, window_manager, '--version'])
+        if (Path(*prefix) / 'usr/bin/kwin_x11').exists():
+            xfce = command([*prefix, '/usr/bin/kwin_x11', '--version'])
+        else:
+            xfce = command([*prefix, '/usr/bin/xfce4-session', '--version'])
         native = command([*prefix, str(native_store), '--version'])
         return {'gtk_window': True, 'gtk_version': [Gtk.get_major_version(), Gtk.get_minor_version(), Gtk.get_micro_version()],
                 **version_output(xfce, native)}
