@@ -107,9 +107,39 @@ class AssembledPlasmaIdentityTests(unittest.TestCase):
         self.assertIn("ColorScheme=OguzDows", kdeglobals)
         self.assertIn("SingleClick=false", kdeglobals)
 
+    def test_panel_has_oguzdows_logo_and_windows_style_taskbar(self):
+        appletsrc = (self.dest / "system/etc/skel/.config/"
+                     "plasma-org.kde.plasma.desktop-appletsrc").read_text(encoding="utf-8")
+        self.assertIn("plugin=org.kde.plasma.kickoff", appletsrc)
+        self.assertIn("icon=oguzdows", appletsrc)
+        self.assertIn("plugin=org.kde.plasma.icontasks", appletsrc)
+        self.assertIn("alignment=center", appletsrc)
+        self.assertIn("position=3", appletsrc)
+        logo = (self.dest / "system/usr/share/icons/hicolor/scalable/apps/oguzdows.svg")
+        self.assertTrue(logo.is_file(), "OğuzDows logo simgesi kurulu değil")
+        self.assertIn("Ay Yıldız", logo.read_text(encoding="utf-8"))
+
+    def test_mac_style_layout_switches_panel_and_buttons(self):
+        script = self.dest / "system/usr/lib/oguzdows/anadolu-desktop.py"
+        self.assertTrue(script.is_file())
+        res = run("python3", str(script), "--list")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("macOS esintisi", res.stdout)
+        self.assertIn("Windows 11 esintisi", res.stdout)
+
+    def test_panel_layout_template_is_plasma(self):
+        meta = (self.dest / "system/usr/share/plasma/layout-templates/"
+                "org.oguzdows.anadolu.panel/metadata.desktop").read_text(encoding="utf-8")
+        self.assertIn("X-Plasma-ContainmentCategories=panel", meta)
+        layout = (self.dest / "system/usr/share/plasma/layout-templates/"
+                  "org.oguzdows.anadolu.panel/contents/layout.js").read_text(encoding="utf-8")
+        self.assertIn('writeConfig("icon", "oguzdows")', layout)
+        self.assertIn('"org.kde.plasma.icontasks"', layout)
+
     def test_autostart_onlyshowin_kde(self):
         for name in ("oguzdows-anadolu-tour.desktop",
-                     "oguzdows-anadolu-clipboard.desktop"):
+                     "oguzdows-anadolu-clipboard.desktop",
+                     "oguzdows-anadolu-desktop.desktop"):
             text = (self.dest / "system/etc/xdg/autostart" / name
                     ).read_text(encoding="utf-8")
             self.assertIn("OnlyShowIn=KDE;", text, name)

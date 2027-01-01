@@ -1,0 +1,5 @@
+[Desktop Entry]
+Name=OğuzDows Anadolu paneli
+Comment=Solda OğuzDows logosu, ortada görev çubuğu, sağda tepsi ve saat
+X-Plasma-ContainmentCategories=panel
+X-Plasma-LayoutScript=contents/layout.js

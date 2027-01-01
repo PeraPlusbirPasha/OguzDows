@@ -9,4 +9,14 @@ if [ -f "$TEMPLATE" ]; then
     cp "$TEMPLATE" /usr/lib/os-release || true
   fi
 fi
+# Masaüstü profili: kullanıcının kendi ayarı varsa dokunma; yoksa
+# Anadolu varsayılanını uygula (Windows 11 esintisi panel + OğuzDows logo).
+for HOME_DIR in /home/* /root; do
+  [ -d "$HOME_DIR" ] || continue
+  CONF="$HOME_DIR/.config/plasma-org.kde.plasma.desktop-appletsrc"
+  if [ ! -f "$CONF" ] && [ -f /usr/lib/oguzdows/anadolu-desktop.py ]; then
+    XDG_CONFIG_HOME="$HOME_DIR/.config" /usr/bin/python3 /usr/lib/oguzdows/anadolu-desktop.py --apply anadolu >/dev/null 2>&1 || true
+  fi
+done
+
 exit 0

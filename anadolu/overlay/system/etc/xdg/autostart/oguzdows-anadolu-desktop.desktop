@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=OğuzDows Anadolu masaüstü profili
+Comment=İlk açılışta Windows 11 / macOS esintili Plasma düzenini uygular
+Exec=/usr/bin/python3 /usr/lib/oguzdows/anadolu-desktop.py --apply anadolu --refresh
+OnlyShowIn=KDE;
+X-GNOME-Autostart-Phase=Applications
+NoDisplay=true
