@@ -32,8 +32,42 @@ permissions:
   contents: read
 
 jobs:
+  # Derleme sırasındaki apt-get update, kancayla yazılan Anadolu
+  # kaynağını çeker; depo etiketi yoksa 404 ile derleme düşer
+  # (koşu 53075553695). Etiket yoksa boş bir düz depoyla oluştur;
+  # gerçek paketler yayımlama işinde --clobber ile yüklenir.
+  aptgen:
+    name: apt deposu etiketi (yoksa oluştur)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: anadolu-apt-latest yoksa boş depoyla oluştur
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view anadolu-apt-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "anadolu-apt-latest zaten var."
+            exit 0
+          fi
+          : > Packages
+          printf '' | gzip -9 > Packages.gz
+          printf '%s\n' \
+            "OğuzDows Anadolu apt deposu (rolling, düz depo)." \
+            "" \
+            "Sistemdeki kaynak bu etiketten çeker; ilk yayımlama gerçek paketi yükler." \
+            > notlar.md
+          gh release create anadolu-apt-latest Packages Packages.gz \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "OğuzDows Anadolu apt deposu (rolling)" \
+            --notes-file notlar.md \
+            --prerelease
+          echo "anadolu-apt-latest oluşturuldu (boş depo)."
+
   build:
     name: Anadolu ISO · ${{ inputs.arch }}
+    needs: aptgen
     runs-on: ubuntu-latest
     timeout-minutes: 150
     container:
