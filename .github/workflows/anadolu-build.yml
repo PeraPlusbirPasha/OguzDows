@@ -46,8 +46,10 @@ jobs:
       - name: anadolu-apt-latest yoksa boş depoyla oluştur
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          if gh release view anadolu-apt-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          set +e
+          if gh release view anadolu-apt-latest >/dev/null 2>&1; then
             echo "anadolu-apt-latest zaten var."
             exit 0
           fi
@@ -59,11 +61,15 @@ jobs:
             "Sistemdeki kaynak bu etiketten çeker; ilk yayımlama gerçek paketi yükler." \
             > notlar.md
           gh release create anadolu-apt-latest Packages Packages.gz \
-            --repo "$GITHUB_REPOSITORY" \
             --title "OğuzDows Anadolu apt deposu (rolling)" \
             --notes-file notlar.md \
-            --prerelease
-          echo "anadolu-apt-latest oluşturuldu (boş depo)."
+            --prerelease > "$RUNNER_TEMP/aptgen-out.txt" 2>&1
+          RC=$?
+          if [ "$RC" -ne 0 ]; then
+            ERR=$(tail -12 "$RUNNER_TEMP/aptgen-out.txt" | cut -c1-200 | sed 's/%/%25/g' | paste -sd '%0A' -)
+            echo "::error::aptgen düştü ($RC): $ERR"
+          fi
+          exit "$RC"
 
   build:
     name: Anadolu ISO · ${{ inputs.arch }}
