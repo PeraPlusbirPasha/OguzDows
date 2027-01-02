@@ -157,7 +157,10 @@ def update_and_apply(changes, resources=None, *, observed_wallpaper=None, profil
             elif sample is None and preferences['wallpaper']:
                 sample = wallpaper_entry(preferences['wallpaper'])['path']
             if sample is not None:
-                preferences['accent'] = wallpaper_accent(sample)
+                try:
+                    preferences['accent'] = wallpaper_accent(sample)
+                except (OSError, ValueError, RuntimeError, ImportError, subprocess.SubprocessError) as error:
+                    accent_note = 'Duvar kâğıdı rengi örneklenemedi; önceki vurgu korundu: ' + str(error)
         path = state.config_path()
         receipt = directory / (runtime.current() + '-applied.json')
         old_files = {path: state.read_json(path), receipt: state.read_json(receipt)}

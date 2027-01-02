@@ -8,7 +8,9 @@ import tempfile
 import json
 import os
 import re
+import subprocess
 import time
+import urllib.parse
 from pathlib import Path
 
 from desktop_runtime import binary, dbus, run
@@ -341,7 +343,15 @@ def wallpaper_state():
             'var d = ds[i]; d.currentConfigGroup = ["Wallpaper", d.wallpaperPlugin, "General"];'
             'out.push({id:d.id, plugin:d.wallpaperPlugin, image:String(d.readConfig("Image", ""))}); }'
             'out.sort(function(a,b) {return a.id-b.id;}); print(JSON.stringify(out));')
-    output = dbus('org.kde.plasmashell', '/PlasmaShell', 'org.kde.PlasmaShell', 'evaluateScript', '(s)', (code,))[0]
+    output = ()
+    for attempt in range(3):
+        try:
+            output = dbus('org.kde.plasmashell', '/PlasmaShell', 'org.kde.PlasmaShell', 'evaluateScript', '(s)', (code,))[0]
+            break
+        except RuntimeError:
+            if attempt == 2:
+                raise
+            time.sleep(0.3)  # İlk giriş yükünde geçici zaman aşımı olasıdır.
     if not isinstance(output, str) or len(output) > 32768:
         raise ValueError('Plasma duvar kâğıdı yanıtı boyut sınırını aşıyor.')
     return validate_wallpapers(json.loads(output))
@@ -349,6 +359,19 @@ def wallpaper_state():
 
 def write_wallpapers(values):
     validate_wallpapers(values)
+    # Tek görsel tüm masaüstlerine yazılacaksa amaç için üretilmiş araç
+    # betik yolundan önce denenir; karışık satırlar (geri alma) betikten gider.
+    if len({(row['plugin'], row['image']) for row in values}) == 1:
+        row = values[0]
+        tool = binary(('plasma-apply-wallpaperimage',))
+        if tool and row['plugin'] == 'org.kde.image' and row['image'].startswith('file://'):
+            local = Path(urllib.parse.unquote(urllib.parse.urlparse(row['image']).path))
+            if local.is_file():
+                try:
+                    if run([tool, str(local)]).returncode == 0 and wallpaper_state() == values:
+                        return
+                except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
+                    pass
     code = ('var rows = ' + json.dumps(values, ensure_ascii=True) + '; var ds = desktops();'
             'for (var i = 0; i < ds.length; ++i) { for (var j = 0; j < rows.length; ++j) {'
             'if (ds[i].id === rows[j].id) { ds[i].wallpaperPlugin = rows[j].plugin;'

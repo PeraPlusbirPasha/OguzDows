@@ -82,15 +82,16 @@ immutability=1
 plugin=org.kde.plasma.showdesktop
 
 [Containments][1][General]
-panelVisibility=3
+panelVisibility=0
 lengthMode=1
 alignment=center
-position=3
+position=4
 thickness=44
 offset=0
 minimumLength=0
 maximumLength=0
 opacityMode=2
+panelOpacity=2
 
 [Containments][2]
 activityId=

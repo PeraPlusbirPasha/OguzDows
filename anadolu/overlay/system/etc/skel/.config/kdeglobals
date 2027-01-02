@@ -1,6 +1,9 @@
 [General]
 ColorScheme=OguzDowsDark
 
+[Icons]
+Theme=breeze-dark
+
 [KDE]
 SingleClick=false
 widgetStyle=Breeze

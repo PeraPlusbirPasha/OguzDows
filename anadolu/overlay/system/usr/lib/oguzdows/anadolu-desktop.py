@@ -30,8 +30,8 @@ PROFILES = {
         'name': 'Windows 11 esintisi',
         'description': 'Alt ortada görev çubuğu, solda OğuzDows logosu, sağda tepsi ve saat.',
         'panel': {'position': 'bottom', 'height': 44, 'alignment': 'center',
-                  'visibility': 3, 'opacity': 2},
-        'decoration': {'plugin': 'breeze', 'ButtonsOnLeft': 'M', 'ButtonsOnRight': 'IAX', 'borderSize': 'Normal'},
+                  'visibility': 0, 'opacity': 2},
+        'decoration': {'library': 'org.kde.breeze', 'theme': 'Breeze', 'ButtonsOnLeft': 'M', 'ButtonsOnRight': 'IAX', 'BorderSize': 'Normal'},
         'effects': {'blurEnabled': 'true', 'contrastEnabled': 'true',
                     'magiclampEnabled': 'true', 'dimInactiveEnabled': 'true',
                     'wobblywindowsEnabled': 'false', 'scaleEnabled': 'false'},
@@ -40,8 +40,8 @@ PROFILES = {
         'name': 'macOS esintisi',
         'description': 'Üstte ince menü çubuğu, altta dock, sol tarafta trafik ışıkları.',
         'panel': {'position': 'top', 'height': 32, 'alignment': 'left',
-                  'visibility': 3, 'opacity': 2},
-        'decoration': {'plugin': 'breeze', 'ButtonsOnLeft': 'IAX', 'ButtonsOnRight': 'M', 'borderSize': 'Tiny'},
+                  'visibility': 0, 'opacity': 2},
+        'decoration': {'library': 'org.kde.breeze', 'theme': 'Breeze', 'ButtonsOnLeft': 'IAX', 'ButtonsOnRight': 'M', 'BorderSize': 'Tiny'},
         'effects': {'blurEnabled': 'true', 'contrastEnabled': 'true',
                     'magiclampEnabled': 'true', 'dimInactiveEnabled': 'true',
                     'wobblywindowsEnabled': 'false', 'scaleEnabled': 'false'},
@@ -50,8 +50,8 @@ PROFILES = {
         'name': 'Anadolu (varsayılan)',
         'description': 'Alt görev çubuğu, cam efektleri, OğuzDows renk şeması.',
         'panel': {'position': 'bottom', 'height': 44, 'alignment': 'center',
-                  'visibility': 3, 'opacity': 2},
-        'decoration': {'plugin': 'breeze', 'ButtonsOnLeft': 'M', 'ButtonsOnRight': 'IAX', 'borderSize': 'Normal'},
+                  'visibility': 0, 'opacity': 2},
+        'decoration': {'library': 'org.kde.breeze', 'theme': 'Breeze', 'ButtonsOnLeft': 'M', 'ButtonsOnRight': 'IAX', 'BorderSize': 'Normal'},
         'effects': {'blurEnabled': 'true', 'contrastEnabled': 'true',
                     'magiclampEnabled': 'true', 'dimInactiveEnabled': 'true',
                     'wobblywindowsEnabled': 'false', 'scaleEnabled': 'false'},
@@ -119,11 +119,13 @@ def apply_profile(identifier, directory=None):
     appletsrc = directory / 'plasma-org.kde.plasma.desktop-appletsrc'
     kwinrc = directory / 'kwinrc'
     panel = _read(appletsrc)
-    _set(panel, 'Containments][1][General', 'position', 3 if profile['panel']['position'] == 'bottom' else 1)
+    _set(panel, 'Containments][1][General', 'position', 4 if profile['panel']['position'] == 'bottom' else 3)
+    _set(panel, 'Containments][1', 'location', 4 if profile['panel']['position'] == 'bottom' else 3)
     _set(panel, 'Containments][1][General', 'thickness', profile['panel']['height'])
     _set(panel, 'Containments][1][General', 'alignment', 'center' if profile['panel']['alignment'] == 'center' else 'left')
     _set(panel, 'Containments][1][General', 'panelVisibility', profile['panel']['visibility'])
     _set(panel, 'Containments][1][General', 'opacityMode', profile['panel']['opacity'])
+    _set(panel, 'Containments][1][General', 'panelOpacity', profile['panel']['opacity'])
     # Koyu kimlik: renk şeması ve gece duvar kâğıdı her düzende aynıdır.
     _set(panel, 'Containments][2][Wallpaper][org.kde.image][General', 'Image', WALLPAPER)
     _set(panel, 'Containments][2][Wallpaper][org.kde.image][General', 'FillMode', 2)
@@ -136,6 +138,7 @@ def apply_profile(identifier, directory=None):
     _write(kwinrc, win)
     kdeglobals = _read(directory / 'kdeglobals')
     _set(kdeglobals, 'General', 'ColorScheme', COLOR_SCHEME)
+    _set(kdeglobals, 'Icons', 'Theme', 'breeze-dark')
     _write(directory / 'kdeglobals', kdeglobals)
     return {'profile': identifier, 'name': profile['name'],
             'appletsrc': str(appletsrc), 'kwinrc': str(kwinrc),
