@@ -81,6 +81,7 @@ lb config \
   --iso-application OguzDows \
   --iso-publisher OguzDows \
   --memtest none \
+  --compression zstd \
   --bootappend-live "$BOOTAPPEND"
 
 python3 "$ROOT/scripts/configure.py" --arch "$ARCH" --edition "$OGUZDESKTOP" --output "$WORK/config"

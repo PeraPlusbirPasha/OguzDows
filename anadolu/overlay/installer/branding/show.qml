@@ -54,7 +54,7 @@ Rectangle {
         }
         Rectangle {
             width: 64; height: 3
-            color: "#C8102E"
+            color: "#22D3EE"
             anchors.horizontalCenter: parent.horizontalCenter
         }
     }
