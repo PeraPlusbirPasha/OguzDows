@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2027-01-01",
+  "updated": "2027-01-02",
   "devices": [
     {
       "id": "amd64-ci",
@@ -8,7 +8,7 @@
       "arch": "amd64",
       "build": "pass",
       "boot": "untested",
-      "notes": "CI koşusu 53218056330 PASS: amd64 ISO tek deneysel yayında; açılış dumanı bu koşuda yok"
+      "notes": "CI koşusu 53227667278 PASS: amd64 ISO tek deneysel yayında; açılış dumanı bu koşuda yok"
     },
     {
       "id": "amd64-real-pc",
@@ -48,7 +48,7 @@
       "arch": "i386",
       "build": "pass",
       "boot": "untested",
-      "notes": "CI koşusu 53218056330 PASS: i386 ISO aynı tek deneysel yayında (20270101-235906); açılış kanıtı yok"
+      "notes": "CI koşusu 53227667278 PASS: i386 ISO aynı tek deneysel yayında (20270102-012928); açılış kanıtı yok"
     }
   ]
 }
