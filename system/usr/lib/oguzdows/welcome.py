@@ -766,7 +766,30 @@ class Welcome(Gtk.Application):
         return page
 
     def change_style(self, identifier):
-        if desktop_runtime.current() in ('gnome', 'kde'):
+        if desktop_runtime.current() == 'kde':
+            # Plasma'da Xfce profilleri (xfconf) geçersizdir; kartlar Anadolu
+            # profil uygulayıcısının (windows11/mac/anadolu) karşılığıdır.
+            script = Path('/usr/lib/oguzdows/anadolu-desktop.py')
+            if not script.is_file():
+                self.profile_status.set_text('Bu kartlar Xfce düzenidir. Plasma ve GNOME kendi panelini korur; panel düzenin için Masaüstü Merkezi’ni kullan.')
+                return
+            if self.profile_busy or self.theme_busy or self.install_busy or self.external_installing or self.driver_busy:
+                return
+            target = {'windows11': 'windows11', 'mac': 'mac'}.get(identifier, 'anadolu')
+            self.profile_busy = True
+            self.profile_apply.set_sensitive(False)
+            self.profile_restore.set_sensitive(False)
+            self.profile_status.set_text('Plasma düzeni uygulanıyor…')
+            def work():
+                result = subprocess.run(['/usr/bin/python3', '-I', str(script), '--apply', target, '--refresh'],
+                                        capture_output=True, text=True, timeout=30, check=False)
+                if result.returncode:
+                    raise RuntimeError((result.stderr or result.stdout or 'anadolu-desktop.py başarısız').strip()[-300:])
+                return 'Plasma düzeni uygulandı; panel ve pencere düğmeleri yenilendi.'
+            self.appearance_worker('profile_busy', work,
+                lambda result, error: self.style_finished('Plasma düzeni değiştirilemedi: ' + error if error is not None else result))
+            return
+        if desktop_runtime.current() == 'gnome':
             self.profile_status.set_text('Bu kartlar Xfce düzenidir. Plasma ve GNOME kendi panelini korur; panel düzenin için Masaüstü Merkezi’ni kullan.')
             return
         if self.profile_busy or self.theme_busy or self.install_busy or self.external_installing or self.driver_busy:

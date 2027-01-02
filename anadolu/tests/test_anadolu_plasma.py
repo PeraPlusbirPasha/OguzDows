@@ -105,6 +105,7 @@ class AssembledPlasmaIdentityTests(unittest.TestCase):
         kdeglobals = (self.dest / "system/etc/skel/.config/kdeglobals"
                       ).read_text(encoding="utf-8")
         self.assertIn("ColorScheme=OguzDowsDark", kdeglobals)
+        self.assertIn("Theme=breeze-dark", kdeglobals)
         self.assertIn("SingleClick=false", kdeglobals)
 
     def test_panel_has_oguzdows_logo_and_windows_style_taskbar(self):
@@ -114,8 +115,11 @@ class AssembledPlasmaIdentityTests(unittest.TestCase):
         self.assertIn("icon=oguzdows", appletsrc)
         self.assertIn("plugin=org.kde.plasma.icontasks", appletsrc)
         self.assertNotIn("plugin=org.kde.plasma.desktop\n", appletsrc)
+        self.assertIn("panelVisibility=0", appletsrc)
+        self.assertNotIn("panelVisibility=3", appletsrc)
         self.assertIn("alignment=center", appletsrc)
-        self.assertIn("position=3", appletsrc)
+        self.assertIn("position=4", appletsrc)
+        self.assertIn("location=4", appletsrc)
         logo = (self.dest / "system/usr/share/icons/hicolor/scalable/apps/oguzdows.svg")
         self.assertTrue(logo.is_file(), "OğuzDows logo simgesi kurulu değil")
         self.assertIn("Ay Yıldız", logo.read_text(encoding="utf-8"))
@@ -175,8 +179,9 @@ class AssembledPlasmaIdentityTests(unittest.TestCase):
         kwinrc = (self.dest / "system/etc/skel/.config/kwinrc").read_text(encoding="utf-8")
         self.assertIn("ButtonsOnLeft=M", kwinrc)
         self.assertIn("ButtonsOnRight=IAX", kwinrc)
-        self.assertIn("borderSize=Normal", kwinrc)
-        self.assertIn("plugin=breeze", kwinrc)
+        self.assertIn("BorderSize=Normal", kwinrc)
+        self.assertIn("library=org.kde.breeze", kwinrc)
+        self.assertIn("theme=Breeze", kwinrc)
 
     def test_session_start_does_not_call_xfconf_on_plasma(self):
         # İlk açılış hatasının kökü: Plasma oturumunda xfconf-query yokken
