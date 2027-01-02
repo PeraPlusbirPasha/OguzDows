@@ -24,10 +24,10 @@ images:
   productLogo: logo.png
   productWelcome: welcome.png
 style:
-  sidebarBackground: "#0B1220"
-  sidebarText: "#9AA3B2"
-  sidebarTextSelect: "#F3EFE6"
-  sidebarTextHighlight: "#C8102E"
+  sidebarBackground: "#0F172A"
+  sidebarText: "#CBD5E1"
+  sidebarTextSelect: "#F8FAFC"
+  sidebarTextHighlight: "#22D3EE"
 slideshow: show.qml
 slideshowAPI: 2
 uploadServer:

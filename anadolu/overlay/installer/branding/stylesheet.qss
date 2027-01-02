@@ -1,83 +1,90 @@
-/* OğuzDows Anadolu — koyu Plasma kurulum teması (Calamares).
- * Lacivert zemin #0B1220, açık metin, vurgu kırmızı #C8102E.
- * Ana sürümün açık temasının koyu karşılığıdır; seçiciler aynıdır. */
+/* OğuzDows Anadolu — Calamares koyu slate teması.
+ * Zemin #0B1220, sol kenar paneli #0F172A, vurgu #22D3EE, metin #F8FAFC.
+ * Breeze koyu temayla uyumlu, yüksek kontrastlı; sol adım listesi
+ * (sidebarMenuApp) gömülü koyu temayla çakışmayacak biçimde açıkça boyanır,
+ * tüm adım metinleri (Hoş Geldiniz … Tamamlandı) okunabilir kalır. */
 QWidget {
-    background-color: #131C30;
-    color: #E8E4D8;
+    background-color: #0B1220;
+    color: #F8FAFC;
     font-size: 10pt;
 }
-QFrame#sidebarWidget, QWidget#sidebarWidget {
-    background-color: #0B1220;
-    border-right: 1px solid #2A3B57;
+QFrame#sidebarWidget, QWidget#sidebarWidget,
+QWidget#sidebarMenuApp, QFrame#sidebarMenuApp {
+    background-color: #0F172A;
+    border-right: 1px solid #1E293B;
 }
 QLabel#sidebarCaption, QLabel#sidebarWidgetLabel {
-    background-color: #0B1220;
-    color: #9AA3B2;
+    background-color: #0F172A;
+    color: #CBD5E1;
 }
-QListWidget#sidebarWidgetList, QListWidget {
-    background-color: #0B1220;
-    color: #C9CFDA;
+QListWidget#sidebarWidgetList, QListWidget#sidebarMenuApp,
+QTreeView#sidebarMenuApp, QListView#sidebarMenuApp {
+    background-color: #0F172A;
+    color: #CBD5E1;
     border: none;
     outline: none;
 }
-QListWidget::item {
+QListWidget::item, QListView::item, QTreeView::item {
     padding: 8px 12px;
     border-left: 3px solid transparent;
+    color: #CBD5E1;
+    background-color: transparent;
 }
-QListWidget::item:selected {
-    background-color: #1E2C47;
-    color: #FFFFFF;
-    border-left: 3px solid #C8102E;
+QListWidget::item:selected, QListView::item:selected, QTreeView::item:selected {
+    background-color: #164E63;
+    color: #F8FAFC;
+    border-left: 3px solid #22D3EE;
 }
-QPushButton {
-    background-color: #1E2C47;
-    border: 1px solid #2A3B57;
-    border-radius: 10px;
-    padding: 8px 18px;
-    color: #E8E4D8;
-}
-QPushButton:hover { border-color: #C8102E; }
-QPushButton:default {
-    background-color: #C8102E;
-    border-color: #C8102E;
-    color: #FFFFFF;
-    font-weight: bold;
-}
-QPushButton:disabled { color: #7C8698; background-color: #131C30; }
 QLineEdit, QComboBox, QListView, QTreeView, QTextEdit {
-    background-color: #0B1220;
-    border: 1px solid #2A3B57;
+    background-color: #0F172A;
+    border: 1px solid #334155;
     border-radius: 10px;
-    color: #E8E4D8;
-    selection-background-color: #C8102E;
-    selection-color: #FFFFFF;
+    color: #F8FAFC;
+    selection-background-color: #0E7490;
+    selection-color: #F8FAFC;
 }
 QComboBox::drop-down { border: none; }
+QPushButton {
+    background-color: #1E293B;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 8px 18px;
+    color: #F8FAFC;
+}
+QPushButton:hover { border-color: #22D3EE; }
+QPushButton:default {
+    background-color: #22D3EE;
+    border-color: #22D3EE;
+    color: #0B1220;
+    font-weight: bold;
+}
+QPushButton:disabled { color: #64748B; background-color: #0F172A; }
 QProgressBar {
-    border: 1px solid #2A3B57;
+    border: 1px solid #334155;
     border-radius: 6px;
-    background-color: #0B1220;
+    background-color: #0F172A;
     text-align: center;
-    color: #C9CFDA;
+    color: #CBD5E1;
 }
-QProgressBar::chunk { background-color: #C8102E; border-radius: 5px; }
+QProgressBar::chunk { background-color: #22D3EE; border-radius: 5px; }
 QFrame#navigationBar, QWidget#navigationBar {
-    background-color: #0B1220;
-    border-top: 1px solid #2A3B57;
+    background-color: #0F172A;
+    border-top: 1px solid #1E293B;
 }
-QCheckBox { spacing: 8px; }
+QCheckBox { spacing: 8px; color: #F8FAFC; }
 QCheckBox::indicator {
     width: 16px; height: 16px;
-    border: 1px solid #46587A;
+    border: 1px solid #475569;
     border-radius: 4px;
-    background-color: #0B1220;
+    background-color: #0F172A;
 }
-QCheckBox::indicator:checked { background-color: #C8102E; }
+QCheckBox::indicator:checked { background-color: #22D3EE; }
 QTabBar::tab {
-    background-color: #1E2C47;
-    border: 1px solid #2A3B57;
+    background-color: #1E293B;
+    border: 1px solid #334155;
     border-radius: 10px;
     padding: 6px 12px;
-    color: #E8E4D8;
+    color: #CBD5E1;
 }
-QTabBar::tab:selected { background-color: #7F1D2D; color: #FFFFFF; }
+QTabBar::tab:selected { background-color: #164E63; color: #F8FAFC; }
+QLabel { color: #F8FAFC; }

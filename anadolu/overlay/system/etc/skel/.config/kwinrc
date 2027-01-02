@@ -2,6 +2,7 @@
 blurEnabled=true
 contrastEnabled=true
 [org.kde.kdecoration2]
+plugin=breeze
 ButtonsOnLeft=M
 ButtonsOnRight=IAX
 borderSize=Normal

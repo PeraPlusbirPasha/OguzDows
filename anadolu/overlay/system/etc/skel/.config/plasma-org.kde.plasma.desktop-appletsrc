@@ -98,7 +98,6 @@ formfactor=1
 immutability=1
 lastScreen=0
 location=0
-plugin=org.kde.plasma.desktop
 wallpaperplugin=org.kde.image
 
 [Containments][2][Applets][1]

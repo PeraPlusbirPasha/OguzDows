@@ -47,6 +47,10 @@ def main():
             build = {'source_revision': 'unknown'}
         print('OğuzDows kurucu kaynak kimliği: ' + json.dumps(build, ensure_ascii=False), file=log, flush=True)
         print('Canlı çekirdek: ' + os.uname().release, file=log, flush=True)
+        # Kök altında çalışan Calamares, kullanıcının Qt tema değişkenlerini
+        # devralırsa KWin başlık çubuğu kaybolabilir; sunucu süslemesi için temizle.
+        for _qt_key in ('QT_QPA_PLATFORMTHEME', 'QT_STYLE_OVERRIDE', 'QT_WAYLAND_DECORATION'):
+            os.environ.pop(_qt_key, None)
         result = supervise(['/usr/bin/python3', '-I', '/usr/lib/oguzdows/prepare-install.py'],
                            ['/usr/bin/calamares', '-D', '6'], log)
     print(status.PREFIX + json.dumps(result, ensure_ascii=False), flush=True)

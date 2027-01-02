@@ -113,6 +113,7 @@ class AssembledPlasmaIdentityTests(unittest.TestCase):
         self.assertIn("plugin=org.kde.plasma.kickoff", appletsrc)
         self.assertIn("icon=oguzdows", appletsrc)
         self.assertIn("plugin=org.kde.plasma.icontasks", appletsrc)
+        self.assertNotIn("plugin=org.kde.plasma.desktop\n", appletsrc)
         self.assertIn("alignment=center", appletsrc)
         self.assertIn("position=3", appletsrc)
         logo = (self.dest / "system/usr/share/icons/hicolor/scalable/apps/oguzdows.svg")
@@ -175,6 +176,7 @@ class AssembledPlasmaIdentityTests(unittest.TestCase):
         self.assertIn("ButtonsOnLeft=M", kwinrc)
         self.assertIn("ButtonsOnRight=IAX", kwinrc)
         self.assertIn("borderSize=Normal", kwinrc)
+        self.assertIn("plugin=breeze", kwinrc)
 
     def test_session_start_does_not_call_xfconf_on_plasma(self):
         # İlk açılış hatasının kökü: Plasma oturumunda xfconf-query yokken
@@ -276,11 +278,14 @@ class AssembledPlasmaIdentityTests(unittest.TestCase):
     def test_installer_branding_dark(self):
         qss = (self.dest / "installer/branding/stylesheet.qss").read_text(encoding="utf-8")
         self.assertIn("#0B1220", qss)
+        self.assertIn("#0F172A", qss)
+        self.assertIn("#22D3EE", qss)
         self.assertNotIn("#FAF7F1", qss)
         show = (self.dest / "installer/branding/show.qml").read_text(encoding="utf-8")
         self.assertIn("#0B1220", show)
         desc = (self.dest / "installer/branding/branding.desc").read_text(encoding="utf-8")
-        self.assertIn('sidebarBackground: "#0B1220"', desc)
+        self.assertIn('sidebarBackground: "#0F172A"', desc)
+        self.assertIn('sidebarTextHighlight: "#22D3EE"', desc)
 
     def test_apply_writes_dark_scheme_and_wallpaper(self):
         script = self.dest / "system/usr/lib/oguzdows/anadolu-desktop.py"
