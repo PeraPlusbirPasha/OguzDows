@@ -302,11 +302,19 @@ jobs:
           mapfile -t ASSETS < "${{ steps.yayin.outputs.assets_file }}"
           ASSETS+=("${{ steps.aptdepo.outputs.deb }}" apt-repo/Packages apt-repo/Packages.gz SHA256SUMS)
           if [ -f SHA256SUMS.minisig ]; then ASSETS+=(SHA256SUMS.minisig); fi
-          gh release create "$TAG" "${ASSETS[@]}" \
+          for a in "${ASSETS[@]}"; do echo "::warning title=Varlik::$a $(stat -c%s "$a" 2>/dev/null || echo YOK)"; done
+          if ! gh release create "$TAG" "${ASSETS[@]}" \
             --repo "$GITHUB_REPOSITORY" \
             --title "OğuzDows Anadolu deneysel ($TAG)" \
             --notes-file yayin-notlari.md \
-            --prerelease
+            --prerelease > gh-release.log 2>&1; then
+            while IFS= read -r line; do echo "::error title=ReleaseHata::$line"; done < gh-release.log
+            if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              echo "::warning title=ReleaseHata::Yayın oluştu; gh çıkış kodu nonzero döndü, varlıklar doğrulanmalı"
+            fi
+            exit 1
+          fi
+          cat gh-release.log
           echo "Yayınlandı: $TAG"
           cat yayin.tsv
 
