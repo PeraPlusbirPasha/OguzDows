@@ -24,9 +24,9 @@ images:
   productLogo: logo.png
   productWelcome: welcome.png
 style:
-  sidebarBackground: "#FFFFFF"
-  sidebarText: "#6F6759"
-  sidebarTextSelect: "#262019"
+  sidebarBackground: "#0B1220"
+  sidebarText: "#9AA3B2"
+  sidebarTextSelect: "#F3EFE6"
   sidebarTextHighlight: "#C8102E"
 slideshow: show.qml
 slideshowAPI: 2

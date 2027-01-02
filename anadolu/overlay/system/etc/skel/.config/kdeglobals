@@ -1,6 +1,12 @@
 [General]
-ColorScheme=OguzDows
+ColorScheme=OguzDowsDark
 
 [KDE]
 SingleClick=false
 widgetStyle=Breeze
+
+[Colors:Header]
+ColorScheme=OguzDowsDark
+
+[Colors:View]
+ColorScheme=OguzDowsDark

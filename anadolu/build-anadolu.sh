@@ -193,6 +193,57 @@ for _name in ('culture.py', 'desktops.py', 'image_flasher.py', 'package_installe
                          r'min(\2, self.window.get_screen().get_height() - 120))', _text)
     assert _n, f'sabit pencere boyutu yok: {_name}'
     _path.write_text(_text, encoding='utf-8')
+# İlk açılış zinciri koyu Plasma paletine çevrilir: GRUB menüsü, Plymouth
+# açılış ekranı, giriş ekranı ve GTK uygulamaları ana sürümün açık krem
+# değerlerini kullanıyordu; canlıda aşırı parlak beyaz görünüyordu.
+mutate(root / 'scripts' / 'render-assets.py', [
+    ('CREAM = "#FAF6EE"', 'CREAM = "#0B1220"'),
+    ('fill="#F0E5CC"', 'fill="#14233B"'),
+    ('text_image("OğuzDows Anadolu", 42, BOOT_INK, True)',
+     'text_image("OğuzDows Anadolu", 42, "#F3EFE6", True)'),
+    ('text_image("KÖKLERİNDEN GÜÇ ALIR.", 11, TEAL_DEEP, True)',
+     'text_image("KÖKLERİNDEN GÜÇ ALIR.", 11, "#67C7DC", True)'),
+    ('"wordmark": text_image("OğuzDows Anadolu", 48, BOOT_INK, True)',
+     '"wordmark": text_image("OğuzDows Anadolu", 48, "#F3EFE6", True)'),
+    ('"tagline": text_image("KÖKLERİNDEN GÜÇ ALIR.", 15, TEAL_DEEP)',
+     '"tagline": text_image("KÖKLERİNDEN GÜÇ ALIR.", 15, "#67C7DC")'),
+    ('"track": Image.new("RGBA", (280, 4), "#E3D7BC")',
+     '"track": Image.new("RGBA", (280, 4), "#2A3B57")'),
+    ('"dot": Image.new("RGBA", (4, 4), TEAL_DEEP)',
+     '"dot": Image.new("RGBA", (4, 4), "#67C7DC")'),
+])
+mutate(root / 'scripts' / 'configure-boot.py', [
+    ('item_color = "#3A342A"', 'item_color = "#E8E4D8"'),
+    ('color = "#6F6759"', 'color = "#9AA3B2"'),
+    ('text_color = "#262019"', 'text_color = "#E8E4D8"'),
+    ('bg_color = "#FAF6EE"', 'bg_color = "#0B1220"'),
+    ('border_color = "#E3DAC8"', 'border_color = "#2A3B57"'),
+])
+mutate(root / 'boot' / 'oguzdows.script', [
+    ('Window.SetBackgroundTopColor(0.984, 0.965, 0.933);',
+     'Window.SetBackgroundTopColor(0.043, 0.071, 0.125);'),
+    ('Window.SetBackgroundBottomColor(0.945, 0.918, 0.867);',
+     'Window.SetBackgroundBottomColor(0.012, 0.027, 0.075);'),
+    ('Image.Text(text, 0.15, 0.13, 0.10)',
+     'Image.Text(text, 0.95, 0.97, 1.0)'),
+])
+mutate(root / 'boot' / 'oguzdows.plymouth', [
+    ('Name=OğuzDows · Devrim', 'Name=OğuzDows Anadolu'),
+])
+mutate(root / 'system/etc/lightdm/lightdm-gtk-greeter.conf', [
+    ('background=/usr/share/backgrounds/oguzdows/wallpaper.png',
+     'background=/usr/share/backgrounds/oguzdows/anadolu-gecesi.jpg'),
+    ('theme-name=OguzDows\n', 'theme-name=OguzDowsAeroDark\n'),
+])
+mutate(root / 'system/etc/skel/.config/gtk-3.0/settings.ini', [
+    ('gtk-theme-name=OguzDowsXP', 'gtk-theme-name=OguzDowsXPDark'),
+    ('gtk-application-prefer-dark-theme=0',
+     'gtk-application-prefer-dark-theme=1'),
+])
+# NOT: bluedevil/kate paketleri amd64 ISO'sunu GitHub'ın parça başına
+# 2 GiB sınırının üstüne taşırıyordu (2.157.920.256 bayt); bu yüzden
+# bluetooth/kate yerine panel ve başlatıcılar paketsiz referanslardan
+# arındırılır (bkz. skel appletsrc ve panel şablonu).
 # Xfce iskeleti Plasma kullanıcısına taşınmaz.
 _skel_xfce = root / 'system/etc/skel/.config/xfce4'
 if _skel_xfce.is_dir():

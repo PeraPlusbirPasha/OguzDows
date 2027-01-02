@@ -104,7 +104,7 @@ class AssembledPlasmaIdentityTests(unittest.TestCase):
         self.assertIn("contrastEnabled=true", kwinrc)
         kdeglobals = (self.dest / "system/etc/skel/.config/kdeglobals"
                       ).read_text(encoding="utf-8")
-        self.assertIn("ColorScheme=OguzDows", kdeglobals)
+        self.assertIn("ColorScheme=OguzDowsDark", kdeglobals)
         self.assertIn("SingleClick=false", kdeglobals)
 
     def test_panel_has_oguzdows_logo_and_windows_style_taskbar(self):
@@ -228,6 +228,71 @@ class AssembledPlasmaIdentityTests(unittest.TestCase):
             forced = run("python3", str(script), "--apply", "anadolu", env=env)
             self.assertEqual(forced.returncode, 0, forced.stderr)
             self.assertIn("blurEnabled=true", kwinrc.read_text(encoding="utf-8"))
+
+    def test_dark_first_boot_chain(self):
+        # İlk açılış zinciri (GRUB, Plymouth, giriş ekranı, GTK)
+        # ana sürümün açık krem paleti yerine koyu Plasma paletidir.
+        render = (self.dest / "scripts/render-assets.py").read_text(encoding="utf-8")
+        self.assertIn('CREAM = "#0B1220"', render)
+        self.assertNotIn("#FAF6EE", render)
+        bootcfg = (self.dest / "scripts/configure-boot.py").read_text(encoding="utf-8")
+        self.assertIn('bg_color = "#0B1220"', bootcfg)
+        self.assertIn('item_color = "#E8E4D8"', bootcfg)
+        self.assertNotIn("#FAF6EE", bootcfg)
+        script = (self.dest / "boot/oguzdows.script").read_text(encoding="utf-8")
+        self.assertIn("SetBackgroundTopColor(0.043, 0.071, 0.125)", script)
+        self.assertIn("SetBackgroundBottomColor(0.012, 0.027, 0.075)", script)
+        theme = (self.dest / "boot/oguzdows.plymouth").read_text(encoding="utf-8")
+        self.assertIn("Name=OğuzDows Anadolu", theme)
+        greeter = (self.dest / "system/etc/lightdm/lightdm-gtk-greeter.conf").read_text(encoding="utf-8")
+        self.assertIn("background=/usr/share/backgrounds/oguzdows/anadolu-gecesi.jpg", greeter)
+        self.assertIn("theme-name=OguzDowsAeroDark", greeter)
+        gtkset = (self.dest / "system/etc/skel/.config/gtk-3.0/settings.ini").read_text(encoding="utf-8")
+        self.assertIn("gtk-theme-name=OguzDowsXPDark", gtkset)
+        self.assertIn("gtk-application-prefer-dark-theme=1", gtkset)
+
+    def test_wallpaper_path_is_real_file(self):
+        appletsrc = (self.dest / "system/etc/skel/.config/"
+                     "plasma-org.kde.plasma.desktop-appletsrc").read_text(encoding="utf-8")
+        self.assertIn("Image=file:///usr/share/backgrounds/oguzdows/anadolu-gecesi.jpg", appletsrc)
+        wallpaper = (self.dest / "system/usr/share/backgrounds/oguzdows/anadolu-gecesi.jpg")
+        self.assertTrue(wallpaper.is_file(), "duvar kâğıdı dosyası ISO'da yok")
+
+    def test_panel_references_real_packages(self):
+        # bluedevil/kate amd64 ISO'sunu 2 GiB parça sınırının üstüne
+        # taşıyordu; bu yüzden panel/başlatıcılar paketsiz referansları
+        # içermemeli (yoksa ilk açılışta applet hatası görünür).
+        packages = (self.dest / "packages/plasma.list").read_text(encoding="utf-8").split()
+        self.assertNotIn("bluedevil", packages)
+        self.assertNotIn("kate", packages)
+        appletsrc = (self.dest / "system/etc/skel/.config/"
+                     "plasma-org.kde.plasma.desktop-appletsrc").read_text(encoding="utf-8")
+        self.assertNotIn("org.kde.plasma.bluetooth", appletsrc)
+        self.assertNotIn("org.kde.kate", appletsrc)
+        self.assertNotIn("manage-inputmethod", appletsrc)
+        self.assertIn("applications:firefox-esr.desktop", appletsrc)
+        self.assertNotIn("applications:firefox.desktop\n", appletsrc)
+
+    def test_installer_branding_dark(self):
+        qss = (self.dest / "installer/branding/stylesheet.qss").read_text(encoding="utf-8")
+        self.assertIn("#0B1220", qss)
+        self.assertNotIn("#FAF7F1", qss)
+        show = (self.dest / "installer/branding/show.qml").read_text(encoding="utf-8")
+        self.assertIn("#0B1220", show)
+        desc = (self.dest / "installer/branding/branding.desc").read_text(encoding="utf-8")
+        self.assertIn('sidebarBackground: "#0B1220"', desc)
+
+    def test_apply_writes_dark_scheme_and_wallpaper(self):
+        script = self.dest / "system/usr/lib/oguzdows/anadolu-desktop.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            import os
+            env = dict(os.environ, HOME=tmp, XDG_CONFIG_HOME=str(Path(tmp) / ".config"))
+            res = run("python3", str(script), "--apply", "anadolu", env=env)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            kdeglobals = (Path(tmp) / ".config/kdeglobals").read_text(encoding="utf-8")
+            self.assertIn("ColorScheme=OguzDowsDark", kdeglobals)
+            appletsrc = (Path(tmp) / ".config/plasma-org.kde.plasma.desktop-appletsrc").read_text(encoding="utf-8")
+            self.assertIn("Image=file:///usr/share/backgrounds/oguzdows/anadolu-gecesi.jpg", appletsrc)
 
 if __name__ == "__main__":
     unittest.main()
